@@ -1,0 +1,827 @@
+# Pemutar Musik Jowo — pemutar lagu biasa dengan lirik .lrc
+# tersinkron, ditulis murni dengan Jowo v0.45.2.
+#
+# Tampilan (tampilan/index.html + gaya.css) dirender renderer
+# raster murni Jowo lewat API trapan *_raster: parser HTML/CSS
+# subset, layout, dan gambar piksel semuanya Jowo sendiri di
+# pustaka/trapan. Tidak ada GTK, tidak ada WebKit/WebView2,
+# tidak ada JavaScript. Klik tombol dan baris daftar hanya
+# memanggil pangolah Jowo terdaftar (data-prentah), dan
+# pangolah membalas JSON pembaruan teks/kelas/daftar/modal.
+#
+# Logika yang bisa diuji tanpa jendela ada di src/logika.jowo:
+# daftar putar, tag ID3v2/ID3v1, sampul APIC, lirik .lrc, dan
+# segmen garis posisi/volume. Garis posisi dan volume tersusun
+# dari segmen kecil yang bisa diklik karena renderer raster
+# tidak punya penggeser.
+#
+# Suara diputar program luar yang sudah umum dipasang: ffplay
+# (satu paket dengan ffmpeg) sebagai pilihan utama dan mpv
+# sebagai cadangan. Itu satu-satunya alat luar aplikasi ini;
+# dekoder MP3 murni Jowo di luar cakupan. Durasi dibaca lewat
+# ffprobe dari paket ffmpeg yang sama (modul media). Jeda,
+# lompat posisi, dan ganti volume bekerja dengan menghentikan
+# pemutar lalu memulainya lagi dari posisi yang sama, karena
+# ffplay tidak menerima perintah lewat pipa masukan dari
+# aplikasi ini. Posisi dihitung dari jam aplikasi.
+#
+# Sampul: keterangan sampul tertanam (APIC) diurai sendiri,
+# tetapi gambarnya umumnya JPEG/PNG sedangkan renderer raster
+# hanya menggambar PPM/BMP lokal yang dimuat sekali saat
+# jendela dibuat, jadi yang tampil placeholder dan keterangan
+# sampulnya disebut apa adanya. Tidak diklaim sampul sungguhan.
+#
+# Cara pakai dari terminal:
+#   pemutar-musik-jowo [folder-atau-berkas-lagu]
+#   pemutar-musik-jowo --putar <berkas-lagu>
+#   pemutar-musik-jowo --daftar <folder>
+#   pemutar-musik-jowo --uji-diri <folder-uji>
+nganggo trapan
+nganggo sistem
+nganggo media
+nganggo data
+nganggo "src/logika.jowo" dadi logika
+
+# ---------- keadaan global ----------
+# wadah hanya boleh utuh/tulisan/bolean/dhaptar utuh/tulisan,
+# jadi baris lirik disimpan sebagai teks .lrc dan diurai lagi
+# setiap kali dibutuhkan.
+wadah daftar: dhaptar<tulisan> = []
+wadah daftar_teks: dhaptar<tulisan> = []
+wadah folder_saiki: tulisan = ""
+wadah indeks_saiki: utuh = -1
+wadah kapilih: utuh = -1
+wadah judhul_saiki: tulisan = ""
+wadah artis_saiki: tulisan = ""
+wadah sampul_aksara: tulisan = "♪"
+wadah sampul_info: tulisan = ""
+wadah durasi_ms: utuh = 0
+wadah posisi_dasar_ms: utuh = 0
+wadah wiwit_epoch_ms: utuh = 0
+wadah lagi_putar: bolean = salah
+wadah lagi_jeda: bolean = salah
+wadah proses_putar: utuh = 0
+wadah pemutar: tulisan = ""
+wadah volume: utuh = 80
+wadah lirik_teks: tulisan = ""
+wadah lirik_aktif_saiki: utuh = -2
+wadah status_teks: tulisan = ""
+wadah status_galat: bolean = salah
+wadah folder_jelajah: tulisan = ""
+wadah segmen_urip_pungkasan: utuh = -1
+wadah volume_urip_pungkasan: utuh = -1
+
+iki cacah_segmen_posisi = 40
+iki cacah_segmen_volume = 10
+
+upomo epoch_ms() -> utuh:
+    mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
+
+upomo posisi_saiki_ms() -> utuh:
+    yen lagi_putar:
+        iki posisi = posisi_dasar_ms + (epoch_ms() - wiwit_epoch_ms)
+        yen durasi_ms > 0 lan posisi > durasi_ms:
+            mbalekake durasi_ms
+        mbalekake posisi
+    mbalekake posisi_dasar_ms
+
+upomo atur_status(pesen: &tulisan):
+    status_teks = salinan(*pesen)
+    status_galat = salah
+
+upomo atur_galat(pesen: &tulisan):
+    status_teks = salinan(*pesen)
+    status_galat = bener
+
+# ---------- mencari program luar ----------
+
+# Pemutar yang dipakai: ffplay dulu, lalu mpv. Kosong bila
+# keduanya tidak ada.
+upomo golek_pemutar() -> tulisan:
+    yen sistem.golek_program("ffplay") != "":
+        mbalekake "ffplay"
+    yen sistem.golek_program("mpv") != "":
+        mbalekake "mpv"
+    mbalekake ""
+
+upomo pesen_tanpa_pemutar() -> tulisan:
+    mbalekake "Pemutar swara ora ketemu. Pasang ffmpeg dhisik (isih ana ffplay ing njerone), tuladhane ing Ubuntu/Debian: sudo apt install ffmpeg, ing Fedora: sudo dnf install ffmpeg. Banjur bukak maneh aplikasi iki."
+
+# ---------- daftar putar, lagu, lirik ----------
+
+# Aksara pertama judul untuk placeholder sampul; potong per
+# aksara UTF-8 utuh, bukan per byte, supaya tidak rusak.
+upomo aksara_kapisan(s: &tulisan) -> tulisan:
+    yen dawa(s) == 0:
+        mbalekake "♪"
+    iki b = aksara(s, 0)
+    yen b < 128:
+        iki c = potong_tulisan(s, 0, 1)
+        mbalekake data.aksara_gedhe(c)
+    yen b < 224:
+        mbalekake potong_tulisan(s, 0, 2)
+    yen b < 240:
+        mbalekake potong_tulisan(s, 0, 3)
+    mbalekake potong_tulisan(s, 0, 4)
+
+upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
+    folder_saiki = salinan(*folder)
+    daftar = logika.saring_daftar_putar(sistem.isi_wadhah(*folder), folder)
+    daftar_teks = []
+    kapilih = -1
+    iki i = 0
+    nalika i < dawa(daftar):
+        iki tag = logika.waca_tag(daftar[i])
+        # Baris daftar hanya judul supaya tidak terpotong di
+        # panel sempit; artis tampil besar di panel tengah.
+        iki teks = dadi_tulisan(i + 1) + ". " + tag.judhul
+        yen berkas_ana(logika.dalan_lrc(daftar[i])):
+            teks = teks + " ♪"
+        tambah(daftar_teks, teks)
+        yen *pilih_berkas != "" lan daftar[i] == *pilih_berkas:
+            kapilih = i
+        i = i + 1
+    yen kapilih < 0 lan dawa(daftar) > 0:
+        kapilih = 0
+
+upomo muat_lirik(indeks: utuh):
+    lirik_teks = ""
+    lirik_aktif_saiki = -2
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        mbalekake
+    iki dalan = logika.dalan_lrc(daftar[indeks])
+    yen berkas_ana(dalan):
+        lirik_teks = waca_berkas(dalan)
+
+upomo tampil_lagu(indeks: utuh):
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        judhul_saiki = ""
+        artis_saiki = ""
+        sampul_aksara = "♪"
+        sampul_info = ""
+        durasi_ms = 0
+        muat_lirik(-1)
+        mbalekake
+    iki tag = logika.waca_tag(daftar[indeks])
+    judhul_saiki = salinan(tag.judhul)
+    artis_saiki = salinan(tag.artis)
+    sampul_aksara = aksara_kapisan(tag.judhul)
+    iki sampul = logika.waca_sampul(daftar[indeks])
+    yen sampul.ana:
+        sampul_info = "Sampul ana ing tag lagu (" + sampul.jinis + ", " + dadi_tulisan(sampul.ukuran / 1024) + " KB), nanging renderer durung bisa nampilake gambar JPEG/PNG; sing katon placeholder."
+    liyane:
+        sampul_info = "Ora ana sampul ing tag lagu; sing katon placeholder."
+    muat_lirik(indeks)
+    durasi_ms = 0
+    yen media.kasedhiya():
+        iki suwene = media.suwene(daftar[indeks])
+        yen suwene > 0.0:
+            durasi_ms = dadi_utuh(suwene * 1000.0)
+
+# ---------- pemutaran ----------
+
+upomo mandhegake_proses():
+    yen proses_putar > 0:
+        sistem.pateni_latar(proses_putar)
+        sistem.busak_latar(proses_putar)
+        proses_putar = 0
+
+# Mulai pemutar dari posisi tertentu. Mengembalikan benar bila
+# proses latar berhasil dimulai.
+upomo miwiti_pemutar(posisi_ms: utuh) -> bolean:
+    yen indeks_saiki < 0 utawa indeks_saiki >= dawa(daftar):
+        mbalekake salah
+    yen pemutar == "":
+        pemutar = golek_pemutar()
+    yen pemutar == "":
+        atur_galat(pesen_tanpa_pemutar())
+        mbalekake salah
+    mandhegake_proses()
+    iki arg: dhaptar<tulisan> = []
+    yen pemutar == "mpv":
+        arg = logika.arg_mpv(daftar[indeks_saiki], posisi_ms, volume)
+    liyane:
+        arg = logika.arg_ffplay(daftar[indeks_saiki], posisi_ms, volume)
+    # Batas waktu latar paling lama satu jam per lagu.
+    iki id = sistem.lakokake_latar(pemutar, arg, "", "", 3600, 65536)
+    yen id <= 0:
+        atur_galat("Pemutar " + pemutar + " ora bisa dilakokake. Priksa maneh pasangane, banjur coba maneh.")
+        mbalekake salah
+    proses_putar = id
+    posisi_dasar_ms = posisi_ms
+    wiwit_epoch_ms = epoch_ms()
+    lagi_putar = bener
+    lagi_jeda = salah
+    mbalekake bener
+
+upomo putar_indeks(indeks: utuh):
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        atur_galat("Pilih lagu dhisik ing daftar putar.")
+        mbalekake
+    indeks_saiki = indeks
+    kapilih = indeks
+    tampil_lagu(indeks)
+    posisi_dasar_ms = 0
+    lirik_aktif_saiki = -2
+    yen miwiti_pemutar(0):
+        atur_status("Muter: " + judhul_saiki)
+
+upomo putar_jeda_aksi():
+    yen lagi_putar:
+        # Jeda: hentikan pemutar, posisi disimpan untuk lanjut.
+        posisi_dasar_ms = posisi_saiki_ms()
+        mandhegake_proses()
+        lagi_putar = salah
+        lagi_jeda = bener
+        atur_status("Jeda ing " + logika.format_wektu(posisi_dasar_ms) + ". Pencet Putar kanggo nerusake.")
+        mbalekake
+    yen lagi_jeda lan indeks_saiki >= 0:
+        yen miwiti_pemutar(posisi_dasar_ms):
+            atur_status("Nerusake: " + judhul_saiki)
+        mbalekake
+    putar_indeks(kapilih)
+
+upomo mandheg_aksi():
+    mandhegake_proses()
+    lagi_putar = salah
+    lagi_jeda = salah
+    posisi_dasar_ms = 0
+    lirik_aktif_saiki = -2
+    atur_status("Mandheg.")
+
+upomo sabanjure_aksi():
+    yen dawa(daftar) == 0:
+        atur_galat("Durung ana lagu ing daftar putar.")
+        mbalekake
+    iki sabanjure = indeks_saiki + 1
+    yen sabanjure >= dawa(daftar):
+        sabanjure = 0
+    putar_indeks(sabanjure)
+
+upomo sadurunge_aksi():
+    yen dawa(daftar) == 0:
+        atur_galat("Durung ana lagu ing daftar putar.")
+        mbalekake
+    # Sudah jalan lebih dari tiga detik: ulangi lagu ini dulu.
+    yen posisi_saiki_ms() > 3000 lan indeks_saiki >= 0:
+        putar_indeks(indeks_saiki)
+        mbalekake
+    iki sadurunge = indeks_saiki - 1
+    yen sadurunge < 0:
+        sadurunge = dawa(daftar) - 1
+    putar_indeks(sadurunge)
+
+# Lompat ke posisi: pemutar dimulai ulang dari posisi baru.
+upomo geser_posisi(posisi_ms: utuh):
+    yen indeks_saiki < 0:
+        atur_galat("Pilih lan putar lagu dhisik, banjur posisine bisa dilompati.")
+        mbalekake
+    iki tujuan = posisi_ms
+    yen tujuan < 0:
+        tujuan = 0
+    yen durasi_ms > 0 lan tujuan > durasi_ms - 500:
+        tujuan = durasi_ms - 500
+    yen lagi_putar:
+        yen miwiti_pemutar(tujuan):
+            atur_status("Lompat menyang " + logika.format_wektu(tujuan) + ".")
+    liyane:
+        posisi_dasar_ms = tujuan
+        lirik_aktif_saiki = -2
+        atur_status("Posisi " + logika.format_wektu(tujuan) + ". Pencet Putar kanggo miwiti saka kene.")
+
+# ---------- balasan JSON ke renderer ----------
+
+upomo isi_tulisan_json(v: &json, kunci: tulisan) -> tulisan:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_tulisan(x):
+                Ana(s): mbalekake s
+                OraAna: mbalekake ""
+        OraAna: mbalekake ""
+
+# Baca satu isian dari muatan JSON klik renderer. Sengaja tidak
+# memakai trapan.isi_tulisan (API trapan lama) supaya aplikasi
+# raster ini tidak menarik runtime WebKit/WebView2 sama sekali.
+upomo isi_muatan(muatan: &tulisan, kunci: tulisan) -> tulisan:
+    cocogake data.json_urai(salinan(*muatan)):
+        Kasil(v): mbalekake isi_tulisan_json(&v, kunci)
+        Kliru(e):
+            iki _e = e
+            mbalekake ""
+
+upomo teks_json() -> tulisan:
+    iki judhul = judhul_saiki
+    yen judhul == "":
+        judhul = "Durung ana lagu kapilih"
+    iki artis = artis_saiki
+    yen artis == "":
+        yen kapilih >= 0 lan kapilih < dawa(daftar):
+            artis = logika.jeneng_berkas(daftar[kapilih])
+        liyane:
+            artis = "Bukak folder lagu, banjur klik lagune."
+    iki durasi_teks = "--:--"
+    yen durasi_ms > 0:
+        durasi_teks = logika.format_wektu(durasi_ms)
+    iki tombol_putar = "▶"
+    yen lagi_putar:
+        tombol_putar = "||"
+    iki pemutar_teks = "Pemutar: " + pemutar
+    yen pemutar == "":
+        pemutar_teks = "ffplay/mpv ora ketemu"
+    mbalekake "\"teks\":{\"judhul-lagu\":\"" + json_lolos(judhul) + "\",\"artis-lagu\":\"" + json_lolos(artis) + "\",\"sampul-aksara\":\"" + json_lolos(sampul_aksara) + "\",\"sampul-info\":\"" + json_lolos(sampul_info) + "\",\"cacah-lagu\":\"" + dadi_tulisan(dawa(daftar)) + " lagu\",\"wektu-posisi\":\"" + logika.format_wektu(posisi_saiki_ms()) + "\",\"wektu-durasi\":\"" + durasi_teks + "\",\"volume-angka\":\"" + dadi_tulisan(volume) + "\",\"status\":\"" + json_lolos(status_teks) + "\",\"pemutar-kahanan\":\"" + json_lolos(pemutar_teks) + "\",\"tombol-putar\":\"" + tombol_putar + "\",\"jelajah-dalan\":\"" + json_lolos(folder_jelajah) + "\"}"
+
+upomo daftar_json() -> tulisan:
+    iki larik = ""
+    iki i = 0
+    nalika i < dawa(daftar_teks):
+        yen i > 0:
+            larik = larik + ","
+        iki kelas = ""
+        yen i == indeks_saiki:
+            kelas = ",\"kelas\":\"aktif\""
+        larik = larik + "{\"teks\":\"" + json_lolos(daftar_teks[i]) + "\",\"prentah\":\"pilih_lagu\",\"data\":\"" + dadi_tulisan(i) + "\"" + kelas + "}"
+        i = i + 1
+    iki gulung = 0
+    yen kapilih > 8:
+        gulung = kapilih - 8
+    mbalekake "\"daftar\":{\"larik\":[" + larik + "],\"kapilih\":" + dadi_tulisan(kapilih) + ",\"gulung\":" + dadi_tulisan(gulung) + "}"
+
+upomo lirik_json() -> tulisan:
+    iki baris = logika.urai_lrc(lirik_teks)
+    iki aktif = logika.lirik_aktif(baris, posisi_saiki_ms())
+    iki larik = ""
+    iki i = 0
+    nalika i < dawa(baris):
+        yen i > 0:
+            larik = larik + ","
+        iki kelas = ""
+        yen i == aktif:
+            kelas = ",\"kelas\":\"aktif\""
+        iki teks = baris[i].teks
+        yen teks == "":
+            teks = "♪"
+        larik = larik + "{\"teks\":\"" + json_lolos(teks) + "\",\"prentah\":\"lirik_lompat\",\"data\":\"" + dadi_tulisan(baris[i].wektu_ms) + "\"" + kelas + "}"
+        i = i + 1
+    iki gulung = 0
+    yen aktif > 3:
+        gulung = aktif - 3
+    mbalekake "\"lirik\":{\"larik\":[" + larik + "],\"kapilih\":" + dadi_tulisan(aktif) + ",\"gulung\":" + dadi_tulisan(gulung) + "}"
+
+# Kelas urip segmen posisi dan volume. Copot diterapkan
+# renderer sebelum tambah, jadi kedua peta boleh menyebut
+# segmen yang sama pada balasan yang sama.
+upomo segmen_json() -> tulisan:
+    iki urip = logika.segmen_urip(posisi_saiki_ms(), cacah_segmen_posisi, durasi_ms)
+    iki urip_volume = volume * cacah_segmen_volume / 100
+    segmen_urip_pungkasan = urip
+    volume_urip_pungkasan = urip_volume
+    iki tambah_kelas = ""
+    iki copot_kelas = ""
+    iki i = 0
+    nalika i < cacah_segmen_posisi:
+        yen i < urip:
+            yen tambah_kelas != "":
+                tambah_kelas = tambah_kelas + ","
+            tambah_kelas = tambah_kelas + "\"seg-" + dadi_tulisan(i) + "\":\"urip\""
+        liyane:
+            yen copot_kelas != "":
+                copot_kelas = copot_kelas + ","
+            copot_kelas = copot_kelas + "\"seg-" + dadi_tulisan(i) + "\":\"urip\""
+        i = i + 1
+    i = 0
+    nalika i < cacah_segmen_volume:
+        yen i < urip_volume:
+            yen tambah_kelas != "":
+                tambah_kelas = tambah_kelas + ","
+            tambah_kelas = tambah_kelas + "\"vol-" + dadi_tulisan(i) + "\":\"urip\""
+        liyane:
+            yen copot_kelas != "":
+                copot_kelas = copot_kelas + ","
+            copot_kelas = copot_kelas + "\"vol-" + dadi_tulisan(i) + "\":\"urip\""
+        i = i + 1
+    yen status_galat:
+        yen tambah_kelas != "":
+            tambah_kelas = tambah_kelas + ","
+        tambah_kelas = tambah_kelas + "\"status\":\"galat\""
+    liyane:
+        yen copot_kelas != "":
+            copot_kelas = copot_kelas + ","
+        copot_kelas = copot_kelas + "\"status\":\"galat\""
+    mbalekake "\"kelas_tambah\":{" + tambah_kelas + "},\"kelas_copot\":{" + copot_kelas + "}"
+
+# Balasan lengkap. Tambahan adalah anggota JSON lain yang
+# sudah berbentuk "\"kunci\":{...}" atau kosong, misalnya
+# modal dan nilai isian.
+upomo balasan(tambahan: tulisan) -> tulisan:
+    iki weton = "{" + teks_json() + ",\"dhaptar\":{" + daftar_json() + "," + lirik_json() + "}," + segmen_json()
+    yen tambahan != "":
+        weton = weton + "," + tambahan
+    mbalekake weton + "}"
+
+upomo balasan_nilai_dalan(tambahan: tulisan) -> tulisan:
+    iki nilai = "\"nilai\":{\"isian-dalan\":\"" + json_lolos(folder_saiki) + "\"}"
+    yen tambahan != "":
+        nilai = nilai + "," + tambahan
+    mbalekake balasan(nilai)
+
+# ---------- jelajah folder ----------
+
+upomo omah_panganggo() -> tulisan:
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        mbalekake omah
+    iki profil = sakubeng("USERPROFILE")
+    yen profil != "":
+        mbalekake profil
+    mbalekake "/"
+
+upomo jelajah_json() -> tulisan:
+    iki isi = sistem.isi_wadhah(folder_jelajah)
+    iki larik = ""
+    iki i = 0
+    nalika i < dawa(isi):
+        iki jeneng = isi[i]
+        iki iku_folder = dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) == 47
+        yen iku_folder utawa logika.iku_audio(jeneng):
+            iki resik = jeneng
+            yen iku_folder:
+                resik = potong_tulisan(jeneng, 0, dawa(jeneng) - 1)
+            iki dalan = logika.gabung_dalan(folder_jelajah, resik)
+            iki ikon = "berkas"
+            yen iku_folder:
+                ikon = "wadhah"
+            yen larik != "":
+                larik = larik + ","
+            larik = larik + "{\"teks\":\"" + json_lolos(resik) + "\",\"ikon\":\"" + ikon + "\",\"prentah\":\"jelajah_pilih\",\"data\":\"" + json_lolos(dalan) + "\"}"
+        i = i + 1
+    mbalekake "\"jelajah\":{\"larik\":[" + larik + "],\"kapilih\":-1,\"gulung\":0}"
+
+upomo balasan_jelajah(tambahan: tulisan) -> tulisan:
+    iki weton = "{" + teks_json() + ",\"dhaptar\":{" + daftar_json() + "," + lirik_json() + "," + jelajah_json() + "}," + segmen_json()
+    yen tambahan != "":
+        weton = weton + "," + tambahan
+    mbalekake weton + "}"
+
+# ---------- pangolah perintah ----------
+
+# Awalan ~/ pada jalur yang diketik diganti folder rumah.
+upomo jembarake_dalan(dalan: &tulisan) -> tulisan:
+    iki resik = logika.rapikan(dalan)
+    yen dawa(resik) >= 2 lan potong_tulisan(resik, 0, 2) == "~/":
+        mbalekake omah_panganggo() + potong_tulisan(resik, 1, dawa(resik))
+    yen resik == "~":
+        mbalekake omah_panganggo()
+    mbalekake resik
+
+upomo bukak_dalan(dalan: &tulisan):
+    iki tujuan = jembarake_dalan(dalan)
+    yen tujuan == "":
+        atur_galat("Tulis dalan folder utawa berkas lagu dhisik, utawa pencet tombol jelajah ing sisih Bukak.")
+        mbalekake
+    yen sistem.jinising_dalan(tujuan) == "wadhah":
+        mandheg_aksi()
+        indeks_saiki = -1
+        muat_folder(tujuan, "")
+        yen kapilih >= 0:
+            tampil_lagu(kapilih)
+            atur_status(dadi_tulisan(dawa(daftar)) + " lagu ing folder iki. Klik lagu kanggo muter.")
+        liyane:
+            tampil_lagu(-1)
+            atur_galat("Ora ana berkas lagu ing folder iki. Pilih folder sing ana MP3, WAV, OGG, FLAC, M4A, AAC, utawa Opus-e.")
+        mbalekake
+    yen berkas_ana(tujuan) lan logika.iku_audio(logika.jeneng_berkas(tujuan)):
+        mandheg_aksi()
+        indeks_saiki = -1
+        muat_folder(logika.folder_saka(tujuan), tujuan)
+        yen kapilih >= 0:
+            putar_indeks(kapilih)
+        mbalekake
+    atur_galat("Dalan ora ketemu utawa dudu berkas lagu: " + tujuan)
+
+upomo pangolah_bukak(muatan: tulisan) -> tulisan:
+    bukak_dalan(isi_muatan(&muatan, "dalan"))
+    mbalekake balasan_nilai_dalan("")
+
+upomo pangolah_pilih_lagu(muatan: tulisan) -> tulisan:
+    iki indeks = logika.urai_utuh(isi_muatan(&muatan, "_data"))
+    yen indeks < 0:
+        indeks = logika.urai_utuh(isi_muatan(&muatan, "_indeks"))
+    putar_indeks(indeks)
+    mbalekake balasan("")
+
+upomo pangolah_putar_jeda(muatan: tulisan) -> tulisan:
+    putar_jeda_aksi()
+    mbalekake balasan("")
+
+upomo pangolah_mandheg(muatan: tulisan) -> tulisan:
+    mandheg_aksi()
+    mbalekake balasan("")
+
+upomo pangolah_sabanjure(muatan: tulisan) -> tulisan:
+    sabanjure_aksi()
+    mbalekake balasan("")
+
+upomo pangolah_sadurunge(muatan: tulisan) -> tulisan:
+    sadurunge_aksi()
+    mbalekake balasan("")
+
+# Nomor segmen dari id sumber, misalnya seg-17 menjadi 17.
+upomo nomer_segmen(sumber: &tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(sumber):
+        yen aksara(sumber, i) == 45:
+            mbalekake logika.urai_utuh(potong_tulisan(sumber, i + 1, dawa(sumber)))
+        i = i + 1
+    mbalekake -1
+
+upomo pangolah_lompat(muatan: tulisan) -> tulisan:
+    iki segmen = nomer_segmen(isi_muatan(&muatan, "_sumber"))
+    yen durasi_ms <= 0:
+        atur_galat("Durasi lagu durung dingerteni, mula posisine durung bisa dilompati. Durasi diwaca nganggo ffprobe saka paket ffmpeg.")
+        mbalekake balasan("")
+    geser_posisi(logika.posisi_saka_segmen(segmen, cacah_segmen_posisi, durasi_ms))
+    mbalekake balasan("")
+
+upomo pangolah_volume(muatan: tulisan) -> tulisan:
+    iki segmen = nomer_segmen(isi_muatan(&muatan, "_sumber"))
+    volume = logika.volume_saka_segmen(segmen, cacah_segmen_volume)
+    yen lagi_putar:
+        yen miwiti_pemutar(posisi_saiki_ms()):
+            atur_status("Volume " + dadi_tulisan(volume) + ".")
+    liyane:
+        atur_status("Volume " + dadi_tulisan(volume) + ".")
+    mbalekake balasan("")
+
+upomo pangolah_lirik_lompat(muatan: tulisan) -> tulisan:
+    iki tujuan = logika.urai_utuh(isi_muatan(&muatan, "_data"))
+    yen tujuan >= 0:
+        geser_posisi(tujuan)
+    mbalekake balasan("")
+
+upomo pangolah_jelajah_bukak(muatan: tulisan) -> tulisan:
+    yen folder_jelajah == "" utawa sistem.jinising_dalan(folder_jelajah) != "wadhah":
+        yen folder_saiki != "":
+            folder_jelajah = salinan(folder_saiki)
+        liyane:
+            folder_jelajah = omah_panganggo()
+    mbalekake balasan_jelajah("\"modal\":{\"modal-jelajah\":\"bener\"}")
+
+upomo pangolah_jelajah_pilih(muatan: tulisan) -> tulisan:
+    iki dalan = isi_muatan(&muatan, "_data")
+    yen sistem.jinising_dalan(dalan) == "wadhah":
+        folder_jelajah = salinan(dalan)
+        mbalekake balasan_jelajah("")
+    yen berkas_ana(dalan) lan logika.iku_audio(logika.jeneng_berkas(dalan)):
+        bukak_dalan(dalan)
+        mbalekake balasan_nilai_dalan("\"modal\":{\"modal-jelajah\":\"ora\"}")
+    atur_galat("Berkas iku dudu lagu: " + dalan)
+    mbalekake balasan_jelajah("")
+
+upomo pangolah_jelajah_munggah(muatan: tulisan) -> tulisan:
+    iki induk = logika.folder_saka(folder_jelajah)
+    yen induk != "" lan induk != folder_jelajah:
+        folder_jelajah = induk
+    mbalekake balasan_jelajah("")
+
+upomo pangolah_jelajah_bukak_folder(muatan: tulisan) -> tulisan:
+    bukak_dalan(folder_jelajah)
+    mbalekake balasan_nilai_dalan("\"modal\":{\"modal-jelajah\":\"ora\"}")
+
+upomo pangolah_jelajah_tutup(muatan: tulisan) -> tulisan:
+    mbalekake balasan("\"modal\":{\"modal-jelajah\":\"ora\"}")
+
+upomo indeks_lirik() -> utuh:
+    yen indeks_saiki >= 0:
+        mbalekake indeks_saiki
+    mbalekake kapilih
+
+upomo pangolah_sunting_lirik(muatan: tulisan) -> tulisan:
+    iki indeks = indeks_lirik()
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        atur_galat("Pilih lagu dhisik, banjur lirike bisa disunting.")
+        mbalekake balasan("")
+    yen indeks != indeks_saiki:
+        tampil_lagu(indeks)
+    iki isi = logika.lirik_dadi_teks(logika.urai_lrc(lirik_teks))
+    yen isi == "":
+        isi = "[00:00.00] \n"
+    mbalekake balasan("\"nilai\":{\"papan-lirik\":\"" + json_lolos(isi) + "\"},\"modal\":{\"modal-lirik\":\"bener\"}")
+
+upomo pangolah_simpen_lirik(muatan: tulisan) -> tulisan:
+    iki indeks = indeks_lirik()
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        atur_galat("Pilih lagu dhisik, banjur lirik bisa disimpen ing sisih lagune.")
+        mbalekake balasan("\"modal\":{\"modal-lirik\":\"ora\"}")
+    iki teks = isi_muatan(&muatan, "papan_lirik")
+    iki baris = logika.urai_lrc(teks)
+    yen dawa(baris) == 0:
+        atur_galat("Lirik durung ana cap wektune. Saben baris kudu diawali cap kaya [00:12.50] banjur isine lirik.")
+        mbalekake balasan("")
+    iki tag = logika.waca_tag(daftar[indeks])
+    iki dalan = logika.dalan_lrc(daftar[indeks])
+    yen nulis_berkas(dalan, logika.format_lrc(baris, tag.judhul, tag.artis)):
+        lirik_teks = waca_berkas(dalan)
+        lirik_aktif_saiki = -2
+        atur_status("Lirik kasimpen ing " + logika.jeneng_berkas(dalan) + " (" + dadi_tulisan(dawa(baris)) + " baris).")
+        iki berkas_saiki = daftar[indeks]
+        muat_folder(folder_saiki, berkas_saiki)
+        kapilih = indeks
+        mbalekake balasan("\"modal\":{\"modal-lirik\":\"ora\"}")
+    atur_galat("Lirik ora bisa disimpen ing " + dalan + ". Priksa idin nulis folder kasebut.")
+    mbalekake balasan("")
+
+upomo pangolah_lirik_tutup(muatan: tulisan) -> tulisan:
+    mbalekake balasan("\"modal\":{\"modal-lirik\":\"ora\"}")
+
+# ---------- detak berkala ----------
+
+# Timer 250 ms: perbarui waktu, segmen posisi, dan sorotan
+# lirik; periksa pemutar selesai untuk lanjut otomatis.
+# Balasan kecil saja supaya CPU diam tetap rendah.
+upomo pangolah_detak(muatan: tulisan) -> tulisan:
+    # Ctrl-C dari terminal: hentikan pemutar lalu tutup
+    # jendela rapi, jangan tinggalkan ffplay yatim.
+    yen sistem.sinyal_int_ana():
+        mandhegake_proses()
+        iki _tutup = trapan.tutup_raster()
+        mbalekake "{}"
+    yen proses_putar > 0:
+        iki kahanan = sistem.priksa_latar(proses_putar)
+        yen kahanan != -3:
+            # Pemutar berhenti: lagu selesai atau gagal.
+            sistem.busak_latar(proses_putar)
+            proses_putar = 0
+            iki posisi = posisi_saiki_ms()
+            lagi_putar = salah
+            lagi_jeda = salah
+            yen durasi_ms > 0 lan posisi >= durasi_ms - 2000:
+                yen indeks_saiki + 1 < dawa(daftar):
+                    putar_indeks(indeks_saiki + 1)
+                liyane:
+                    posisi_dasar_ms = 0
+                    lirik_aktif_saiki = -2
+                    atur_status("Daftar putar rampung.")
+            liyane:
+                posisi_dasar_ms = posisi
+                atur_galat("Pemutar mandheg. Pencet Putar kanggo nyoba maneh, utawa pilih lagu liya.")
+            mbalekake balasan("")
+    iki posisi_saiki = posisi_saiki_ms()
+    iki urip = logika.segmen_urip(posisi_saiki, cacah_segmen_posisi, durasi_ms)
+    iki baris = logika.urai_lrc(lirik_teks)
+    iki aktif = logika.lirik_aktif(baris, posisi_saiki)
+    yen ora lagi_putar lan urip == segmen_urip_pungkasan lan aktif == lirik_aktif_saiki:
+        mbalekake "{}"
+    iki weton = "{" + teks_json()
+    yen urip != segmen_urip_pungkasan:
+        weton = weton + "," + segmen_json()
+    yen aktif != lirik_aktif_saiki:
+        lirik_aktif_saiki = aktif
+        weton = weton + ",\"dhaptar\":{" + lirik_json() + "}"
+    mbalekake weton + "}"
+
+upomo pangolah_kait_tutup(muatan: tulisan) -> tulisan:
+    mandhegake_proses()
+    mbalekake "{}"
+
+# ---------- mode terminal ----------
+
+upomo cetak_bantuan():
+    nulis "Pemutar Musik Jowo — pemutar lagu lan lirik .lrc"
+    nulis "Pakai: pemutar-musik-jowo [folder-atau-berkas-lagu]"
+    nulis "       pemutar-musik-jowo --putar <berkas-lagu>"
+    nulis "       pemutar-musik-jowo --daftar <folder>"
+    nulis "       pemutar-musik-jowo --uji-diri <folder-uji>"
+
+upomo gagal(pesen: tulisan):
+    nulis_galat("Galat: " + pesen)
+    metu(1)
+
+# ---------- alur utama ----------
+
+wadah dalan_awal: tulisan = ""
+wadah putar_awal: bolean = salah
+
+yen cacah_argumen() >= 1 lan (argumen(0) == "--bantuan" utawa argumen(0) == "-h" utawa argumen(0) == "--help"):
+    cetak_bantuan()
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--versi":
+    nulis "Pemutar Musik Jowo 0.45.2 (Jowo v0.45.2)"
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--uji-diri":
+    iki folder_uji = "uji-diri-pemutar-musik-jowo"
+    yen cacah_argumen() >= 2:
+        folder_uji = argumen(1)
+    cocogake sistem.gawe_wadhah(folder_uji):
+        Kasil(ok): folder_uji = folder_uji
+        Kliru(e): nulis_galat("Galat folder uji: " + e)
+    metu(logika.uji_diri(folder_uji))
+yen cacah_argumen() >= 1 lan argumen(0) == "--daftar":
+    yen cacah_argumen() < 2:
+        nulis_galat("Galat: --daftar butuh folder. Tuladha: pemutar-musik-jowo --daftar ~/Musik")
+        metu(2)
+    iki daftar_terminal = logika.saring_daftar_putar(sistem.isi_wadhah(argumen(1)), argumen(1))
+    iki i_terminal = 0
+    nalika i_terminal < dawa(daftar_terminal):
+        iki tag_terminal = logika.waca_tag(daftar_terminal[i_terminal])
+        nulis dadi_tulisan(i_terminal + 1) + ". " + tag_terminal.judhul + " — " + tag_terminal.artis + " (" + logika.jeneng_berkas(daftar_terminal[i_terminal]) + ")"
+        i_terminal = i_terminal + 1
+    nulis "Gunggung: " + dadi_tulisan(dawa(daftar_terminal)) + " lagu"
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--putar":
+    yen cacah_argumen() < 2:
+        nulis_galat("Galat: --putar butuh berkas lagu. Tuladha: pemutar-musik-jowo --putar lagu.mp3")
+        metu(2)
+    dalan_awal = argumen(1)
+    putar_awal = bener
+liyane:
+    yen cacah_argumen() >= 1:
+        yen potong_tulisan(argumen(0), 0, 2) == "--":
+            nulis_galat("Argumen ora dikenal: " + argumen(0) + ". Jalanake --bantuan kanggo katrangan.")
+            metu(2)
+        dalan_awal = argumen(0)
+
+pemutar = golek_pemutar()
+yen pemutar == "":
+    atur_galat(pesen_tanpa_pemutar())
+liyane:
+    atur_status("Pemutar: " + pemutar + ". Bukak folder lagu utawa klik lagu kanggo miwiti.")
+
+yen dalan_awal != "":
+    iki tujuan_awal = jembarake_dalan(dalan_awal)
+    yen sistem.jinising_dalan(tujuan_awal) == "wadhah":
+        muat_folder(tujuan_awal, "")
+        yen kapilih >= 0:
+            tampil_lagu(kapilih)
+            atur_status(dadi_tulisan(dawa(daftar)) + " lagu ing folder iki. Klik lagu kanggo muter.")
+        liyane:
+            atur_galat("Ora ana berkas lagu ing folder iki: " + tujuan_awal)
+    liyane:
+        yen berkas_ana(tujuan_awal) lan logika.iku_audio(logika.jeneng_berkas(tujuan_awal)):
+            muat_folder(logika.folder_saka(tujuan_awal), tujuan_awal)
+            yen kapilih >= 0:
+                yen putar_awal:
+                    putar_indeks(kapilih)
+                liyane:
+                    tampil_lagu(kapilih)
+                    atur_status("Kapilih: " + judhul_saiki + ". Pencet Putar kanggo muter.")
+        liyane:
+            atur_galat("Dalan ora ketemu utawa dudu berkas lagu: " + tujuan_awal)
+
+# Urutan wajib: cari folder aset tampilan, buat jendela
+# raster, daftarkan perintah (allowlist), timer, dan kait
+# tutup, kirim isi awal, lalu mlaku_raster. Kegagalan awal
+# ditulis ke stderr lalu program berhenti dengan kode 1;
+# program tidak hilang diam-diam.
+cocogake dalan_gawan("tampilan/index.html"):
+    Kliru(e):
+        gagal("Pemutar Musik Jowo belum bisa dibuka: berkas tampilan (tampilan/index.html dan tampilan/gaya.css) tidak ditemukan. Folder tampilan harus tetap bersama program ini; jangan memindahkan binari-nya saja. Detail teknis: " + e)
+    Kasil(dalan_aset):
+        yen ora trapan.jendela_raster("pemutar-musik", "Pemutar Musik Jowo", logika.folder_saka(dalan_aset), 1180, 720):
+            gagal("Pemutar Musik Jowo belum bisa dibuka: jendela raster tidak bisa dibuat. Periksa layar/desktop berjalan (Linux X11/Wayland, Windows Win32) dan folder tampilan berisi index.html + gaya.css. Detail teknis: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "bukak", pangolah_bukak):
+            gagal("perintah bukak tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "pilih_lagu", pangolah_pilih_lagu):
+            gagal("perintah pilih_lagu tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "putar_jeda", pangolah_putar_jeda):
+            gagal("perintah putar_jeda tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "mandheg", pangolah_mandheg):
+            gagal("perintah mandheg tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "sabanjure", pangolah_sabanjure):
+            gagal("perintah sabanjure tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "sadurunge", pangolah_sadurunge):
+            gagal("perintah sadurunge tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "lompat", pangolah_lompat):
+            gagal("perintah lompat tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "volume", pangolah_volume):
+            gagal("perintah volume tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "lirik_lompat", pangolah_lirik_lompat):
+            gagal("perintah lirik_lompat tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "jelajah_bukak", pangolah_jelajah_bukak):
+            gagal("perintah jelajah_bukak tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "jelajah_pilih", pangolah_jelajah_pilih):
+            gagal("perintah jelajah_pilih tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "jelajah_munggah", pangolah_jelajah_munggah):
+            gagal("perintah jelajah_munggah tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "jelajah_bukak_folder", pangolah_jelajah_bukak_folder):
+            gagal("perintah jelajah_bukak_folder tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "jelajah_tutup", pangolah_jelajah_tutup):
+            gagal("perintah jelajah_tutup tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "sunting_lirik", pangolah_sunting_lirik):
+            gagal("perintah sunting_lirik tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "simpen_lirik", pangolah_simpen_lirik):
+            gagal("perintah simpen_lirik tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "lirik_tutup", pangolah_lirik_tutup):
+            gagal("perintah lirik_tutup tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_timer_raster("pemutar-musik", "detak", 250, pangolah_detak):
+            gagal("timer detak tidak bisa didaftarkan: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_kait_tutup_raster("pemutar-musik", pangolah_kait_tutup):
+            gagal("kait tutup tidak bisa didaftarkan: " + trapan.galat_raster())
+        # Isi awal; renderer mengantrekannya dan menerapkannya
+        # pada bingkai pertama mlaku_raster.
+        sistem.sinyal_int_pasang()
+        yen ora trapan.kirim_kadadeyan_raster("pemutar-musik", "kahanan", balasan_nilai_dalan("")):
+            gagal("isi awal tidak bisa dikirim ke renderer: " + trapan.galat_raster())
+        yen ora trapan.mlaku_raster():
+            mandhegake_proses()
+            gagal("Pemutar Musik Jowo berhenti: putaran jendela raster gagal berjalan. Detail teknis: " + trapan.galat_raster())
+        mandhegake_proses()
