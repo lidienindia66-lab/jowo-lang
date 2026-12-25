@@ -1,0 +1,2025 @@
+# logika — inti Kasir Jowo Windows v1.1.2 (tanpa GUI).
+# v1.1.2 hanya patch tata letak di utama.jowo (kartu produk,
+# formulir Stok, Pengaturan);
+# logika dan format data sama dengan v1.1.0.
+#
+# v1.1.0: rupa mengikuti kasir Linux (sidebar, kartu produk,
+# keranjang slot) dan celah audit ditutup di sini: terlaris dasbor,
+# stok menipis terurut, kategori hilang, rapikan keranjang
+# nonaktif/stok, metode tertahan, nominal cepat, cari penjualan,
+# laporan metode berjumlah+proporsi, CSV urut nama + BOM +
+# anti-formula, validasi data ganda/yatim/waktu, kunci satu proses.
+# Data kasir.json v1.0.0 tetap kompatibel: versi data tetap 1,
+# kolom "metode" pada tertahan baru di v1.1.0 dan boleh tidak ada
+# di berkas lama (dianggap Tunai); berkas v1.1.0 yang dibuka
+# v1.0.0 mengabaikan kolom itu karena urai lama tidak menolak
+# kolom tak dikenal.
+#
+# Semua logika kasir dan penyimpanan ada di berkas ini supaya bisa
+# diuji tanpa jendela (mode --uji-diri di utama.jowo). Antarmuka
+# (utama.jowo) hanya menampilkan dan meneruskan perintah ke sini.
+#
+# Data: satu dokumen JSON (kasir.json) di folder data-kasir-jowo di
+# samping .exe. Tidak ada SQLite (layanan tidak jalan di Windows),
+# tidak ada internet. Setiap operasi menerima salinan State,
+# memvalidasi semuanya dulu, lalu mengembalikan State baru; pemanggil
+# menyimpan State baru itu secara atomik (nulis_berkas: berkas
+# sementara + fsync + rename) dan hanya mengganti state tampil bila
+# simpan berhasil. Jadi tidak ada perubahan separuh jalan, setara
+# transaksi SQLite di kasir Linux.
+#
+# Cadangan: sebelum berkas utama diganti, isi utama lama yang masih
+# sah ditulis ke kasir.json.bak. Bila berkas utama rusak tetapi .bak
+# sah, data dipulihkan dari .bak dan berkas utama ditulis ulang.
+# Bila keduanya rusak, aplikasi menolak jalan dan tidak menimpa apa
+# pun, supaya data masih bisa diselamatkan manual.
+#
+# Uang utuh rupiah (tanpa sen). Batas anti-overflow sama dengan kasir
+# Linux: modal/harga maks Rp1 miliar, stok/batas maks 1.000.000,
+# keranjang maks 200 barang berbeda dan 100.000 per barang, uang
+# diterima maks Rp1.000.000.000.000.000.
+nganggo data
+nganggo sistem
+
+wangun Barang:
+    id: utuh
+    nama: tulisan
+    sku: tulisan
+    barcode: tulisan
+    kategori: tulisan
+    satuan: tulisan
+    modal: utuh
+    harga: utuh
+    stok: utuh
+    batas: utuh
+    aktif: utuh
+
+wangun ItemJual:
+    barang_id: utuh
+    nama: tulisan
+    sku: tulisan
+    harga: utuh
+    modal: utuh
+    jumlah: utuh
+    total: utuh
+
+wangun Penjualan:
+    id: utuh
+    nomor: tulisan
+    waktu: tulisan
+    pelanggan: tulisan
+    metode: tulisan
+    subtotal: utuh
+    diskon: utuh
+    total: utuh
+    diterima: utuh
+    kembalian: utuh
+    status: tulisan
+    items: dhaptar<ItemJual>
+
+wangun Gerakan:
+    id: utuh
+    waktu: tulisan
+    barang_id: utuh
+    nama: tulisan
+    jenis: tulisan
+    jumlah: utuh
+    stok_akhir: utuh
+    catatan: tulisan
+
+wangun ItemTahan:
+    barang_id: utuh
+    jumlah: utuh
+
+wangun Tertahan:
+    id: utuh
+    waktu: tulisan
+    nama: tulisan
+    pelanggan: tulisan
+    diskon: utuh
+    metode: tulisan
+    isi: dhaptar<ItemTahan>
+
+wangun State:
+    versi: utuh
+    toko: tulisan
+    barang: dhaptar<Barang>
+    penjualan: dhaptar<Penjualan>
+    gerakan: dhaptar<Gerakan>
+    tertahan: dhaptar<Tertahan>
+    id_barang_berikut: utuh
+    id_jual_berikut: utuh
+    id_gerakan_berikut: utuh
+    id_tahan_berikut: utuh
+
+# Hasil satu operasi: State baru + pesan untuk pengguna + id struk
+# (0 bila operasi tidak menghasilkan struk).
+wangun Hasil:
+    state: State
+    pesan: tulisan
+    struk_id: utuh
+
+wangun BarisLaris:
+    nama: tulisan
+    sku: tulisan
+    jumlah: utuh
+    omzet: utuh
+
+wangun Laporan:
+    periode: tulisan
+    omzet: utuh
+    transaksi: utuh
+    laba: utuh
+    rata_rata: utuh
+    tunai: utuh
+    qris: utuh
+    transfer: utuh
+    tunai_cacah: utuh
+    qris_cacah: utuh
+    transfer_cacah: utuh
+    terlaris: dhaptar<BarisLaris>
+    menipis: dhaptar<utuh>
+
+# Hasil merapikan keranjang tampil terhadap data terbaru: barang
+# hilang/nonaktif/stok habis dibuang, jumlah dijepit ke stok,
+# id ganda digabung. dibuang/dijepit untuk pesan ke pengguna.
+wangun KeranjangRapi:
+    ids: dhaptar<utuh>
+    cacah: dhaptar<utuh>
+    dibuang: utuh
+    dijepit: utuh
+
+# ---------- teks dan angka ----------
+
+upomo rapikan(s: &tulisan) -> tulisan:
+    iki a = 0
+    iki b = dawa(s)
+    nalika a < b lan (aksara(s, a) == 32 utawa aksara(s, a) == 9 utawa aksara(s, a) == 10 utawa aksara(s, a) == 13):
+        a = a + 1
+    nalika b > a lan (aksara(s, b - 1) == 32 utawa aksara(s, b - 1) == 9 utawa aksara(s, b - 1) == 10 utawa aksara(s, b - 1) == 13):
+        b = b - 1
+    mbalekake potong_tulisan(s, a, b)
+
+upomo cilik(s: &tulisan) -> tulisan:
+    mbalekake data.aksara_cilik(salinan(*s))
+
+# Angka ribuan gaya Indonesia: 75000 -> "75.000", -1500 -> "-1.500".
+upomo format_angka(n: utuh) -> tulisan:
+    iki negatif = salah
+    iki x = n
+    yen x < 0:
+        negatif = bener
+        x = 0 - x
+    iki s = dadi_tulisan(x)
+    iki weton = ""
+    iki i = dawa(s)
+    iki cacah = 0
+    nalika i > 0:
+        yen cacah == 3:
+            weton = "." + weton
+            cacah = 0
+        weton = potong_tulisan(s, i - 1, i) + weton
+        cacah = cacah + 1
+        i = i - 1
+    yen negatif:
+        mbalekake "-" + weton
+    mbalekake weton
+
+upomo rupiah(n: utuh) -> tulisan:
+    yen n < 0:
+        mbalekake "-Rp" + format_angka(0 - n)
+    mbalekake "Rp" + format_angka(n)
+
+# Urai angka utuh dari isian pengguna, ketat: hanya digit, titik
+# ribuan dan spasi diabaikan, tanda minus di depan boleh. Kosong
+# berarti 0. Selain itu Kliru dengan pesan yang menyebut kolomnya.
+upomo urai_angka(teks: &tulisan, kolom: &tulisan) -> asil<utuh, tulisan>:
+    iki s = rapikan(teks)
+    yen s == "":
+        mbalekake Kasil(0)
+    iki i = 0
+    iki negatif = salah
+    yen aksara(s, 0) == 45:
+        negatif = bener
+        i = 1
+    iki nilai = 0
+    iki ana = salah
+    nalika i < dawa(s):
+        iki b = aksara(s, i)
+        yen b >= 48 lan b <= 57:
+            yen nilai > 100000000000000000:
+                mbalekake Kliru(kolom + " terlalu besar.")
+            nilai = nilai * 10 + b - 48
+            ana = bener
+        liyane:
+            yen b != 46 lan b != 32:
+                mbalekake Kliru(kolom + " harus angka utuh, contoh 15000 atau 15.000.")
+        i = i + 1
+    yen ora ana:
+        mbalekake Kliru(kolom + " harus angka utuh, contoh 15000 atau 15.000.")
+    yen negatif:
+        nilai = 0 - nilai
+    mbalekake Kasil(nilai)
+
+# Tambah dengan penjepit supaya laporan omzet/laba tidak meluap i64
+# walau data bertahun-tahun. Batas jepit jauh di atas batas per
+# transaksi, jadi angka normal tidak pernah berubah.
+upomo tambah_aman(a: utuh, b: utuh) -> utuh:
+    iki wates = 4000000000000000000
+    yen b > 0 lan a > wates - b:
+        mbalekake wates
+    yen b < 0 lan a < 0 - wates - b:
+        mbalekake 0 - wates
+    mbalekake a + b
+
+upomo pad_kiwa(n: utuh, jembar: utuh) -> tulisan:
+    iki s = dadi_tulisan(n)
+    nalika dawa(s) < jembar:
+        s = "0" + s
+    mbalekake s
+
+# Batas stok menipis bawaan formulir barang baru.
+upomo batas_bawaan() -> utuh:
+    mbalekake 5
+
+upomo metode_sah(metode: &tulisan) -> bolean:
+    mbalekake *metode == "Tunai" utawa *metode == "QRIS" utawa *metode == "Transfer"
+
+# Nominal cepat: 0 berarti Pas (persis total), selain itu nominal
+# tombolnya (10/20/50/100 ribu) apa adanya, sama seperti kasir
+# Linux; kembalian/kurang dihitung dari angka ini.
+upomo nominal_cepat(total: utuh, nominal: utuh) -> utuh:
+    yen nominal <= 0:
+        mbalekake total
+    mbalekake nominal
+
+# Proporsi satu desimal gaya Indonesia: 625 dari 1000 -> "62,5%".
+upomo persen_teks(bageyan: utuh, gunggung: utuh) -> tulisan:
+    yen gunggung <= 0 utawa bageyan <= 0:
+        mbalekake "0,0%"
+    iki permil = (bageyan * 1000 + gunggung / 2) / gunggung
+    yen permil > 1000:
+        permil = 1000
+    mbalekake dadi_tulisan(permil / 10) + "," + dadi_tulisan(permil - permil / 10 * 10) + "%"
+
+# Inisial kartu produk: huruf pertama dua kata pertama, huruf besar.
+upomo inisial(nama: &tulisan) -> tulisan:
+    iki weton = ""
+    iki i = 0
+    iki wiwit_kata = bener
+    nalika i < dawa(nama) lan dawa(weton) < 2:
+        iki b = aksara(nama, i)
+        yen b == 32:
+            wiwit_kata = bener
+        liyane:
+            yen wiwit_kata:
+                yen (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122):
+                    weton = weton + potong_tulisan(nama, i, i + 1)
+                wiwit_kata = salah
+        i = i + 1
+    yen weton == "":
+        mbalekake "?"
+    mbalekake data.aksara_gedhe(weton)
+
+# Lencana stok untuk tabel/kartu: Habis / Menipis / Aman / Nonaktif.
+upomo lencana_stok(b: &Barang) -> tulisan:
+    yen b.aktif != 1:
+        mbalekake "Nonaktif"
+    yen b.stok <= 0:
+        mbalekake "Habis"
+    yen b.stok <= b.batas:
+        mbalekake "Menipis"
+    mbalekake "Aman"
+
+# Posisi bita kemunculan pertama sub di s, -1 bila tidak ada.
+upomo posisi_teks(s: &tulisan, sub: &tulisan) -> utuh:
+    yen *sub == "":
+        mbalekake 0
+    iki i = 0
+    nalika i + dawa(sub) <= dawa(s):
+        yen potong_tulisan(s, i, i + dawa(sub)) == *sub:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+# ---------- waktu ----------
+
+upomo waktu_saiki_teks() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%Y-%m-%d %H:%M:%S"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake sistem.wektu_dadi_iso(sistem.wektu_saiki())
+
+upomo tanggal_saiki() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%Y-%m-%d"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake "1970-01-01"
+
+upomo tanggal_cap() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%Y%m%d"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake "19700101"
+
+upomo cap_berkas() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%Y%m%d-%H%M%S"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake "19700101-000000"
+
+# Jam dinding "HH:MM" untuk nama keranjang tertahan bawaan.
+upomo jam_saiki() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%H:%M"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake "00:00"
+
+# Tanggal tampil di header, misalnya "Jumat, 18/12/2026". Nama
+# hari Indonesia dipetakan sendiri (jeneng_dina runtime berbahasa
+# Jawa: Jemuah), dina_minggu ISO Senin=1 .. Minggu=7.
+upomo tanggal_tampil() -> tulisan:
+    iki nomer_dina = sistem.wektu_dina_minggu(sistem.wektu_saiki())
+    iki dina = "Minggu"
+    yen nomer_dina == 1:
+        dina = "Senin"
+    yen nomer_dina == 2:
+        dina = "Selasa"
+    yen nomer_dina == 3:
+        dina = "Rabu"
+    yen nomer_dina == 4:
+        dina = "Kamis"
+    yen nomer_dina == 5:
+        dina = "Jumat"
+    yen nomer_dina == 6:
+        dina = "Sabtu"
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%d/%m/%Y"):
+        Kasil(s):
+            yen dina == "":
+                mbalekake s
+            mbalekake dina + ", " + s
+        Kliru(e): mbalekake tanggal_saiki()
+
+upomo epoch_saiki() -> utuh:
+    mbalekake sistem.wektu_epoch_dhetik(sistem.wektu_saiki())
+
+# Kunci satu proses: berkas kunci berisi epoch detik detak jantung
+# proses yang jalan (ditulis ulang berkala oleh antarmuka). Kunci
+# dianggap masih hidup bila umurnya 0..20 detik; lebih tua dari itu
+# dianggap sisa proses yang mati/ditutup paksa dan boleh diambil
+# alih. Isi rusak/kosong tidak mengunci. Ini sebisa mungkin tanpa
+# API kunci berkas sistem: dua proses yang mulai pada detik yang
+# sama persis masih bisa lolos berdua.
+upomo kunci_masih_urip(isi_kunci: &tulisan, saiki: utuh) -> bolean:
+    cocogake urai_angka(isi_kunci, "Kunci"):
+        Kliru(e): mbalekake salah
+        Kasil(n):
+            yen n <= 0:
+                mbalekake salah
+            yen n > saiki:
+                mbalekake n - saiki <= 20
+            mbalekake saiki - n <= 20
+
+# Waktu data sah persis "YYYY-MM-DD HH:MM:SS" dengan tanggal dan
+# jam yang nyata (termasuk kabisat). Berkas yang diubah tangan
+# dengan waktu ngawur ditolak, bukan ditebak.
+upomo angka_kolom_waktu(teks: &tulisan, wiwit: utuh, dawa_kolom: utuh) -> utuh:
+    iki nilai = 0
+    iki i = 0
+    nalika i < dawa_kolom:
+        iki b = aksara(teks, wiwit + i)
+        yen b < 48 utawa b > 57:
+            mbalekake -1
+        nilai = nilai * 10 + b - 48
+        i = i + 1
+    mbalekake nilai
+
+upomo waktu_sah(teks: &tulisan) -> bolean:
+    yen dawa(teks) != 19:
+        mbalekake salah
+    yen aksara(teks, 4) != 45 utawa aksara(teks, 7) != 45 utawa aksara(teks, 10) != 32 utawa aksara(teks, 13) != 58 utawa aksara(teks, 16) != 58:
+        mbalekake salah
+    iki taun = angka_kolom_waktu(teks, 0, 4)
+    iki sasi = angka_kolom_waktu(teks, 5, 2)
+    iki dina = angka_kolom_waktu(teks, 8, 2)
+    iki jam = angka_kolom_waktu(teks, 11, 2)
+    iki menit = angka_kolom_waktu(teks, 14, 2)
+    iki dhetik = angka_kolom_waktu(teks, 17, 2)
+    yen taun < 2000 utawa taun > 9999 utawa sasi < 1 utawa sasi > 12 utawa dina < 1 utawa jam < 0 utawa jam > 23 utawa menit < 0 utawa menit > 59 utawa dhetik < 0 utawa dhetik > 59:
+        mbalekake salah
+    iki dina_sasi = 31
+    yen sasi == 4 utawa sasi == 6 utawa sasi == 9 utawa sasi == 11:
+        dina_sasi = 30
+    yen sasi == 2:
+        dina_sasi = 28
+        yen (taun - taun / 4 * 4 == 0 lan taun - taun / 100 * 100 != 0) utawa taun - taun / 400 * 400 == 0:
+            dina_sasi = 29
+    mbalekake dina <= dina_sasi
+
+# Tanggal (YYYY-MM-DD) sejumlah hari sebelum hari ini, untuk batas
+# laporan 7/30 hari. Perbandingan teks tanggal ISO sama dengan
+# perbandingan waktu, jadi laporan cukup membandingkan teks.
+upomo tanggal_mundur(dina: utuh) -> tulisan:
+    cocogake sistem.wektu_tambah_dina(sistem.wektu_saiki(), 0 - dina):
+        Kasil(t):
+            cocogake sistem.wektu_format(t, "%Y-%m-%d"):
+                Kasil(s): mbalekake s
+                Kliru(e): mbalekake tanggal_saiki()
+        Kliru(e): mbalekake tanggal_saiki()
+
+# ---------- state kosong dan pencarian ----------
+
+upomo state_kosong() -> State:
+    iki barang: dhaptar<Barang> = []
+    iki penjualan: dhaptar<Penjualan> = []
+    iki gerakan: dhaptar<Gerakan> = []
+    iki tertahan: dhaptar<Tertahan> = []
+    mbalekake State { versi: 1, toko: "Toko Saya", barang: barang, penjualan: penjualan, gerakan: gerakan, tertahan: tertahan, id_barang_berikut: 1, id_jual_berikut: 1, id_gerakan_berikut: 1, id_tahan_berikut: 1 }
+
+# Indeks barang menurut id, -1 bila tidak ada.
+upomo indeks_barang(s: &State, id: utuh) -> utuh:
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].id == id:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo indeks_penjualan(s: &State, id: utuh) -> utuh:
+    iki i = 0
+    nalika i < dawa(s.penjualan):
+        yen s.penjualan[i].id == id:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+# Barcode/SKU persis (barcode didahulukan, SKU tanpa peduli huruf
+# besar/kecil), hanya barang aktif. -1 bila tidak ketemu. Ini jalur
+# scanner keyboard: pindai, Enter, langsung keranjang.
+upomo golek_persis(s: &State, teks: &tulisan) -> utuh:
+    iki q = rapikan(teks)
+    yen q == "":
+        mbalekake -1
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1 lan s.barang[i].barcode != "" lan s.barang[i].barcode == q:
+            mbalekake i
+        i = i + 1
+    i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1 lan cilik(s.barang[i].sku) == cilik(q):
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+# Indeks barang aktif yang cocok dengan kata kunci (nama, SKU,
+# barcode, kategori) dan saringan kategori ("Semua" = tanpa saring).
+upomo saring_barang(s: &State, kata: &tulisan, kategori: &tulisan) -> dhaptar<utuh>:
+    iki weton: dhaptar<utuh> = []
+    iki q = cilik(rapikan(kata))
+    iki i = 0
+    nalika i < dawa(s.barang):
+        iki b = s.barang[i]
+        yen b.aktif == 1:
+            iki cocok_kategori = *kategori == "Semua" utawa *kategori == "" utawa b.kategori == *kategori
+            iki cocok_kata = q == "" utawa ngandhut(cilik(b.nama), q) utawa ngandhut(cilik(b.sku), q) utawa ngandhut(cilik(b.barcode), q) utawa ngandhut(cilik(b.kategori), q)
+            yen cocok_kategori lan cocok_kata:
+                tambah(weton, i)
+        i = i + 1
+    mbalekake weton
+
+upomo kategori_kabeh(s: &State) -> dhaptar<tulisan>:
+    iki weton: dhaptar<tulisan> = []
+    tambah(weton, "Semua")
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1:
+            iki ana = salah
+            iki j = 0
+            nalika j < dawa(weton):
+                yen weton[j] == s.barang[i].kategori:
+                    ana = bener
+                j = j + 1
+            yen ora ana:
+                tambah(weton, salinan(s.barang[i].kategori))
+        i = i + 1
+    mbalekake weton
+
+upomo cacah_barang_aktif(s: &State) -> utuh:
+    iki n = 0
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1:
+            n = n + 1
+        i = i + 1
+    mbalekake n
+
+# Kategori terpilih masih ada? Bila barang terakhir kategori itu
+# dinonaktifkan/diganti kategorinya, antarmuka mereset saringan ke
+# "Semua" supaya katalog tidak kosong membingungkan.
+upomo kategori_ana(s: &State, kategori: &tulisan) -> bolean:
+    yen *kategori == "Semua" utawa *kategori == "":
+        mbalekake bener
+    iki kabeh = kategori_kabeh(s)
+    iki i = 0
+    nalika i < dawa(kabeh):
+        yen kabeh[i] == *kategori:
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+# Indeks barang aktif menipis (stok <= batas), terurut stok paling
+# sedikit dulu lalu nama, sama seperti kasir Linux.
+upomo menipis_urut(s: &State) -> dhaptar<utuh>:
+    iki weton: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1 lan s.barang[i].stok <= s.barang[i].batas:
+            tambah(weton, i)
+        i = i + 1
+    i = 0
+    nalika i < dawa(weton):
+        iki j = i + 1
+        nalika j < dawa(weton):
+            iki a = s.barang[weton[i]]
+            iki b = s.barang[weton[j]]
+            yen b.stok < a.stok utawa (b.stok == a.stok lan cilik(b.nama) < cilik(a.nama)):
+                iki sauntara = weton[i]
+                weton[i] = weton[j]
+                weton[j] = sauntara
+            j = j + 1
+        i = i + 1
+    mbalekake weton
+
+# Cari penjualan: nomor, pelanggan, metode, status, waktu, dan
+# nama/SKU barang di dalamnya. Hasil indeks terbaru dulu.
+upomo cari_penjualan(s: &State, kata: &tulisan) -> dhaptar<utuh>:
+    iki weton: dhaptar<utuh> = []
+    iki q = cilik(rapikan(kata))
+    iki i = dawa(s.penjualan) - 1
+    nalika i >= 0:
+        iki p = s.penjualan[i]
+        iki cocok = q == "" utawa ngandhut(cilik(p.nomor), q) utawa ngandhut(cilik(p.pelanggan), q) utawa ngandhut(cilik(p.metode), q) utawa ngandhut(cilik(p.status), q) utawa ngandhut(cilik(p.waktu), q)
+        yen ora cocok:
+            iki j = 0
+            nalika j < dawa(p.items) lan ora cocok:
+                yen ngandhut(cilik(p.items[j].nama), q) utawa ngandhut(cilik(p.items[j].sku), q):
+                    cocok = bener
+                j = j + 1
+        yen cocok:
+            tambah(weton, i)
+        i = i - 1
+    mbalekake weton
+
+# Rapikan keranjang tampil sesudah data berubah (barang
+# dinonaktifkan, stok berkurang, tertahan diambil): gabung id
+# ganda, buang yang hilang/nonaktif/stok habis, jepit jumlah ke
+# stok yang ada. Urutan baris pertama dipertahankan.
+upomo rapikan_keranjang(s: &State, ids: dhaptar<utuh>, cacah: dhaptar<utuh>) -> KeranjangRapi:
+    iki weton_ids: dhaptar<utuh> = []
+    iki weton_cacah: dhaptar<utuh> = []
+    iki dibuang = 0
+    iki dijepit = 0
+    iki i = 0
+    nalika i < dawa(ids) lan i < dawa(cacah):
+        iki idx = indeks_barang(s, ids[i])
+        yen idx < 0 utawa s.barang[idx].aktif != 1 utawa s.barang[idx].stok <= 0 utawa cacah[i] <= 0:
+            dibuang = dibuang + 1
+        liyane:
+            iki ana = -1
+            iki j = 0
+            nalika j < dawa(weton_ids):
+                yen weton_ids[j] == ids[i]:
+                    ana = j
+                j = j + 1
+            yen ana >= 0:
+                weton_cacah[ana] = weton_cacah[ana] + cacah[i]
+            liyane:
+                tambah(weton_ids, ids[i])
+                tambah(weton_cacah, cacah[i])
+        i = i + 1
+    i = 0
+    nalika i < dawa(weton_ids):
+        iki idx2 = indeks_barang(s, weton_ids[i])
+        yen weton_cacah[i] > s.barang[idx2].stok:
+            weton_cacah[i] = s.barang[idx2].stok
+            dijepit = dijepit + 1
+        i = i + 1
+    mbalekake KeranjangRapi { ids: weton_ids, cacah: weton_cacah, dibuang: dibuang, dijepit: dijepit }
+
+upomo subtotal_isi(s: &State, ids: dhaptar<utuh>, cacah: dhaptar<utuh>) -> utuh:
+    iki gunggung = 0
+    iki i = 0
+    nalika i < dawa(ids) lan i < dawa(cacah):
+        iki idx = indeks_barang(s, ids[i])
+        yen idx >= 0:
+            gunggung = tambah_aman(gunggung, s.barang[idx].harga * cacah[i])
+        i = i + 1
+    mbalekake gunggung
+
+upomo jumlah_tertahan(t: &Tertahan) -> utuh:
+    iki gunggung = 0
+    iki i = 0
+    nalika i < dawa(t.isi):
+        gunggung = gunggung + t.isi[i].jumlah
+        i = i + 1
+    mbalekake gunggung
+
+# Subtotal tertahan menurut harga sekarang (barang hilang/
+# nonaktif tidak dihitung), untuk daftar tertahan.
+upomo subtotal_tertahan(s: &State, t: &Tertahan) -> utuh:
+    iki ids: dhaptar<utuh> = []
+    iki cacah: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(t.isi):
+        tambah(ids, t.isi[i].barang_id)
+        tambah(cacah, t.isi[i].jumlah)
+        i = i + 1
+    iki rapi = rapikan_keranjang(s, ids, cacah)
+    mbalekake subtotal_isi(s, rapi.ids, rapi.cacah)
+
+# ---------- serialisasi JSON ----------
+
+upomo kutip(s: &tulisan) -> tulisan:
+    mbalekake "\"" + json_lolos(s) + "\""
+
+upomo kolom_teks(nama: &tulisan, nilai: &tulisan) -> tulisan:
+    mbalekake kutip(nama) + ":" + kutip(nilai)
+
+upomo kolom_angka(nama: &tulisan, nilai: utuh) -> tulisan:
+    mbalekake kutip(nama) + ":" + dadi_tulisan(nilai)
+
+upomo serialisasi(s: &State) -> tulisan:
+    iki weton = "{\n\"versi\":" + dadi_tulisan(s.versi) + "," + kolom_teks("toko", s.toko)
+    weton = weton + ",\"id_barang_berikut\":" + dadi_tulisan(s.id_barang_berikut) + ",\"id_jual_berikut\":" + dadi_tulisan(s.id_jual_berikut) + ",\"id_gerakan_berikut\":" + dadi_tulisan(s.id_gerakan_berikut) + ",\"id_tahan_berikut\":" + dadi_tulisan(s.id_tahan_berikut)
+    weton = weton + ",\n\"barang\":["
+    iki i = 0
+    nalika i < dawa(s.barang):
+        iki b = s.barang[i]
+        yen i > 0:
+            weton = weton + ","
+        weton = weton + "\n{" + kolom_angka("id", b.id) + "," + kolom_teks("nama", b.nama) + "," + kolom_teks("sku", b.sku) + "," + kolom_teks("barcode", b.barcode) + "," + kolom_teks("kategori", b.kategori) + "," + kolom_teks("satuan", b.satuan) + "," + kolom_angka("modal", b.modal) + "," + kolom_angka("harga", b.harga) + "," + kolom_angka("stok", b.stok) + "," + kolom_angka("batas", b.batas) + "," + kolom_angka("aktif", b.aktif) + "}"
+        i = i + 1
+    weton = weton + "],\n\"penjualan\":["
+    i = 0
+    nalika i < dawa(s.penjualan):
+        iki p = s.penjualan[i]
+        yen i > 0:
+            weton = weton + ","
+        weton = weton + "\n{" + kolom_angka("id", p.id) + "," + kolom_teks("nomor", p.nomor) + "," + kolom_teks("waktu", p.waktu) + "," + kolom_teks("pelanggan", p.pelanggan) + "," + kolom_teks("metode", p.metode) + "," + kolom_angka("subtotal", p.subtotal) + "," + kolom_angka("diskon", p.diskon) + "," + kolom_angka("total", p.total) + "," + kolom_angka("diterima", p.diterima) + "," + kolom_angka("kembalian", p.kembalian) + "," + kolom_teks("status", p.status) + ",\"items\":["
+        iki j = 0
+        nalika j < dawa(p.items):
+            iki it = p.items[j]
+            yen j > 0:
+                weton = weton + ","
+            weton = weton + "{" + kolom_angka("barang_id", it.barang_id) + "," + kolom_teks("nama", it.nama) + "," + kolom_teks("sku", it.sku) + "," + kolom_angka("harga", it.harga) + "," + kolom_angka("modal", it.modal) + "," + kolom_angka("jumlah", it.jumlah) + "," + kolom_angka("total", it.total) + "}"
+            j = j + 1
+        weton = weton + "]}"
+        i = i + 1
+    weton = weton + "],\n\"gerakan\":["
+    i = 0
+    nalika i < dawa(s.gerakan):
+        iki g = s.gerakan[i]
+        yen i > 0:
+            weton = weton + ","
+        weton = weton + "\n{" + kolom_angka("id", g.id) + "," + kolom_teks("waktu", g.waktu) + "," + kolom_angka("barang_id", g.barang_id) + "," + kolom_teks("nama", g.nama) + "," + kolom_teks("jenis", g.jenis) + "," + kolom_angka("jumlah", g.jumlah) + "," + kolom_angka("stok_akhir", g.stok_akhir) + "," + kolom_teks("catatan", g.catatan) + "}"
+        i = i + 1
+    weton = weton + "],\n\"tertahan\":["
+    i = 0
+    nalika i < dawa(s.tertahan):
+        iki t = s.tertahan[i]
+        yen i > 0:
+            weton = weton + ","
+        weton = weton + "\n{" + kolom_angka("id", t.id) + "," + kolom_teks("waktu", t.waktu) + "," + kolom_teks("nama", t.nama) + "," + kolom_teks("pelanggan", t.pelanggan) + "," + kolom_angka("diskon", t.diskon) + "," + kolom_teks("metode", t.metode) + ",\"isi\":["
+        iki j = 0
+        nalika j < dawa(t.isi):
+            yen j > 0:
+                weton = weton + ","
+            weton = weton + "{" + kolom_angka("barang_id", t.isi[j].barang_id) + "," + kolom_angka("jumlah", t.isi[j].jumlah) + "}"
+            j = j + 1
+        weton = weton + "]}"
+        i = i + 1
+    mbalekake weton + "]\n}\n"
+
+# ---------- urai dan validasi JSON ----------
+# Berkas data bisa rusak atau diubah tangan, jadi setiap kolom
+# diperiksa jinising dan batasnya. Yang tidak sah ditolak dengan
+# pesan jelas, tidak ditebak dan tidak ditimpa diam-diam.
+
+upomo jupuk_utuh(o: &json, kunci: &tulisan) -> asil<utuh, tulisan>:
+    cocogake data.json_jupuk(o, salinan(*kunci)):
+        OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" tidak ada.")
+        Ana(v):
+            cocogake data.json_isine_utuh(v):
+                Ana(n): mbalekake Kasil(n)
+                OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" harus angka utuh.")
+
+upomo jupuk_teks(o: &json, kunci: &tulisan) -> asil<tulisan, tulisan>:
+    cocogake data.json_jupuk(o, salinan(*kunci)):
+        OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" tidak ada.")
+        Ana(v):
+            cocogake data.json_isine_tulisan(v):
+                Ana(t): mbalekake Kasil(t)
+                OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" harus teks.")
+
+# Kolom teks yang boleh tidak ada (kompatibilitas data lama):
+# tidak ada berarti nilai baku, ada tetapi bukan teks berarti rusak.
+upomo jupuk_teks_opsional(o: &json, kunci: &tulisan, baku: &tulisan) -> asil<tulisan, tulisan>:
+    cocogake data.json_jupuk(o, salinan(*kunci)):
+        OraAna: mbalekake Kasil(salinan(*baku))
+        Ana(v):
+            cocogake data.json_isine_tulisan(v):
+                Ana(t): mbalekake Kasil(t)
+                OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" harus teks.")
+
+upomo jupuk_dhaptar(o: &json, kunci: &tulisan) -> asil<json, tulisan>:
+    cocogake data.json_jupuk(o, salinan(*kunci)):
+        OraAna: mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" tidak ada.")
+        Ana(v):
+            yen data.json_jinising(v) != "dhaptar":
+                mbalekake Kliru("Data rusak: kolom \"" + *kunci + "\" harus daftar.")
+            mbalekake Kasil(v)
+
+upomo item_ka(d: &json, i: utuh) -> asil<json, tulisan>:
+    cocogake data.json_jupuk_indeks(d, i):
+        Ana(v):
+            yen data.json_jinising(v) != "objek":
+                mbalekake Kliru("Data rusak: isi daftar ke-" + dadi_tulisan(i + 1) + " harus objek.")
+            mbalekake Kasil(v)
+        OraAna: mbalekake Kliru("Data rusak: isi daftar ke-" + dadi_tulisan(i + 1) + " tidak ada.")
+
+upomo priksa_barang(nama: &tulisan, sku: &tulisan, barcode: &tulisan, kategori: &tulisan, satuan: &tulisan, modal: utuh, harga: utuh, stok: utuh, batas: utuh) -> asil<utuh, tulisan>:
+    yen *nama == "":
+        mbalekake Kliru("Nama barang wajib diisi.")
+    yen *sku == "":
+        mbalekake Kliru("SKU wajib diisi.")
+    yen dawa(nama) > 200 utawa dawa(sku) > 64 utawa dawa(barcode) > 64 utawa dawa(kategori) > 100 utawa dawa(satuan) > 32:
+        mbalekake Kliru("Nama, SKU, barcode, kategori, atau satuan terlalu panjang.")
+    yen modal < 0 utawa harga < 0:
+        mbalekake Kliru("Modal dan harga tidak boleh negatif.")
+    yen modal > 1000000000 utawa harga > 1000000000:
+        mbalekake Kliru("Modal dan harga paling besar Rp1.000.000.000.")
+    yen stok < 0 utawa batas < 0:
+        mbalekake Kliru("Stok dan batas stok tidak boleh negatif.")
+    yen stok > 1000000 utawa batas > 1000000:
+        mbalekake Kliru("Stok dan batas stok paling besar 1.000.000.")
+    mbalekake Kasil(0)
+
+upomo urai(teks: &tulisan) -> asil<State, tulisan>:
+    iki oyod = data.json_urai(salinan(*teks))?
+    yen data.json_jinising(oyod) != "objek":
+        mbalekake Kliru("Data rusak: isi berkas bukan objek JSON.")
+    iki versi = jupuk_utuh(oyod, "versi")?
+    yen versi != 1:
+        mbalekake Kliru("Versi data " + dadi_tulisan(versi) + " tidak dikenal aplikasi ini (yang didukung versi 1). Berkas tidak diubah.")
+    iki toko = rapikan(jupuk_teks(oyod, "toko")?)
+    yen toko == "" utawa dawa(toko) > 120:
+        mbalekake Kliru("Data rusak: nama toko tidak sah.")
+    iki s = state_kosong()
+    s.toko = toko
+    s.id_barang_berikut = jupuk_utuh(oyod, "id_barang_berikut")?
+    s.id_jual_berikut = jupuk_utuh(oyod, "id_jual_berikut")?
+    s.id_gerakan_berikut = jupuk_utuh(oyod, "id_gerakan_berikut")?
+    s.id_tahan_berikut = jupuk_utuh(oyod, "id_tahan_berikut")?
+    yen s.id_barang_berikut < 1 utawa s.id_jual_berikut < 1 utawa s.id_gerakan_berikut < 1 utawa s.id_tahan_berikut < 1:
+        mbalekake Kliru("Data rusak: penomoran id tidak sah.")
+
+    iki d_barang = jupuk_dhaptar(oyod, "barang")?
+    iki i = 0
+    nalika i < data.json_cacah(d_barang):
+        iki o = item_ka(d_barang, i)?
+        iki b = Barang { id: jupuk_utuh(o, "id")?, nama: jupuk_teks(o, "nama")?, sku: jupuk_teks(o, "sku")?, barcode: jupuk_teks(o, "barcode")?, kategori: jupuk_teks(o, "kategori")?, satuan: jupuk_teks(o, "satuan")?, modal: jupuk_utuh(o, "modal")?, harga: jupuk_utuh(o, "harga")?, stok: jupuk_utuh(o, "stok")?, batas: jupuk_utuh(o, "batas")?, aktif: jupuk_utuh(o, "aktif")? }
+        yen b.id < 1 utawa b.id >= s.id_barang_berikut:
+            mbalekake Kliru("Data rusak: id barang tidak sah.")
+        yen b.aktif != 0 lan b.aktif != 1:
+            mbalekake Kliru("Data rusak: status aktif barang tidak sah.")
+        iki _sah = priksa_barang(b.nama, b.sku, b.barcode, b.kategori, b.satuan, b.modal, b.harga, b.stok, b.batas)?
+        yen indeks_barang(s, b.id) >= 0:
+            mbalekake Kliru("Data rusak: id barang ganda.")
+        yen b.aktif == 1:
+            iki j = 0
+            nalika j < dawa(s.barang):
+                yen s.barang[j].aktif == 1 lan cilik(s.barang[j].sku) == cilik(b.sku):
+                    mbalekake Kliru("Data rusak: SKU aktif ganda: " + b.sku)
+                yen b.barcode != "" lan s.barang[j].aktif == 1 lan s.barang[j].barcode == b.barcode:
+                    mbalekake Kliru("Data rusak: barcode aktif ganda: " + b.barcode)
+                j = j + 1
+        tambah(s.barang, b)
+        i = i + 1
+
+    iki d_jual = jupuk_dhaptar(oyod, "penjualan")?
+    i = 0
+    nalika i < data.json_cacah(d_jual):
+        iki o = item_ka(d_jual, i)?
+        iki p = Penjualan { id: jupuk_utuh(o, "id")?, nomor: jupuk_teks(o, "nomor")?, waktu: jupuk_teks(o, "waktu")?, pelanggan: jupuk_teks(o, "pelanggan")?, metode: jupuk_teks(o, "metode")?, subtotal: jupuk_utuh(o, "subtotal")?, diskon: jupuk_utuh(o, "diskon")?, total: jupuk_utuh(o, "total")?, diterima: jupuk_utuh(o, "diterima")?, kembalian: jupuk_utuh(o, "kembalian")?, status: jupuk_teks(o, "status")?, items: [] }
+        yen p.id < 1 utawa p.id >= s.id_jual_berikut utawa indeks_penjualan(s, p.id) >= 0:
+            mbalekake Kliru("Data rusak: id penjualan tidak sah atau ganda.")
+        yen ora metode_sah(p.metode):
+            mbalekake Kliru("Data rusak: metode pembayaran tidak dikenal: " + p.metode)
+        yen p.status != "selesai" lan p.status != "dibatalkan" lan p.status != "diretur":
+            mbalekake Kliru("Data rusak: status penjualan tidak dikenal: " + p.status)
+        yen dawa(p.nomor) == 0 utawa dawa(p.nomor) > 64 utawa dawa(p.pelanggan) > 200:
+            mbalekake Kliru("Data rusak: nomor atau pelanggan penjualan tidak sah.")
+        yen ora waktu_sah(p.waktu):
+            mbalekake Kliru("Data rusak: waktu penjualan " + p.nomor + " tidak sah: " + p.waktu)
+        iki n = 0
+        nalika n < dawa(s.penjualan):
+            yen s.penjualan[n].nomor == p.nomor:
+                mbalekake Kliru("Data rusak: nomor penjualan ganda: " + p.nomor)
+            n = n + 1
+        yen p.subtotal < 0 utawa p.diskon < 0 utawa p.diskon > p.subtotal utawa p.total != p.subtotal - p.diskon utawa p.diterima < p.total utawa p.diterima > 1000000000000000 utawa p.kembalian != p.diterima - p.total:
+            mbalekake Kliru("Data rusak: angka penjualan " + p.nomor + " tidak konsisten.")
+        iki d_items = jupuk_dhaptar(o, "items")?
+        yen data.json_cacah(d_items) == 0 utawa data.json_cacah(d_items) > 200:
+            mbalekake Kliru("Data rusak: isi penjualan " + p.nomor + " kosong atau terlalu banyak.")
+        iki gunggung = 0
+        iki j = 0
+        nalika j < data.json_cacah(d_items):
+            iki oo = item_ka(d_items, j)?
+            iki it = ItemJual { barang_id: jupuk_utuh(oo, "barang_id")?, nama: jupuk_teks(oo, "nama")?, sku: jupuk_teks(oo, "sku")?, harga: jupuk_utuh(oo, "harga")?, modal: jupuk_utuh(oo, "modal")?, jumlah: jupuk_utuh(oo, "jumlah")?, total: jupuk_utuh(oo, "total")? }
+            yen it.barang_id < 1 utawa it.harga < 0 utawa it.harga > 1000000000 utawa it.modal < 0 utawa it.modal > 1000000000 utawa it.jumlah < 1 utawa it.jumlah > 1000000 utawa it.total != it.harga * it.jumlah utawa dawa(it.nama) == 0 utawa dawa(it.nama) > 200 utawa dawa(it.sku) > 64:
+                mbalekake Kliru("Data rusak: baris penjualan " + p.nomor + " tidak sah.")
+            yen indeks_barang(s, it.barang_id) < 0:
+                mbalekake Kliru("Data rusak: baris penjualan " + p.nomor + " menunjuk barang yang tidak ada (id " + dadi_tulisan(it.barang_id) + ").")
+            iki m = 0
+            nalika m < dawa(p.items):
+                yen p.items[m].barang_id == it.barang_id:
+                    mbalekake Kliru("Data rusak: barang ganda dalam penjualan " + p.nomor + ".")
+                m = m + 1
+            gunggung = tambah_aman(gunggung, it.total)
+            tambah(p.items, it)
+            j = j + 1
+        yen gunggung != p.subtotal:
+            mbalekake Kliru("Data rusak: subtotal penjualan " + p.nomor + " tidak sama dengan isi barisnya.")
+        tambah(s.penjualan, p)
+        i = i + 1
+
+    iki d_gerak = jupuk_dhaptar(oyod, "gerakan")?
+    i = 0
+    nalika i < data.json_cacah(d_gerak):
+        iki o = item_ka(d_gerak, i)?
+        iki g = Gerakan { id: jupuk_utuh(o, "id")?, waktu: jupuk_teks(o, "waktu")?, barang_id: jupuk_utuh(o, "barang_id")?, nama: jupuk_teks(o, "nama")?, jenis: jupuk_teks(o, "jenis")?, jumlah: jupuk_utuh(o, "jumlah")?, stok_akhir: jupuk_utuh(o, "stok_akhir")?, catatan: jupuk_teks(o, "catatan")? }
+        yen g.id < 1 utawa g.id >= s.id_gerakan_berikut:
+            mbalekake Kliru("Data rusak: id gerakan stok tidak sah.")
+        iki n = 0
+        nalika n < dawa(s.gerakan):
+            yen s.gerakan[n].id == g.id:
+                mbalekake Kliru("Data rusak: id gerakan stok ganda.")
+            n = n + 1
+        yen g.jenis != "awal" lan g.jenis != "masuk" lan g.jenis != "keluar" lan g.jenis != "opname" lan g.jenis != "penjualan" lan g.jenis != "batal" lan g.jenis != "retur":
+            mbalekake Kliru("Data rusak: jenis gerakan stok tidak dikenal: " + g.jenis)
+        yen g.stok_akhir < 0 utawa g.stok_akhir > 1000000 utawa g.jumlah > 1000000 utawa g.jumlah < -1000000 utawa dawa(g.catatan) > 300 utawa dawa(g.nama) > 200:
+            mbalekake Kliru("Data rusak: angka gerakan stok tidak sah.")
+        yen ora waktu_sah(g.waktu):
+            mbalekake Kliru("Data rusak: waktu gerakan stok tidak sah: " + g.waktu)
+        yen indeks_barang(s, g.barang_id) < 0:
+            mbalekake Kliru("Data rusak: gerakan stok menunjuk barang yang tidak ada (id " + dadi_tulisan(g.barang_id) + ").")
+        yen (g.jenis == "awal" utawa g.jenis == "masuk" utawa g.jenis == "batal" utawa g.jenis == "retur") lan g.jumlah <= 0:
+            mbalekake Kliru("Data rusak: jumlah gerakan " + g.jenis + " harus positif.")
+        yen (g.jenis == "keluar" utawa g.jenis == "penjualan") lan g.jumlah >= 0:
+            mbalekake Kliru("Data rusak: jumlah gerakan " + g.jenis + " harus negatif.")
+        tambah(s.gerakan, g)
+        i = i + 1
+
+    iki d_tahan = jupuk_dhaptar(oyod, "tertahan")?
+    i = 0
+    nalika i < data.json_cacah(d_tahan):
+        iki o = item_ka(d_tahan, i)?
+        # metode baru di v1.1.0; berkas v1.0.0 tidak punya kolom ini
+        # dan dianggap Tunai, bukan rusak.
+        iki t = Tertahan { id: jupuk_utuh(o, "id")?, waktu: jupuk_teks(o, "waktu")?, nama: jupuk_teks(o, "nama")?, pelanggan: jupuk_teks(o, "pelanggan")?, diskon: jupuk_utuh(o, "diskon")?, metode: jupuk_teks_opsional(o, "metode", "Tunai")?, isi: [] }
+        yen t.id < 1 utawa t.id >= s.id_tahan_berikut utawa dawa(t.nama) == 0 utawa dawa(t.nama) > 200 utawa dawa(t.pelanggan) > 200 utawa t.diskon < 0 utawa t.diskon > 1000000000000000:
+            mbalekake Kliru("Data rusak: keranjang tertahan tidak sah.")
+        yen ora metode_sah(t.metode):
+            mbalekake Kliru("Data rusak: metode keranjang tertahan tidak dikenal: " + t.metode)
+        yen ora waktu_sah(t.waktu):
+            mbalekake Kliru("Data rusak: waktu keranjang tertahan tidak sah: " + t.waktu)
+        iki n = 0
+        nalika n < dawa(s.tertahan):
+            yen s.tertahan[n].id == t.id:
+                mbalekake Kliru("Data rusak: id keranjang tertahan ganda.")
+            n = n + 1
+        iki d_isi = jupuk_dhaptar(o, "isi")?
+        yen data.json_cacah(d_isi) == 0 utawa data.json_cacah(d_isi) > 200:
+            mbalekake Kliru("Data rusak: isi keranjang tertahan kosong atau terlalu banyak.")
+        iki j = 0
+        nalika j < data.json_cacah(d_isi):
+            iki oo = item_ka(d_isi, j)?
+            iki it = ItemTahan { barang_id: jupuk_utuh(oo, "barang_id")?, jumlah: jupuk_utuh(oo, "jumlah")? }
+            yen it.barang_id < 1 utawa it.jumlah < 1 utawa it.jumlah > 100000:
+                mbalekake Kliru("Data rusak: isi keranjang tertahan tidak sah.")
+            yen indeks_barang(s, it.barang_id) < 0:
+                mbalekake Kliru("Data rusak: isi keranjang tertahan menunjuk barang yang tidak ada (id " + dadi_tulisan(it.barang_id) + ").")
+            iki m = 0
+            nalika m < dawa(t.isi):
+                yen t.isi[m].barang_id == it.barang_id:
+                    mbalekake Kliru("Data rusak: barang ganda dalam keranjang tertahan.")
+                m = m + 1
+            tambah(t.isi, it)
+            j = j + 1
+        tambah(s.tertahan, t)
+        i = i + 1
+    mbalekake Kasil(s)
+
+# ---------- berkas data ----------
+
+upomo dalan_utama(folder: &tulisan) -> tulisan:
+    mbalekake *folder + "/kasir.json"
+
+upomo dalan_cadangan(folder: &tulisan) -> tulisan:
+    mbalekake *folder + "/kasir.json.bak"
+
+# Muat data dari folder. Belum ada berkas sama sekali = toko baru
+# (state kosong, tanpa data contoh otomatis). Berkas utama rusak
+# tetapi cadangan sah = pulihkan dari cadangan dan tulis ulang
+# berkas utama. Keduanya rusak = Kliru, tidak ada yang ditimpa.
+# Pesan hasil menjelaskan pemulihan bila terjadi.
+upomo muat(folder: &tulisan) -> asil<Hasil, tulisan>:
+    iki utama = dalan_utama(folder)
+    iki cadangan = dalan_cadangan(folder)
+    yen ora berkas_ana(utama) lan ora berkas_ana(cadangan):
+        mbalekake Kasil(Hasil { state: state_kosong(), pesan: "Toko baru: belum ada data. Isi barang di tab Stok, atau data contoh di Pengaturan.", struk_id: 0 })
+    yen berkas_ana(utama):
+        iki isi = waca_berkas(utama)
+        yen isi != "":
+            cocogake urai(isi):
+                Kasil(s): mbalekake Kasil(Hasil { state: s, pesan: "Data kasir dimuat.", struk_id: 0 })
+                Kliru(e):
+                    yen ora berkas_ana(cadangan):
+                        mbalekake Kliru("Berkas data rusak (" + e + ") dan tidak ada cadangan. Berkas tidak diubah: " + utama)
+                    iki isi_bak = waca_berkas(cadangan)
+                    cocogake urai(isi_bak):
+                        Kasil(s2):
+                            iki _ditulis = nulis_berkas(utama, isi_bak)
+                            mbalekake Kasil(Hasil { state: s2, pesan: "Berkas data utama rusak, data dipulihkan dari cadangan kasir.json.bak.", struk_id: 0 })
+                        Kliru(e2): mbalekake Kliru("Berkas data dan cadangannya sama-sama rusak (" + e2 + "). Keduanya tidak diubah: " + utama)
+        mbalekake Kliru("Berkas data kosong atau tidak bisa dibaca: " + utama + ". Berkas tidak diubah.")
+    # Utama hilang tetapi cadangan ada (misalnya terhapus tak sengaja).
+    iki isi_bak2 = waca_berkas(cadangan)
+    cocogake urai(isi_bak2):
+        Kasil(s3):
+            iki _ditulis2 = nulis_berkas(utama, isi_bak2)
+            mbalekake Kasil(Hasil { state: s3, pesan: "Berkas data utama tidak ada, data dipulihkan dari cadangan kasir.json.bak.", struk_id: 0 })
+        Kliru(e3): mbalekake Kliru("Cadangan data rusak (" + e3 + "). Berkas tidak diubah: " + cadangan)
+
+# Simpan State ke folder secara atomik. Isi utama lama yang masih
+# sah disalin ke .bak lebih dulu, jadi .bak selalu versi sah
+# sebelumnya. Bila tulis utama gagal, berkas utama lama tetap utuh
+# (nulis_berkas atomik) dan pemanggil mempertahankan state lama.
+upomo simpan(folder: &tulisan, s: &State) -> asil<utuh, tulisan>:
+    iki utama = dalan_utama(folder)
+    iki cadangan = dalan_cadangan(folder)
+    yen berkas_ana(utama):
+        iki lawas = waca_berkas(utama)
+        yen lawas != "":
+            cocogake urai(lawas):
+                Kasil(lawas_sah):
+                    yen ora nulis_berkas(cadangan, lawas):
+                        mbalekake Kliru("Cadangan data tidak bisa ditulis: " + cadangan + ". Perubahan dibatalkan, data lama tetap.")
+                Kliru(e):
+                    # Utama lama sudah rusak: jangan timpa .bak yang
+                    # mungkin masih sah dengan isi yang rusak.
+                    iki _tetep = 0
+    yen ora nulis_berkas(utama, serialisasi(s)):
+        mbalekake Kliru("Data tidak bisa disimpan ke " + utama + ". Periksa folder data bisa ditulis, lalu coba lagi. Data lama tetap.")
+    mbalekake Kasil(1)
+
+# ---------- gerakan stok ----------
+
+upomo catat_gerakan(s: State, barang_id: utuh, nama: &tulisan, jenis: &tulisan, jumlah: utuh, stok_akhir: utuh, catatan: &tulisan) -> State:
+    iki anyar = s
+    tambah(anyar.gerakan, Gerakan { id: anyar.id_gerakan_berikut, waktu: waktu_saiki_teks(), barang_id: barang_id, nama: salinan(*nama), jenis: salinan(*jenis), jumlah: jumlah, stok_akhir: stok_akhir, catatan: salinan(*catatan) })
+    anyar.id_gerakan_berikut = anyar.id_gerakan_berikut + 1
+    mbalekake anyar
+
+# ---------- barang ----------
+
+upomo sisip_barang(s: State, nama: &tulisan, sku: &tulisan, barcode: &tulisan, kategori: &tulisan, satuan: &tulisan, modal: utuh, harga: utuh, stok: utuh, batas: utuh) -> State:
+    iki anyar = s
+    iki id = anyar.id_barang_berikut
+    tambah(anyar.barang, Barang { id: id, nama: salinan(*nama), sku: salinan(*sku), barcode: salinan(*barcode), kategori: salinan(*kategori), satuan: salinan(*satuan), modal: modal, harga: harga, stok: stok, batas: batas, aktif: 1 })
+    anyar.id_barang_berikut = id + 1
+    yen stok > 0:
+        anyar = catat_gerakan(anyar, id, nama, "awal", stok, stok, "Stok awal")
+    mbalekake anyar
+
+# id 0 = barang baru, selain itu edit barang aktif itu.
+upomo barang_simpan(s: State, id: utuh, nama_awal: &tulisan, sku_awal: &tulisan, barcode_awal: &tulisan, kategori_awal: &tulisan, satuan_awal: &tulisan, modal: utuh, harga: utuh, stok: utuh, batas: utuh) -> asil<Hasil, tulisan>:
+    iki nama = rapikan(nama_awal)
+    iki sku = rapikan(sku_awal)
+    iki barcode = rapikan(barcode_awal)
+    iki kategori = rapikan(kategori_awal)
+    iki satuan = rapikan(satuan_awal)
+    yen kategori == "":
+        kategori = "Umum"
+    yen satuan == "":
+        satuan = "pcs"
+    iki _sah = priksa_barang(nama, sku, barcode, kategori, satuan, modal, harga, stok, batas)?
+    yen id < 0:
+        mbalekake Kliru("Id barang tidak sah.")
+    iki i = 0
+    nalika i < dawa(s.barang):
+        yen s.barang[i].aktif == 1 lan s.barang[i].id != id:
+            yen cilik(s.barang[i].sku) == cilik(sku):
+                mbalekake Kliru("SKU " + sku + " sudah dipakai barang aktif lain (" + s.barang[i].nama + ").")
+            yen barcode != "" lan s.barang[i].barcode == barcode:
+                mbalekake Kliru("Barcode " + barcode + " sudah dipakai barang aktif lain (" + s.barang[i].nama + ").")
+        i = i + 1
+    yen id == 0:
+        iki anyar = sisip_barang(s, nama, sku, barcode, kategori, satuan, modal, harga, stok, batas)
+        mbalekake Kasil(Hasil { state: anyar, pesan: "Barang " + nama + " tersimpan.", struk_id: 0 })
+    iki idx = indeks_barang(s, id)
+    yen idx < 0 utawa s.barang[idx].aktif != 1:
+        mbalekake Kliru("Barang tidak ditemukan atau sudah tidak aktif.")
+    iki stok_lawas = s.barang[idx].stok
+    iki anyar2 = s
+    anyar2.barang[idx].nama = salinan(nama)
+    anyar2.barang[idx].sku = salinan(sku)
+    anyar2.barang[idx].barcode = salinan(barcode)
+    anyar2.barang[idx].kategori = salinan(kategori)
+    anyar2.barang[idx].satuan = salinan(satuan)
+    anyar2.barang[idx].modal = modal
+    anyar2.barang[idx].harga = harga
+    anyar2.barang[idx].stok = stok
+    anyar2.barang[idx].batas = batas
+    # Stok tidak pernah berubah diam-diam: selisih saat edit dicatat opname.
+    yen stok != stok_lawas:
+        anyar2 = catat_gerakan(anyar2, id, nama, "opname", stok - stok_lawas, stok, "Stok diubah saat mengedit barang")
+    mbalekake Kasil(Hasil { state: anyar2, pesan: "Barang " + nama + " diperbarui.", struk_id: 0 })
+
+upomo barang_nonaktif(s: State, id: utuh) -> asil<Hasil, tulisan>:
+    iki idx = indeks_barang(s, id)
+    yen idx < 0 utawa s.barang[idx].aktif != 1:
+        mbalekake Kliru("Barang tidak ditemukan atau sudah tidak aktif.")
+    iki nama = s.barang[idx].nama
+    iki anyar = s
+    anyar.barang[idx].aktif = 0
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Barang " + nama + " dinonaktifkan; riwayat penjualan tetap aman.", struk_id: 0 })
+
+# Jumlah gerakan dari isian pengguna: wajib diisi untuk semua
+# jenis, termasuk opname (kosong bukan berarti stok hasil hitungan
+# 0; ketik 0 bila memang habis). urai_angka menganggap kosong 0,
+# jadi kekosongan diperiksa di sini sebelum diurai.
+upomo gerakan_jumlah_urai(jenis: &tulisan, teks: &tulisan) -> asil<utuh, tulisan>:
+    yen rapikan(teks) == "":
+        yen *jenis == "opname":
+            mbalekake Kliru("Jumlah opname wajib diisi: ketik stok hasil hitungan fisik (0 bila memang habis).")
+        mbalekake Kliru("Jumlah stok " + *jenis + " wajib diisi.")
+    mbalekake urai_angka(teks, "Jumlah gerakan stok")
+
+# jenis: masuk / keluar / opname. Untuk opname, jumlah adalah stok
+# hasil hitungan fisik; untuk masuk/keluar, jumlah yang bergerak.
+upomo stok_gerakan(s: State, id: utuh, jenis: &tulisan, jumlah: utuh, catatan_awal: &tulisan) -> asil<Hasil, tulisan>:
+    iki catatan = rapikan(catatan_awal)
+    yen *jenis != "masuk" lan *jenis != "keluar" lan *jenis != "opname":
+        mbalekake Kliru("Jenis gerakan stok harus masuk, keluar, atau opname.")
+    yen dawa(catatan) > 300:
+        mbalekake Kliru("Catatan terlalu panjang.")
+    iki idx = indeks_barang(s, id)
+    yen idx < 0 utawa s.barang[idx].aktif != 1:
+        mbalekake Kliru("Barang tidak ditemukan atau sudah tidak aktif.")
+    iki nama = s.barang[idx].nama
+    iki stok = s.barang[idx].stok
+    iki anyar_stok = stok
+    yen *jenis == "opname":
+        yen jumlah < 0 utawa jumlah > 1000000:
+            mbalekake Kliru("Stok hasil opname harus 0 sampai 1.000.000.")
+        anyar_stok = jumlah
+    liyane:
+        yen jumlah <= 0 utawa jumlah > 1000000:
+            mbalekake Kliru("Jumlah stok masuk/keluar harus 1 sampai 1.000.000.")
+        yen *jenis == "masuk":
+            anyar_stok = stok + jumlah
+            yen anyar_stok > 1000000:
+                mbalekake Kliru("Stok sesudah masuk melebihi 1.000.000.")
+        liyane:
+            yen jumlah > stok:
+                mbalekake Kliru("Stok " + nama + " hanya " + dadi_tulisan(stok) + ", tidak cukup untuk keluar " + dadi_tulisan(jumlah) + ".")
+            anyar_stok = stok - jumlah
+    iki anyar = s
+    anyar.barang[idx].stok = anyar_stok
+    anyar = catat_gerakan(anyar, id, nama, jenis, anyar_stok - stok, anyar_stok, catatan)
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Stok " + nama + " sekarang " + dadi_tulisan(anyar_stok) + ".", struk_id: 0 })
+
+# ---------- penjualan ----------
+
+# Gabungkan id ganda di keranjang dan periksa batasnya. Mengembalikan
+# ids/cacah bersih lewat dua daftar yang digabung sejajar dengan
+# pemanggil: di sini hasilnya dikembalikan sebagai Tertahan sementara
+# (isi = pasangan id/jumlah) supaya satu nilai saja yang kembali.
+upomo resikake_keranjang(ids: dhaptar<utuh>, cacah: dhaptar<utuh>) -> asil<dhaptar<ItemTahan>, tulisan>:
+    yen dawa(ids) != dawa(cacah):
+        mbalekake Kliru("Isi keranjang tidak sah.")
+    yen dawa(ids) == 0:
+        mbalekake Kliru("Keranjang masih kosong.")
+    iki weton: dhaptar<ItemTahan> = []
+    iki i = 0
+    nalika i < dawa(ids):
+        yen ids[i] <= 0 utawa cacah[i] <= 0:
+            mbalekake Kliru("Setiap barang di keranjang harus berjumlah paling sedikit 1.")
+        iki ketemu = salah
+        iki j = 0
+        nalika j < dawa(weton):
+            yen weton[j].barang_id == ids[i]:
+                weton[j].jumlah = weton[j].jumlah + cacah[i]
+                ketemu = bener
+            j = j + 1
+        yen ora ketemu:
+            tambah(weton, ItemTahan { barang_id: ids[i], jumlah: cacah[i] })
+        yen dawa(weton) > 200:
+            mbalekake Kliru("Keranjang paling banyak 200 barang berbeda.")
+        i = i + 1
+    i = 0
+    nalika i < dawa(weton):
+        yen weton[i].jumlah > 100000:
+            mbalekake Kliru("Jumlah satu barang paling banyak 100.000.")
+        i = i + 1
+    mbalekake Kasil(weton)
+
+upomo nomor_berikut(s: &State) -> tulisan:
+    iki awalan = "KSR-" + tanggal_cap() + "-"
+    iki cacah = 0
+    iki i = 0
+    nalika i < dawa(s.penjualan):
+        yen wiwitan(s.penjualan[i].nomor, awalan):
+            cacah = cacah + 1
+        i = i + 1
+    iki n = cacah + 1
+    iki ana = bener
+    nalika ana:
+        ana = salah
+        iki calon = awalan + pad_kiwa(n, 4)
+        i = 0
+        nalika i < dawa(s.penjualan):
+            yen s.penjualan[i].nomor == calon:
+                ana = bener
+            i = i + 1
+        yen ana:
+            n = n + 1
+    mbalekake awalan + pad_kiwa(n, 4)
+
+# Jual: periksa semua barang dan stok sebelum mengubah apa pun, jadi
+# tidak ada oversell dan tidak ada stok berkurang separuh jalan.
+# QRIS/Transfer hanya pencatatan metode, bukan gateway pembayaran.
+upomo jual(s: State, ids: dhaptar<utuh>, cacah: dhaptar<utuh>, pelanggan_awal: &tulisan, diskon: utuh, metode: &tulisan, diterima_awal: utuh) -> asil<Hasil, tulisan>:
+    iki isi = resikake_keranjang(ids, cacah)?
+    iki pelanggan = rapikan(pelanggan_awal)
+    yen pelanggan == "":
+        pelanggan = "Umum"
+    yen dawa(pelanggan) > 200:
+        mbalekake Kliru("Nama pelanggan terlalu panjang.")
+    yen *metode != "Tunai" lan *metode != "QRIS" lan *metode != "Transfer":
+        mbalekake Kliru("Metode pembayaran harus Tunai, QRIS, atau Transfer.")
+    yen diterima_awal < 0 utawa diterima_awal > 1000000000000000:
+        mbalekake Kliru("Uang diterima tidak sah.")
+    iki items: dhaptar<ItemJual> = []
+    iki subtotal = 0
+    iki i = 0
+    nalika i < dawa(isi):
+        iki idx = indeks_barang(s, isi[i].barang_id)
+        yen idx < 0 utawa s.barang[idx].aktif != 1:
+            mbalekake Kliru("Ada barang di keranjang yang tidak ditemukan atau sudah tidak aktif.")
+        yen isi[i].jumlah > s.barang[idx].stok:
+            mbalekake Kliru("Stok " + s.barang[idx].nama + " hanya " + dadi_tulisan(s.barang[idx].stok) + ", tidak cukup untuk " + dadi_tulisan(isi[i].jumlah) + ".")
+        iki total_item = s.barang[idx].harga * isi[i].jumlah
+        subtotal = tambah_aman(subtotal, total_item)
+        tambah(items, ItemJual { barang_id: isi[i].barang_id, nama: salinan(s.barang[idx].nama), sku: salinan(s.barang[idx].sku), harga: s.barang[idx].harga, modal: s.barang[idx].modal, jumlah: isi[i].jumlah, total: total_item })
+        i = i + 1
+    yen diskon < 0 utawa diskon > subtotal:
+        mbalekake Kliru("Diskon harus 0 sampai subtotal " + rupiah(subtotal) + ".")
+    iki total = subtotal - diskon
+    iki diterima = diterima_awal
+    yen *metode != "Tunai" lan diterima == 0:
+        diterima = total
+    yen diterima < total:
+        mbalekake Kliru("Uang diterima " + rupiah(diterima) + " kurang dari total " + rupiah(total) + ".")
+    iki nomor = nomor_berikut(s)
+    iki anyar = s
+    iki jual_id = anyar.id_jual_berikut
+    tambah(anyar.penjualan, Penjualan { id: jual_id, nomor: salinan(nomor), waktu: waktu_saiki_teks(), pelanggan: pelanggan, metode: salinan(*metode), subtotal: subtotal, diskon: diskon, total: total, diterima: diterima, kembalian: diterima - total, status: "selesai", items: items })
+    anyar.id_jual_berikut = jual_id + 1
+    i = 0
+    nalika i < dawa(isi):
+        iki idx2 = indeks_barang(anyar, isi[i].barang_id)
+        anyar.barang[idx2].stok = anyar.barang[idx2].stok - isi[i].jumlah
+        iki nama_jual = anyar.barang[idx2].nama
+        iki stok_jual = anyar.barang[idx2].stok
+        anyar = catat_gerakan(anyar, isi[i].barang_id, nama_jual, "penjualan", 0 - isi[i].jumlah, stok_jual, nomor)
+        i = i + 1
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Transaksi " + nomor + " tersimpan.", struk_id: jual_id })
+
+# Batal/retur: hanya transaksi berstatus selesai, dan status diganti
+# di salinan yang sama sebelum stok dikembalikan, jadi pengembalian
+# stok hanya bisa terjadi sekali.
+upomo batal_retur(s: State, id: utuh, jenis: &tulisan) -> asil<Hasil, tulisan>:
+    yen *jenis != "batal" lan *jenis != "retur":
+        mbalekake Kliru("Jenis harus batal atau retur.")
+    iki idx = indeks_penjualan(s, id)
+    yen idx < 0:
+        mbalekake Kliru("Transaksi tidak ditemukan.")
+    yen s.penjualan[idx].status != "selesai":
+        mbalekake Kliru("Transaksi " + s.penjualan[idx].nomor + " sudah " + s.penjualan[idx].status + "; stok tidak dikembalikan lagi.")
+    iki nomor = s.penjualan[idx].nomor
+    iki status = "dibatalkan"
+    yen *jenis == "retur":
+        status = "diretur"
+    iki anyar = s
+    anyar.penjualan[idx].status = salinan(status)
+    iki i = 0
+    nalika i < dawa(anyar.penjualan[idx].items):
+        iki it = anyar.penjualan[idx].items[i]
+        iki bidx = indeks_barang(anyar, it.barang_id)
+        yen bidx < 0:
+            mbalekake Kliru("Barang pada transaksi ini sudah tidak ada; pembatalan dihentikan.")
+        anyar.barang[bidx].stok = anyar.barang[bidx].stok + it.jumlah
+        yen anyar.barang[bidx].stok > 1000000:
+            mbalekake Kliru("Stok " + it.nama + " akan melebihi 1.000.000; pembatalan dihentikan.")
+        iki stok_bali = anyar.barang[bidx].stok
+        anyar = catat_gerakan(anyar, it.barang_id, it.nama, jenis, it.jumlah, stok_bali, nomor)
+        i = i + 1
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Transaksi " + nomor + " " + status + "; stok dikembalikan.", struk_id: 0 })
+
+# ---------- keranjang tertahan ----------
+
+# Tahan keranjang beserta pelanggan, diskon, dan metode bayar yang
+# sedang dipilih. Diskon dijepit ke subtotal saat ditahan (dan
+# dijepit lagi saat diambil sesudah dirapikan), sama seperti kasir
+# Linux yang tidak pernah membiarkan diskon melebihi subtotal.
+upomo tahan_simpan(s: State, nama_awal: &tulisan, ids: dhaptar<utuh>, cacah: dhaptar<utuh>, pelanggan_awal: &tulisan, diskon: utuh, metode: &tulisan) -> asil<Hasil, tulisan>:
+    iki isi = resikake_keranjang(ids, cacah)?
+    iki nama = rapikan(nama_awal)
+    yen nama == "":
+        nama = "Keranjang tertahan"
+    yen dawa(nama) > 200:
+        mbalekake Kliru("Nama keranjang tertahan terlalu panjang.")
+    iki pelanggan = rapikan(pelanggan_awal)
+    yen dawa(pelanggan) > 200:
+        mbalekake Kliru("Nama pelanggan terlalu panjang.")
+    yen diskon < 0:
+        mbalekake Kliru("Diskon tidak boleh negatif.")
+    yen ora metode_sah(metode):
+        mbalekake Kliru("Metode pembayaran harus Tunai, QRIS, atau Transfer.")
+    iki subtotal = 0
+    iki i = 0
+    nalika i < dawa(isi):
+        iki idx = indeks_barang(s, isi[i].barang_id)
+        yen idx < 0 utawa s.barang[idx].aktif != 1:
+            mbalekake Kliru("Ada barang di keranjang yang tidak ditemukan atau sudah tidak aktif.")
+        subtotal = tambah_aman(subtotal, s.barang[idx].harga * isi[i].jumlah)
+        i = i + 1
+    iki diskon_jepit = diskon
+    yen diskon_jepit > subtotal:
+        diskon_jepit = subtotal
+    iki anyar = s
+    tambah(anyar.tertahan, Tertahan { id: anyar.id_tahan_berikut, waktu: waktu_saiki_teks(), nama: salinan(nama), pelanggan: salinan(pelanggan), diskon: diskon_jepit, metode: salinan(*metode), isi: isi })
+    anyar.id_tahan_berikut = anyar.id_tahan_berikut + 1
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Keranjang \"" + nama + "\" ditahan.", struk_id: 0 })
+
+upomo tahan_hapus(s: State, id: utuh) -> asil<Hasil, tulisan>:
+    iki anyar = s
+    iki sisa: dhaptar<Tertahan> = []
+    iki ketemu = salah
+    iki i = 0
+    nalika i < dawa(anyar.tertahan):
+        yen anyar.tertahan[i].id == id:
+            ketemu = bener
+        liyane:
+            tambah(sisa, anyar.tertahan[i])
+        i = i + 1
+    yen ora ketemu:
+        mbalekake Kliru("Keranjang tertahan tidak ditemukan.")
+    anyar.tertahan = sisa
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Keranjang tertahan dihapus.", struk_id: 0 })
+
+# ---------- pengaturan ----------
+
+upomo toko_ganti(s: State, nama_awal: &tulisan) -> asil<Hasil, tulisan>:
+    iki nama = rapikan(nama_awal)
+    yen nama == "" utawa dawa(nama) > 120:
+        mbalekake Kliru("Nama toko wajib diisi, paling panjang 120 aksara.")
+    iki anyar = s
+    anyar.toko = salinan(nama)
+    mbalekake Kasil(Hasil { state: anyar, pesan: "Nama toko tersimpan: " + nama + ".", struk_id: 0 })
+
+# Data contoh hanya atas aksi pengguna dan hanya saat belum ada
+# barang sama sekali (termasuk yang nonaktif), sama seperti kasir
+# Linux. Tidak pernah terisi otomatis.
+upomo contoh_isi(s: State) -> asil<Hasil, tulisan>:
+    yen dawa(s.barang) > 0:
+        mbalekake Kliru("Data contoh hanya bisa diisi saat belum ada barang.")
+    iki anyar = s
+    anyar = sisip_barang(anyar, "Beras Premium 5 kg", "BRS-001", "8991001000017", "Sembako", "karung", 68000, 75000, 20, 5)
+    anyar = sisip_barang(anyar, "Gula Pasir 1 kg", "GLA-001", "8991001000024", "Sembako", "bungkus", 15500, 17500, 40, 10)
+    anyar = sisip_barang(anyar, "Minyak Goreng 1 liter", "MYK-001", "8991001000031", "Sembako", "botol", 16500, 19000, 36, 8)
+    anyar = sisip_barang(anyar, "Telur Ayam 1 kg", "TLR-001", "", "Sembako", "kg", 26000, 29000, 15, 5)
+    anyar = sisip_barang(anyar, "Mie Instan Goreng", "MIE-001", "8991001000048", "Makanan", "bungkus", 2900, 3500, 120, 24)
+    anyar = sisip_barang(anyar, "Kopi Bubuk 165 gram", "KPI-001", "8991001000055", "Minuman", "bungkus", 13500, 16000, 30, 6)
+    anyar = sisip_barang(anyar, "Teh Celup isi 25", "TEH-001", "8991001000062", "Minuman", "kotak", 6500, 8000, 48, 10)
+    anyar = sisip_barang(anyar, "Sabun Mandi 80 gram", "SBN-001", "8991001000079", "Kebutuhan Rumah", "buah", 3800, 5000, 60, 12)
+    mbalekake Kasil(Hasil { state: anyar, pesan: "8 barang contoh terisi.", struk_id: 0 })
+
+# Kosongkan semua data kecuali nama toko. Konfirmasi ketik HAPUS
+# diperiksa antarmuka sebelum memanggil ini.
+upomo kosongkan(s: State) -> Hasil:
+    iki anyar = state_kosong()
+    anyar.toko = salinan(s.toko)
+    mbalekake Hasil { state: anyar, pesan: "Semua barang, transaksi, gerakan stok, dan keranjang tertahan dihapus. Nama toko tetap.", struk_id: 0 }
+
+# ---------- laporan ----------
+
+# periode: "hari" / "7" / "30" / "semua". Hanya transaksi selesai
+# yang dihitung; dibatalkan/diretur tidak masuk omzet dan laba.
+upomo ing_periode(waktu: &tulisan, periode: &tulisan) -> bolean:
+    iki tanggal = potong_tulisan(waktu, 0, 10)
+    yen *periode == "hari":
+        mbalekake tanggal == tanggal_saiki()
+    yen *periode == "7":
+        mbalekake tanggal >= tanggal_mundur(6)
+    yen *periode == "30":
+        mbalekake tanggal >= tanggal_mundur(29)
+    mbalekake bener
+
+upomo laporan(s: &State, periode: &tulisan) -> Laporan:
+    iki omzet = 0
+    iki transaksi = 0
+    iki laba = 0
+    iki tunai = 0
+    iki qris = 0
+    iki transfer = 0
+    iki tunai_cacah = 0
+    iki qris_cacah = 0
+    iki transfer_cacah = 0
+    iki laris: dhaptar<BarisLaris> = []
+    iki i = 0
+    nalika i < dawa(s.penjualan):
+        iki p = s.penjualan[i]
+        yen p.status == "selesai" lan ing_periode(p.waktu, periode):
+            transaksi = transaksi + 1
+            omzet = tambah_aman(omzet, p.total)
+            iki modal_gunggung = 0
+            iki j = 0
+            nalika j < dawa(p.items):
+                iki it = p.items[j]
+                modal_gunggung = tambah_aman(modal_gunggung, it.modal * it.jumlah)
+                iki ketemu = salah
+                iki k = 0
+                nalika k < dawa(laris):
+                    yen laris[k].sku == it.sku lan laris[k].nama == it.nama:
+                        laris[k].jumlah = laris[k].jumlah + it.jumlah
+                        laris[k].omzet = tambah_aman(laris[k].omzet, it.total)
+                        ketemu = bener
+                    k = k + 1
+                yen ora ketemu:
+                    tambah(laris, BarisLaris { nama: salinan(it.nama), sku: salinan(it.sku), jumlah: it.jumlah, omzet: it.total })
+                j = j + 1
+            laba = tambah_aman(laba, p.total - modal_gunggung)
+            yen p.metode == "Tunai":
+                tunai = tambah_aman(tunai, p.total)
+                tunai_cacah = tunai_cacah + 1
+            liyane:
+                yen p.metode == "QRIS":
+                    qris = tambah_aman(qris, p.total)
+                    qris_cacah = qris_cacah + 1
+                liyane:
+                    transfer = tambah_aman(transfer, p.total)
+                    transfer_cacah = transfer_cacah + 1
+        i = i + 1
+    # Urutkan terlaris menurut jumlah terbesar, seri menurut omzet
+    # terbesar, lalu nama (tukar sederhana; barang berbeda terbatas).
+    i = 0
+    nalika i < dawa(laris):
+        iki j = i + 1
+        nalika j < dawa(laris):
+            yen laris[j].jumlah > laris[i].jumlah utawa (laris[j].jumlah == laris[i].jumlah lan laris[j].omzet > laris[i].omzet) utawa (laris[j].jumlah == laris[i].jumlah lan laris[j].omzet == laris[i].omzet lan cilik(laris[j].nama) < cilik(laris[i].nama)):
+                iki sauntara = laris[i]
+                laris[i] = laris[j]
+                laris[j] = sauntara
+            j = j + 1
+        i = i + 1
+    iki rata = 0
+    yen transaksi > 0:
+        rata = omzet / transaksi
+    mbalekake Laporan { periode: salinan(*periode), omzet: omzet, transaksi: transaksi, laba: laba, rata_rata: rata, tunai: tunai, qris: qris, transfer: transfer, tunai_cacah: tunai_cacah, qris_cacah: qris_cacah, transfer_cacah: transfer_cacah, terlaris: laris, menipis: menipis_urut(s) }
+
+upomo jeneng_periode(periode: &tulisan) -> tulisan:
+    yen *periode == "hari":
+        mbalekake "Hari ini"
+    yen *periode == "7":
+        mbalekake "7 hari terakhir"
+    yen *periode == "30":
+        mbalekake "30 hari terakhir"
+    mbalekake "Semua waktu"
+
+upomo laporan_teks(s: &State, periode: &tulisan) -> tulisan:
+    iki lap = laporan(s, periode)
+    iki weton = "Laporan " + jeneng_periode(periode) + " — " + s.toko + "\n"
+    weton = weton + "Omzet: " + rupiah(lap.omzet) + "\n"
+    weton = weton + "Transaksi: " + dadi_tulisan(lap.transaksi) + "\n"
+    weton = weton + "Laba kotor: " + rupiah(lap.laba) + "\n"
+    weton = weton + "Rata-rata transaksi: " + rupiah(lap.rata_rata) + "\n"
+    weton = weton + "\nMetode pembayaran (jumlah, transaksi, proporsi omzet)\n"
+    weton = weton + "Tunai: " + rupiah(lap.tunai) + " (" + dadi_tulisan(lap.tunai_cacah) + " transaksi, " + persen_teks(lap.tunai, lap.omzet) + ")\n"
+    weton = weton + "QRIS: " + rupiah(lap.qris) + " (" + dadi_tulisan(lap.qris_cacah) + " transaksi, " + persen_teks(lap.qris, lap.omzet) + ", pencatatan saja)\n"
+    weton = weton + "Transfer: " + rupiah(lap.transfer) + " (" + dadi_tulisan(lap.transfer_cacah) + " transaksi, " + persen_teks(lap.transfer, lap.omzet) + ", pencatatan saja)\n"
+    weton = weton + "\nBarang terlaris\n"
+    yen dawa(lap.terlaris) == 0:
+        weton = weton + "(belum ada penjualan pada periode ini)\n"
+    iki i = 0
+    nalika i < dawa(lap.terlaris) lan i < 10:
+        weton = weton + dadi_tulisan(i + 1) + ". " + lap.terlaris[i].nama + " (" + lap.terlaris[i].sku + ") — " + dadi_tulisan(lap.terlaris[i].jumlah) + " terjual, " + rupiah(lap.terlaris[i].omzet) + "\n"
+        i = i + 1
+    weton = weton + "\nStok menipis\n"
+    yen dawa(lap.menipis) == 0:
+        weton = weton + "(tidak ada stok menipis)\n"
+    i = 0
+    nalika i < dawa(lap.menipis):
+        iki b = s.barang[lap.menipis[i]]
+        weton = weton + "- " + b.nama + " (" + b.sku + "): stok " + dadi_tulisan(b.stok) + " " + b.satuan + ", batas " + dadi_tulisan(b.batas) + "\n"
+        i = i + 1
+    mbalekake weton
+
+# ---------- struk ----------
+
+upomo garis(teks: &tulisan, jembar: utuh) -> tulisan:
+    iki weton = salinan(*teks)
+    nalika dawa(weton) < jembar:
+        weton = weton + *teks
+    mbalekake potong_tulisan(weton, 0, jembar)
+
+# Ratakan kiri/kanan dalam lebar tetap untuk struk teks 40 kolom.
+upomo baris_struk(kiwa: &tulisan, tengen: &tulisan) -> tulisan:
+    iki jembar = 40
+    yen dawa(kiwa) + dawa(tengen) + 1 >= jembar:
+        mbalekake *kiwa + "\n" + garis(" ", jembar - dawa(tengen)) + *tengen
+    mbalekake *kiwa + garis(" ", jembar - dawa(kiwa) - dawa(tengen)) + *tengen
+
+upomo struk_teks(s: &State, penjualan_id: utuh) -> tulisan:
+    iki idx = indeks_penjualan(s, penjualan_id)
+    yen idx < 0:
+        mbalekake ""
+    iki p = s.penjualan[idx]
+    iki weton = s.toko + "\n"
+    weton = weton + garis("=", 40) + "\n"
+    weton = weton + baris_struk("Nomor", p.nomor) + "\n"
+    weton = weton + baris_struk("Waktu", p.waktu) + "\n"
+    weton = weton + baris_struk("Pelanggan", p.pelanggan) + "\n"
+    weton = weton + garis("-", 40) + "\n"
+    iki i = 0
+    nalika i < dawa(p.items):
+        iki it = p.items[i]
+        weton = weton + it.nama + "\n"
+        weton = weton + baris_struk("  " + dadi_tulisan(it.jumlah) + " x " + rupiah(it.harga), rupiah(it.total)) + "\n"
+        i = i + 1
+    weton = weton + garis("-", 40) + "\n"
+    weton = weton + baris_struk("Subtotal", rupiah(p.subtotal)) + "\n"
+    yen p.diskon > 0:
+        weton = weton + baris_struk("Diskon", "-" + rupiah(p.diskon)) + "\n"
+    weton = weton + baris_struk("TOTAL", rupiah(p.total)) + "\n"
+    weton = weton + baris_struk("Bayar (" + p.metode + ")", rupiah(p.diterima)) + "\n"
+    weton = weton + baris_struk("Kembalian", rupiah(p.kembalian)) + "\n"
+    yen p.status != "selesai":
+        weton = weton + garis("-", 40) + "\n"
+        weton = weton + "STATUS: " + p.status + "\n"
+    weton = weton + garis("=", 40) + "\n"
+    weton = weton + "Terima kasih.\n"
+    mbalekake weton
+
+# ---------- CSV ----------
+
+# BOM UTF-8 supaya Excel di Windows membaca aksara Indonesia
+# dengan benar, bukan mojibake.
+upomo bom_utf8() -> tulisan:
+    cocogake data.aksara_saka_kode(65279):
+        Ana(t): mbalekake t
+        OraAna: mbalekake ""
+
+# Sel CSV selalu berkutip; kutip di dalam digandakan. Anti-formula:
+# isi yang diawali = + - @ (sesudah spasi/tab pun) diberi awalan
+# apostrof supaya spreadsheet tidak menjalankannya sebagai rumus.
+upomo csv_teks(s: &tulisan) -> tulisan:
+    iki isi = salinan(*s)
+    iki k = 0
+    nalika k < dawa(isi) lan (aksara(isi, k) == 32 utawa aksara(isi, k) == 9):
+        k = k + 1
+    yen k < dawa(isi):
+        iki wiwit_aksara = aksara(isi, k)
+        yen wiwit_aksara == 61 utawa wiwit_aksara == 43 utawa wiwit_aksara == 45 utawa wiwit_aksara == 64:
+            isi = "'" + isi
+    iki weton = "\""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(isi):
+        yen aksara(isi, i) == 34:
+            weton = weton + potong_tulisan(isi, wiwit, i) + "\"\""
+            wiwit = i + 1
+        i = i + 1
+    mbalekake weton + potong_tulisan(isi, wiwit, dawa(isi)) + "\""
+
+# CSV penjualan urut waktu lalu nomor, apa pun urutan di berkas.
+upomo csv_penjualan(s: &State) -> tulisan:
+    iki weton = bom_utf8() + "nomor,waktu,pelanggan,metode,status,subtotal,diskon,total,diterima,kembalian,sku,barang,harga,modal,jumlah,total_item\n"
+    iki urut: dhaptar<utuh> = []
+    iki n = 0
+    nalika n < dawa(s.penjualan):
+        tambah(urut, n)
+        n = n + 1
+    n = 0
+    nalika n < dawa(urut):
+        iki m = n + 1
+        nalika m < dawa(urut):
+            yen s.penjualan[urut[m]].waktu < s.penjualan[urut[n]].waktu utawa (s.penjualan[urut[m]].waktu == s.penjualan[urut[n]].waktu lan s.penjualan[urut[m]].nomor < s.penjualan[urut[n]].nomor):
+                iki sauntara = urut[n]
+                urut[n] = urut[m]
+                urut[m] = sauntara
+            m = m + 1
+        n = n + 1
+    iki i = 0
+    nalika i < dawa(urut):
+        iki p = s.penjualan[urut[i]]
+        iki j = 0
+        nalika j < dawa(p.items):
+            iki it = p.items[j]
+            weton = weton + csv_teks(p.nomor) + "," + csv_teks(p.waktu) + "," + csv_teks(p.pelanggan) + "," + csv_teks(p.metode) + "," + csv_teks(p.status) + "," + dadi_tulisan(p.subtotal) + "," + dadi_tulisan(p.diskon) + "," + dadi_tulisan(p.total) + "," + dadi_tulisan(p.diterima) + "," + dadi_tulisan(p.kembalian) + "," + csv_teks(it.sku) + "," + csv_teks(it.nama) + "," + dadi_tulisan(it.harga) + "," + dadi_tulisan(it.modal) + "," + dadi_tulisan(it.jumlah) + "," + dadi_tulisan(it.total) + "\n"
+            j = j + 1
+        i = i + 1
+    mbalekake weton
+
+# CSV stok urut nama barang (lalu SKU), bukan urutan id.
+upomo csv_stok(s: &State) -> tulisan:
+    iki weton = bom_utf8() + "sku,barcode,nama,kategori,satuan,modal,harga,stok,batas,aktif\n"
+    iki urut: dhaptar<utuh> = []
+    iki n = 0
+    nalika n < dawa(s.barang):
+        tambah(urut, n)
+        n = n + 1
+    n = 0
+    nalika n < dawa(urut):
+        iki m = n + 1
+        nalika m < dawa(urut):
+            yen cilik(s.barang[urut[m]].nama) < cilik(s.barang[urut[n]].nama) utawa (cilik(s.barang[urut[m]].nama) == cilik(s.barang[urut[n]].nama) lan cilik(s.barang[urut[m]].sku) < cilik(s.barang[urut[n]].sku)):
+                iki sauntara = urut[n]
+                urut[n] = urut[m]
+                urut[m] = sauntara
+            m = m + 1
+        n = n + 1
+    iki i = 0
+    nalika i < dawa(urut):
+        iki b = s.barang[urut[i]]
+        weton = weton + csv_teks(b.sku) + "," + csv_teks(b.barcode) + "," + csv_teks(b.nama) + "," + csv_teks(b.kategori) + "," + csv_teks(b.satuan) + "," + dadi_tulisan(b.modal) + "," + dadi_tulisan(b.harga) + "," + dadi_tulisan(b.stok) + "," + dadi_tulisan(b.batas) + "," + dadi_tulisan(b.aktif) + "\n"
+        i = i + 1
+    mbalekake weton
+
+# ---------- uji diri pengembang ----------
+# Dijalankan lewat: kasir-jowo.exe --uji-diri <folder-uji>
+# Folder itu khusus uji: data uji ditulis di <folder>/uji-diri-data
+# dan ringkasan di <folder>/hasil-uji-diri.txt. Tidak menyentuh data
+# kasir sungguhan di samping .exe. Mengembalikan 0 bila semua lulus.
+
+wangun Uji:
+    lulus: utuh
+    gagal: utuh
+    catatan: tulisan
+
+upomo catat(u: Uji, nama: &tulisan, ok: bolean) -> Uji:
+    iki anyar = u
+    yen ok:
+        anyar.lulus = anyar.lulus + 1
+        anyar.catatan = anyar.catatan + "LULUS " + *nama + "\n"
+        nulis "LULUS " + *nama
+    liyane:
+        anyar.gagal = anyar.gagal + 1
+        anyar.catatan = anyar.catatan + "GAGAL " + *nama + "\n"
+        nulis_galat("GAGAL " + *nama)
+    mbalekake anyar
+
+upomo uji_diri(folder: &tulisan) -> utuh:
+    iki data_folder = *folder + "/uji-diri-data"
+    iki u = Uji { lulus: 0, gagal: 0, catatan: "Uji diri Kasir Jowo Windows v1.1.2\n" }
+    # Mulai dari kosong di folder uji (bukan data sungguhan).
+    cocogake simpan(data_folder, state_kosong()):
+        Kasil(n): u = catat(u, "simpan state kosong ke folder uji", bener)
+        Kliru(e): u = catat(u, "simpan state kosong ke folder uji: " + e, salah)
+    iki s = state_kosong()
+    cocogake muat(data_folder):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "muat folder uji kosong tanpa data contoh otomatis", dawa(s.barang) == 0)
+        Kliru(e): u = catat(u, "muat folder uji: " + e, salah)
+
+    # Data contoh hanya atas aksi dan hanya saat kosong.
+    cocogake contoh_isi(salinan(s)):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "isi data contoh 8 barang", dawa(s.barang) == 8)
+        Kliru(e): u = catat(u, "isi data contoh: " + e, salah)
+    cocogake contoh_isi(salinan(s)):
+        Kasil(h): u = catat(u, "data contoh kedua harus ditolak", salah)
+        Kliru(e): u = catat(u, "data contoh kedua ditolak saat sudah ada barang", bener)
+    cocogake simpan(data_folder, s):
+        Kasil(n): u = catat(u, "simpan sesudah data contoh", bener)
+        Kliru(e): u = catat(u, "simpan sesudah data contoh: " + e, salah)
+
+    # Pencarian persis dan saring.
+    iki idx_beras = golek_persis(s, "8991001000017")
+    u = catat(u, "cari barcode persis ketemu Beras", idx_beras >= 0 lan s.barang[idx_beras].sku == "BRS-001")
+    iki idx_mie = golek_persis(s, "mie-001")
+    u = catat(u, "cari SKU persis tanpa peduli huruf ketemu Mie", idx_mie >= 0 lan s.barang[idx_mie].nama == "Mie Instan Goreng")
+    u = catat(u, "cari barcode tidak dikenal tidak ketemu", golek_persis(s, "0000000000000") < 0)
+    u = catat(u, "saring kata kopi", dawa(saring_barang(s, "kopi", "Semua")) == 1)
+    u = catat(u, "saring kategori Sembako", dawa(saring_barang(s, "", "Sembako")) == 4)
+    u = catat(u, "saring kata+kategori tidak cocok kosong", dawa(saring_barang(s, "kopi", "Sembako")) == 0)
+
+    # Penjualan tunai dengan diskon: 2 beras + 3 mie.
+    iki beras_id = s.barang[idx_beras].id
+    iki mie_id = s.barang[idx_mie].id
+    iki stok_beras_awal = s.barang[idx_beras].stok
+    iki struk1 = 0
+    cocogake jual(salinan(s), [beras_id, mie_id], [2, 3], "Budi", 5000, "Tunai", 200000):
+        Kasil(h):
+            s = h.state
+            struk1 = h.struk_id
+            iki pidx = indeks_penjualan(s, struk1)
+            u = catat(u, "jual tunai subtotal 160500 total 155500 kembalian 44500", pidx >= 0 lan s.penjualan[pidx].subtotal == 160500 lan s.penjualan[pidx].total == 155500 lan s.penjualan[pidx].kembalian == 44500)
+            u = catat(u, "stok beras berkurang 2 sesudah jual", s.barang[indeks_barang(s, beras_id)].stok == stok_beras_awal - 2)
+        Kliru(e): u = catat(u, "jual tunai: " + e, salah)
+    cocogake simpan(data_folder, s):
+        Kasil(n): u = catat(u, "simpan sesudah penjualan", bener)
+        Kliru(e): u = catat(u, "simpan sesudah penjualan: " + e, salah)
+
+    # Oversell, uang kurang, diskon berlebih ditolak tanpa mengubah stok.
+    iki stok_beras_saiki = s.barang[indeks_barang(s, beras_id)].stok
+    cocogake jual(salinan(s), [beras_id], [stok_beras_saiki + 1], "Budi", 0, "Tunai", 100000000):
+        Kasil(h): u = catat(u, "oversell harus ditolak", salah)
+        Kliru(e): u = catat(u, "oversell ditolak", bener)
+    u = catat(u, "stok tidak berubah sesudah oversell ditolak", s.barang[indeks_barang(s, beras_id)].stok == stok_beras_saiki)
+    cocogake jual(salinan(s), [mie_id], [1], "Budi", 0, "Tunai", 1000):
+        Kasil(h): u = catat(u, "uang kurang harus ditolak", salah)
+        Kliru(e): u = catat(u, "uang diterima kurang ditolak", bener)
+    cocogake jual(salinan(s), [mie_id], [1], "Budi", 999999, "Tunai", 1000000):
+        Kasil(h): u = catat(u, "diskon melebihi subtotal harus ditolak", salah)
+        Kliru(e): u = catat(u, "diskon melebihi subtotal ditolak", bener)
+
+    # QRIS hanya pencatatan: diterima 0 berarti pas total.
+    iki struk2 = 0
+    cocogake jual(salinan(s), [mie_id], [2], "Sari", 0, "QRIS", 0):
+        Kasil(h):
+            s = h.state
+            struk2 = h.struk_id
+            iki pidx2 = indeks_penjualan(s, struk2)
+            u = catat(u, "jual QRIS diterima pas total 7000", pidx2 >= 0 lan s.penjualan[pidx2].diterima == 7000 lan s.penjualan[pidx2].kembalian == 0)
+        Kliru(e): u = catat(u, "jual QRIS: " + e, salah)
+
+    # Keranjang tertahan persisten.
+    cocogake tahan_simpan(salinan(s), "Bu Ani", [beras_id], [1], "Ani", 1000, "QRIS"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "tahan keranjang simpan metode+pelanggan", dawa(s.tertahan) == 1 lan s.tertahan[0].metode == "QRIS" lan s.tertahan[0].pelanggan == "Ani")
+        Kliru(e): u = catat(u, "tahan keranjang: " + e, salah)
+    cocogake simpan(data_folder, s):
+        Kasil(n): u = catat(u, "simpan sesudah tahan keranjang", bener)
+        Kliru(e): u = catat(u, "simpan sesudah tahan: " + e, salah)
+    cocogake muat(data_folder):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "tertahan tetap ada sesudah tutup-buka beserta metode", dawa(s.tertahan) == 1 lan s.tertahan[0].nama == "Bu Ani" lan s.tertahan[0].isi[0].jumlah == 1 lan s.tertahan[0].metode == "QRIS")
+        Kliru(e): u = catat(u, "muat ulang tertahan: " + e, salah)
+    iki tahan_id = s.tertahan[0].id
+    cocogake tahan_hapus(salinan(s), tahan_id):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "hapus keranjang tertahan", dawa(s.tertahan) == 0)
+        Kliru(e): u = catat(u, "hapus tertahan: " + e, salah)
+
+    # Stok masuk/keluar/opname dan riwayat gerakan.
+    iki gerakan_awal = dawa(s.gerakan)
+    cocogake stok_gerakan(salinan(s), mie_id, "masuk", 10, "kulakan"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "stok masuk tercatat", dawa(s.gerakan) == gerakan_awal + 1 lan s.gerakan[dawa(s.gerakan) - 1].jenis == "masuk" lan s.gerakan[dawa(s.gerakan) - 1].catatan == "kulakan")
+        Kliru(e): u = catat(u, "stok masuk: " + e, salah)
+    cocogake stok_gerakan(salinan(s), mie_id, "keluar", 999999, "rusak"):
+        Kasil(h): u = catat(u, "stok keluar melebihi stok harus ditolak", salah)
+        Kliru(e): u = catat(u, "stok keluar melebihi stok ditolak", bener)
+    cocogake stok_gerakan(salinan(s), mie_id, "opname", 100, "hitung fisik"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "opname menetapkan stok hasil hitungan", s.barang[indeks_barang(s, mie_id)].stok == 100)
+        Kliru(e): u = catat(u, "opname: " + e, salah)
+
+    # Tambah/edit/nonaktif barang.
+    cocogake barang_simpan(salinan(s), 0, "Susu UHT 1 liter", "SSU-001", "8991001000093", "Minuman", "kotak", 14000, 17000, 24, 6):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "tambah barang baru", golek_persis(s, "SSU-001") >= 0)
+        Kliru(e): u = catat(u, "tambah barang: " + e, salah)
+    cocogake barang_simpan(salinan(s), 0, "Susu Lain", "ssu-001", "", "Minuman", "kotak", 1, 2, 1, 0):
+        Kasil(h): u = catat(u, "SKU ganda harus ditolak", salah)
+        Kliru(e): u = catat(u, "SKU ganda ditolak", bener)
+    iki susu_id = s.barang[golek_persis(s, "SSU-001")].id
+    iki gerakan_sebelum_edit = dawa(s.gerakan)
+    cocogake barang_simpan(salinan(s), susu_id, "Susu UHT 1 liter", "SSU-001", "8991001000093", "Minuman", "kotak", 14000, 17500, 20, 6):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "edit stok barang dicatat sebagai opname", dawa(s.gerakan) == gerakan_sebelum_edit + 1 lan s.gerakan[dawa(s.gerakan) - 1].jenis == "opname")
+        Kliru(e): u = catat(u, "edit barang: " + e, salah)
+    cocogake barang_nonaktif(salinan(s), susu_id):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "nonaktifkan barang, tidak ketemu cari persis", golek_persis(s, "SSU-001") < 0)
+        Kliru(e): u = catat(u, "nonaktifkan barang: " + e, salah)
+    cocogake jual(salinan(s), [susu_id], [1], "Budi", 0, "Tunai", 100000):
+        Kasil(h): u = catat(u, "barang nonaktif harus tidak bisa dijual", salah)
+        Kliru(e): u = catat(u, "barang nonaktif tidak bisa dijual", bener)
+
+    # Laporan sebelum batal: omzet 155500 + 7000.
+    iki lap_hari = laporan(s, "hari")
+    u = catat(u, "laporan hari ini omzet 162500 transaksi 2", lap_hari.omzet == 162500 lan lap_hari.transaksi == 2)
+    u = catat(u, "laporan metode tunai/qris", lap_hari.tunai == 155500 lan lap_hari.qris == 7000 lan lap_hari.transfer == 0)
+    u = catat(u, "laporan 7/30/semua sama untuk data hari ini", laporan(s, "7").omzet == 162500 lan laporan(s, "30").omzet == 162500 lan laporan(s, "semua").omzet == 162500)
+    u = catat(u, "terlaris mie 5", dawa(lap_hari.terlaris) > 0 lan lap_hari.terlaris[0].sku == "MIE-001" lan lap_hari.terlaris[0].jumlah == 5)
+
+    # Batal mengembalikan stok sekali; retur sama.
+    iki stok_beras_sebelum_batal = s.barang[indeks_barang(s, beras_id)].stok
+    cocogake batal_retur(salinan(s), struk1, "batal"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "batal mengembalikan stok beras +2", s.barang[indeks_barang(s, beras_id)].stok == stok_beras_sebelum_batal + 2)
+        Kliru(e): u = catat(u, "batal: " + e, salah)
+    cocogake batal_retur(salinan(s), struk1, "batal"):
+        Kasil(h): u = catat(u, "batal kedua harus ditolak", salah)
+        Kliru(e): u = catat(u, "batal kedua ditolak, stok tidak kembali dua kali", bener)
+    u = catat(u, "laporan sesudah batal hanya QRIS 7000", laporan(s, "hari").omzet == 7000 lan laporan(s, "hari").transaksi == 1)
+    iki stok_mie_sebelum_retur = s.barang[indeks_barang(s, mie_id)].stok
+    cocogake batal_retur(salinan(s), struk2, "retur"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "retur mengembalikan stok mie +2", s.barang[indeks_barang(s, mie_id)].stok == stok_mie_sebelum_retur + 2)
+        Kliru(e): u = catat(u, "retur: " + e, salah)
+
+    # Struk dan CSV.
+    iki struk = struk_teks(s, struk1)
+    u = catat(u, "struk berisi nomor, total, kembalian, status batal", ngandhut(struk, "KSR-") lan ngandhut(struk, "Rp155.500") lan ngandhut(struk, "Rp44.500") lan ngandhut(struk, "dibatalkan"))
+    iki csv_jual = csv_penjualan(s)
+    u = catat(u, "CSV penjualan berisi kepala dan baris transaksi", ngandhut(csv_jual, "nomor,waktu,pelanggan") lan ngandhut(csv_jual, "\"BRS-001\""))
+    iki csv_barang = csv_stok(s)
+    u = catat(u, "CSV stok berisi kepala dan barang", ngandhut(csv_barang, "sku,barcode,nama") lan ngandhut(csv_barang, "\"SSU-001\""))
+
+    # Nama toko, angka, format uang.
+    cocogake toko_ganti(salinan(s), "Toko Uji"):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "ganti nama toko", s.toko == "Toko Uji")
+        Kliru(e): u = catat(u, "ganti nama toko: " + e, salah)
+    cocogake urai_angka("15.000", "Harga"):
+        Kasil(n): u = catat(u, "urai angka 15.000", n == 15000)
+        Kliru(e): u = catat(u, "urai angka 15.000: " + e, salah)
+    cocogake urai_angka("abc", "Harga"):
+        Kasil(n): u = catat(u, "urai angka huruf harus ditolak", salah)
+        Kliru(e): u = catat(u, "urai angka huruf ditolak", bener)
+    u = catat(u, "format rupiah ribuan", rupiah(155500) == "Rp155.500" lan rupiah(0 - 1500) == "-Rp1.500")
+
+    # Tutup-buka: serialisasi sama persis sesudah simpan+muat.
+    cocogake simpan(data_folder, s):
+        Kasil(n): u = catat(u, "simpan sebelum tutup-buka", bener)
+        Kliru(e): u = catat(u, "simpan sebelum tutup-buka: " + e, salah)
+    iki sebelum = serialisasi(s)
+    cocogake muat(data_folder):
+        Kasil(h):
+            s = h.state
+            u = catat(u, "tutup-buka data sama persis", serialisasi(s) == sebelum)
+        Kliru(e): u = catat(u, "tutup-buka: " + e, salah)
+    u = catat(u, "cadangan .bak ada", berkas_ana(dalan_cadangan(data_folder)))
+
+    # Berkas utama rusak: pulih dari .bak.
+    iki isi_bak = waca_berkas(dalan_cadangan(data_folder))
+    iki _rusak_ditulis = nulis_berkas(dalan_utama(data_folder), "{ini bukan json")
+    cocogake muat(data_folder):
+        Kasil(h):
+            u = catat(u, "utama rusak dipulihkan dari cadangan", serialisasi(h.state) == isi_bak lan ngandhut(h.pesan, "dipulihkan"))
+        Kliru(e): u = catat(u, "pulih dari cadangan: " + e, salah)
+
+    # Keduanya rusak: ditolak dan berkas tidak diubah.
+    iki _r1 = nulis_berkas(dalan_utama(data_folder), "{rusak utama")
+    iki _r2 = nulis_berkas(dalan_cadangan(data_folder), "{rusak cadangan")
+    cocogake muat(data_folder):
+        Kasil(h): u = catat(u, "data dan cadangan rusak harus ditolak", salah)
+        Kliru(e): u = catat(u, "data dan cadangan rusak ditolak jelas", bener)
+    u = catat(u, "berkas rusak tidak ditimpa", waca_berkas(dalan_utama(data_folder)) == "{rusak utama" lan waca_berkas(dalan_cadangan(data_folder)) == "{rusak cadangan")
+
+    # Simpan ke jalur mustahil gagal jelas.
+    iki penghalang = data_folder + "/bukan-folder"
+    iki _r3 = nulis_berkas(penghalang, "berkas biasa")
+    cocogake simpan(penghalang + "/sub", s):
+        Kasil(n): u = catat(u, "simpan ke jalur mustahil harus gagal", salah)
+        Kliru(e): u = catat(u, "simpan gagal dilaporkan jelas", bener)
+
+    # Kosongkan: nama toko tetap, contoh bisa diisi lagi.
+    iki kosong = kosongkan(salinan(s))
+    u = catat(u, "kosongkan menghapus barang, nama toko tetap", dawa(kosong.state.barang) == 0 lan kosong.state.toko == "Toko Uji")
+    cocogake contoh_isi(kosong.state):
+        Kasil(h): u = catat(u, "data contoh bisa diisi lagi sesudah kosongkan", dawa(h.state.barang) == 8)
+        Kliru(e): u = catat(u, "contoh sesudah kosongkan: " + e, salah)
+
+    u = catat(u, "Enter di kolom cari halaman kasir bekerja", enter_kasir_aksi(1, "cari", "8991001000017"))
+    u = catat(u, "Enter saat isi pelanggan tidak merusak isian", ora enter_kasir_aksi(1, "pelanggan", "8991001000017"))
+    u = catat(u, "Enter di halaman lain tidak bekerja", ora enter_kasir_aksi(2, "cari", "8991001000017"))
+    u = catat(u, "Enter dengan cari kosong tidak bekerja", ora enter_kasir_aksi(1, "cari", "  "))
+    u = catat(u, "Ctrl+K kontekstual per halaman", ctrlk_tujuan(1) == "cari" lan ctrlk_tujuan(2) == "cari_stok" lan ctrlk_tujuan(3) == "cari_jual" lan ctrlk_tujuan(0) == "kasir" lan ctrlk_tujuan(4) == "kasir")
+    u = catat(u, "slash hanya saat tidak mengetik", slash_aksi("") lan slash_aksi("tombol") lan ora slash_aksi("pelanggan") lan ora slash_aksi("cari"))
+    u = catat(u, "struk placeholder tidak dianggap struk", ora struk_ana(s, 0) lan struk_ana(s, struk1) lan ora struk_ana(s, 999999))
+    u = catat(u, "batas menipis bawaan 5, inisial, lencana stok", batas_bawaan() == 5 lan inisial("Beras Premium 5 kg") == "BP" lan inisial("mie") == "M")
+    u = catat(u, "nominal cepat Pas dan tombol nominal", nominal_cepat(155500, 0) == 155500 lan nominal_cepat(155500, 100000) == 100000 lan nominal_cepat(0, 0) == 0)
+    u = catat(u, "persen proporsi satu desimal", persen_teks(625, 1000) == "62,5%" lan persen_teks(0, 1000) == "0,0%" lan persen_teks(5, 0) == "0,0%")
+    u = catat(u, "waktu sah termasuk kabisat", waktu_sah("2024-02-29 23:59:59") lan ora waktu_sah("2026-02-29 10:00:00") lan ora waktu_sah("2026-12-18 24:00:00") lan ora waktu_sah("18/12/2026 10:00"))
+    u = catat(u, "kunci satu proses segar/basi/rusak", kunci_masih_urip("1000", 1010) lan ora kunci_masih_urip("1000", 1021) lan ora kunci_masih_urip("", 1000) lan ora kunci_masih_urip("rusak", 1000) lan kunci_masih_urip("1010", 1000))
+    cocogake gerakan_jumlah_urai("opname", ""):
+        Kasil(n): u = catat(u, "opname kosong harus ditolak", salah)
+        Kliru(e): u = catat(u, "opname jumlah wajib diisi", ngandhut(e, "wajib"))
+    cocogake gerakan_jumlah_urai("opname", "0"):
+        Kasil(n): u = catat(u, "opname nol eksplisit boleh", n == 0)
+        Kliru(e): u = catat(u, "opname nol: " + e, salah)
+    cocogake gerakan_jumlah_urai("masuk", "  "):
+        Kasil(n): u = catat(u, "stok masuk kosong harus ditolak", salah)
+        Kliru(e): u = catat(u, "stok masuk jumlah wajib diisi", bener)
+
+    # --- v1.1.0: keadaan segar untuk celah audit ---
+    iki s3 = state_kosong()
+    cocogake contoh_isi(salinan(s3)):
+        Kasil(h): s3 = h.state
+        Kliru(e): u = catat(u, "contoh s3: " + e, salah)
+    iki beras3 = s3.barang[golek_persis(s3, "BRS-001")].id
+    iki gula3 = s3.barang[golek_persis(s3, "GLA-001")].id
+    iki mie3 = s3.barang[golek_persis(s3, "MIE-001")].id
+    iki kopi3 = s3.barang[golek_persis(s3, "KPI-001")].id
+    u = catat(u, "lencana stok aman/menipis/habis", lencana_stok(s3.barang[indeks_barang(s3, beras3)]) == "Aman")
+    # Rapikan keranjang: jepit ke stok, buang yatim, gabung ganda.
+    iki rapi1 = rapikan_keranjang(s3, [beras3, mie3, mie3, 999999], [25, 2, 3, 1])
+    u = catat(u, "rapikan keranjang jepit stok+gabung+buang yatim", dawa(rapi1.ids) == 2 lan rapi1.cacah[0] == 20 lan rapi1.cacah[1] == 5 lan rapi1.dibuang == 1 lan rapi1.dijepit == 1)
+    # Kategori hilang sesudah barang terakhirnya nonaktif.
+    u = catat(u, "kategori Sembako ada sebelum nonaktif", kategori_ana(s3, "Sembako") lan ora kategori_ana(s3, "TidakAda"))
+    iki sembako_ids: dhaptar<utuh> = []
+    iki si = 0
+    nalika si < dawa(s3.barang):
+        yen s3.barang[si].kategori == "Sembako":
+            tambah(sembako_ids, s3.barang[si].id)
+        si = si + 1
+    si = 0
+    nalika si < dawa(sembako_ids):
+        cocogake barang_nonaktif(salinan(s3), sembako_ids[si]):
+            Kasil(h): s3 = h.state
+            Kliru(e): u = catat(u, "nonaktif sembako: " + e, salah)
+        si = si + 1
+    u = catat(u, "kategori hilang terdeteksi untuk reset saringan", ora kategori_ana(s3, "Sembako") lan kategori_ana(s3, "Semua"))
+    iki rapi2 = rapikan_keranjang(s3, [beras3, mie3], [1, 1])
+    u = catat(u, "rapikan keranjang buang barang nonaktif", dawa(rapi2.ids) == 1 lan rapi2.ids[0] == mie3 lan rapi2.dibuang == 1)
+    u = catat(u, "lencana nonaktif", lencana_stok(s3.barang[indeks_barang(s3, beras3)]) == "Nonaktif")
+
+    # Menipis terurut stok terkecil dulu.
+    iki s4 = state_kosong()
+    cocogake contoh_isi(salinan(s4)):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "contoh s4: " + e, salah)
+    iki beras4 = s4.barang[golek_persis(s4, "BRS-001")].id
+    iki gula4 = s4.barang[golek_persis(s4, "GLA-001")].id
+    iki mie4 = s4.barang[golek_persis(s4, "MIE-001")].id
+    iki kopi4 = s4.barang[golek_persis(s4, "KPI-001")].id
+    cocogake stok_gerakan(salinan(s4), beras4, "opname", 3, "uji"):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "opname beras s4: " + e, salah)
+    cocogake stok_gerakan(salinan(s4), gula4, "opname", 1, "uji"):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "opname gula s4: " + e, salah)
+    cocogake stok_gerakan(salinan(s4), kopi4, "opname", 0, "uji"):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "opname kopi s4: " + e, salah)
+    iki menipis4 = menipis_urut(s4)
+    u = catat(u, "stok menipis terurut 0,1,3", dawa(menipis4) == 3 lan s4.barang[menipis4[0]].sku == "KPI-001" lan s4.barang[menipis4[1]].sku == "GLA-001" lan s4.barang[menipis4[2]].sku == "BRS-001")
+    u = catat(u, "laporan menipis ikut terurut", laporan(s4, "hari").menipis[0] == menipis4[0])
+    u = catat(u, "lencana habis dan menipis", lencana_stok(s4.barang[indeks_barang(s4, kopi4)]) == "Habis" lan lencana_stok(s4.barang[indeks_barang(s4, gula4)]) == "Menipis")
+
+    # Terlaris dasbor: seri jumlah diurut omzet; laporan metode
+    # berjumlah transaksi dan proporsi.
+    cocogake jual(salinan(s4), [mie4], [2], "Budi", 0, "Tunai", 10000):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "jual mie s4: " + e, salah)
+    cocogake barang_simpan(salinan(s4), kopi4, "Kopi Bubuk 165 gram", "KPI-001", "8991001000055", "Minuman", "bungkus", 13500, 16000, 30, 6):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "isi ulang kopi s4: " + e, salah)
+    cocogake jual(salinan(s4), [kopi4], [2], "Sari", 0, "QRIS", 0):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "jual kopi s4: " + e, salah)
+    iki lap4 = laporan(s4, "hari")
+    u = catat(u, "terlaris seri jumlah diurut omzet (kopi dulu)", dawa(lap4.terlaris) == 2 lan lap4.terlaris[0].sku == "KPI-001" lan lap4.terlaris[0].omzet == 32000 lan lap4.terlaris[1].sku == "MIE-001")
+    u = catat(u, "laporan metode jumlah transaksi", lap4.tunai_cacah == 1 lan lap4.qris_cacah == 1 lan lap4.transfer_cacah == 0 lan lap4.tunai == 7000 lan lap4.qris == 32000)
+    iki lap_teks4 = laporan_teks(s4, "hari")
+    u = catat(u, "laporan teks metode proporsi+terlaris omzet+menipis", ngandhut(lap_teks4, "1 transaksi, 17,9%") lan ngandhut(lap_teks4, "1 transaksi, 82,1%") lan ngandhut(lap_teks4, "Rp32.000") lan posisi_teks(lap_teks4, "Gula Pasir") < posisi_teks(lap_teks4, "Beras Premium"))
+    u = catat(u, "cari penjualan pelanggan/barang/nomor", dawa(cari_penjualan(s4, "sari")) == 1 lan dawa(cari_penjualan(s4, "kopi")) == 1 lan dawa(cari_penjualan(s4, "KSR-")) == 2 lan dawa(cari_penjualan(s4, "tidakada")) == 0)
+
+    # Tertahan: diskon dijepit subtotal, total kuantitas+subtotal.
+    cocogake tahan_simpan(salinan(s4), "Sari", [mie4], [4], "Sari", 999999, "Transfer"):
+        Kasil(h):
+            s4 = h.state
+            iki t4 = s4.tertahan[dawa(s4.tertahan) - 1]
+            u = catat(u, "tertahan diskon dijepit+metode+kuantitas", t4.diskon == 14000 lan t4.metode == "Transfer" lan jumlah_tertahan(t4) == 4 lan subtotal_tertahan(s4, t4) == 14000)
+        Kliru(e): u = catat(u, "tahan s4: " + e, salah)
+    cocogake tahan_simpan(salinan(s4), "X", [mie4], [1], "X", 0, "Bitcoin"):
+        Kasil(h): u = catat(u, "metode tertahan ngawur harus ditolak", salah)
+        Kliru(e): u = catat(u, "metode tertahan ngawur ditolak", bener)
+
+    # CSV: BOM, anti-formula, urut nama.
+    cocogake barang_simpan(salinan(s4), 0, "=SUM(A1:A2)", "ZZZ-001", "", "Uji", "pcs", 1, 2, 3, 5):
+        Kasil(h): s4 = h.state
+        Kliru(e): u = catat(u, "barang formula s4: " + e, salah)
+    iki csv4 = csv_stok(s4)
+    u = catat(u, "CSV stok BOM UTF-8", aksara(csv4, 0) == 239 lan aksara(csv4, 1) == 187 lan aksara(csv4, 2) == 191)
+    u = catat(u, "CSV anti-formula awalan apostrof", ngandhut(csv4, "\"'=SUM(A1:A2)\"") lan csv_teks(" @cmd") == "\"' @cmd\"" lan csv_teks("Biasa") == "\"Biasa\"")
+    u = catat(u, "CSV stok urut nama", posisi_teks(csv4, "Beras Premium") < posisi_teks(csv4, "Gula Pasir") lan posisi_teks(csv4, "Gula Pasir") < posisi_teks(csv4, "Kopi Bubuk"))
+    iki csvj4 = csv_penjualan(s4)
+    u = catat(u, "CSV penjualan BOM+urut waktu", aksara(csvj4, 0) == 239 lan posisi_teks(csvj4, "Budi") < posisi_teks(csvj4, "Sari"))
+
+    # Kompatibilitas data v1.0.0: tertahan tanpa kolom metode.
+    iki json_lawas = "{\"versi\":1,\"toko\":\"Toko Lama\",\"id_barang_berikut\":2,\"id_jual_berikut\":1,\"id_gerakan_berikut\":1,\"id_tahan_berikut\":2,\"barang\":[{\"id\":1,\"nama\":\"Beras\",\"sku\":\"BRS-001\",\"barcode\":\"\",\"kategori\":\"Sembako\",\"satuan\":\"karung\",\"modal\":68000,\"harga\":75000,\"stok\":20,\"batas\":5,\"aktif\":1}],\"penjualan\":[],\"gerakan\":[],\"tertahan\":[{\"id\":1,\"waktu\":\"2026-12-18 09:00:00\",\"nama\":\"Bu Ani\",\"pelanggan\":\"Ani\",\"diskon\":1000,\"isi\":[{\"barang_id\":1,\"jumlah\":2}]}]}"
+    cocogake urai(json_lawas):
+        Kasil(h): u = catat(u, "data v1.0.0 tertahan tanpa metode dianggap Tunai", dawa(h.tertahan) == 1 lan h.tertahan[0].metode == "Tunai" lan h.tertahan[0].diskon == 1000)
+        Kliru(e): u = catat(u, "data v1.0.0 harus bisa dibaca: " + e, salah)
+
+    # Validasi data ganda/yatim/waktu: mutasi lalu serialisasi.
+    iki rusak_waktu = salinan(s)
+    rusak_waktu.penjualan[0].waktu = "2026-02-30 10:00:00"
+    cocogake urai(serialisasi(rusak_waktu)):
+        Kasil(h): u = catat(u, "waktu penjualan mustahil harus ditolak", salah)
+        Kliru(e): u = catat(u, "waktu penjualan mustahil ditolak", ngandhut(e, "waktu"))
+    iki rusak_nomor = salinan(s)
+    rusak_nomor.id_jual_berikut = 10
+    tambah(rusak_nomor.penjualan, rusak_nomor.penjualan[0])
+    iki pungkasan_nomor = dawa(rusak_nomor.penjualan) - 1
+    rusak_nomor.penjualan[pungkasan_nomor].id = 9
+    cocogake urai(serialisasi(rusak_nomor)):
+        Kasil(h): u = catat(u, "nomor penjualan ganda harus ditolak", salah)
+        Kliru(e): u = catat(u, "nomor penjualan ganda ditolak", ngandhut(e, "ganda"))
+    iki rusak_yatim = salinan(s)
+    rusak_yatim.penjualan[0].items[0].barang_id = 999999
+    cocogake urai(serialisasi(rusak_yatim)):
+        Kasil(h): u = catat(u, "baris penjualan yatim harus ditolak", salah)
+        Kliru(e): u = catat(u, "baris penjualan yatim ditolak", ngandhut(e, "tidak ada"))
+    iki rusak_gerakan = salinan(s)
+    rusak_gerakan.gerakan[0].barang_id = 999999
+    cocogake urai(serialisasi(rusak_gerakan)):
+        Kasil(h): u = catat(u, "gerakan yatim harus ditolak", salah)
+        Kliru(e): u = catat(u, "gerakan yatim ditolak", ngandhut(e, "tidak ada"))
+    iki rusak_tahan = salinan(s4)
+    tambah(rusak_tahan.tertahan, rusak_tahan.tertahan[0])
+    cocogake urai(serialisasi(rusak_tahan)):
+        Kasil(h): u = catat(u, "tertahan ganda harus ditolak", salah)
+        Kliru(e): u = catat(u, "tertahan ganda ditolak", ngandhut(e, "ganda"))
+    iki rusak_metode = salinan(s4)
+    rusak_metode.tertahan[0].metode = "Bitcoin"
+    cocogake urai(serialisasi(rusak_metode)):
+        Kasil(h): u = catat(u, "metode tertahan rusak harus ditolak", salah)
+        Kliru(e): u = catat(u, "metode tertahan rusak ditolak", ngandhut(e, "metode"))
+
+    iki ringkasan = "HASIL: " + dadi_tulisan(u.lulus) + " lulus, " + dadi_tulisan(u.gagal) + " gagal"
+    yen u.gagal == 0:
+        ringkasan = ringkasan + " — LULUS"
+    liyane:
+        ringkasan = ringkasan + " — GAGAL"
+    u.catatan = u.catatan + ringkasan + "\n"
+    nulis ringkasan
+    iki hasil_ditulis = nulis_berkas(*folder + "/hasil-uji-diri.txt", u.catatan)
+    yen ora hasil_ditulis:
+        nulis_galat("Hasil uji diri tidak bisa ditulis ke " + *folder + "/hasil-uji-diri.txt")
+        mbalekake 1
+    yen u.gagal > 0:
+        mbalekake 1
+    mbalekake 0
+
+# Keputusan pintasan, murni supaya bisa diuji tanpa jendela.
+# Halaman: 0 Dasbor, 1 Kasir, 2 Stok, 3 Penjualan, 4 Laporan,
+# 5 Pengaturan.
+#
+# Enter hanya bekerja di halaman Kasir saat kolom cari yang
+# terakhir diubah (scanner keyboard mengetik di sana) dan isinya
+# tidak kosong. Enter saat mengisi pelanggan, diskon, uang, atau
+# formulir lain tidak melakukan apa-apa.
+upomo enter_kasir_aksi(halaman_aktif: utuh, fokus_terakhir: &tulisan, isi_cari: &tulisan) -> bolean:
+    mbalekake halaman_aktif == 1 lan *fokus_terakhir == "cari" lan rapikan(isi_cari) != ""
+
+# Ctrl+K kontekstual: fokus kolom cari halaman yang sedang dibuka;
+# halaman tanpa kolom cari (Dasbor/Laporan/Pengaturan) pergi ke
+# Kasir. Hasilnya id kolom cari tujuan, atau "kasir" untuk pindah
+# halaman dulu.
+upomo ctrlk_tujuan(halaman_aktif: utuh) -> tulisan:
+    yen halaman_aktif == 1:
+        mbalekake "cari"
+    yen halaman_aktif == 2:
+        mbalekake "cari_stok"
+    yen halaman_aktif == 3:
+        mbalekake "cari_jual"
+    mbalekake "kasir"
+
+# "/" hanya saat tidak sedang mengetik: fokus terakhir kosong atau
+# tombol/navigasi. Saat mengisi kolom apa pun, "/" tetap ketikan
+# biasa (misalnya nama barang "Kopi/Teh").
+upomo slash_aksi(fokus_terakhir: &tulisan) -> bolean:
+    mbalekake *fokus_terakhir == "" utawa *fokus_terakhir == "tombol"
+
+# Struk hanya ada bila transaksi terpilih benar-benar ada; teks
+# petunjuk placeholder di panel struk tidak boleh disalin/disimpan
+# seolah struk.
+upomo struk_ana(s: &State, penjualan_id: utuh) -> bolean:
+    mbalekake penjualan_id > 0 lan indeks_penjualan(s, penjualan_id) >= 0

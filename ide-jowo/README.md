@@ -8,6 +8,13 @@
 > Windows x86_64. Bagian yang menyebut versi lama adalah
 > riwayat, bukan petunjuk untuk versi sekarang.
 
+Folder ini juga **contoh aplikasi besar** yang ditulis dengan
+Jowo sendiri: editor kode lengkap dengan pohon proyek, tab,
+pencarian berkas, autocomplete, dan tombol Bangun/Jalan.
+Kalau kamu ingin melihat seperti apa aplikasi Jowo yang utuh,
+mulai dari sini, lalu bandingkan dengan `contoh-kasir/`
+(aplikasi kasir) dan `contoh-laras/` (aplikasi web).
+Cara mengompile IDE ini sendiri ada di bawah.
 
 Ini source IDE Jowo, yang juga diberikan terpisah sebagai
 `ide-jowo-source-v<versi>.tar.gz` supaya kamu bisa

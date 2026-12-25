@@ -1,0 +1,2282 @@
+# Contoh Kasir Jowo — aplikasi kasir native ditulis dengan Jowo,
+# disesuaikan untuk Jowo v0.45.2.
+#
+# Ini contoh aplikasi besar yang nyata: dasbor, kasir dengan
+# keranjang, stok produk, penjualan, laporan, dan pengaturan.
+# Antarmukanya memakai modul `gui`: di Windows jadi Win32 asli,
+# di Linux GTK3 asli. Tanpa internet dan tanpa akun.
+#
+# Logika dan penyimpanan ada di src/logika.jowo. Data satu berkas
+# JSON di folder data-kasir-jowo di samping aplikasi
+# (kasir.json + cadangan kasir.json.bak), ditulis atomik.
+# Variabel lingkungan KASIR_JOWO_DATA hanya untuk uji/pengembang.
+#
+# Satu proses sebisa mungkin: berkas kasir.lock di folder data
+# berisi detak jantung epoch yang ditulis ulang tiap 5 detik;
+# proses kedua yang menemukan kunci segar (<20 detik) dibuka
+# terkunci tanpa bisa mengubah data.
+#
+# Cetak langsung belum ada: struk disalin/disimpan sebagai teks.
+#
+# Mode pengembang: kasir-jowo --uji-diri <folder-uji>
+# menjalankan uji logika+penyimpanan tanpa jendela dan menulis
+# hasil-uji-diri.txt di folder itu.
+nganggo gui
+nganggo sistem
+nganggo "src/logika.jowo" dadi logika
+
+# ---------- keadaan global ----------
+# wadah hanya boleh utuh/tulisan/bolean/dhaptar utuh/tulisan,
+# jadi State disimpan sebagai teks JSON yang selalu sah (hasil
+# serialisasi logika) dan diurai setiap kali dibutuhkan.
+wadah folder_data: tulisan = ""
+wadah state_json: tulisan = ""
+wadah state_sah: bolean = salah
+wadah pesan_awal: tulisan = ""
+wadah halaman: utuh = 0
+wadah keranjang_ids: dhaptar<utuh> = []
+wadah keranjang_cacah: dhaptar<utuh> = []
+wadah keranjang_halaman: utuh = 0
+wadah peta_kategori: dhaptar<tulisan> = []
+wadah kategori_terpilih: tulisan = "Semua"
+wadah kategori_halaman: utuh = 0
+wadah peta_produk: dhaptar<utuh> = []
+wadah produk_halaman: utuh = 0
+wadah metode_terpilih: tulisan = "Tunai"
+wadah tertahan_katon: bolean = salah
+wadah tertahan_halaman: utuh = 0
+wadah peta_tahan: dhaptar<utuh> = []
+wadah peta_stok: dhaptar<utuh> = []
+wadah peta_jual: dhaptar<utuh> = []
+wadah edit_id: utuh = 0
+wadah struk_id_aktif: utuh = 0
+wadah periode_terpilih: tulisan = "hari"
+wadah fokus_terakhir: tulisan = ""
+wadah lagi_refresh: bolean = salah
+wadah kunci_dimiliki: bolean = salah
+wadah angka_hasil: utuh = 0
+
+upomo state_saiki() -> logika.State:
+    cocogake logika.urai(state_json):
+        Kasil(s): mbalekake s
+        Kliru(e):
+            nulis_galat("Galat data kasir: " + e)
+            mbalekake logika.state_kosong()
+
+upomo status(pesan: &tulisan):
+    gui.atur_isi("status", salinan(*pesan))
+
+upomo galat_dialog(pesan: &tulisan):
+    gui.dialog_pesen("utama", "Tidak bisa", salinan(*pesan))
+    status(pesan)
+
+# Terapkan hasil operasi logika: simpan dulu ke berkas, baru ganti
+# state tampil. Bila operasi atau simpan gagal, state lama tetap
+# persis seperti sebelum aksi.
+upomo terapke(hasil: asil<logika.Hasil, tulisan>) -> bolean:
+    yen ora state_sah:
+        galat_dialog("Data kasir bermasalah atau kasir lain sedang berjalan, jadi perubahan tidak disimpan demi keamanan. Periksa pesan di awal dan folder data di Pengaturan.")
+        mbalekake salah
+    cocogake hasil:
+        Kliru(e):
+            galat_dialog(e)
+            mbalekake salah
+        Kasil(h):
+            cocogake logika.simpan(folder_data, h.state):
+                Kliru(e2):
+                    galat_dialog(e2)
+                    mbalekake salah
+                Kasil(n):
+                    state_json = logika.serialisasi(h.state)
+                    yen h.struk_id > 0:
+                        struk_id_aktif = h.struk_id
+                    refresh_kabeh()
+                    status(h.pesan)
+                    mbalekake bener
+
+# ---------- bantu tampilan ----------
+
+upomo urut_nama(s: &logika.State, indeks: dhaptar<utuh>) -> dhaptar<utuh>:
+    iki weton = indeks
+    iki i = 0
+    nalika i < dawa(weton):
+        iki j = i + 1
+        nalika j < dawa(weton):
+            yen logika.cilik(s.barang[weton[j]].nama) < logika.cilik(s.barang[weton[i]].nama):
+                iki sauntara = weton[i]
+                weton[i] = weton[j]
+                weton[j] = sauntara
+            j = j + 1
+        i = i + 1
+    mbalekake weton
+
+# Kelas aktif ditambah/dilepas; kelas dasar widget tidak disentuh.
+upomo atur_kelas_aktif(id: &tulisan, aktif: bolean, kelas: &tulisan):
+    yen aktif:
+        gui.atur_kelas(salinan(*id), salinan(*kelas))
+    liyane:
+        gui.busak_kelas(salinan(*id), salinan(*kelas))
+
+# Indeks slot dari id tombol yang ditekan, misalnya "chip_3" -> 3
+# dan "produk_tambah_8" -> 8. -1 bila bukan pola slot.
+upomo slot_saka_id(id: &tulisan) -> utuh:
+    # Digit pertama pada id adalah nomor slot satu digit, baik id
+    # berakhir digit (nav_0, chip_3, metode_1) maupun berakhir kata
+    # (produk_8_tambah, keranjang_2_kurang, tahan_4_ambil).
+    iki i = 0
+    nalika i < dawa(id):
+        iki b = aksara(id, i)
+        yen b >= 48 lan b <= 57:
+            mbalekake b - 48
+        i = i + 1
+    mbalekake -1
+
+upomo halaman_cacah(gunggung: utuh, saben: utuh) -> utuh:
+    yen gunggung <= 0:
+        mbalekake 1
+    mbalekake (gunggung + saben - 1) / saben
+
+upomo jepit_halaman(saiki: utuh, gunggung: utuh, saben: utuh) -> utuh:
+    iki pungkasan = halaman_cacah(gunggung, saben) - 1
+    yen saiki > pungkasan:
+        mbalekake pungkasan
+    yen saiki < 0:
+        mbalekake 0
+    mbalekake saiki
+
+upomo refresh_sirah():
+    iki s = state_saiki()
+    gui.atur_isi("toko_nama", s.toko)
+    gui.atur_judhul_jendela("utama", "Kasir Jowo — " + s.toko)
+    gui.atur_isi("tanggal_header", logika.tanggal_tampil())
+    iki menipis = logika.menipis_urut(s)
+    gui.atur_isi("lencana_menipis", dadi_tulisan(dawa(menipis)))
+    gui.atur_katon("lencana_menipis", dawa(menipis) > 0)
+    gui.atur_isi("sidebar_kaki", dadi_tulisan(logika.cacah_barang_aktif(s)) + " barang aktif\nData lokal, tanpa internet")
+
+upomo judhul_halaman(n: utuh) -> tulisan:
+    yen n == 1:
+        mbalekake "Kasir"
+    yen n == 2:
+        mbalekake "Stok Barang"
+    yen n == 3:
+        mbalekake "Penjualan"
+    yen n == 4:
+        mbalekake "Laporan"
+    yen n == 5:
+        mbalekake "Pengaturan"
+    mbalekake "Dasbor"
+
+upomo subjudhul_halaman(n: utuh) -> tulisan:
+    yen n == 1:
+        mbalekake "Pindai barcode atau klik + pada kartu produk"
+    yen n == 2:
+        mbalekake "Barang, stok masuk/keluar/opname, dan riwayat gerakan"
+    yen n == 3:
+        mbalekake "Riwayat transaksi, struk, batal, dan retur"
+    yen n == 4:
+        mbalekake "Omzet, laba, metode pembayaran, terlaris, dan stok menipis"
+    yen n == 5:
+        mbalekake "Nama toko, lokasi data, cadangan, dan ekspor"
+    mbalekake "Ringkasan toko hari ini"
+
+upomo pindah_halaman(n: utuh):
+    halaman = n
+    iki i = 0
+    nalika i < 6:
+        gui.atur_katon("halaman_" + dadi_tulisan(i), i == n)
+        atur_kelas_aktif("nav_" + dadi_tulisan(i), i == n, "nav-aktif")
+        i = i + 1
+    gui.atur_isi("judul_halaman", judhul_halaman(n))
+    gui.atur_isi("subjudul_halaman", subjudhul_halaman(n))
+    fokus_terakhir = "tombol"
+    yen n == 1:
+        gui.fokus("cari")
+        fokus_terakhir = "cari"
+
+upomo refresh_dasbor():
+    iki s = state_saiki()
+    iki lap = logika.laporan(s, "hari")
+    gui.atur_isi("stat_omzet", logika.rupiah(lap.omzet))
+    gui.atur_isi("stat_omzet_ket", dadi_tulisan(lap.transaksi) + " transaksi hari ini")
+    gui.atur_isi("stat_laba", logika.rupiah(lap.laba))
+    gui.atur_isi("stat_laba_ket", "Sesudah modal barang terjual")
+    gui.atur_isi("stat_transaksi", dadi_tulisan(lap.transaksi))
+    gui.atur_isi("stat_transaksi_ket", "Rata-rata " + logika.rupiah(lap.rata_rata))
+    gui.atur_isi("stat_menipis", dadi_tulisan(dawa(lap.menipis)))
+    gui.atur_isi("stat_menipis_ket", dadi_tulisan(logika.cacah_barang_aktif(s)) + " barang aktif")
+    gui.atur_katon("tombol_contoh_dasbor", dawa(s.barang) == 0)
+    gui.kosongake_tabel("tabel_terakhir")
+    iki ditampilake = 0
+    iki i = dawa(s.penjualan) - 1
+    nalika i >= 0 lan ditampilake < 8:
+        iki p = s.penjualan[i]
+        gui.nambah_baris_tabel("tabel_terakhir", [salinan(p.nomor), salinan(p.pelanggan), salinan(p.metode), logika.rupiah(p.total), salinan(p.status)])
+        ditampilake = ditampilake + 1
+        i = i - 1
+    gui.atur_katon("kosong_terakhir", ditampilake == 0)
+    # Produk terlaris hari ini (seri jumlah diurut omzet di logika).
+    i = 0
+    nalika i < 5:
+        iki id = "terlaris_" + dadi_tulisan(i)
+        yen i < dawa(lap.terlaris):
+            gui.atur_isi(id, dadi_tulisan(i + 1) + ". " + lap.terlaris[i].nama + " — " + dadi_tulisan(lap.terlaris[i].jumlah) + " terjual · " + logika.rupiah(lap.terlaris[i].omzet))
+            gui.atur_katon(id, bener)
+        liyane:
+            gui.atur_katon(id, salah)
+        i = i + 1
+    gui.atur_katon("kosong_terlaris", dawa(lap.terlaris) == 0)
+    # Stok menipis terurut stok terkecil dulu.
+    i = 0
+    nalika i < 5:
+        iki id2 = "menipis_" + dadi_tulisan(i)
+        yen i < dawa(lap.menipis):
+            iki b = s.barang[lap.menipis[i]]
+            gui.atur_isi(id2, b.nama + " — stok " + dadi_tulisan(b.stok) + " " + b.satuan + " (batas " + dadi_tulisan(b.batas) + ") · " + logika.lencana_stok(b))
+            gui.atur_katon(id2, bener)
+        liyane:
+            gui.atur_katon(id2, salah)
+        i = i + 1
+    gui.atur_katon("kosong_menipis", dawa(lap.menipis) == 0)
+
+upomo refresh_kategori():
+    iki s = state_saiki()
+    # Kategori terpilih hilang (barang terakhir nonaktif/diganti):
+    # reset ke Semua supaya katalog tidak kosong membingungkan.
+    yen ora logika.kategori_ana(s, kategori_terpilih):
+        kategori_terpilih = "Semua"
+        kategori_halaman = 0
+        produk_halaman = 0
+    peta_kategori = logika.kategori_kabeh(s)
+    kategori_halaman = jepit_halaman(kategori_halaman, dawa(peta_kategori), 4)
+    iki i = 0
+    nalika i < 4:
+        iki id = "chip_" + dadi_tulisan(i)
+        iki idx = kategori_halaman * 4 + i
+        yen idx < dawa(peta_kategori):
+            gui.atur_isi(id, salinan(peta_kategori[idx]))
+            atur_kelas_aktif(id, peta_kategori[idx] == kategori_terpilih, "chip-aktif")
+            gui.atur_katon(id, bener)
+        liyane:
+            gui.atur_katon(id, salah)
+        i = i + 1
+    iki akeh_halaman = halaman_cacah(dawa(peta_kategori), 4) > 1
+    gui.atur_katon("chip_sadurunge", akeh_halaman)
+    gui.atur_katon("chip_sabanjure", akeh_halaman)
+    gui.atur_isi("chip_halaman", dadi_tulisan(kategori_halaman + 1) + "/" + dadi_tulisan(halaman_cacah(dawa(peta_kategori), 4)))
+
+upomo refresh_produk():
+    iki s = state_saiki()
+    iki indeks = urut_nama(s, logika.saring_barang(s, gui.isine("cari"), kategori_terpilih))
+    peta_produk = []
+    iki i = 0
+    nalika i < dawa(indeks):
+        tambah(peta_produk, s.barang[indeks[i]].id)
+        i = i + 1
+    produk_halaman = jepit_halaman(produk_halaman, dawa(peta_produk), 9)
+    i = 0
+    nalika i < 9:
+        iki awalan = "produk_" + dadi_tulisan(i) + "_"
+        iki idx = produk_halaman * 9 + i
+        yen idx < dawa(peta_produk):
+            iki b = s.barang[logika.indeks_barang(s, peta_produk[idx])]
+            gui.atur_isi(awalan + "inisial", logika.inisial(b.nama))
+            iki lencana = logika.lencana_stok(b)
+            gui.atur_isi(awalan + "stok", lencana + " · " + dadi_tulisan(b.stok))
+            atur_kelas_aktif(awalan + "stok", lencana == "Menipis", "stok-menipis")
+            atur_kelas_aktif(awalan + "stok", lencana == "Habis", "stok-habis")
+            gui.atur_isi(awalan + "nama", salinan(b.nama))
+            gui.atur_isi(awalan + "sku", b.sku + " · " + b.satuan)
+            gui.atur_isi(awalan + "harga", logika.rupiah(b.harga))
+            gui.atur_katon("produk_kartu_" + dadi_tulisan(i), bener)
+        liyane:
+            gui.atur_katon("produk_kartu_" + dadi_tulisan(i), salah)
+        i = i + 1
+    yen dawa(s.barang) == 0:
+        gui.atur_isi("kosong_produk", "Belum ada barang. Isi barang di Stok Barang, atau tekan Isi Data Contoh di Dasbor/Pengaturan untuk mencoba.")
+    liyane:
+        yen logika.cacah_barang_aktif(s) == 0:
+            gui.atur_isi("kosong_produk", "Tidak ada barang aktif. Aktifkan lagi lewat Stok Barang (tambah barang baru) atau isi data contoh sesudah kosongkan data.")
+        liyane:
+            gui.atur_isi("kosong_produk", "Tidak ada produk yang cocok. Coba kata kunci lain, ganti kategori, atau tekan Esc untuk membersihkan pencarian.")
+    gui.atur_katon("kosong_produk", dawa(peta_produk) == 0)
+    gui.atur_isi("produk_info", dadi_tulisan(dawa(peta_produk)) + " produk · halaman " + dadi_tulisan(produk_halaman + 1) + "/" + dadi_tulisan(halaman_cacah(dawa(peta_produk), 9)))
+
+# Rapikan keranjang tampil terhadap data terbaru dan laporkan
+# bila ada yang dibuang/dijepit (barang nonaktif, stok berubah).
+upomo rapikan_keranjang_tampil() -> tulisan:
+    iki s = state_saiki()
+    iki rapi = logika.rapikan_keranjang(s, salinan(keranjang_ids), salinan(keranjang_cacah))
+    keranjang_ids = rapi.ids
+    keranjang_cacah = rapi.cacah
+    keranjang_halaman = jepit_halaman(keranjang_halaman, dawa(keranjang_ids), 3)
+    yen rapi.dibuang > 0 lan rapi.dijepit > 0:
+        mbalekake dadi_tulisan(rapi.dibuang) + " barang tidak tersedia dibuang dan " + dadi_tulisan(rapi.dijepit) + " jumlah dijepit ke stok."
+    yen rapi.dibuang > 0:
+        mbalekake dadi_tulisan(rapi.dibuang) + " barang tidak tersedia dibuang dari keranjang."
+    yen rapi.dijepit > 0:
+        mbalekake dadi_tulisan(rapi.dijepit) + " jumlah dijepit ke stok yang ada."
+    mbalekake ""
+
+upomo subtotal_keranjang() -> utuh:
+    mbalekake logika.subtotal_isi(state_saiki(), salinan(keranjang_ids), salinan(keranjang_cacah))
+
+# v1.1.1: di Wine tombol baris aksi tertutup cat latar induk
+# sesudah refresh keranjang berisi (geometri benar, klik bekerja,
+# rupa seiris). Mengatur ulang label yang sama menggambar ulang
+# tombol paling akhir; tanpa ini Tahan/Tertahan/BAYAR tampak
+# terpotong pada 1180x760 walau sebenarnya muat.
+upomo gambar_ulang_aksi():
+    gui.atur_isi("tombol_tahan", "Tahan")
+    gui.atur_isi("tombol_tertahan", "Tertahan")
+    gui.atur_isi("tombol_bayar", "BAYAR")
+
+upomo refresh_total():
+    iki subtotal = subtotal_keranjang()
+    gui.atur_isi("tandha_subtotal", logika.rupiah(subtotal))
+    gui.atur_isi("total_tandha", "TOTAL · subtotal " + logika.rupiah(subtotal))
+    iki i = 0
+    nalika i < 3:
+        iki jeneng = "Tunai"
+        yen i == 1:
+            jeneng = "QRIS"
+        yen i == 2:
+            jeneng = "Transfer"
+        atur_kelas_aktif("metode_" + dadi_tulisan(i), metode_terpilih == jeneng, "metode-aktif")
+        i = i + 1
+    iki diskon = 0
+    iki diterima = 0
+    cocogake logika.urai_angka(gui.isine("diskon"), "Diskon"):
+        Kasil(n): diskon = n
+        Kliru(e):
+            gui.atur_isi("tandha_total", "-")
+            gui.atur_isi("kembalian_teks", e)
+            atur_kelas_aktif("kembalian_kotak", bener, "kembalian-kurang")
+            atur_kelas_aktif("kembalian_teks", bener, "kembalian-kurang-teks")
+            gambar_ulang_aksi()
+            mbalekake
+    cocogake logika.urai_angka(gui.isine("diterima"), "Uang diterima"):
+        Kasil(n2): diterima = n2
+        Kliru(e2):
+            gui.atur_isi("tandha_total", "-")
+            gui.atur_isi("kembalian_teks", e2)
+            atur_kelas_aktif("kembalian_kotak", bener, "kembalian-kurang")
+            atur_kelas_aktif("kembalian_teks", bener, "kembalian-kurang-teks")
+            gambar_ulang_aksi()
+            mbalekake
+    yen diskon < 0:
+        diskon = 0
+    iki total = subtotal - diskon
+    yen total < 0:
+        total = 0
+    gui.atur_isi("tandha_total", logika.rupiah(total))
+    yen diskon > subtotal:
+        gui.atur_isi("kembalian_teks", "Diskon melebihi subtotal " + logika.rupiah(subtotal))
+        atur_kelas_aktif("kembalian_kotak", bener, "kembalian-kurang")
+        atur_kelas_aktif("kembalian_teks", bener, "kembalian-kurang-teks")
+        gambar_ulang_aksi()
+        mbalekake
+    yen metode_terpilih != "Tunai":
+        # QRIS/Transfer pencatatan saja: dianggap pas total.
+        lagi_refresh = bener
+        yen total > 0:
+            gui.atur_isi("diterima", dadi_tulisan(total))
+        liyane:
+            gui.atur_isi("diterima", "")
+        lagi_refresh = salah
+        gui.atur_isi("kembalian_teks", metode_terpilih + " pas " + logika.rupiah(total) + " · Kembalian Rp0")
+        atur_kelas_aktif("kembalian_kotak", salah, "kembalian-kurang")
+        atur_kelas_aktif("kembalian_teks", salah, "kembalian-kurang-teks")
+        gambar_ulang_aksi()
+        mbalekake
+    yen dawa(keranjang_ids) == 0:
+        gui.atur_isi("kembalian_teks", "Kembalian Rp0")
+        atur_kelas_aktif("kembalian_kotak", salah, "kembalian-kurang")
+        atur_kelas_aktif("kembalian_teks", salah, "kembalian-kurang-teks")
+        gambar_ulang_aksi()
+        mbalekake
+    yen diterima < total:
+        gui.atur_isi("kembalian_teks", "Kurang " + logika.rupiah(total - diterima))
+        atur_kelas_aktif("kembalian_kotak", bener, "kembalian-kurang")
+        atur_kelas_aktif("kembalian_teks", bener, "kembalian-kurang-teks")
+    liyane:
+        gui.atur_isi("kembalian_teks", "Kembalian " + logika.rupiah(diterima - total))
+        atur_kelas_aktif("kembalian_kotak", salah, "kembalian-kurang")
+        atur_kelas_aktif("kembalian_teks", salah, "kembalian-kurang-teks")
+    gambar_ulang_aksi()
+
+upomo refresh_keranjang():
+    iki s = state_saiki()
+    keranjang_halaman = jepit_halaman(keranjang_halaman, dawa(keranjang_ids), 3)
+    iki gunggung = 0
+    iki i = 0
+    nalika i < dawa(keranjang_cacah):
+        gunggung = gunggung + keranjang_cacah[i]
+        i = i + 1
+    gui.atur_isi("jumlah_keranjang", dadi_tulisan(gunggung))
+    # v1.1.1: keterangan digabung ke judul (baris sendiri dihapus
+    # dari tata letak) supaya keranjang 3 item muat 1180x760.
+    yen dawa(keranjang_ids) == 0:
+        gui.atur_isi("judul_keranjang", "Keranjang")
+    liyane:
+        gui.atur_isi("judul_keranjang", "Keranjang · " + dadi_tulisan(dawa(keranjang_ids)) + " jenis")
+    gui.atur_katon("kosong_keranjang", dawa(keranjang_ids) == 0)
+    gui.atur_katon("keranjang_paging", dawa(keranjang_ids) > 3)
+    i = 0
+    nalika i < 3:
+        iki awalan = "keranjang_" + dadi_tulisan(i) + "_"
+        iki idx = keranjang_halaman * 3 + i
+        yen idx < dawa(keranjang_ids):
+            iki bidx = logika.indeks_barang(s, keranjang_ids[idx])
+            yen bidx >= 0:
+                iki b = s.barang[bidx]
+                gui.atur_isi(awalan + "nama", salinan(b.nama))
+                gui.atur_isi(awalan + "total", logika.rupiah(b.harga * keranjang_cacah[idx]))
+                gui.atur_isi(awalan + "harga", logika.rupiah(b.harga) + "/" + b.satuan)
+            liyane:
+                gui.atur_isi(awalan + "nama", "(barang tidak ada)")
+                gui.atur_isi(awalan + "total", "-")
+                gui.atur_isi(awalan + "harga", "-")
+            gui.atur_isi(awalan + "jumlah", dadi_tulisan(keranjang_cacah[idx]))
+            gui.atur_katon("keranjang_item_" + dadi_tulisan(i), bener)
+        liyane:
+            gui.atur_katon("keranjang_item_" + dadi_tulisan(i), salah)
+        i = i + 1
+    gui.atur_isi("keranjang_info", "Halaman " + dadi_tulisan(keranjang_halaman + 1) + "/" + dadi_tulisan(halaman_cacah(dawa(keranjang_ids), 3)))
+    # Jumlah tertahan di lencana label: atur_isi durung ndhukung
+    # tombol ing GTK/Win32, dadi teks tombol tetep "Tertahan".
+    gui.atur_isi("lencana_tertahan", dadi_tulisan(dawa(s.tertahan)))
+    gui.atur_katon("lencana_tertahan", dawa(s.tertahan) > 0)
+    refresh_total()
+
+upomo refresh_tertahan():
+    iki s = state_saiki()
+    peta_tahan = []
+    iki i = dawa(s.tertahan) - 1
+    nalika i >= 0:
+        tambah(peta_tahan, s.tertahan[i].id)
+        i = i - 1
+    tertahan_halaman = jepit_halaman(tertahan_halaman, dawa(peta_tahan), 5)
+    i = 0
+    nalika i < 5:
+        iki awalan = "tahan_" + dadi_tulisan(i) + "_"
+        iki idx = tertahan_halaman * 5 + i
+        yen idx < dawa(peta_tahan):
+            iki t = s.tertahan[dawa(s.tertahan) - 1 - idx]
+            iki pelanggan = t.pelanggan
+            yen pelanggan == "":
+                pelanggan = "Umum"
+            iki subtotal = logika.subtotal_tertahan(s, t)
+            iki diskon = t.diskon
+            yen diskon > subtotal:
+                diskon = subtotal
+            gui.atur_isi(awalan + "nama", salinan(t.nama))
+            gui.atur_isi(awalan + "rincian", potong_tulisan(t.waktu, 11, 16) + " · " + pelanggan + " · " + t.metode + " · " + dadi_tulisan(logika.jumlah_tertahan(t)) + " barang · " + logika.rupiah(subtotal - diskon))
+            gui.atur_katon("tahan_item_" + dadi_tulisan(i), bener)
+        liyane:
+            gui.atur_katon("tahan_item_" + dadi_tulisan(i), salah)
+        i = i + 1
+    gui.atur_katon("kosong_tertahan", dawa(peta_tahan) == 0)
+    gui.atur_isi("tertahan_info", "Halaman " + dadi_tulisan(tertahan_halaman + 1) + "/" + dadi_tulisan(halaman_cacah(dawa(peta_tahan), 5)))
+
+upomo refresh_stok():
+    iki s = state_saiki()
+    iki kata = logika.cilik(logika.rapikan(gui.isine("cari_stok")))
+    iki saring = gui.isine("saring_stok")
+    iki indeks: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(s.barang):
+        iki b = s.barang[i]
+        iki cocok_saring = saring == "Semua" utawa b.aktif == 1
+        iki cocok_kata = kata == "" utawa ngandhut(logika.cilik(b.nama), kata) utawa ngandhut(logika.cilik(b.sku), kata) utawa ngandhut(logika.cilik(b.barcode), kata) utawa ngandhut(logika.cilik(b.kategori), kata)
+        yen cocok_saring lan cocok_kata:
+            tambah(indeks, i)
+        i = i + 1
+    indeks = urut_nama(s, indeks)
+    peta_stok = []
+    gui.kosongake_tabel("tabel_stok")
+    i = 0
+    nalika i < dawa(indeks):
+        iki b2 = s.barang[indeks[i]]
+        tambah(peta_stok, b2.id)
+        gui.nambah_baris_tabel("tabel_stok", [salinan(b2.nama), salinan(b2.sku), salinan(b2.kategori), logika.rupiah(b2.modal), logika.rupiah(b2.harga), dadi_tulisan(b2.stok) + " " + b2.satuan, dadi_tulisan(b2.batas), logika.lencana_stok(b2)])
+        i = i + 1
+    yen dawa(s.barang) == 0:
+        gui.atur_isi("kosong_stok", "Belum ada barang. Isi formulir di kanan lalu Simpan Barang, atau isi data contoh di Pengaturan.")
+    liyane:
+        gui.atur_isi("kosong_stok", "Tidak ada barang yang cocok. Coba kata kunci lain, ubah saringan, atau tekan Esc untuk membersihkan pencarian.")
+    gui.atur_katon("kosong_stok", dawa(peta_stok) == 0)
+    gui.kosongake_tabel("tabel_gerakan")
+    iki ditampilake = 0
+    i = dawa(s.gerakan) - 1
+    nalika i >= 0 lan ditampilake < 200:
+        iki g = s.gerakan[i]
+        gui.nambah_baris_tabel("tabel_gerakan", [salinan(g.waktu), salinan(g.nama), salinan(g.jenis), dadi_tulisan(g.jumlah), dadi_tulisan(g.stok_akhir), salinan(g.catatan)])
+        ditampilake = ditampilake + 1
+        i = i - 1
+    gui.atur_katon("kosong_gerakan", ditampilake == 0)
+
+upomo refresh_penjualan():
+    iki s = state_saiki()
+    iki indeks = logika.cari_penjualan(s, gui.isine("cari_jual"))
+    peta_jual = []
+    gui.kosongake_tabel("tabel_jual")
+    iki ditampilake = 0
+    iki kapilih = -1
+    iki i = 0
+    nalika i < dawa(indeks) lan ditampilake < 500:
+        iki p = s.penjualan[indeks[i]]
+        tambah(peta_jual, p.id)
+        yen p.id == struk_id_aktif:
+            kapilih = ditampilake
+        gui.nambah_baris_tabel("tabel_jual", [salinan(p.nomor), salinan(p.waktu), salinan(p.pelanggan), salinan(p.metode), logika.rupiah(p.total), salinan(p.status)])
+        ditampilake = ditampilake + 1
+        i = i + 1
+    yen kapilih >= 0:
+        gui.pilih_baris("tabel_jual", kapilih)
+    yen dawa(s.penjualan) == 0:
+        gui.atur_isi("kosong_jual", "Belum ada penjualan. Transaksi pertama dibuat di halaman Kasir (F2).")
+    liyane:
+        gui.atur_isi("kosong_jual", "Tidak ada penjualan yang cocok. Cari nomor, pelanggan, metode, status, atau nama barang; Esc membersihkan pencarian.")
+    gui.atur_katon("kosong_jual", ditampilake == 0)
+    yen logika.struk_ana(s, struk_id_aktif):
+        gui.atur_isi("papan_struk", logika.struk_teks(s, struk_id_aktif))
+    liyane:
+        gui.atur_isi("papan_struk", "Pilih transaksi di kiri untuk melihat struk.\n\nTeks petunjuk ini bukan struk dan tidak bisa disalin/disimpan sebagai struk.")
+
+upomo refresh_laporan():
+    iki s = state_saiki()
+    iki lap = logika.laporan(s, periode_terpilih)
+    iki i = 0
+    nalika i < 4:
+        iki jeneng = "hari"
+        yen i == 1:
+            jeneng = "7"
+        yen i == 2:
+            jeneng = "30"
+        yen i == 3:
+            jeneng = "semua"
+        atur_kelas_aktif("periode_" + dadi_tulisan(i), periode_terpilih == jeneng, "periode-aktif")
+        i = i + 1
+    gui.atur_isi("lap_omzet", logika.rupiah(lap.omzet))
+    gui.atur_isi("lap_transaksi", dadi_tulisan(lap.transaksi))
+    gui.atur_isi("lap_laba", logika.rupiah(lap.laba))
+    gui.atur_isi("lap_rata", logika.rupiah(lap.rata_rata))
+    gui.atur_isi("papan_laporan", logika.laporan_teks(s, periode_terpilih))
+
+upomo refresh_kabeh():
+    lagi_refresh = bener
+    iki _rapi = rapikan_keranjang_tampil()
+    refresh_sirah()
+    refresh_dasbor()
+    refresh_kategori()
+    refresh_produk()
+    refresh_keranjang()
+    refresh_tertahan()
+    refresh_stok()
+    refresh_penjualan()
+    refresh_laporan()
+    lagi_refresh = salah
+
+# ---------- callback: fokus dan pintasan ----------
+
+upomo angka_isian(id: &tulisan, kolom: &tulisan) -> bolean:
+    cocogake logika.urai_angka(gui.isine(salinan(*id)), kolom):
+        Kasil(n):
+            angka_hasil = n
+            mbalekake bener
+        Kliru(e):
+            galat_dialog(e)
+            mbalekake salah
+
+upomo fokus_lain():
+    fokus_terakhir = "lain"
+
+upomo cari_owah():
+    fokus_terakhir = "cari"
+    yen ora lagi_refresh:
+        produk_halaman = 0
+        refresh_produk()
+        gui.fokus("cari")
+
+upomo diskon_owah():
+    fokus_terakhir = "diskon"
+    yen ora lagi_refresh:
+        refresh_total()
+        gui.fokus("diskon")
+
+upomo diterima_owah():
+    fokus_terakhir = "diterima"
+    yen ora lagi_refresh:
+        refresh_total()
+        gui.fokus("diterima")
+
+upomo pelanggan_owah():
+    fokus_terakhir = "pelanggan"
+
+upomo cari_stok_owah():
+    fokus_terakhir = "cari_stok"
+    yen ora lagi_refresh:
+        refresh_stok()
+        gui.fokus("cari_stok")
+
+upomo saring_stok_owah():
+    fokus_terakhir = "lain"
+    yen ora lagi_refresh:
+        refresh_stok()
+
+upomo cari_jual_owah():
+    fokus_terakhir = "cari_jual"
+    yen ora lagi_refresh:
+        refresh_penjualan()
+        gui.fokus("cari_jual")
+
+upomo nav_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    yen slot >= 0 lan slot < 6:
+        pindah_halaman(slot)
+
+upomo menyang_kasir():
+    pindah_halaman(1)
+
+upomo transaksi_baru_aksi():
+    menyang_kasir()
+
+# Ctrl+K kontekstual: kolom cari halaman ini, atau ke Kasir.
+upomo pintasan_cari():
+    iki tujuan = logika.ctrlk_tujuan(halaman)
+    yen tujuan == "kasir":
+        menyang_kasir()
+    liyane:
+        gui.fokus(salinan(tujuan))
+        fokus_terakhir = tujuan
+
+# "/" hanya saat tidak sedang mengetik (keputusan di logika).
+upomo slash_aksi():
+    yen logika.slash_aksi(fokus_terakhir):
+        pintasan_cari()
+
+upomo esc_aksi():
+    yen tertahan_katon:
+        tertahan_tutup_aksi()
+        mbalekake
+    yen halaman == 1:
+        lagi_refresh = bener
+        gui.atur_isi("cari", "")
+        lagi_refresh = salah
+        produk_halaman = 0
+        refresh_produk()
+        gui.fokus("cari")
+        fokus_terakhir = "cari"
+    liyane:
+        yen halaman == 2:
+            lagi_refresh = bener
+            gui.atur_isi("cari_stok", "")
+            lagi_refresh = salah
+            refresh_stok()
+            gui.fokus("cari_stok")
+            fokus_terakhir = "cari_stok"
+        liyane:
+            yen halaman == 3:
+                lagi_refresh = bener
+                gui.atur_isi("cari_jual", "")
+                lagi_refresh = salah
+                refresh_penjualan()
+                gui.fokus("cari_jual")
+                fokus_terakhir = "cari_jual"
+
+# ---------- callback: kasir ----------
+
+upomo fokus_scanner():
+    gui.fokus("cari")
+    fokus_terakhir = "cari"
+
+upomo keranjang_tambah_id(id: utuh) -> bolean:
+    iki s = state_saiki()
+    iki idx = logika.indeks_barang(s, id)
+    yen idx < 0 utawa s.barang[idx].aktif != 1:
+        galat_dialog("Barang tidak ditemukan atau sudah tidak aktif.")
+        mbalekake salah
+    iki ana = -1
+    iki i = 0
+    nalika i < dawa(keranjang_ids):
+        yen keranjang_ids[i] == id:
+            ana = i
+        i = i + 1
+    iki jumlah_anyar = 1
+    yen ana >= 0:
+        jumlah_anyar = keranjang_cacah[ana] + 1
+    yen jumlah_anyar > s.barang[idx].stok:
+        yen s.barang[idx].stok == 0:
+            galat_dialog("Stok " + s.barang[idx].nama + " habis, tidak bisa dijual.")
+        liyane:
+            galat_dialog("Stok " + s.barang[idx].nama + " hanya " + dadi_tulisan(s.barang[idx].stok) + ", keranjang sudah berisi " + dadi_tulisan(jumlah_anyar - 1) + ".")
+        mbalekake salah
+    yen ana >= 0:
+        keranjang_cacah[ana] = jumlah_anyar
+        keranjang_halaman = ana / 3
+    liyane:
+        tambah(keranjang_ids, id)
+        tambah(keranjang_cacah, 1)
+        keranjang_halaman = (dawa(keranjang_ids) - 1) / 3
+    refresh_keranjang()
+    status(s.barang[idx].nama + " masuk keranjang (" + dadi_tulisan(jumlah_anyar) + ").")
+    mbalekake bener
+
+upomo produk_tambah_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    iki idx = produk_halaman * 9 + slot
+    yen slot < 0 utawa idx >= dawa(peta_produk):
+        mbalekake
+    yen keranjang_tambah_id(peta_produk[idx]):
+        fokus_scanner()
+
+upomo chip_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    iki idx = kategori_halaman * 4 + slot
+    yen slot < 0 utawa idx >= dawa(peta_kategori):
+        mbalekake
+    kategori_terpilih = peta_kategori[idx]
+    produk_halaman = 0
+    refresh_kategori()
+    refresh_produk()
+    fokus_scanner()
+
+upomo chip_sadurunge_aksi():
+    yen kategori_halaman > 0:
+        kategori_halaman = kategori_halaman - 1
+        refresh_kategori()
+    fokus_scanner()
+
+upomo chip_sabanjure_aksi():
+    kategori_halaman = jepit_halaman(kategori_halaman + 1, dawa(peta_kategori), 4)
+    refresh_kategori()
+    fokus_scanner()
+
+upomo produk_sadurunge_aksi():
+    yen produk_halaman > 0:
+        produk_halaman = produk_halaman - 1
+        refresh_produk()
+    fokus_scanner()
+
+upomo produk_sabanjure_aksi():
+    produk_halaman = jepit_halaman(produk_halaman + 1, dawa(peta_produk), 9)
+    refresh_produk()
+    fokus_scanner()
+
+# Barcode/SKU persis + Enter: jalur scanner keyboard.
+upomo tambah_persis():
+    iki s = state_saiki()
+    iki teks = gui.isine("cari")
+    iki idx = logika.golek_persis(s, teks)
+    yen idx < 0:
+        galat_dialog("Barcode/SKU \"" + logika.rapikan(teks) + "\" tidak dikenal. Periksa barangnya, atau cari dengan nama lalu klik + pada kartu produk.")
+        fokus_scanner()
+        mbalekake
+    yen keranjang_tambah_id(s.barang[idx].id):
+        lagi_refresh = bener
+        gui.atur_isi("cari", "")
+        lagi_refresh = salah
+        produk_halaman = 0
+        refresh_produk()
+        fokus_scanner()
+
+upomo enter_aksi():
+    yen logika.enter_kasir_aksi(halaman, fokus_terakhir, gui.isine("cari")):
+        tambah_persis()
+
+upomo keranjang_slot(slot: utuh) -> utuh:
+    yen slot < 0:
+        mbalekake -1
+    iki idx = keranjang_halaman * 3 + slot
+    yen idx >= dawa(keranjang_ids):
+        mbalekake -1
+    mbalekake idx
+
+upomo keranjang_busak_baris(baris: utuh):
+    iki ids: dhaptar<utuh> = []
+    iki cacah: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(keranjang_ids):
+        yen i != baris:
+            tambah(ids, keranjang_ids[i])
+            tambah(cacah, keranjang_cacah[i])
+        i = i + 1
+    keranjang_ids = ids
+    keranjang_cacah = cacah
+
+upomo keranjang_kurang_aksi():
+    iki baris = keranjang_slot(slot_saka_id(gui.tombol_kapencet()))
+    yen baris < 0:
+        mbalekake
+    fokus_terakhir = "tombol"
+    yen keranjang_cacah[baris] > 1:
+        keranjang_cacah[baris] = keranjang_cacah[baris] - 1
+    liyane:
+        keranjang_busak_baris(baris)
+    refresh_keranjang()
+
+upomo keranjang_tambah_aksi():
+    iki baris = keranjang_slot(slot_saka_id(gui.tombol_kapencet()))
+    yen baris < 0:
+        mbalekake
+    fokus_terakhir = "tombol"
+    iki _ok = keranjang_tambah_id(keranjang_ids[baris])
+
+upomo keranjang_hapus_aksi():
+    iki baris = keranjang_slot(slot_saka_id(gui.tombol_kapencet()))
+    yen baris < 0:
+        mbalekake
+    fokus_terakhir = "tombol"
+    keranjang_busak_baris(baris)
+    refresh_keranjang()
+    status("Baris keranjang dihapus.")
+
+upomo keranjang_sadurunge_aksi():
+    yen keranjang_halaman > 0:
+        keranjang_halaman = keranjang_halaman - 1
+        refresh_keranjang()
+    fokus_terakhir = "tombol"
+
+upomo keranjang_sabanjure_aksi():
+    keranjang_halaman = jepit_halaman(keranjang_halaman + 1, dawa(keranjang_ids), 3)
+    refresh_keranjang()
+    fokus_terakhir = "tombol"
+
+upomo keranjang_kosong_aksi():
+    fokus_terakhir = "tombol"
+    yen dawa(keranjang_ids) == 0:
+        status("Keranjang sudah kosong.")
+        mbalekake
+    yen gui.dialog_takon("utama", "Kosongkan keranjang", "Buang semua isi keranjang yang belum dibayar?"):
+        keranjang_ids = []
+        keranjang_cacah = []
+        keranjang_halaman = 0
+        refresh_keranjang()
+        status("Keranjang dikosongkan.")
+        fokus_scanner()
+
+upomo metode_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    yen slot == 0:
+        metode_terpilih = "Tunai"
+    yen slot == 1:
+        metode_terpilih = "QRIS"
+    yen slot == 2:
+        metode_terpilih = "Transfer"
+    fokus_terakhir = "tombol"
+    refresh_total()
+
+upomo nominal_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    iki nominal = 0
+    yen slot == 1:
+        nominal = 10000
+    yen slot == 2:
+        nominal = 20000
+    yen slot == 3:
+        nominal = 50000
+    yen slot == 4:
+        nominal = 100000
+    iki subtotal = subtotal_keranjang()
+    iki diskon = 0
+    cocogake logika.urai_angka(gui.isine("diskon"), "Diskon"):
+        Kasil(n): diskon = n
+        Kliru(e): diskon = 0
+    iki total = subtotal - diskon
+    yen total < 0:
+        total = 0
+    iki nilai = logika.nominal_cepat(total, nominal)
+    lagi_refresh = bener
+    yen nilai > 0:
+        gui.atur_isi("diterima", dadi_tulisan(nilai))
+    liyane:
+        gui.atur_isi("diterima", "")
+    lagi_refresh = salah
+    fokus_terakhir = "tombol"
+    refresh_total()
+
+# Formulir bayar bersih untuk transaksi berikutnya: keranjang,
+# pelanggan, diskon, diterima kosong dan metode kembali Tunai.
+upomo resikake_formulir_bayar():
+    keranjang_ids = []
+    keranjang_cacah = []
+    keranjang_halaman = 0
+    metode_terpilih = "Tunai"
+    lagi_refresh = bener
+    gui.atur_isi("pelanggan", "")
+    gui.atur_isi("diskon", "")
+    gui.atur_isi("diterima", "")
+    gui.atur_isi("cari", "")
+    lagi_refresh = salah
+    produk_halaman = 0
+    refresh_produk()
+    refresh_keranjang()
+
+upomo bayar_aksi():
+    fokus_terakhir = "tombol"
+    yen dawa(keranjang_ids) == 0:
+        galat_dialog("Keranjang masih kosong. Pindai barcode atau klik + pada kartu produk dulu.")
+        fokus_scanner()
+        mbalekake
+    iki cathetan_rapi = rapikan_keranjang_tampil()
+    yen dawa(keranjang_ids) == 0:
+        refresh_keranjang()
+        galat_dialog("Barang di keranjang sudah tidak tersedia. " + cathetan_rapi)
+        fokus_scanner()
+        mbalekake
+    yen ora angka_isian("diskon", "Diskon"):
+        mbalekake
+    iki diskon = angka_hasil
+    yen ora angka_isian("diterima", "Uang diterima"):
+        mbalekake
+    iki diterima = angka_hasil
+    iki s = state_saiki()
+    yen terapke(logika.jual(s, salinan(keranjang_ids), salinan(keranjang_cacah), gui.isine("pelanggan"), diskon, metode_terpilih, diterima)):
+        resikake_formulir_bayar()
+        iki s2 = state_saiki()
+        iki idx = logika.indeks_penjualan(s2, struk_id_aktif)
+        iki nomor = ""
+        yen idx >= 0:
+            nomor = s2.penjualan[idx].nomor
+        yen gui.dialog_takon("utama", "Transaksi tersimpan", "Transaksi " + nomor + " tersimpan dan stok sudah berkurang.\n\nLihat struk sekarang?"):
+            pindah_halaman(3)
+            refresh_penjualan()
+        liyane:
+            fokus_scanner()
+
+upomo tahan_aksi():
+    fokus_terakhir = "tombol"
+    yen dawa(keranjang_ids) == 0:
+        galat_dialog("Keranjang masih kosong, tidak ada yang ditahan.")
+        fokus_scanner()
+        mbalekake
+    iki cathetan_rapi = rapikan_keranjang_tampil()
+    yen dawa(keranjang_ids) == 0:
+        refresh_keranjang()
+        galat_dialog("Barang di keranjang sudah tidak tersedia. " + cathetan_rapi)
+        fokus_scanner()
+        mbalekake
+    yen ora angka_isian("diskon", "Diskon"):
+        mbalekake
+    iki diskon = angka_hasil
+    iki pelanggan = gui.isine("pelanggan")
+    iki nama = logika.rapikan(pelanggan)
+    yen nama == "":
+        nama = "Keranjang " + logika.jam_saiki()
+    iki s = state_saiki()
+    yen terapke(logika.tahan_simpan(s, nama, salinan(keranjang_ids), salinan(keranjang_cacah), pelanggan, diskon, metode_terpilih)):
+        resikake_formulir_bayar()
+        fokus_scanner()
+
+upomo tertahan_buka_aksi():
+    fokus_terakhir = "tombol"
+    tertahan_katon = bener
+    gui.atur_katon("katalog", salah)
+    gui.atur_katon("panel_tertahan", bener)
+    refresh_tertahan()
+
+upomo tertahan_tutup_aksi():
+    tertahan_katon = salah
+    gui.atur_katon("panel_tertahan", salah)
+    gui.atur_katon("katalog", bener)
+    fokus_scanner()
+
+upomo tertahan_sadurunge_aksi():
+    yen tertahan_halaman > 0:
+        tertahan_halaman = tertahan_halaman - 1
+        refresh_tertahan()
+    fokus_terakhir = "tombol"
+
+upomo tertahan_sabanjure_aksi():
+    tertahan_halaman = jepit_halaman(tertahan_halaman + 1, dawa(peta_tahan), 5)
+    refresh_tertahan()
+    fokus_terakhir = "tombol"
+
+upomo tahan_slot_id(slot: utuh) -> utuh:
+    yen slot < 0:
+        mbalekake -1
+    iki idx = tertahan_halaman * 5 + slot
+    yen idx >= dawa(peta_tahan):
+        mbalekake -1
+    mbalekake peta_tahan[idx]
+
+upomo ambil_tahan_aksi():
+    fokus_terakhir = "tombol"
+    iki id = tahan_slot_id(slot_saka_id(gui.tombol_kapencet()))
+    yen id < 0:
+        mbalekake
+    iki s = state_saiki()
+    iki idx = -1
+    iki i = 0
+    nalika i < dawa(s.tertahan):
+        yen s.tertahan[i].id == id:
+            idx = i
+        i = i + 1
+    yen idx < 0:
+        galat_dialog("Keranjang tertahan tidak ditemukan.")
+        mbalekake
+    yen dawa(keranjang_ids) > 0:
+        yen ora gui.dialog_takon("utama", "Ambil keranjang tertahan", "Keranjang sekarang belum kosong dan akan diganti isi keranjang tertahan. Lanjutkan?"):
+            mbalekake
+    iki ids: dhaptar<utuh> = []
+    iki cacah: dhaptar<utuh> = []
+    i = 0
+    nalika i < dawa(s.tertahan[idx].isi):
+        tambah(ids, s.tertahan[idx].isi[i].barang_id)
+        tambah(cacah, s.tertahan[idx].isi[i].jumlah)
+        i = i + 1
+    iki pelanggan = s.tertahan[idx].pelanggan
+    iki diskon = s.tertahan[idx].diskon
+    iki metode = s.tertahan[idx].metode
+    # Hapus dari data dulu; bila simpan gagal, keranjang lama tetap.
+    yen terapke(logika.tahan_hapus(state_saiki(), id)):
+        keranjang_ids = ids
+        keranjang_cacah = cacah
+        keranjang_halaman = 0
+        iki cathetan_rapi = rapikan_keranjang_tampil()
+        # Diskon dijepit ke subtotal sesudah dirapikan.
+        iki subtotal = subtotal_keranjang()
+        yen diskon > subtotal:
+            diskon = subtotal
+        yen logika.metode_sah(metode):
+            metode_terpilih = metode
+        liyane:
+            metode_terpilih = "Tunai"
+        lagi_refresh = bener
+        gui.atur_isi("pelanggan", pelanggan)
+        yen diskon > 0:
+            gui.atur_isi("diskon", dadi_tulisan(diskon))
+        liyane:
+            gui.atur_isi("diskon", "")
+        # Uang diterima selalu mulai kosong/pas untuk metode baru.
+        gui.atur_isi("diterima", "")
+        lagi_refresh = salah
+        tertahan_katon = salah
+        gui.atur_katon("panel_tertahan", salah)
+        gui.atur_katon("katalog", bener)
+        refresh_keranjang()
+        yen dawa(keranjang_ids) == 0:
+            status("Barang pada keranjang tertahan itu sudah tidak tersedia. " + cathetan_rapi)
+        liyane:
+            yen cathetan_rapi != "":
+                status("Keranjang tertahan diambil. " + cathetan_rapi)
+            liyane:
+                status("Keranjang tertahan diambil. Periksa stok dan total sebelum bayar.")
+        fokus_scanner()
+
+upomo hapus_tahan_aksi():
+    fokus_terakhir = "tombol"
+    iki id = tahan_slot_id(slot_saka_id(gui.tombol_kapencet()))
+    yen id < 0:
+        mbalekake
+    yen gui.dialog_takon("utama", "Hapus keranjang tertahan", "Hapus keranjang tertahan terpilih? Isinya tidak dijual dan stok tidak berubah."):
+        yen terapke(logika.tahan_hapus(state_saiki(), id)):
+            refresh_tertahan()
+
+# ---------- callback: stok ----------
+
+upomo isi_formulir_barang(id: utuh):
+    iki s = state_saiki()
+    iki idx = logika.indeks_barang(s, id)
+    yen idx < 0:
+        mbalekake
+    iki b = s.barang[idx]
+    edit_id = id
+    lagi_refresh = bener
+    gui.atur_isi("f_nama", b.nama)
+    gui.atur_isi("f_sku", b.sku)
+    gui.atur_isi("f_barcode", b.barcode)
+    gui.atur_isi("f_kategori", b.kategori)
+    gui.atur_isi("f_satuan", b.satuan)
+    gui.atur_isi("f_modal", dadi_tulisan(b.modal))
+    gui.atur_isi("f_harga", dadi_tulisan(b.harga))
+    gui.atur_isi("f_stok", dadi_tulisan(b.stok))
+    gui.atur_isi("f_batas", dadi_tulisan(b.batas))
+    lagi_refresh = salah
+    gui.atur_isi("tandha_formulir", "Mengedit: " + b.nama + " (" + b.sku + ") · " + logika.lencana_stok(b))
+    fokus_terakhir = "lain"
+
+upomo pilih_stok_owah():
+    yen lagi_refresh:
+        mbalekake
+    iki baris = gui.baris_kapilih("tabel_stok")
+    yen baris >= 0 lan baris < dawa(peta_stok):
+        isi_formulir_barang(peta_stok[baris])
+
+upomo barang_baru_aksi():
+    edit_id = 0
+    lagi_refresh = bener
+    gui.atur_isi("f_nama", "")
+    gui.atur_isi("f_sku", "")
+    gui.atur_isi("f_barcode", "")
+    gui.atur_isi("f_kategori", "")
+    gui.atur_isi("f_satuan", "pcs")
+    gui.atur_isi("f_modal", "")
+    gui.atur_isi("f_harga", "")
+    gui.atur_isi("f_stok", "")
+    gui.atur_isi("f_batas", dadi_tulisan(logika.batas_bawaan()))
+    gui.atur_isi("gerakan_jumlah", "")
+    gui.atur_isi("gerakan_catatan", "")
+    lagi_refresh = salah
+    gui.atur_isi("tandha_formulir", "Barang baru")
+    gui.fokus("f_nama")
+    fokus_terakhir = "lain"
+
+upomo simpan_barang_aksi():
+    fokus_terakhir = "tombol"
+    yen ora angka_isian("f_modal", "Harga modal"):
+        mbalekake
+    iki modal = angka_hasil
+    yen ora angka_isian("f_harga", "Harga jual"):
+        mbalekake
+    iki harga = angka_hasil
+    yen ora angka_isian("f_stok", "Stok"):
+        mbalekake
+    iki stok = angka_hasil
+    yen ora angka_isian("f_batas", "Batas stok menipis"):
+        mbalekake
+    iki batas = angka_hasil
+    iki id = edit_id
+    yen terapke(logika.barang_simpan(state_saiki(), id, gui.isine("f_nama"), gui.isine("f_sku"), gui.isine("f_barcode"), gui.isine("f_kategori"), gui.isine("f_satuan"), modal, harga, stok, batas)):
+        yen id == 0:
+            barang_baru_aksi()
+        liyane:
+            isi_formulir_barang(id)
+
+upomo nonaktif_barang_aksi():
+    fokus_terakhir = "tombol"
+    yen edit_id == 0:
+        galat_dialog("Pilih barang di tabel stok dulu.")
+        mbalekake
+    iki s = state_saiki()
+    iki idx = logika.indeks_barang(s, edit_id)
+    iki nama = ""
+    yen idx >= 0:
+        nama = s.barang[idx].nama
+    yen gui.dialog_takon("utama", "Nonaktifkan barang", "Nonaktifkan \"" + nama + "\"? Barang tidak bisa dijual lagi, tetapi riwayat penjualan dan gerakan stok tetap aman."):
+        yen terapke(logika.barang_nonaktif(state_saiki(), edit_id)):
+            barang_baru_aksi()
+
+upomo catat_gerakan_aksi():
+    fokus_terakhir = "tombol"
+    yen edit_id == 0:
+        galat_dialog("Pilih barang di tabel stok dulu.")
+        mbalekake
+    iki pilihan = gui.isine("gerakan_jenis")
+    iki jenis = "masuk"
+    yen pilihan == "Stok Keluar":
+        jenis = "keluar"
+    yen pilihan == "Opname (hitung fisik)":
+        jenis = "opname"
+    # Jumlah wajib untuk semua jenis, termasuk opname: kosong
+    # bukan berarti stok hasil hitungan 0.
+    cocogake logika.gerakan_jumlah_urai(jenis, gui.isine("gerakan_jumlah")):
+        Kliru(e):
+            galat_dialog(e)
+            gui.fokus("gerakan_jumlah")
+            fokus_terakhir = "lain"
+            mbalekake
+        Kasil(n): angka_hasil = n
+    iki jumlah = angka_hasil
+    iki id = edit_id
+    yen terapke(logika.stok_gerakan(state_saiki(), id, jenis, jumlah, gui.isine("gerakan_catatan"))):
+        lagi_refresh = bener
+        gui.atur_isi("gerakan_jumlah", "")
+        gui.atur_isi("gerakan_catatan", "")
+        lagi_refresh = salah
+        isi_formulir_barang(id)
+
+# ---------- callback: penjualan dan struk ----------
+
+upomo pilih_jual_owah():
+    yen lagi_refresh:
+        mbalekake
+    iki baris = gui.baris_kapilih("tabel_jual")
+    yen baris >= 0 lan baris < dawa(peta_jual):
+        struk_id_aktif = peta_jual[baris]
+        gui.atur_isi("papan_struk", logika.struk_teks(state_saiki(), struk_id_aktif))
+
+upomo salin_struk_aksi():
+    fokus_terakhir = "tombol"
+    yen ora logika.struk_ana(state_saiki(), struk_id_aktif):
+        galat_dialog("Pilih transaksi dulu supaya struknya tampil. Teks petunjuk di panel struk bukan struk.")
+        mbalekake
+    iki teks = logika.struk_teks(state_saiki(), struk_id_aktif)
+    yen gui.salin_clipboard(teks):
+        status("Struk disalin. Tempel ke aplikasi printer atau pesan.")
+    liyane:
+        galat_dialog("Struk tidak bisa disalin ke clipboard.")
+
+upomo simpan_struk_aksi():
+    fokus_terakhir = "tombol"
+    iki s = state_saiki()
+    yen ora logika.struk_ana(s, struk_id_aktif):
+        galat_dialog("Pilih transaksi dulu supaya struknya tampil. Teks petunjuk di panel struk bukan struk.")
+        mbalekake
+    iki idx = logika.indeks_penjualan(s, struk_id_aktif)
+    iki jeneng = "struk-" + s.penjualan[idx].nomor + ".txt"
+    iki dalan = gui.dialog_simpen_berkas_saringan("utama", "Simpan struk teks", jeneng, ["txt"])
+    yen dalan == "":
+        mbalekake
+    yen nulis_berkas(dalan, logika.struk_teks(s, struk_id_aktif)):
+        status("Struk tersimpan di " + dalan)
+    liyane:
+        galat_dialog("Struk tidak bisa ditulis ke " + dalan)
+
+# Batal/retur hanya transaksi selesai, konfirmasi menyebut nominal.
+upomo batal_retur_aksi(jenis: &tulisan):
+    fokus_terakhir = "tombol"
+    iki s = state_saiki()
+    yen ora logika.struk_ana(s, struk_id_aktif):
+        galat_dialog("Pilih transaksi dulu.")
+        mbalekake
+    iki idx = logika.indeks_penjualan(s, struk_id_aktif)
+    iki p = s.penjualan[idx]
+    yen p.status != "selesai":
+        galat_dialog("Transaksi " + p.nomor + " sudah " + p.status + " sebesar " + logika.rupiah(p.total) + "; stok tidak dikembalikan lagi.")
+        mbalekake
+    iki tembung = "Batalkan"
+    yen *jenis == "retur":
+        tembung = "Retur"
+    yen gui.dialog_takon("utama", tembung + " transaksi", tembung + " transaksi " + p.nomor + " sebesar " + logika.rupiah(p.total) + " (" + p.metode + ", " + p.pelanggan + ")?\n\nStok dikembalikan dan transaksi tidak dihitung di laporan."):
+        iki _ok = terapke(logika.batal_retur(state_saiki(), struk_id_aktif, jenis))
+
+upomo batal_aksi():
+    batal_retur_aksi("batal")
+
+upomo retur_aksi():
+    batal_retur_aksi("retur")
+
+# ---------- callback: laporan, ekspor, pengaturan ----------
+
+upomo periode_aksi():
+    iki slot = slot_saka_id(gui.tombol_kapencet())
+    yen slot == 0:
+        periode_terpilih = "hari"
+    yen slot == 1:
+        periode_terpilih = "7"
+    yen slot == 2:
+        periode_terpilih = "30"
+    yen slot == 3:
+        periode_terpilih = "semua"
+    fokus_terakhir = "tombol"
+    refresh_laporan()
+
+upomo ekspor_penjualan_aksi():
+    fokus_terakhir = "tombol"
+    iki dalan = gui.dialog_simpen_berkas_saringan("utama", "Ekspor CSV penjualan", "penjualan-" + logika.cap_berkas() + ".csv", ["csv"])
+    yen dalan == "":
+        mbalekake
+    yen nulis_berkas(dalan, logika.csv_penjualan(state_saiki())):
+        status("CSV penjualan tersimpan di " + dalan)
+        gui.dialog_pesen("utama", "Ekspor selesai", "CSV penjualan tersimpan di:\n" + dalan)
+    liyane:
+        galat_dialog("CSV penjualan tidak bisa ditulis ke " + dalan)
+
+upomo ekspor_stok_aksi():
+    fokus_terakhir = "tombol"
+    iki dalan = gui.dialog_simpen_berkas_saringan("utama", "Ekspor CSV stok", "stok-" + logika.cap_berkas() + ".csv", ["csv"])
+    yen dalan == "":
+        mbalekake
+    yen nulis_berkas(dalan, logika.csv_stok(state_saiki())):
+        status("CSV stok tersimpan di " + dalan)
+        gui.dialog_pesen("utama", "Ekspor selesai", "CSV stok tersimpan di:\n" + dalan)
+    liyane:
+        galat_dialog("CSV stok tidak bisa ditulis ke " + dalan)
+
+upomo cadangan_aksi():
+    fokus_terakhir = "tombol"
+    yen ora state_sah:
+        galat_dialog("Data bermasalah atau kasir lain berjalan; cadangan dari aplikasi tidak dibuat supaya berkas tidak tertimpa. Salin folder data manual.")
+        mbalekake
+    iki dalan = gui.dialog_simpen_berkas_saringan("utama", "Cadangkan data kasir (JSON)", "kasir-cadangan-" + logika.cap_berkas() + ".json", ["json"])
+    yen dalan == "":
+        mbalekake
+    yen nulis_berkas(dalan, state_json):
+        status("Cadangan data tersimpan di " + dalan)
+        gui.dialog_pesen("utama", "Cadangan selesai", "Cadangan data tersimpan di:\n" + dalan + "\n\nSimpan berkas ini di tempat aman. Mengembalikan cadangan: tutup aplikasi, salin berkas ini menjadi kasir.json di folder data.")
+    liyane:
+        galat_dialog("Cadangan tidak bisa ditulis ke " + dalan)
+
+upomo salin_lokasi_aksi():
+    fokus_terakhir = "tombol"
+    yen gui.salin_clipboard(folder_data):
+        status("Lokasi folder data disalin: " + folder_data)
+    liyane:
+        galat_dialog("Lokasi data tidak bisa disalin.")
+
+upomo simpan_toko_aksi():
+    fokus_terakhir = "tombol"
+    yen terapke(logika.toko_ganti(state_saiki(), gui.isine("nama_toko"))):
+        gui.atur_isi("nama_toko", state_saiki().toko)
+
+upomo contoh_aksi():
+    fokus_terakhir = "tombol"
+    yen gui.dialog_takon("utama", "Isi data contoh", "Isi 8 barang sembako contoh? Hanya bisa saat belum ada barang. Sesudah mencoba, kosongkan data di Pengaturan lalu isi barang sendiri."):
+        iki _ok = terapke(logika.contoh_isi(state_saiki()))
+
+# Sesudah kosongkan, semua keadaan tampil direset seperti toko
+# baru (nama toko tetap): keranjang, metode, pencarian, kategori,
+# paging, struk, formulir, periode, panel tertahan, halaman.
+upomo kosongkan_aksi():
+    fokus_terakhir = "tombol"
+    yen gui.isine("ketik_hapus") != "HAPUS":
+        galat_dialog("Ketik HAPUS (huruf besar semua) di kolom konfirmasi dulu.")
+        gui.fokus("ketik_hapus")
+        fokus_terakhir = "lain"
+        mbalekake
+    yen gui.dialog_takon("utama", "Kosongkan semua data", "Hapus semua barang, transaksi, gerakan stok, dan keranjang tertahan? Nama toko tetap. Tindakan ini tidak bisa dibatalkan dari aplikasi (cadangan .bak masih menyimpan versi sebelumnya)."):
+        iki hasil = logika.kosongkan(state_saiki())
+        yen terapke(Kasil(hasil)):
+            keranjang_ids = []
+            keranjang_cacah = []
+            keranjang_halaman = 0
+            kategori_terpilih = "Semua"
+            kategori_halaman = 0
+            produk_halaman = 0
+            tertahan_halaman = 0
+            tertahan_katon = salah
+            gui.atur_katon("panel_tertahan", salah)
+            gui.atur_katon("katalog", bener)
+            metode_terpilih = "Tunai"
+            struk_id_aktif = 0
+            periode_terpilih = "hari"
+            lagi_refresh = bener
+            gui.atur_isi("ketik_hapus", "")
+            gui.atur_isi("cari", "")
+            gui.atur_isi("cari_stok", "")
+            gui.atur_isi("cari_jual", "")
+            gui.atur_isi("pelanggan", "")
+            gui.atur_isi("diskon", "")
+            gui.atur_isi("diterima", "")
+            gui.atur_isi("nama_toko", state_saiki().toko)
+            lagi_refresh = salah
+            barang_baru_aksi()
+            refresh_kabeh()
+            pindah_halaman(0)
+            status("Semua data dikosongkan. Nama toko tetap; isi barang di Stok Barang atau data contoh.")
+
+upomo tentang_aksi():
+    fokus_terakhir = "tombol"
+    gui.dialog_pesen("utama", "Tentang Kasir Jowo", "Contoh Kasir Jowo (Jowo v0.45.2)\nAplikasi kasir native ditulis dengan Jowo.\n\nData lokal di folder data-kasir-jowo di samping aplikasi, tanpa internet dan tanpa akun.\nQRIS dan Transfer hanya pencatatan metode, bukan gateway pembayaran.\nCetak langsung belum ada; struk disalin/disimpan sebagai teks.")
+
+upomo pintasan_aksi():
+    fokus_terakhir = "tombol"
+    gui.dialog_pesen("utama", "Pintasan papan ketik", "F2: ke halaman Kasir\nCtrl+K: ke kolom cari halaman ini (Dasbor/Laporan/Pengaturan: ke Kasir)\n/: ke kolom cari, hanya saat tidak sedang mengetik\nEsc: tutup daftar tertahan, atau bersihkan pencarian halaman ini\nEnter di kolom cari Kasir: barcode/SKU persis langsung masuk keranjang\n\nScanner barcode jenis keyboard: klik kolom cari, lalu pindai barang.")
+
+# ---------- kunci satu proses ----------
+
+upomo dalan_kunci() -> tulisan:
+    mbalekake folder_data + "/kasir.lock"
+
+upomo detak_kunci_aksi():
+    yen kunci_dimiliki:
+        iki _ditulis = nulis_berkas(dalan_kunci(), dadi_tulisan(logika.epoch_saiki()))
+
+upomo lepas_kunci():
+    yen kunci_dimiliki:
+        kunci_dimiliki = salah
+        iki _ditulis = nulis_berkas(dalan_kunci(), "0")
+
+upomo metu_aksi():
+    lepas_kunci()
+    gui.tutup()
+
+upomo arep_tutup_aksi():
+    lepas_kunci()
+
+# ---------- alur utama ----------
+wadah perlu_dialog_awal: bolean = salah
+wadah dialog_awal_teks: tulisan = ""
+
+upomo dialog_awal_aksi():
+    yen perlu_dialog_awal:
+        perlu_dialog_awal = salah
+        gui.dialog_pesen("utama", "Perhatian", dialog_awal_teks)
+
+upomo folder_data_awal() -> tulisan:
+    # KASIR_JOWO_DATA hanya untuk uji/pengembang (folder pengganti),
+    # bukan pengaturan pengguna.
+    iki saka_sakubeng = sakubeng("KASIR_JOWO_DATA")
+    yen saka_sakubeng != "":
+        mbalekake saka_sakubeng
+    iki jejere = sistem.wadhah_binari()
+    yen jejere == "":
+        jejere = "."
+    mbalekake jejere + "/data-kasir-jowo"
+
+yen cacah_argumen() >= 1 lan (argumen(0) == "--bantuan" utawa argumen(0) == "-h" utawa argumen(0) == "--help"):
+    nulis "Kasir Jowo Windows v1.1.2"
+    nulis "Jalankan tanpa argumen untuk membuka kasir."
+    nulis "Data tersimpan di folder data-kasir-jowo di samping aplikasi."
+    nulis "Pengembang: kasir-jowo.exe --uji-diri <folder-uji>"
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--uji-diri":
+    iki folder_uji = "uji-diri-kasir-jowo"
+    yen cacah_argumen() >= 2:
+        folder_uji = argumen(1)
+    metu(logika.uji_diri(folder_uji))
+yen cacah_argumen() >= 1:
+    nulis_galat("Argumen tidak dikenal: " + argumen(0) + ". Jalankan tanpa argumen, atau --bantuan.")
+    metu(2)
+
+folder_data = folder_data_awal()
+# Kunci satu proses diperiksa sebelum data dimuat/diubah.
+iki kunci_lain_urip = salah
+yen berkas_ana(folder_data + "/kasir.lock"):
+    yen logika.kunci_masih_urip(waca_berkas(folder_data + "/kasir.lock"), logika.epoch_saiki()):
+        kunci_lain_urip = bener
+yen kunci_lain_urip:
+    state_json = logika.serialisasi(logika.state_kosong())
+    state_sah = salah
+    pesan_awal = "Kasir Jowo sudah berjalan dari folder data ini. Tutup kasir yang lain dulu; jendela ini terkunci dan tidak mengubah data."
+    perlu_dialog_awal = bener
+    dialog_awal_teks = pesan_awal + "\n\nBila kasir lain sudah ditutup paksa, tunggu sekitar 20 detik lalu buka lagi.\nFolder data: " + folder_data
+    nulis_galat("Galat: " + pesan_awal)
+liyane:
+    kunci_dimiliki = nulis_berkas(folder_data + "/kasir.lock", dadi_tulisan(logika.epoch_saiki()))
+    cocogake logika.muat(folder_data):
+        Kasil(h):
+            state_json = logika.serialisasi(h.state)
+            state_sah = bener
+            pesan_awal = h.pesan
+            yen ngandhut(h.pesan, "dipulihkan"):
+                perlu_dialog_awal = bener
+                dialog_awal_teks = h.pesan + "\n\nFolder data: " + folder_data
+        Kliru(e):
+            state_json = logika.serialisasi(logika.state_kosong())
+            state_sah = salah
+            pesan_awal = "Data bermasalah: " + e
+            perlu_dialog_awal = bener
+            dialog_awal_teks = e + "\n\nAplikasi dibuka hanya untuk melihat lokasi data; perubahan tidak disimpan supaya berkas rusak tidak tertimpa.\nFolder data: " + folder_data
+            nulis_galat("Galat data kasir: " + e)
+
+# ---------- jendela dan gaya ----------
+# Palet kasir Linux: teal gelap #10312c, teal #0f766e, amber
+# #f0b23e, latar krem #f3f5f1, panel putih, garis #dde4de.
+gui.gaya("padhang")
+gui.gaya_css("window { background-color: #f3f5f1; color: #18221f; } label { color: #18221f; font-size: 13px; } button { background-image: none; background-color: #ffffff; color: #18221f; font-size: 13px; border: 1px solid #cbd6cf; border-radius: 10px; } entry { background-color: #ffffff; color: #18221f; font-size: 14px; border: 1px solid #cbd6cf; border-radius: 10px; } textview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview:selected { background-color: #e0f0ec; color: #13433c; } box.sidebar { background-color: #10312c; color: #e8f2ef; } label.merek-ikon { background-color: #f0b23e; color: #14302a; font-size: 20px; font-weight: bold; text-align: center; border: 1px solid #d99512; border-radius: 12px; } label.merek-nama { background-color: #10312c; color: #ffffff; font-size: 19px; font-weight: bold; } label.merek-sub { background-color: #10312c; color: #8fb3aa; font-size: 10px; font-weight: bold; } box.toko-aktif { background-color: #17453d; border: 1px solid #2a5a50; border-radius: 12px; } label.toko-label { color: #8fb3aa; font-size: 11px; } label.toko-nama { color: #ffffff; font-size: 14px; font-weight: bold; } label.nav-label { background-color: #10312c; color: #73978e; font-size: 11px; font-weight: bold; } button.nav { background-color: #10312c; color: #b9d0ca; font-size: 14px; text-align: left; border: 1px solid #10312c; border-radius: 10px; } button.nav-aktif { background-color: #ffffff; color: #10312c; font-weight: bold; } label.lencana-menipis { background-color: #f0b23e; color: #3d2a03; font-weight: bold; text-align: center; border: 1px solid #f0b23e; border-radius: 99px; } label.sidebar-kecil { background-color: #10312c; color: #8fb3aa; font-size: 11px; } box.header { background-color: #ffffff; border: 1px solid #dde4de; } label.judul-halaman { font-size: 22px; font-weight: bold; color: #18221f; } label.subjudul { color: #68756f; font-size: 13px; } label.tanggal { color: #68756f; font-size: 13px; font-weight: bold; text-align: right; } box.konten { background-color: #f3f5f1; } button.utama { background-color: #0f766e; color: #ffffff; font-weight: bold; border: 1px solid #0f766e; border-radius: 11px; } button.kunyit { background-color: #f0b23e; color: #382701; font-weight: bold; border: 1px solid #f0b23e; border-radius: 11px; } button.garis { background-color: #ffffff; color: #18221f; border: 1px solid #cbd6cf; border-radius: 10px; } button.halus { background-color: #e0f0ec; color: #13433c; border: 1px solid #e0f0ec; border-radius: 10px; } button.bahaya { background-color: #b42318; color: #ffffff; font-weight: bold; border: 1px solid #b42318; border-radius: 10px; } button.bahaya-garis { background-color: #ffffff; color: #b42318; border: 1px solid #f0c7c2; border-radius: 10px; } box.panel { background-color: #ffffff; border: 1px solid #dde4de; border-radius: 16px; } box.kartu-stat { background-color: #ffffff; border: 1px solid #dde4de; border-radius: 16px; } label.stat-label { color: #68756f; font-size: 11px; font-weight: bold; } label.stat-nilai { font-size: 24px; font-weight: bold; color: #18221f; } label.stat-ket { color: #68756f; font-size: 12px; } label.panel-judul { font-size: 16px; font-weight: bold; color: #18221f; } label.panel-sub { color: #68756f; font-size: 12px; } label.kosong-teks { color: #68756f; font-size: 13px; text-align: center; } button.chip { background-color: #ffffff; color: #4a5a53; font-weight: bold; border: 1px solid #cbd6cf; border-radius: 99px; } button.chip-aktif { background-color: #10312c; color: #ffffff; border: 1px solid #10312c; } box.kartu-produk { background-color: #ffffff; border: 1px solid #dde4de; border-radius: 15px; } label.inisial { background-color: #e0f0ec; color: #13433c; font-weight: bold; font-size: 15px; text-align: center; border: 1px solid #e0f0ec; border-radius: 12px; } label.stok-badge { background-color: #f3f5f1; color: #68756f; font-size: 11px; font-weight: bold; text-align: center; border: 1px solid #f3f5f1; border-radius: 99px; } label.stok-menipis { background-color: #fdf0d3; color: #8a6105; border: 1px solid #fdf0d3; } label.stok-habis { background-color: #fdecea; color: #b42318; border: 1px solid #fdecea; } label.produk-nama { font-weight: bold; font-size: 14px; color: #18221f; } label.produk-sku { color: #8a9790; font-size: 11px; } label.produk-harga { font-weight: bold; color: #13433c; font-size: 15px; } button.tambah { background-color: #0f766e; color: #ffffff; font-size: 18px; font-weight: bold; text-align: center; border: 1px solid #0f766e; border-radius: 10px; } box.keranjang { background-color: #ffffff; border: 1px solid #dde4de; border-radius: 18px; } label.jumlah-badge { background-color: #fdf0d3; color: #8a6105; font-weight: bold; text-align: center; border: 1px solid #fdf0d3; border-radius: 99px; } label.item-nama { font-weight: bold; font-size: 13px; color: #18221f; } label.item-harga { color: #68756f; font-size: 11px; } label.item-total { font-weight: bold; text-align: right; color: #18221f; } button.qty { background-color: #f7f9f6; color: #13433c; font-weight: bold; text-align: center; border: 1px solid #cbd6cf; border-radius: 8px; } label.qty-nilai { font-weight: bold; text-align: center; } button.hapus-item { background-color: #ffffff; color: #b42318; font-size: 12px; font-weight: bold; border: 1px solid #ffffff; border-radius: 8px; } button.metode { background-color: #ffffff; color: #4a5a53; font-weight: bold; border: 1px solid #cbd6cf; border-radius: 10px; } button.metode-aktif { background-color: #10312c; color: #ffffff; border: 1px solid #10312c; } label.uang-label { color: #68756f; font-size: 13px; } label.uang-nilai { font-weight: bold; text-align: right; color: #18221f; } label.total-nilai { font-size: 20px; font-weight: bold; text-align: right; color: #18221f; } button.nominal { background-color: #ffffff; color: #40504a; font-size: 12px; font-weight: bold; border: 1px solid #dde4de; border-radius: 8px; } box.kembalian { background-color: #e4f4eb; border: 1px solid #e4f4eb; border-radius: 10px; } box.kembalian-kurang { background-color: #fdecea; border: 1px solid #fdecea; } label.kembalian-teks { color: #067647; font-weight: bold; font-size: 13px; } label.kembalian-kurang-teks { color: #b42318; } button.bayar { background-color: #0f766e; color: #ffffff; font-size: 16px; font-weight: bold; border: 1px solid #0f766e; border-radius: 12px; } button.periode { background-color: #e8ede8; color: #5a6a62; font-weight: bold; border: 1px solid #dde4de; border-radius: 9px; } button.periode-aktif { background-color: #ffffff; color: #10312c; } box.statusbar { background-color: #ffffff; border: 1px solid #dde4de; } label.status { color: #68756f; font-size: 12px; } button.nav label { color: #b9d0ca; } button.nav-aktif label { color: #10312c; } button.chip label { color: #4a5a53; } button.chip-aktif label { color: #ffffff; } button.metode label { color: #4a5a53; } button.metode-aktif label { color: #ffffff; } button.utama label { color: #ffffff; } button.kunyit label { color: #382701; } button.bahaya label { color: #ffffff; } button.bayar label { color: #ffffff; } button.tambah label { color: #ffffff; } button.periode label { color: #5a6a62; } button.periode-aktif label { color: #10312c; }")
+gui.jendela("utama", "Kasir Jowo", 1180, 760)
+gui.nalika_arep_tutup("utama", arep_tutup_aksi)
+
+gui.baris("utama", "oyod")
+gui.atur_ngembang_arah("oyod", bener, bener)
+gui.atur_jarak("oyod", 0)
+gui.atur_pinggir("oyod", 0)
+
+# ---------- sidebar 196px ----------
+gui.kolom("oyod", "sidebar")
+gui.atur_kelas("sidebar", "sidebar")
+gui.atur_ukuran("sidebar", 184, -1)
+gui.atur_ngembang_arah("sidebar", salah, bener)
+gui.atur_pinggir("sidebar", 14)
+gui.atur_jarak("sidebar", 8)
+gui.baris("sidebar", "merek")
+gui.atur_kelas("merek", "sidebar")
+gui.tandha("merek", "merek_ikon", "K")
+gui.atur_kelas("merek_ikon", "merek-ikon")
+gui.atur_ukuran("merek_ikon", 44, 44)
+gui.kolom("merek", "merek_teks")
+gui.atur_kelas("merek_teks", "sidebar")
+gui.tandha("merek_teks", "merek_nama", "Kasir Jowo")
+gui.atur_kelas("merek_nama", "merek-nama")
+gui.tandha("merek_teks", "merek_sub", "POINT OF SALE")
+gui.atur_kelas("merek_sub", "merek-sub")
+gui.kolom("sidebar", "toko_aktif")
+gui.atur_kelas("toko_aktif", "toko-aktif")
+gui.atur_pinggir("toko_aktif", 10)
+gui.atur_jarak("toko_aktif", 2)
+gui.tandha("toko_aktif", "toko_label", "● TOKO AKTIF")
+gui.atur_kelas("toko_label", "toko-label")
+gui.tandha("toko_aktif", "toko_nama", "Toko Saya")
+gui.atur_kelas("toko_nama", "toko-nama")
+gui.cendhakake_tandha("toko_nama")
+gui.tandha("sidebar", "nav_label", "MENU")
+gui.atur_kelas("nav_label", "nav-label")
+gui.tombol("sidebar", "nav_0", "Dasbor", nav_aksi)
+gui.tombol("sidebar", "nav_1", "Kasir          F2", nav_aksi)
+gui.baris("sidebar", "nav_stok_baris")
+gui.tombol("nav_stok_baris", "nav_2", "Stok Barang", nav_aksi)
+gui.atur_ngembang_arah("nav_2", bener, salah)
+gui.tandha("nav_stok_baris", "lencana_menipis", "0")
+gui.atur_kelas("lencana_menipis", "lencana-menipis")
+gui.atur_ukuran("lencana_menipis", 28, -1)
+gui.tombol("sidebar", "nav_3", "Penjualan", nav_aksi)
+gui.tombol("sidebar", "nav_4", "Laporan", nav_aksi)
+gui.tombol("sidebar", "nav_5", "Pengaturan", nav_aksi)
+iki nav_i = 0
+nalika nav_i < 6:
+    gui.atur_kelas("nav_" + dadi_tulisan(nav_i), "nav")
+    gui.atur_ukuran("nav_" + dadi_tulisan(nav_i), -1, 42)
+    nav_i = nav_i + 1
+gui.panyurung("sidebar", "sidebar_spasi", salah)
+gui.tandha("sidebar", "sidebar_kaki", "")
+gui.atur_kelas("sidebar_kaki", "sidebar-kecil")
+
+# ---------- area utama: header putih + konten krem ----------
+gui.kolom("oyod", "area_utama")
+gui.atur_ngembang_arah("area_utama", bener, bener)
+gui.atur_jarak("area_utama", 0)
+gui.atur_pinggir("area_utama", 0)
+gui.baris("area_utama", "header")
+gui.atur_kelas("header", "header")
+gui.atur_pinggir("header", 10)
+gui.atur_jarak("header", 12)
+gui.kolom("header", "header_teks")
+gui.atur_jarak("header_teks", 0)
+gui.tandha("header_teks", "judul_halaman", "Dasbor")
+gui.atur_kelas("judul_halaman", "judul-halaman")
+gui.tandha("header_teks", "subjudul_halaman", "Ringkasan toko hari ini")
+gui.atur_kelas("subjudul_halaman", "subjudul")
+gui.panyurung("header", "header_spasi", bener)
+gui.tandha("header", "tanggal_header", "")
+gui.atur_ukuran("tanggal_header", 215, -1)
+gui.atur_kelas("tanggal_header", "tanggal")
+gui.tombol("header", "tombol_transaksi_baru", "+ Transaksi Baru", transaksi_baru_aksi)
+gui.atur_kelas("tombol_transaksi_baru", "utama")
+gui.atur_ukuran("tombol_transaksi_baru", 168, 42)
+
+gui.kolom("area_utama", "konten")
+gui.atur_kelas("konten", "konten")
+gui.atur_ngembang_arah("konten", bener, bener)
+gui.atur_pinggir("konten", 10)
+gui.atur_jarak("konten", 0)
+iki hal_i = 0
+nalika hal_i < 6:
+    gui.kolom("konten", "halaman_" + dadi_tulisan(hal_i))
+    gui.atur_ngembang_arah("halaman_" + dadi_tulisan(hal_i), bener, bener)
+    gui.atur_ngembang_arah("halaman_" + dadi_tulisan(hal_i), bener, bener)
+    gui.atur_jarak("halaman_" + dadi_tulisan(hal_i), 12)
+    hal_i = hal_i + 1
+
+gui.baris("area_utama", "statusbar")
+gui.atur_kelas("statusbar", "statusbar")
+gui.atur_pinggir("statusbar", 6)
+gui.bilah_kahanan("statusbar", "status", "Memuat...")
+gui.atur_kelas("status", "status")
+gui.atur_ngembang_arah("status", bener, salah)
+
+# ---------- halaman Dasbor ----------
+gui.baris("halaman_0", "stat_baris")
+gui.atur_jarak("stat_baris", 12)
+iki stat_i = 0
+nalika stat_i < 4:
+    iki stat_id = "stat_kartu_" + dadi_tulisan(stat_i)
+    gui.kolom("stat_baris", stat_id)
+    gui.atur_kelas(stat_id, "kartu-stat")
+    gui.atur_ngembang_arah(stat_id, bener, salah)
+    gui.atur_pinggir(stat_id, 14)
+    gui.atur_jarak(stat_id, 4)
+    stat_i = stat_i + 1
+gui.tandha("stat_kartu_0", "stat_omzet_label", "OMZET HARI INI")
+gui.tandha("stat_kartu_0", "stat_omzet", "Rp0")
+gui.tandha("stat_kartu_0", "stat_omzet_ket", "")
+gui.tandha("stat_kartu_1", "stat_laba_label", "LABA KOTOR HARI INI")
+gui.tandha("stat_kartu_1", "stat_laba", "Rp0")
+gui.tandha("stat_kartu_1", "stat_laba_ket", "")
+gui.tandha("stat_kartu_2", "stat_transaksi_label", "TRANSAKSI HARI INI")
+gui.tandha("stat_kartu_2", "stat_transaksi", "0")
+gui.tandha("stat_kartu_2", "stat_transaksi_ket", "")
+gui.tandha("stat_kartu_3", "stat_menipis_label", "STOK MENIPIS")
+gui.tandha("stat_kartu_3", "stat_menipis", "0")
+gui.tandha("stat_kartu_3", "stat_menipis_ket", "")
+iki stat_label_ids: dhaptar<tulisan> = ["stat_omzet_label", "stat_laba_label", "stat_transaksi_label", "stat_menipis_label"]
+iki stat_nilai_ids: dhaptar<tulisan> = ["stat_omzet", "stat_laba", "stat_transaksi", "stat_menipis"]
+iki stat_ket_ids: dhaptar<tulisan> = ["stat_omzet_ket", "stat_laba_ket", "stat_transaksi_ket", "stat_menipis_ket"]
+stat_i = 0
+nalika stat_i < 4:
+    gui.atur_kelas(stat_label_ids[stat_i], "stat-label")
+    gui.atur_kelas(stat_nilai_ids[stat_i], "stat-nilai")
+    gui.atur_kelas(stat_ket_ids[stat_i], "stat-ket")
+    gui.cendhakake_tandha(stat_nilai_ids[stat_i])
+    stat_i = stat_i + 1
+gui.tombol("halaman_0", "tombol_contoh_dasbor", "Isi Data Contoh", contoh_aksi)
+gui.atur_kelas("tombol_contoh_dasbor", "kunyit")
+gui.baris("halaman_0", "dasbor_bawah")
+gui.atur_ngembang_arah("dasbor_bawah", bener, bener)
+gui.atur_jarak("dasbor_bawah", 12)
+gui.kolom("dasbor_bawah", "panel_terakhir")
+gui.atur_kelas("panel_terakhir", "panel")
+gui.atur_ngembang_arah("panel_terakhir", bener, bener)
+gui.atur_pinggir("panel_terakhir", 14)
+gui.atur_jarak("panel_terakhir", 8)
+gui.tandha("panel_terakhir", "judul_terakhir", "Penjualan Terakhir")
+gui.atur_kelas("judul_terakhir", "panel-judul")
+gui.tandha("panel_terakhir", "sub_terakhir", "8 transaksi terbaru, semua status")
+gui.atur_kelas("sub_terakhir", "panel-sub")
+gui.gulung("panel_terakhir", "gulung_terakhir")
+gui.atur_ukuran("gulung_terakhir", 200, 120)
+gui.atur_ngembang_arah("gulung_terakhir", bener, bener)
+gui.tabel("gulung_terakhir", "tabel_terakhir", ["Nomor", "Pelanggan", "Metode", "Total", "Status"])
+gui.atur_ukuran("tabel_terakhir", 200, 100)
+gui.tandha("panel_terakhir", "kosong_terakhir", "Belum ada penjualan. Tekan + Transaksi Baru atau F2 untuk transaksi pertama.")
+gui.atur_kelas("kosong_terakhir", "kosong-teks")
+gui.kolom("dasbor_bawah", "dasbor_kanan")
+gui.atur_ukuran("dasbor_kanan", 320, -1)
+gui.atur_ngembang_arah("dasbor_kanan", salah, bener)
+gui.atur_jarak("dasbor_kanan", 12)
+gui.kolom("dasbor_kanan", "panel_terlaris")
+gui.atur_kelas("panel_terlaris", "panel")
+gui.atur_pinggir("panel_terlaris", 14)
+gui.atur_jarak("panel_terlaris", 6)
+gui.tandha("panel_terlaris", "judul_terlaris", "Produk Terlaris Hari Ini")
+gui.atur_kelas("judul_terlaris", "panel-judul")
+iki slot_i = 0
+nalika slot_i < 5:
+    gui.tandha("panel_terlaris", "terlaris_" + dadi_tulisan(slot_i), "")
+    gui.cendhakake_tandha("terlaris_" + dadi_tulisan(slot_i))
+    slot_i = slot_i + 1
+gui.tandha("panel_terlaris", "kosong_terlaris", "Belum ada penjualan hari ini.")
+gui.atur_kelas("kosong_terlaris", "kosong-teks")
+gui.kolom("dasbor_kanan", "panel_menipis")
+gui.atur_kelas("panel_menipis", "panel")
+gui.atur_ngembang_arah("panel_menipis", salah, bener)
+gui.atur_pinggir("panel_menipis", 14)
+gui.atur_jarak("panel_menipis", 6)
+gui.tandha("panel_menipis", "judul_menipis", "Stok Menipis")
+gui.atur_kelas("judul_menipis", "panel-judul")
+gui.tandha("panel_menipis", "sub_menipis", "Stok paling sedikit dulu")
+gui.atur_kelas("sub_menipis", "panel-sub")
+slot_i = 0
+nalika slot_i < 5:
+    gui.tandha("panel_menipis", "menipis_" + dadi_tulisan(slot_i), "")
+    gui.cendhakake_tandha("menipis_" + dadi_tulisan(slot_i))
+    slot_i = slot_i + 1
+gui.tandha("panel_menipis", "kosong_menipis", "Tidak ada stok menipis. Semua aman.")
+gui.atur_kelas("kosong_menipis", "kosong-teks")
+
+# ---------- halaman Kasir ----------
+gui.baris("halaman_1", "kasir_baris")
+gui.atur_ngembang_arah("kasir_baris", bener, bener)
+gui.atur_jarak("kasir_baris", 12)
+gui.kolom("kasir_baris", "katalog")
+gui.atur_ngembang_arah("katalog", bener, bener)
+gui.atur_jarak("katalog", 6)
+gui.baris("katalog", "cari_baris")
+gui.isian("cari_baris", "cari", "")
+gui.atur_ngembang_arah("cari", bener, salah)
+gui.atur_ukuran("cari", -1, 36)
+gui.pituduh("cari", "Cari nama / SKU / kategori, atau pindai barcode lalu Enter")
+gui.nalika_owah("cari", cari_owah)
+gui.baris("katalog", "chip_baris")
+gui.atur_jarak("chip_baris", 6)
+gui.tombol("chip_baris", "chip_sadurunge", "‹", chip_sadurunge_aksi)
+gui.atur_kelas("chip_sadurunge", "garis")
+gui.atur_ukuran("chip_sadurunge", 34, 32)
+slot_i = 0
+nalika slot_i < 4:
+    gui.tombol("chip_baris", "chip_" + dadi_tulisan(slot_i), "Kategori", chip_aksi)
+    gui.atur_kelas("chip_" + dadi_tulisan(slot_i), "chip")
+    gui.atur_ngembang_arah("chip_" + dadi_tulisan(slot_i), bener, salah)
+    gui.atur_ukuran("chip_" + dadi_tulisan(slot_i), -1, 32)
+    slot_i = slot_i + 1
+gui.tombol("chip_baris", "chip_sabanjure", "›", chip_sabanjure_aksi)
+gui.atur_kelas("chip_sabanjure", "garis")
+gui.atur_ukuran("chip_sabanjure", 34, 32)
+gui.tandha("chip_baris", "chip_halaman", "1/1")
+gui.atur_kelas("chip_halaman", "panel-sub")
+# Grid produk 3x3: tiga baris, tiap baris tiga kartu slot.
+iki produk_baris_i = 0
+nalika produk_baris_i < 3:
+    iki baris_id = "produk_baris_" + dadi_tulisan(produk_baris_i)
+    gui.baris("katalog", baris_id)
+    gui.atur_ngembang_arah(baris_id, salah, bener)
+    gui.atur_jarak(baris_id, 6)
+    iki produk_kolom_i = 0
+    nalika produk_kolom_i < 3:
+        iki slot = produk_baris_i * 3 + produk_kolom_i
+        iki kartu_id = "produk_kartu_" + dadi_tulisan(slot)
+        iki awalan = "produk_" + dadi_tulisan(slot) + "_"
+        gui.kolom(baris_id, kartu_id)
+        gui.atur_kelas(kartu_id, "kartu-produk")
+        gui.atur_ngembang_arah(kartu_id, bener, bener)
+        gui.atur_pinggir(kartu_id, 6)
+        gui.atur_jarak(kartu_id, 2)
+        gui.baris(kartu_id, awalan + "atas")
+        gui.tandha(awalan + "atas", awalan + "inisial", "?")
+        gui.atur_kelas(awalan + "inisial", "inisial")
+        gui.atur_ukuran(awalan + "inisial", 26, 26)
+        gui.panyurung(awalan + "atas", awalan + "spasi", bener)
+        gui.tandha(awalan + "atas", awalan + "stok", "")
+        gui.atur_kelas(awalan + "stok", "stok-badge")
+        gui.cendhakake_tandha(awalan + "stok")
+        gui.tandha(kartu_id, awalan + "nama", "")
+        gui.atur_kelas(awalan + "nama", "produk-nama")
+        gui.cendhakake_tandha(awalan + "nama")
+        gui.tandha(kartu_id, awalan + "sku", "")
+        gui.atur_kelas(awalan + "sku", "produk-sku")
+        gui.cendhakake_tandha(awalan + "sku")
+        gui.baris(kartu_id, awalan + "bawah")
+        gui.tandha(awalan + "bawah", awalan + "harga", "")
+        gui.atur_kelas(awalan + "harga", "produk-harga")
+        gui.cendhakake_tandha(awalan + "harga")
+        gui.panyurung(awalan + "bawah", awalan + "spasi2", bener)
+        gui.tombol(awalan + "bawah", awalan + "tambah", "+", produk_tambah_aksi)
+        gui.atur_kelas(awalan + "tambah", "tambah")
+        gui.atur_ukuran(awalan + "tambah", 30, 28)
+        produk_kolom_i = produk_kolom_i + 1
+    produk_baris_i = produk_baris_i + 1
+gui.tandha("katalog", "kosong_produk", "")
+gui.atur_kelas("kosong_produk", "kosong-teks")
+gui.baris("katalog", "produk_paging")
+gui.tombol("produk_paging", "produk_sadurunge", "‹ Sebelumnya", produk_sadurunge_aksi)
+gui.atur_kelas("produk_sadurunge", "garis")
+gui.atur_ukuran("produk_sadurunge", -1, 30)
+gui.panyurung("produk_paging", "produk_spasi", bener)
+gui.tandha("produk_paging", "produk_info", "")
+gui.atur_kelas("produk_info", "panel-sub")
+gui.panyurung("produk_paging", "produk_spasi2", bener)
+gui.tombol("produk_paging", "produk_sabanjure", "Berikutnya ›", produk_sabanjure_aksi)
+gui.atur_kelas("produk_sabanjure", "garis")
+gui.atur_ukuran("produk_sabanjure", -1, 30)
+
+# Panel tertahan menggantikan katalog saat dibuka (Esc menutup).
+gui.kolom("kasir_baris", "panel_tertahan")
+gui.atur_kelas("panel_tertahan", "panel")
+gui.atur_ngembang_arah("panel_tertahan", bener, bener)
+gui.atur_pinggir("panel_tertahan", 16)
+gui.atur_jarak("panel_tertahan", 10)
+gui.baris("panel_tertahan", "tertahan_kepala")
+gui.kolom("tertahan_kepala", "tertahan_judul_kol")
+gui.tandha("tertahan_judul_kol", "judul_tertahan", "Keranjang Tertahan")
+gui.atur_kelas("judul_tertahan", "panel-judul")
+gui.tandha("tertahan_judul_kol", "sub_tertahan", "Ambil keranjang untuk melanjutkan pembayaran")
+gui.atur_kelas("sub_tertahan", "panel-sub")
+gui.panyurung("tertahan_kepala", "tertahan_spasi", bener)
+gui.tombol("tertahan_kepala", "tombol_tutup_tertahan", "Tutup (Esc)", tertahan_tutup_aksi)
+gui.atur_kelas("tombol_tutup_tertahan", "garis")
+slot_i = 0
+nalika slot_i < 5:
+    iki item_id = "tahan_item_" + dadi_tulisan(slot_i)
+    iki awalan2 = "tahan_" + dadi_tulisan(slot_i) + "_"
+    gui.baris("panel_tertahan", item_id)
+    gui.atur_jarak(item_id, 8)
+    gui.kolom(item_id, awalan2 + "teks")
+    gui.atur_ngembang_arah(awalan2 + "teks", bener, salah)
+    gui.atur_jarak(awalan2 + "teks", 2)
+    gui.tandha(awalan2 + "teks", awalan2 + "nama", "")
+    gui.atur_kelas(awalan2 + "nama", "item-nama")
+    gui.cendhakake_tandha(awalan2 + "nama")
+    gui.tandha(awalan2 + "teks", awalan2 + "rincian", "")
+    gui.atur_kelas(awalan2 + "rincian", "panel-sub")
+    gui.cendhakake_tandha(awalan2 + "rincian")
+    gui.tombol(item_id, awalan2 + "hapus", "Hapus", hapus_tahan_aksi)
+    gui.atur_kelas(awalan2 + "hapus", "bahaya-garis")
+    gui.tombol(item_id, awalan2 + "ambil", "Ambil", ambil_tahan_aksi)
+    gui.atur_kelas(awalan2 + "ambil", "utama")
+    slot_i = slot_i + 1
+gui.tandha("panel_tertahan", "kosong_tertahan", "Tidak ada keranjang tertahan.\nKeranjang yang ditahan akan muncul di sini.")
+gui.atur_kelas("kosong_tertahan", "kosong-teks")
+gui.panyurung("panel_tertahan", "tertahan_spasi_bawah", salah)
+gui.baris("panel_tertahan", "tertahan_paging")
+gui.tombol("tertahan_paging", "tertahan_sadurunge", "‹ Sebelumnya", tertahan_sadurunge_aksi)
+gui.atur_kelas("tertahan_sadurunge", "garis")
+gui.panyurung("tertahan_paging", "tertahan_paging_spasi", bener)
+gui.tandha("tertahan_paging", "tertahan_info", "")
+gui.atur_kelas("tertahan_info", "panel-sub")
+gui.panyurung("tertahan_paging", "tertahan_paging_spasi2", bener)
+gui.tombol("tertahan_paging", "tertahan_sabanjure", "Berikutnya ›", tertahan_sabanjure_aksi)
+gui.atur_kelas("tertahan_sabanjure", "garis")
+gui.atur_katon("panel_tertahan", salah)
+
+# Keranjang kanan 324px.
+gui.kolom("kasir_baris", "keranjang")
+gui.atur_kelas("keranjang", "keranjang")
+gui.atur_ukuran("keranjang", 312, -1)
+gui.atur_ngembang_arah("keranjang", salah, bener)
+# v1.1.1: keranjang padat supaya 3 item + Tahan/Tertahan/BAYAR
+# muat 1180x760 tanpa terpotong (jarak/pinggir/tombol dirampingkan).
+gui.atur_pinggir("keranjang", 8)
+gui.atur_jarak("keranjang", 1)
+gui.baris("keranjang", "keranjang_kepala")
+gui.kolom("keranjang_kepala", "keranjang_judul_kol")
+gui.atur_jarak("keranjang_judul_kol", 0)
+gui.atur_jarak("keranjang_judul_kol", 0)
+gui.tandha("keranjang_judul_kol", "judul_keranjang", "Keranjang")
+gui.atur_kelas("judul_keranjang", "panel-judul")
+gui.tandha("keranjang_judul_kol", "keterangan_keranjang", "Transaksi baru")
+gui.atur_kelas("keterangan_keranjang", "panel-sub")
+gui.atur_katon("keterangan_keranjang", salah)
+gui.panyurung("keranjang_kepala", "keranjang_spasi", bener)
+gui.tandha("keranjang_kepala", "jumlah_keranjang", "0")
+gui.atur_kelas("jumlah_keranjang", "jumlah-badge")
+gui.atur_ukuran("jumlah_keranjang", 32, 26)
+gui.tombol("keranjang_kepala", "tombol_kosong_keranjang", "Kosongkan", keranjang_kosong_aksi)
+gui.atur_kelas("tombol_kosong_keranjang", "hapus-item")
+gui.tandha("keranjang", "kosong_keranjang", "Keranjang masih kosong.\nPindai barcode atau klik + pada kartu produk.")
+gui.atur_kelas("kosong_keranjang", "kosong-teks")
+gui.atur_ukuran("kosong_keranjang", -1, 30)
+slot_i = 0
+nalika slot_i < 3:
+    iki item_id2 = "keranjang_item_" + dadi_tulisan(slot_i)
+    iki awalan3 = "keranjang_" + dadi_tulisan(slot_i) + "_"
+    gui.kolom("keranjang", item_id2)
+    gui.atur_jarak(item_id2, 2)
+    gui.baris(item_id2, awalan3 + "atas")
+    gui.tandha(awalan3 + "atas", awalan3 + "nama", "")
+    gui.atur_kelas(awalan3 + "nama", "item-nama")
+    gui.cendhakake_tandha(awalan3 + "nama")
+    gui.atur_ngembang_arah(awalan3 + "nama", bener, salah)
+    gui.tandha(awalan3 + "atas", awalan3 + "total", "")
+    gui.atur_kelas(awalan3 + "total", "item-total")
+    gui.atur_ukuran(awalan3 + "total", 95, -1)
+    gui.baris(item_id2, awalan3 + "bawah")
+    gui.atur_jarak(awalan3 + "bawah", 6)
+    gui.tandha(awalan3 + "bawah", awalan3 + "harga", "")
+    gui.atur_kelas(awalan3 + "harga", "item-harga")
+    gui.cendhakake_tandha(awalan3 + "harga")
+    gui.atur_ngembang_arah(awalan3 + "harga", bener, salah)
+    gui.tombol(awalan3 + "bawah", awalan3 + "kurang", "−", keranjang_kurang_aksi)
+    gui.atur_kelas(awalan3 + "kurang", "qty")
+    gui.atur_ukuran(awalan3 + "kurang", 34, 22)
+    gui.tandha(awalan3 + "bawah", awalan3 + "jumlah", "1")
+    gui.atur_kelas(awalan3 + "jumlah", "qty-nilai")
+    gui.atur_ukuran(awalan3 + "jumlah", 36, -1)
+    gui.tombol(awalan3 + "bawah", awalan3 + "tambah", "+", keranjang_tambah_aksi)
+    gui.atur_kelas(awalan3 + "tambah", "qty")
+    gui.atur_ukuran(awalan3 + "tambah", 34, 22)
+    gui.tombol(awalan3 + "bawah", awalan3 + "hapus", "Hapus", keranjang_hapus_aksi)
+    gui.atur_kelas(awalan3 + "hapus", "hapus-item")
+    slot_i = slot_i + 1
+gui.baris("keranjang", "keranjang_paging")
+gui.tombol("keranjang_paging", "keranjang_sadurunge", "‹", keranjang_sadurunge_aksi)
+gui.atur_kelas("keranjang_sadurunge", "garis")
+gui.atur_ukuran("keranjang_sadurunge", -1, 24)
+gui.panyurung("keranjang_paging", "keranjang_paging_spasi", bener)
+gui.tandha("keranjang_paging", "keranjang_info", "Halaman 1/1")
+gui.atur_kelas("keranjang_info", "panel-sub")
+gui.panyurung("keranjang_paging", "keranjang_paging_spasi2", bener)
+gui.tombol("keranjang_paging", "keranjang_sabanjure", "›", keranjang_sabanjure_aksi)
+gui.atur_kelas("keranjang_sabanjure", "garis")
+gui.atur_ukuran("keranjang_sabanjure", -1, 24)
+gui.baris("keranjang", "pelanggan_diskon_baris")
+gui.atur_jarak("pelanggan_diskon_baris", 8)
+gui.kolom("pelanggan_diskon_baris", "pelanggan_kol")
+gui.atur_ngembang_arah("pelanggan_kol", bener, salah)
+gui.isian("pelanggan_kol", "pelanggan", "")
+gui.atur_ukuran("pelanggan", 140, 28)
+gui.pituduh("pelanggan", "Pelanggan: Umum")
+gui.nalika_owah("pelanggan", pelanggan_owah)
+gui.kolom("pelanggan_diskon_baris", "diskon_kol")
+gui.atur_ngembang_arah("diskon_kol", bener, salah)
+gui.isian("diskon_kol", "diskon", "")
+gui.atur_ukuran("diskon", 110, 28)
+gui.pituduh("diskon", "Diskon Rp0")
+gui.nalika_owah("diskon", diskon_owah)
+gui.baris("keranjang", "metode_baris")
+gui.atur_jarak("metode_baris", 6)
+gui.tombol("metode_baris", "metode_0", "Tunai", metode_aksi)
+gui.tombol("metode_baris", "metode_1", "QRIS", metode_aksi)
+gui.tombol("metode_baris", "metode_2", "Transfer", metode_aksi)
+slot_i = 0
+nalika slot_i < 3:
+    gui.atur_kelas("metode_" + dadi_tulisan(slot_i), "metode")
+    gui.atur_ngembang_arah("metode_" + dadi_tulisan(slot_i), bener, salah)
+    gui.atur_ukuran("metode_" + dadi_tulisan(slot_i), -1, 28)
+    slot_i = slot_i + 1
+gui.baris("keranjang", "subtotal_baris")
+gui.tandha("subtotal_baris", "subtotal_tandha", "Subtotal")
+gui.atur_kelas("subtotal_tandha", "uang-label")
+gui.panyurung("subtotal_baris", "subtotal_spasi", bener)
+gui.tandha("subtotal_baris", "tandha_subtotal", "Rp0")
+gui.atur_ukuran("tandha_subtotal", 150, 16)
+gui.atur_kelas("tandha_subtotal", "uang-nilai")
+gui.baris("keranjang", "total_baris")
+gui.tandha("total_baris", "total_tandha", "TOTAL")
+gui.atur_katon("subtotal_baris", salah)
+gui.atur_kelas("total_tandha", "uang-label")
+gui.panyurung("total_baris", "total_spasi", bener)
+gui.tandha("total_baris", "tandha_total", "Rp0")
+gui.atur_ukuran("tandha_total", 170, 28)
+gui.atur_kelas("tandha_total", "total-nilai")
+gui.tandha("keranjang", "diterima_tandha", "Uang diterima (Rp)")
+gui.atur_kelas("diterima_tandha", "panel-sub")
+gui.isian("keranjang", "diterima", "")
+gui.atur_ukuran("diterima", -1, 28)
+gui.pituduh("diterima", "Uang diterima (Rp)")
+gui.atur_katon("diterima_tandha", salah)
+gui.nalika_owah("diterima", diterima_owah)
+gui.baris("keranjang", "nominal_baris")
+gui.atur_jarak("nominal_baris", 6)
+gui.tombol("nominal_baris", "nominal_0", "Pas", nominal_aksi)
+gui.tombol("nominal_baris", "nominal_1", "10rb", nominal_aksi)
+gui.tombol("nominal_baris", "nominal_2", "20rb", nominal_aksi)
+gui.tombol("nominal_baris", "nominal_3", "50rb", nominal_aksi)
+gui.tombol("nominal_baris", "nominal_4", "100rb", nominal_aksi)
+slot_i = 0
+nalika slot_i < 5:
+    gui.atur_kelas("nominal_" + dadi_tulisan(slot_i), "nominal")
+    gui.atur_ngembang_arah("nominal_" + dadi_tulisan(slot_i), bener, salah)
+    gui.atur_ukuran("nominal_" + dadi_tulisan(slot_i), -1, 28)
+    slot_i = slot_i + 1
+gui.baris("keranjang", "kembalian_kotak")
+gui.atur_kelas("kembalian_kotak", "kembalian")
+gui.atur_pinggir("kembalian_kotak", 3)
+gui.tandha("kembalian_kotak", "kembalian_teks", "Kembalian Rp0")
+gui.atur_kelas("kembalian_teks", "kembalian-teks")
+gui.cendhakake_tandha("kembalian_teks")
+gui.baris("keranjang", "aksi_bayar_baris")
+gui.atur_jarak("aksi_bayar_baris", 8)
+# Tinggi minimum eksplisit: tanpa ini baris aksi menyusut jadi
+# seiris di Wine saat keranjang berisi 3 item (v1.1.1).
+gui.atur_ukuran("aksi_bayar_baris", -1, 40)
+gui.tombol("aksi_bayar_baris", "tombol_tahan", "Tahan", tahan_aksi)
+gui.atur_kelas("tombol_tahan", "garis")
+gui.atur_ukuran("tombol_tahan", -1, 36)
+gui.tombol("aksi_bayar_baris", "tombol_tertahan", "Tertahan", tertahan_buka_aksi)
+gui.atur_kelas("tombol_tertahan", "garis")
+gui.atur_ukuran("tombol_tertahan", -1, 36)
+gui.tandha("aksi_bayar_baris", "lencana_tertahan", "0")
+gui.atur_kelas("lencana_tertahan", "lencana")
+gui.atur_ukuran("lencana_tertahan", 28, 36)
+gui.tombol("aksi_bayar_baris", "tombol_bayar", "BAYAR", bayar_aksi)
+gui.atur_kelas("tombol_bayar", "bayar")
+gui.atur_ngembang_arah("tombol_bayar", bener, salah)
+gui.atur_ukuran("tombol_bayar", -1, 36)
+
+# ---------- halaman Stok Barang ----------
+gui.baris("halaman_2", "stok_atas")
+gui.atur_ngembang_arah("stok_atas", bener, salah)
+gui.atur_jarak("stok_atas", 12)
+gui.kolom("stok_atas", "panel_stok")
+gui.atur_kelas("panel_stok", "panel")
+gui.atur_ngembang_arah("panel_stok", bener, bener)
+gui.atur_pinggir("panel_stok", 14)
+gui.atur_jarak("panel_stok", 8)
+gui.baris("panel_stok", "stok_cari_baris")
+gui.isian("stok_cari_baris", "cari_stok", "")
+gui.atur_ngembang_arah("cari_stok", bener, salah)
+gui.atur_ukuran("cari_stok", -1, 32)
+gui.pituduh("cari_stok", "Cari nama / SKU / barcode / kategori")
+gui.nalika_owah("cari_stok", cari_stok_owah)
+gui.pilihan("stok_cari_baris", "saring_stok", ["Aktif saja", "Semua"])
+gui.nalika_owah("saring_stok", saring_stok_owah)
+gui.gulung("panel_stok", "gulung_stok")
+gui.atur_ukuran("gulung_stok", 200, 120)
+gui.atur_ngembang_arah("gulung_stok", bener, bener)
+gui.tabel("gulung_stok", "tabel_stok", ["Barang", "SKU", "Kategori", "Modal", "Harga", "Stok", "Batas", "Lencana"])
+gui.atur_ukuran("tabel_stok", 200, 100)
+gui.nalika_owah("tabel_stok", pilih_stok_owah)
+gui.tandha("panel_stok", "kosong_stok", "")
+gui.atur_kelas("kosong_stok", "kosong-teks")
+# v1.1.2: formulir TIDAK di dalam gulung (gulung Win32 tidak
+# menggulung anak kolom; tombol Simpan dulu tak terjangkau).
+# Kolom berpasangan dua-dua supaya muat 1024x640 tanpa gulung.
+gui.kolom("stok_atas", "panel_formulir")
+gui.atur_kelas("panel_formulir", "panel")
+gui.atur_ukuran("panel_formulir", 372, -1)
+gui.atur_ngembang_arah("panel_formulir", salah, bener)
+gui.atur_pinggir("panel_formulir", 8)
+gui.atur_jarak("panel_formulir", 2)
+gui.tandha("panel_formulir", "tandha_formulir", "Barang baru")
+gui.atur_kelas("tandha_formulir", "panel-judul")
+gui.isian("panel_formulir", "f_nama", "")
+gui.pituduh("f_nama", "Nama barang")
+gui.baris("panel_formulir", "form_baris_1")
+gui.atur_jarak("form_baris_1", 8)
+gui.kolom("form_baris_1", "form_kol_sku")
+gui.atur_ngembang_arah("form_kol_sku", bener, salah)
+gui.isian_katandha("form_kol_sku", "f_sku", "SKU", "")
+gui.kolom("form_baris_1", "form_kol_barcode")
+gui.atur_ngembang_arah("form_kol_barcode", bener, salah)
+gui.isian_katandha("form_kol_barcode", "f_barcode", "Barcode (boleh kosong)", "")
+gui.baris("panel_formulir", "form_baris_2")
+gui.atur_jarak("form_baris_2", 8)
+gui.kolom("form_baris_2", "form_kol_kategori")
+gui.atur_ngembang_arah("form_kol_kategori", bener, salah)
+gui.isian_katandha("form_kol_kategori", "f_kategori", "Kategori", "")
+gui.kolom("form_baris_2", "form_kol_satuan")
+gui.atur_ngembang_arah("form_kol_satuan", bener, salah)
+gui.isian_katandha("form_kol_satuan", "f_satuan", "Satuan", "pcs")
+gui.baris("panel_formulir", "form_baris_3")
+gui.atur_jarak("form_baris_3", 8)
+gui.kolom("form_baris_3", "form_kol_modal")
+gui.atur_ngembang_arah("form_kol_modal", bener, salah)
+gui.isian_katandha("form_kol_modal", "f_modal", "Harga modal (Rp)", "")
+gui.kolom("form_baris_3", "form_kol_harga")
+gui.atur_ngembang_arah("form_kol_harga", bener, salah)
+gui.isian_katandha("form_kol_harga", "f_harga", "Harga jual (Rp)", "")
+gui.baris("panel_formulir", "form_baris_4")
+gui.atur_jarak("form_baris_4", 8)
+gui.kolom("form_baris_4", "form_kol_stok")
+gui.atur_ngembang_arah("form_kol_stok", bener, salah)
+gui.isian_katandha("form_kol_stok", "f_stok", "Stok", "")
+gui.kolom("form_baris_4", "form_kol_batas")
+gui.atur_ngembang_arah("form_kol_batas", bener, salah)
+gui.isian_katandha("form_kol_batas", "f_batas", "Batas stok menipis", dadi_tulisan(logika.batas_bawaan()))
+iki formulir_ids: dhaptar<tulisan> = ["f_nama", "f_sku", "f_barcode", "f_kategori", "f_satuan", "f_modal", "f_harga", "f_stok", "f_batas"]
+iki formulir_i = 0
+nalika formulir_i < dawa(formulir_ids):
+    gui.nalika_owah(formulir_ids[formulir_i], fokus_lain)
+    formulir_i = formulir_i + 1
+gui.baris("panel_formulir", "formulir_tombol")
+gui.tombol("formulir_tombol", "tombol_simpan_barang", "Simpan Barang", simpan_barang_aksi)
+gui.atur_kelas("tombol_simpan_barang", "utama")
+gui.atur_ngembang_arah("tombol_simpan_barang", bener, salah)
+gui.tombol("formulir_tombol", "tombol_barang_baru", "Barang Baru", barang_baru_aksi)
+gui.atur_kelas("tombol_barang_baru", "garis")
+gui.tombol("formulir_tombol", "tombol_nonaktif", "Nonaktifkan", nonaktif_barang_aksi)
+gui.atur_kelas("tombol_nonaktif", "bahaya-garis")
+# Panel bawah: riwayat tabel mengembang, kontrol gerakan satu
+# baris di bawahnya supaya tombolnya selalu terjangkau.
+gui.kolom("halaman_2", "panel_gerakan")
+gui.atur_kelas("panel_gerakan", "panel")
+gui.atur_ngembang_arah("panel_gerakan", bener, bener)
+gui.atur_pinggir("panel_gerakan", 8)
+gui.atur_jarak("panel_gerakan", 4)
+gui.baris("panel_gerakan", "gerakan_kepala")
+gui.atur_jarak("gerakan_kepala", 12)
+gui.tandha("gerakan_kepala", "judul_gerakan", "Riwayat Gerakan Stok (200 terakhir)")
+gui.atur_kelas("judul_gerakan", "panel-judul")
+gui.panyurung("gerakan_kepala", "gerakan_spasi", bener)
+gui.tandha("gerakan_kepala", "tandha_gerakan", "Gerakan stok barang terpilih")
+gui.atur_kelas("tandha_gerakan", "panel-judul")
+gui.gulung("panel_gerakan", "gulung_gerakan")
+gui.atur_ukuran("gulung_gerakan", 200, 60)
+gui.atur_ngembang_arah("gulung_gerakan", bener, bener)
+gui.tabel("gulung_gerakan", "tabel_gerakan", ["Waktu", "Barang", "Jenis", "Jumlah", "Stok akhir", "Catatan"])
+gui.atur_ukuran("tabel_gerakan", 200, 60)
+gui.tandha("panel_gerakan", "kosong_gerakan", "Belum ada gerakan stok. Gerakan awal/masuk/keluar/opname/penjualan/batal/retur akan tercatat di sini.")
+gui.atur_kelas("kosong_gerakan", "kosong-teks")
+gui.baris("panel_gerakan", "gerakan_baris")
+gui.atur_jarak("gerakan_baris", 8)
+gui.pilihan("gerakan_baris", "gerakan_jenis", ["Stok Masuk", "Stok Keluar", "Opname (hitung fisik)"])
+gui.nalika_owah("gerakan_jenis", fokus_lain)
+gui.isian("gerakan_baris", "gerakan_jumlah", "")
+gui.atur_ukuran("gerakan_jumlah", 150, -1)
+gui.pituduh("gerakan_jumlah", "Jumlah wajib")
+gui.nalika_owah("gerakan_jumlah", fokus_lain)
+gui.isian("gerakan_baris", "gerakan_catatan", "")
+gui.atur_ngembang_arah("gerakan_catatan", bener, salah)
+gui.pituduh("gerakan_catatan", "Catatan gerakan")
+gui.nalika_owah("gerakan_catatan", fokus_lain)
+gui.tombol("gerakan_baris", "tombol_gerakan", "Catat Gerakan Stok", catat_gerakan_aksi)
+gui.atur_kelas("tombol_gerakan", "utama")
+
+# ---------- halaman Penjualan ----------
+gui.baris("halaman_3", "jual_baris")
+gui.atur_ngembang_arah("jual_baris", bener, bener)
+gui.atur_jarak("jual_baris", 12)
+gui.kolom("jual_baris", "panel_jual")
+gui.atur_kelas("panel_jual", "panel")
+gui.atur_ngembang_arah("panel_jual", bener, bener)
+gui.atur_pinggir("panel_jual", 14)
+gui.atur_jarak("panel_jual", 8)
+gui.isian("panel_jual", "cari_jual", "")
+gui.atur_ukuran("cari_jual", -1, 40)
+gui.pituduh("cari_jual", "Cari nomor / pelanggan / metode / status / nama barang")
+gui.nalika_owah("cari_jual", cari_jual_owah)
+gui.tandha("panel_jual", "judul_jual", "Riwayat Penjualan (500 terakhir, terbaru di atas)")
+gui.atur_kelas("judul_jual", "panel-judul")
+gui.gulung("panel_jual", "gulung_jual")
+gui.atur_ukuran("gulung_jual", 200, 120)
+gui.atur_ngembang_arah("gulung_jual", bener, bener)
+gui.tabel("gulung_jual", "tabel_jual", ["Nomor", "Waktu", "Pelanggan", "Metode", "Total", "Status"])
+gui.atur_ukuran("tabel_jual", 200, 100)
+gui.nalika_owah("tabel_jual", pilih_jual_owah)
+gui.tandha("panel_jual", "kosong_jual", "")
+gui.atur_kelas("kosong_jual", "kosong-teks")
+gui.kolom("jual_baris", "panel_struk")
+gui.atur_kelas("panel_struk", "panel")
+gui.atur_ukuran("panel_struk", 380, -1)
+gui.atur_ngembang_arah("panel_struk", salah, bener)
+gui.atur_pinggir("panel_struk", 14)
+gui.atur_jarak("panel_struk", 8)
+gui.tandha("panel_struk", "judul_struk", "Struk / Rincian")
+gui.atur_kelas("judul_struk", "panel-judul")
+gui.tandha("panel_struk", "sub_struk", "Cetak langsung belum ada; salin atau simpan teks struk")
+gui.atur_kelas("sub_struk", "panel-sub")
+gui.gulung("panel_struk", "gulung_struk")
+gui.atur_ukuran("gulung_struk", 200, 120)
+gui.atur_ngembang_arah("gulung_struk", bener, bener)
+gui.papan_tulisan("gulung_struk", "papan_struk", "Pilih transaksi di kiri untuk melihat struk.")
+gui.atur_bisa_diowahi("papan_struk", salah)
+gui.baris("panel_struk", "struk_tombol")
+gui.tombol("struk_tombol", "tombol_salin_struk", "Salin Struk", salin_struk_aksi)
+gui.atur_kelas("tombol_salin_struk", "utama")
+gui.atur_ngembang_arah("tombol_salin_struk", bener, salah)
+gui.tombol("struk_tombol", "tombol_simpan_struk", "Simpan Struk...", simpan_struk_aksi)
+gui.atur_kelas("tombol_simpan_struk", "garis")
+gui.atur_ngembang_arah("tombol_simpan_struk", bener, salah)
+gui.baris("panel_struk", "batal_tombol")
+gui.tombol("batal_tombol", "tombol_batal", "Batalkan Transaksi", batal_aksi)
+gui.atur_kelas("tombol_batal", "bahaya")
+gui.atur_ngembang_arah("tombol_batal", bener, salah)
+gui.tombol("batal_tombol", "tombol_retur", "Retur", retur_aksi)
+gui.atur_kelas("tombol_retur", "garis")
+gui.atur_ngembang_arah("tombol_retur", bener, salah)
+
+# ---------- halaman Laporan ----------
+gui.kolom("halaman_4", "panel_laporan_atas")
+gui.atur_kelas("panel_laporan_atas", "panel")
+gui.atur_pinggir("panel_laporan_atas", 14)
+gui.atur_jarak("panel_laporan_atas", 10)
+gui.baris("panel_laporan_atas", "laporan_baris")
+gui.atur_jarak("laporan_baris", 6)
+gui.tombol("laporan_baris", "periode_0", "Hari ini", periode_aksi)
+gui.tombol("laporan_baris", "periode_1", "7 hari", periode_aksi)
+gui.tombol("laporan_baris", "periode_2", "30 hari", periode_aksi)
+gui.tombol("laporan_baris", "periode_3", "Semua", periode_aksi)
+slot_i = 0
+nalika slot_i < 4:
+    gui.atur_kelas("periode_" + dadi_tulisan(slot_i), "periode")
+    gui.atur_ukuran("periode_" + dadi_tulisan(slot_i), 104, 38)
+    slot_i = slot_i + 1
+gui.panyurung("laporan_baris", "laporan_spasi", bener)
+gui.tombol("laporan_baris", "tombol_ekspor_jual", "Ekspor CSV Penjualan...", ekspor_penjualan_aksi)
+gui.atur_kelas("tombol_ekspor_jual", "utama")
+gui.tombol("laporan_baris", "tombol_ekspor_stok", "Ekspor CSV Stok...", ekspor_stok_aksi)
+gui.atur_kelas("tombol_ekspor_stok", "garis")
+gui.baris("panel_laporan_atas", "lap_stat_baris")
+gui.atur_jarak("lap_stat_baris", 12)
+iki lap_ids: dhaptar<tulisan> = ["lap_omzet", "lap_transaksi", "lap_laba", "lap_rata"]
+iki lap_label: dhaptar<tulisan> = ["OMZET", "TRANSAKSI", "LABA KOTOR", "RATA-RATA TRANSAKSI"]
+slot_i = 0
+nalika slot_i < 4:
+    iki lap_kol = "lap_kol_" + dadi_tulisan(slot_i)
+    gui.kolom("lap_stat_baris", lap_kol)
+    gui.atur_ngembang_arah(lap_kol, bener, salah)
+    gui.atur_jarak(lap_kol, 2)
+    gui.tandha(lap_kol, lap_ids[slot_i] + "_label", lap_label[slot_i])
+    gui.atur_kelas(lap_ids[slot_i] + "_label", "stat-label")
+    gui.tandha(lap_kol, lap_ids[slot_i], "-")
+    gui.atur_kelas(lap_ids[slot_i], "stat-nilai")
+    gui.cendhakake_tandha(lap_ids[slot_i])
+    slot_i = slot_i + 1
+gui.kolom("halaman_4", "panel_laporan")
+gui.atur_kelas("panel_laporan", "panel")
+gui.atur_ngembang_arah("panel_laporan", bener, bener)
+gui.atur_pinggir("panel_laporan", 14)
+gui.atur_jarak("panel_laporan", 8)
+gui.tandha("panel_laporan", "judul_laporan", "Rincian Laporan")
+gui.atur_kelas("judul_laporan", "panel-judul")
+gui.tandha("panel_laporan", "sub_laporan", "Metode berjumlah transaksi dan proporsi omzet; terlaris beromzet; menipis terurut")
+gui.atur_kelas("sub_laporan", "panel-sub")
+gui.gulung("panel_laporan", "gulung_laporan")
+gui.atur_ukuran("gulung_laporan", 200, 120)
+gui.atur_ngembang_arah("gulung_laporan", bener, bener)
+gui.papan_tulisan("gulung_laporan", "papan_laporan", "")
+gui.atur_bisa_diowahi("papan_laporan", salah)
+
+# ---------- halaman Pengaturan ----------
+# v1.1.2: dua kolom tanpa gulung (panel Catatan dulu terpotong
+# di bawah Zona Bahaya dan tak terjangkau di Win32).
+gui.baris("halaman_5", "atur_baris")
+gui.atur_ngembang_arah("atur_baris", bener, bener)
+gui.atur_jarak("atur_baris", 12)
+gui.kolom("atur_baris", "atur_kiri")
+gui.atur_ngembang_arah("atur_kiri", bener, bener)
+gui.atur_jarak("atur_kiri", 12)
+gui.kolom("atur_baris", "atur_kanan")
+gui.atur_ngembang_arah("atur_kanan", bener, bener)
+gui.atur_jarak("atur_kanan", 12)
+gui.kolom("atur_kiri", "panel_toko")
+gui.atur_kelas("panel_toko", "panel")
+gui.atur_ngembang_arah("panel_toko", bener, bener)
+gui.atur_pinggir("panel_toko", 10)
+gui.atur_jarak("panel_toko", 6)
+gui.tandha("panel_toko", "judul_toko_atur", "Toko")
+gui.atur_kelas("judul_toko_atur", "panel-judul")
+gui.isian_katandha("panel_toko", "nama_toko", "Nama toko (tampil di sidebar, header, dan struk)", "")
+gui.nalika_owah("nama_toko", fokus_lain)
+gui.tombol("panel_toko", "tombol_simpan_toko", "Simpan Nama Toko", simpan_toko_aksi)
+gui.atur_kelas("tombol_simpan_toko", "utama")
+gui.kolom("atur_kiri", "panel_data")
+gui.atur_kelas("panel_data", "panel")
+gui.atur_ngembang_arah("panel_data", bener, bener)
+gui.atur_pinggir("panel_data", 10)
+gui.atur_jarak("panel_data", 6)
+gui.tandha("panel_data", "judul_data", "Data dan Cadangan")
+gui.atur_kelas("judul_data", "panel-judul")
+gui.tandha("panel_data", "tandha_lokasi", "Lokasi data (folder di samping aplikasi, mudah dicadangkan; ganti .exe tidak menghapus data)")
+gui.atur_kelas("tandha_lokasi", "panel-sub")
+gui.tandha("panel_data", "lokasi_data", folder_data)
+gui.cendhakake_tandha("lokasi_data")
+gui.baris("panel_data", "atur_data_tombol")
+gui.atur_jarak("atur_data_tombol", 8)
+gui.tombol("atur_data_tombol", "tombol_salin_lokasi", "Salin Lokasi Data", salin_lokasi_aksi)
+gui.atur_kelas("tombol_salin_lokasi", "garis")
+gui.atur_ngembang_arah("tombol_salin_lokasi", bener, salah)
+gui.tombol("atur_data_tombol", "tombol_cadangan", "Cadangkan Data (JSON)...", cadangan_aksi)
+gui.atur_kelas("tombol_cadangan", "utama")
+gui.atur_ngembang_arah("tombol_cadangan", bener, salah)
+gui.baris("panel_data", "atur_data_tombol2")
+gui.atur_jarak("atur_data_tombol2", 8)
+gui.tombol("atur_data_tombol2", "tombol_ekspor_jual2", "Ekspor CSV Penjualan...", ekspor_penjualan_aksi)
+gui.atur_kelas("tombol_ekspor_jual2", "garis")
+gui.atur_ngembang_arah("tombol_ekspor_jual2", bener, salah)
+gui.tombol("atur_data_tombol2", "tombol_ekspor_stok2", "Ekspor CSV Stok...", ekspor_stok_aksi)
+gui.atur_kelas("tombol_ekspor_stok2", "garis")
+gui.atur_ngembang_arah("tombol_ekspor_stok2", bener, salah)
+gui.tandha("panel_data", "tandha_contoh", "Data contoh 8 barang sembako, hanya bisa diisi saat belum ada barang")
+gui.atur_kelas("tandha_contoh", "panel-sub")
+gui.tombol("panel_data", "tombol_contoh", "Isi Data Contoh", contoh_aksi)
+gui.atur_kelas("tombol_contoh", "kunyit")
+gui.kolom("atur_kanan", "panel_bahaya")
+gui.atur_kelas("panel_bahaya", "panel")
+gui.atur_ngembang_arah("panel_bahaya", bener, bener)
+gui.atur_pinggir("panel_bahaya", 10)
+gui.atur_jarak("panel_bahaya", 6)
+gui.tandha("panel_bahaya", "judul_bahaya", "Zona Bahaya")
+gui.atur_kelas("judul_bahaya", "panel-judul")
+gui.tandha("panel_bahaya", "tandha_kosongkan", "Kosongkan semua barang, transaksi, gerakan, dan tertahan. Nama toko tetap. Ketik HAPUS lalu tekan tombolnya.")
+gui.atur_kelas("tandha_kosongkan", "panel-sub")
+gui.isian("panel_bahaya", "ketik_hapus", "")
+gui.pituduh("ketik_hapus", "Ketik HAPUS")
+gui.nalika_owah("ketik_hapus", fokus_lain)
+gui.tombol("panel_bahaya", "tombol_kosongkan", "Kosongkan Semua Data", kosongkan_aksi)
+gui.atur_kelas("tombol_kosongkan", "bahaya")
+gui.kolom("atur_kanan", "panel_catatan")
+gui.atur_kelas("panel_catatan", "panel")
+gui.atur_ngembang_arah("panel_catatan", bener, bener)
+gui.atur_pinggir("panel_catatan", 10)
+gui.atur_jarak("panel_catatan", 6)
+gui.tandha("panel_catatan", "judul_catatan", "Catatan")
+gui.atur_kelas("judul_catatan", "panel-judul")
+gui.gulung("panel_catatan", "gulung_catatan")
+gui.atur_ukuran("gulung_catatan", 200, 60)
+gui.atur_ngembang_arah("gulung_catatan", bener, bener)
+gui.papan_tulisan("gulung_catatan", "papan_catatan", "QRIS dan Transfer hanya pencatatan metode pembayaran, bukan gateway: aplikasi tidak menampilkan kode QRIS, tidak menghubungi bank, dan tidak memeriksa uang benar-benar masuk.\n\nData tersimpan lokal di kasir.json (cadangan otomatis kasir.json.bak berisi versi sebelumnya, data v1.0.0 tetap bisa dibaca). Ganti berkas .exe tidak menghapus data selama folder data-kasir-jowo tetap di sampingnya. Cadangkan folder itu berkala.\n\nSatu kasir lokal: jangan jalankan dua kasir dari folder data yang sama; proses kedua dibuka terkunci selama detak jantung kasir pertama masih segar.\n\nTanpa pajak, tanpa diskon persen (diskon rupiah), tanpa utang pelanggan. Cetak langsung belum ada karena API cetak/printer belum aman di Win32: struk bisa disalin atau disimpan sebagai teks untuk aplikasi printer Anda.")
+gui.atur_bisa_diowahi("papan_catatan", salah)
+gui.baris("panel_catatan", "catatan_tombol")
+gui.tombol("catatan_tombol", "tombol_pintasan", "Pintasan Papan Ketik", pintasan_aksi)
+gui.atur_kelas("tombol_pintasan", "garis")
+gui.atur_ngembang_arah("tombol_pintasan", bener, salah)
+gui.tombol("catatan_tombol", "tombol_tentang", "Tentang Kasir Jowo", tentang_aksi)
+gui.atur_kelas("tombol_tentang", "garis")
+gui.atur_ngembang_arah("tombol_tentang", bener, salah)
+gui.tombol("catatan_tombol", "tombol_metu", "Keluar", metu_aksi)
+gui.atur_kelas("tombol_metu", "garis")
+gui.atur_ngembang_arah("tombol_metu", bener, salah)
+
+# Label panjang dipotong elipsis supaya ukuran minimum jendela
+# tidak meledak mengikuti teks terpanjang (1024x640 tetap muat).
+iki cendhak_ids: dhaptar<tulisan> = ["subjudul_halaman", "stat_omzet_label", "stat_laba_label", "stat_transaksi_label", "stat_menipis_label", "stat_omzet_ket", "stat_laba_ket", "stat_transaksi_ket", "stat_menipis_ket", "sub_terakhir", "kosong_terakhir", "kosong_terlaris", "sub_menipis", "kosong_menipis", "kosong_produk", "sub_tertahan", "kosong_tertahan", "keterangan_keranjang", "kosong_stok", "tandha_formulir", "tandha_gerakan", "judul_gerakan", "kosong_gerakan", "judul_jual", "kosong_jual", "sub_struk", "sub_laporan", "nama_toko_tandha", "tandha_lokasi", "tandha_contoh", "tandha_kosongkan", "diterima_tandha", "subtotal_tandha", "total_tandha"]
+iki cendhak_i = 0
+nalika cendhak_i < dawa(cendhak_ids):
+    gui.cendhakake_tandha(cendhak_ids[cendhak_i])
+    cendhak_i = cendhak_i + 1
+
+# ---------- pintasan dan mulai ----------
+gui.pintasan("utama", "F2", menyang_kasir)
+gui.pintasan("utama", "ctrl+k", pintasan_cari)
+gui.pintasan("utama", "Return", enter_aksi)
+gui.pintasan("utama", "KP_Enter", enter_aksi)
+gui.pintasan("utama", "Escape", esc_aksi)
+gui.pintasan("utama", "slash", slash_aksi)
+gui.pintasan("utama", "KP_Divide", slash_aksi)
+
+gui.atur_isi("nama_toko", state_saiki().toko)
+refresh_kabeh()
+pindah_halaman(0)
+status(pesan_awal)
+yen kunci_dimiliki:
+    gui.saben("detak_kunci", 5000, detak_kunci_aksi)
+gui.sawise(350, dialog_awal_aksi)
+
+yen ora gui.mlaku():
+    lepas_kunci()
+    nulis_galat("Galat: jendela kasir tidak bisa dibuka (layar/desktop tidak ada?)")
+    metu(1)
+lepas_kunci()
