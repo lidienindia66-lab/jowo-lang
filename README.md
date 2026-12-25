@@ -47,7 +47,7 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir yang sudah final adalah **Jowo v0.45.2**
+Rilis terakhir yang sudah final adalah **Jowo v0.46.0**
 (25 Desember 2026). Catatan rilisnya:
 [CATATAN-JOWO-0.45.2.md](CATATAN-JOWO-0.45.2.md).
 Rilis ini menyediakan paket aarch64, source, dan RPM
