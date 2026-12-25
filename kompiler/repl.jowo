@@ -1,0 +1,907 @@
+# repl.jowo — REPL `jowo`, ditulis Jowo (Tahap 4D v0.14.0).
+#
+# REPL selalu memakai backend asli. Flag lama --backend=rust dan
+# --rust ditolak cli.jowo sebagai galat migrasi sebelum REPL
+# dimulai, jadi berkas ini tidak menanganinya. Ini bukan
+# interpreter lan dudu proses anak sing urip terus; saben masukan
+# dikompile maneh minangka program wutuh (kahanan sesi sing disimpen
+# + tandha wiwitan masukan + masukan anyar) liwat berkas sauntara,
+# pemuat modul, lan binari_kanggo cli_dhasar sing padha karo layang
+# .jowo. Sing disimpen mung pranyatan sing nyekel kahanan
+# (nganggo/upomo/wangun/pamilih/watak/nglakoni/wadah, iki,
+# tetepan, blok yen/nalika/kanggo/kanggo-saben/cocogake sing ngowahi
+# variabel sesi, celuk sing ngowahi variabel sesi); liyane
+# dilakokake sepisan banjur dibuang, weton bageyan sesi ditelan
+# nganti tandha, definisi wae mung dikompile kanggo dipriksa ora
+# dilakokake, lan masukan sing galat/panik/metu dudu 0 ora disimpen
+# babar blas. Nemtokake maneh jeneng definisi sing padha ngganti
+# sing lawas (kunci nglakoni = watak + jinising sing dilakoni).
+# Ekspresi telanjang siji dituduhake kaya nulis, kajaba cekelan lan
+# celuk sing dikenal ora mbalekake apa-apa. takon() entuk stdin
+# kosong amarga stdin anak gabung kosong. Blok diwiwiti baris sing
+# dipungkasi ':' ing njaba tulisan/komentar lan dipungkasi baris
+# kosong; EOF ing tengah blok nglakokake blok sing wis kumpul
+# banjur metu. Ctrl-C ing prompt mbatalake baris, ing blok
+# mbatalake blok, nalika anak mlaku mateni anake dhewe lan REPL
+# tetep urip.
+#
+# Ctrl-C (SIGINT) diblokir ing REPL lan diwaca liwat signalfd
+# (sistem.sinyal_int_*): cathetane ora dikonsumsi waca_baris_stdin
+# dhewe, mula saben dalan sing nampa Ctrl-C WAJIB ngonsumsi
+# cathetan kuwi nganggo sinyal_int_ana(). Yen ora, signalfd tetep
+# bisa diwaca lan saben wacan sabanjure langsung bali
+# "sinyal-int" tanpa tau maca stdin maneh (REPL muter nyithak
+# pesen Ctrl-C tanpa mandheg, Ctrl-D ora tau tekan). Anak sesi
+# mlaku ing grombolan proses dhewe (miwiti_gabung), mula SIGINT
+# terminal ora tau tekan anak: REPL sing kudu mateni anak nalika
+# sinyal_int_ana() bener sajrone anak mlaku.
+#
+# Wates jujur sing beda karo Rust, ora didhelikake:
+# - Wetone anak mili liwat pipa gabung (sistem.waca_gabung) minangka
+#   tulisan UTF-8 lossy saben potongan: aksara multibita sing
+#   kepotong ing wates potongan bisa dadi aksara ganti, dene Rust
+#   nulis bita mentah apa anane saka berkas weton sauntara. Urutan
+#   stdout/stderr tetep siji pipa, kaya Rust.
+# - Anak sing mati kena sinyal dibalekake primitif gabung minangka
+#   kode 128+sinyal, mula kode >128 kewaca sinyal nomer kode-128
+#   (program sing sengaja metu(129) utawa luwih uga kewaca sinyal,
+#   lan jeneng sinyal-e ora disebut kaya Rust).
+# - Prompt lan maca baris urusane sistem.waca_baris_stdin; ing
+#   platform sing primitif sinyal-e ora bisa masang handler
+#   (tuladhane Windows tanpa dhukungan), Ctrl-C bisa mateni REPL
+#   kabeh, kaya Rust ing njaba Unix.
+
+nganggo "ast.jowo" dadi ast
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "lexer.jowo" dadi lexer
+nganggo "parser.jowo" dadi parser
+nganggo "modul.jowo" dadi modul
+nganggo "cli_dhasar.jowo" dadi dhasar
+nganggo sistem
+
+# Siji pranyatan masukan sing disimpen ing sesi: sumber asline
+# (dipotong miturut baris wiwitan pranyatan), arena AST masukan
+# asale, lan indeks simpul pranyatane ing arena kuwi.
+wangun Potongan:
+    sumber: tulisan
+    node: dhaptar<ast.Node>
+    stmt: utuh
+
+# Katrangan sesi kanggo klasifikasi disimpen/dituduhake: variabel
+# sesi, apa ana wadah, upomo dhewe, lan upomo dhewe sing
+# ora mbalekake nilai.
+wangun Katrangan:
+    variabel: dhaptar<tulisan>
+    ana_wadah: bolean
+    upomo_dhewe: dhaptar<tulisan>
+    upomo_tanpa_bali: dhaptar<tulisan>
+
+# Salinan eksplisit Potongan: isinya bersih, tetapi Hansip
+# generasi sebelumnya menganggap salinan wangun dari panggon
+# masih menyilih panggon itu (bootstrap).
+upomo salin_potongan(p: &Potongan) -> Potongan:
+    iki node_anyar: dhaptar<ast.Node> = []
+    kanggo i ing 0 nganti dawa(p.node) - 1:
+        iki n = p.node[i]
+        tambah(node_anyar, ast.Node { jenis: salinan(n.jenis), nilai: salinan(n.nilai), teks: salinan(n.teks), anak: salinan(n.anak), baris: n.baris, kolom: n.kolom, jero: n.jero })
+    mbalekake Potongan { sumber: salinan(p.sumber), node: node_anyar, stmt: p.stmt }
+
+upomo tandha_wiwitan() -> tulisan:
+    mbalekake "__jawa_repl_tandha_wiwitan_masukan_9f3c2a__"
+
+# --- Teks cilik ---------------------------------------------------
+
+# trim() Rust: spasi Unicode ing loro pucuk dibuang.
+upomo trim_teks(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = 0
+    iki isih_ngarep = bener
+    iki i = 0
+    nalika i < dawa(s):
+        iki (kode, dawa_bita) = diagnostik.dekode(s, i)
+        yen lexer.spasi_unicode(kode):
+            yen isih_ngarep:
+                wiwit = i + dawa_bita
+        liyane:
+            isih_ngarep = salah
+            pungkasan = i + dawa_bita
+        i = i + dawa_bita
+    yen pungkasan <= wiwit:
+        mbalekake ""
+    mbalekake potong_tulisan(s, wiwit, pungkasan)
+
+upomo ana_jeneng(dhaptar: &dhaptar<tulisan>, jeneng: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        yen dhaptar[i] == *jeneng:
+            mbalekake bener
+    mbalekake salah
+
+upomo tambah_jeneng_unik(dhaptar: &owah dhaptar<tulisan>, jeneng: &tulisan):
+    yen ora ana_jeneng(dhaptar, jeneng):
+        tambah(*dhaptar, salinan(*jeneng))
+
+upomo busak_jeneng(dhaptar: &dhaptar<tulisan>, jeneng: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        yen dhaptar[i] != *jeneng:
+            tambah(asil, salinan(dhaptar[i]))
+    mbalekake asil
+
+# Jeneng baku menyang jeneng lawas/runtime, persis BAWAAN_BAKU
+# src/pustaka.rs (kanonik_bawaan).
+upomo kanonik_bawaan(jeneng: &tulisan) -> tulisan:
+    yen *jeneng == "ngrungokake":
+        mbalekake "dengarkan"
+    yen *jeneng == "nampa":
+        mbalekake "terima"
+    yen *jeneng == "cara":
+        mbalekake "metode"
+    yen *jeneng == "cara_http":
+        mbalekake "metode_http"
+    yen *jeneng == "pitakon_http":
+        mbalekake "query_http"
+    yen *jeneng == "sirah_http":
+        mbalekake "header_http"
+    yen *jeneng == "isi_pitakon":
+        mbalekake "param_query"
+    yen *jeneng == "isian_http":
+        mbalekake "form_http"
+    yen *jeneng == "titipan_http":
+        mbalekake "kuki_http"
+    yen *jeneng == "dalan_cocog":
+        mbalekake "rute_cocog"
+    yen *jeneng == "isi_dalan":
+        mbalekake "param_rute"
+    yen *jeneng == "json_tulisan":
+        mbalekake "json_teks"
+    yen *jeneng == "json_pecahan":
+        mbalekake "json_angka"
+    yen *jeneng == "json_bolean":
+        mbalekake "json_bool"
+    yen *jeneng == "kirim_wangsulan":
+        mbalekake "kirim_respons"
+    yen *jeneng == "kirim_tulisan":
+        mbalekake "kirim_teks"
+    yen *jeneng == "layani_ajeg":
+        mbalekake "layani_statis"
+    yen *jeneng == "sakubeng":
+        mbalekake "lingkungan"
+    yen *jeneng == "sakubeng_pecahan":
+        mbalekake "lingkungan_angka"
+    mbalekake salinan(*jeneng)
+
+# --- Klasifikasi AST masukan --------------------------------------
+#
+# Kabeh ing ngisor iki maca arena ast.Node masukan (node, stmt/expr
+# indeks), padanan Stmt/Expr src/repl.rs. Tata anak saben jinising
+# ana ing ast.jowo/parser.jowo.
+
+# Jeneng definisi kanggo ngganti sing lawas; "" yen dudu definisi.
+# nglakoni ora duwe jeneng dhewe, kuncine watak lan jinising.
+upomo jeneng_definisi(node: &dhaptar<ast.Node>, stmt: utuh) -> tulisan:
+    iki jenis = node[stmt].jenis
+    yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "gabungan" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "wadah" utawa jenis == "nganggo" utawa jenis == "tetep-konstanta" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "abstrak":
+        mbalekake salinan(node[stmt].nilai)
+    yen jenis == "njaba-ffi":
+        mbalekake "njaba:" + node[stmt].nilai
+    yen jenis == "nglakoni":
+        mbalekake "nglakoni:" + node[stmt].teks + ":" + node[stmt].nilai
+    mbalekake ""
+
+# Oyod variabel saka target/ekspresi: x, x.perangan, x[i], &x, *x.
+# "" yen ora ana oyod variabel.
+upomo oyod(node: &dhaptar<ast.Node>, expr: utuh) -> tulisan:
+    iki jenis = node[expr].jenis
+    yen jenis == "var":
+        mbalekake salinan(node[expr].nilai)
+    yen jenis == "akses" utawa jenis == "indeks" utawa jenis == "pinjam" utawa jenis == "deref":
+        yen dawa(node[expr].anak) > 0:
+            mbalekake oyod(node, node[expr].anak[0])
+    mbalekake ""
+
+# Apa awak pranyatan duwe mbalekake sing mawa nilai (ing blok
+# yen/nalika/kanggo/kanggo-saben/cocogake sing disarang)? Awak
+# upomo/cekelan sing disarang ora dietung, persis Rust.
+upomo ana_mbalekake_stmt(node: &dhaptar<ast.Node>, stmt: utuh) -> bolean:
+    iki jenis = node[stmt].jenis
+    yen jenis == "mbalekake":
+        mbalekake dawa(node[stmt].anak) > 0
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        mbalekake ana_mbalekake_anak(node, &node[stmt].anak, 1)
+    yen jenis == "kanggo":
+        mbalekake ana_mbalekake_anak(node, &node[stmt].anak, 2)
+    yen jenis == "cocogake":
+        kanggo i ing 1 nganti dawa(node[stmt].anak) - 1:
+            iki cabang = node[stmt].anak[i]
+            iki wiwit = 1
+            yen node[cabang].teks == "penjaga":
+                wiwit = 2
+            yen ana_mbalekake_anak(node, &node[cabang].anak, wiwit):
+                mbalekake bener
+    yen jenis == "bebaya" utawa jenis == "tandha":
+        mbalekake ana_mbalekake_anak(node, &node[stmt].anak, 0)
+    mbalekake salah
+
+upomo ana_mbalekake_anak(node: &dhaptar<ast.Node>, anak: &dhaptar<utuh>, wiwit: utuh) -> bolean:
+    kanggo i ing wiwit nganti dawa(anak) - 1:
+        yen ana_mbalekake_stmt(node, anak[i]):
+            mbalekake bener
+    mbalekake salah
+
+# Katrangan saka potongan sesi sing wis disaring + masukan anyar.
+upomo katrangan_saka(coba: &dhaptar<Potongan>, anyar: &dhaptar<Potongan>) -> Katrangan:
+    iki k = Katrangan { variabel: [], ana_wadah: salah, upomo_dhewe: [], upomo_tanpa_bali: [] }
+    katrangan_tambah(&owah k, coba)
+    katrangan_tambah(&owah k, anyar)
+    mbalekake k
+
+upomo katrangan_tambah(k: &owah Katrangan, potongan: &dhaptar<Potongan>):
+    kanggo i ing 0 nganti dawa(potongan) - 1:
+        iki p = potongan[i]
+        iki jenis = p.node[p.stmt].jenis
+        yen jenis == "iki":
+            tambah_jeneng_unik(&owah k.variabel, &p.node[p.stmt].nilai)
+        liyane:
+            yen jenis == "iki-gandhengan":
+                kanggo j ing 0 nganti dawa(p.node[p.stmt].anak) - 2:
+                    iki jeneng = p.node[p.node[p.stmt].anak[j]].nilai
+                    tambah_jeneng_unik(&owah k.variabel, &jeneng)
+            liyane:
+                yen jenis == "wadah":
+                    tambah_jeneng_unik(&owah k.variabel, &p.node[p.stmt].nilai)
+                    k.ana_wadah = bener
+                liyane:
+                    yen jenis == "upomo":
+                        iki jeneng = salinan(p.node[p.stmt].nilai)
+                        tambah_jeneng_unik(&owah k.upomo_dhewe, &jeneng)
+                        yen ana_mbalekake_anak(&p.node, &p.node[p.stmt].anak, 0):
+                            k.upomo_tanpa_bali = busak_jeneng(&k.upomo_tanpa_bali, &jeneng)
+                        liyane:
+                            tambah_jeneng_unik(&owah k.upomo_tanpa_bali, &jeneng)
+
+# Apa ekspresi ngowahi variabel sesi (tambah/lebokake/busak ing
+# variabel sesi, isian &owah variabel sesi, cara ing variabel sesi,
+# upomo dhewe yen sesi duwe wadah)? Awak cekelan ora
+# dilakokake nalika digawe, mula ora dietung.
+upomo ekspresi_ngowahi(node: &dhaptar<ast.Node>, expr: utuh, k: &Katrangan) -> bolean:
+    iki jenis = node[expr].jenis
+    yen jenis == "cekelan":
+        mbalekake salah
+    yen jenis == "panggil":
+        iki jeneng = salinan(node[expr].nilai)
+        iki kanonik = kanonik_bawaan(&jeneng)
+        yen (kanonik == "tambah" utawa kanonik == "lebokake" utawa kanonik == "busak") lan dawa(node[expr].anak) > 0:
+            iki oyod_jeneng = oyod(node, node[expr].anak[0])
+            yen oyod_jeneng != "" lan ana_jeneng(&k.variabel, &oyod_jeneng):
+                mbalekake bener
+        # Deklarasi dhewe bisa ngowahi wadah tanpa isian apa-apa.
+        yen k.ana_wadah lan ana_jeneng(&k.upomo_dhewe, &jeneng):
+            mbalekake bener
+    yen jenis == "pinjam" lan node[expr].nilai == "owah" lan dawa(node[expr].anak) > 0:
+        iki oyod_jeneng = oyod(node, node[expr].anak[0])
+        yen oyod_jeneng != "" lan ana_jeneng(&k.variabel, &oyod_jeneng):
+            mbalekake bener
+    # Celuk cara utawa nilai cekelan: cara owah ing variabel sesi
+    # ngowahi variabel kuwi, lan saka kene ora bisa dibedakake saka
+    # cara sing mung maca, mula sing oyode variabel sesi disimpen.
+    yen jenis == "timbali" lan dawa(node[expr].anak) > 0:
+        iki oyod_jeneng = oyod(node, node[expr].anak[0])
+        yen oyod_jeneng != "" lan ana_jeneng(&k.variabel, &oyod_jeneng):
+            mbalekake bener
+    yen jenis == "panggil" utawa jenis == "panggil-modul" utawa jenis == "pinjam" utawa jenis == "binop" utawa jenis == "unop" utawa jenis == "deref" utawa jenis == "coba" utawa jenis == "ngenteni" utawa jenis == "dhaptar" utawa jenis == "gandhengan" utawa jenis == "indeks" utawa jenis == "akses" utawa jenis == "wangun-literal" utawa jenis == "wangun-modul" utawa jenis == "field-nilai" utawa jenis == "peta" utawa jenis == "pasangan" utawa jenis == "timbali":
+        kanggo i ing 0 nganti dawa(node[expr].anak) - 1:
+            yen ekspresi_ngowahi(node, node[expr].anak[i], k):
+                mbalekake bener
+    mbalekake salah
+
+upomo stmt_ngowahi(node: &dhaptar<ast.Node>, stmt: utuh, k: &Katrangan) -> bolean:
+    iki jenis = node[stmt].jenis
+    yen jenis == "tetep":
+        iki oyod_jeneng = oyod(node, node[stmt].anak[0])
+        yen oyod_jeneng != "" lan ana_jeneng(&k.variabel, &oyod_jeneng):
+            mbalekake bener
+        mbalekake ekspresi_ngowahi(node, node[stmt].anak[1], k)
+    yen jenis == "iki":
+        mbalekake ekspresi_ngowahi(node, node[stmt].anak[0], k)
+    yen jenis == "iki-gandhengan":
+        mbalekake ekspresi_ngowahi(node, node[stmt].anak[dawa(node[stmt].anak) - 1], k)
+    yen jenis == "nulis" utawa jenis == "ekspresi":
+        kanggo i ing 0 nganti dawa(node[stmt].anak) - 1:
+            yen ekspresi_ngowahi(node, node[stmt].anak[i], k):
+                mbalekake bener
+        mbalekake salah
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        yen ekspresi_ngowahi(node, node[stmt].anak[0], k):
+            mbalekake bener
+        mbalekake ana_stmt_ngowahi(node, &node[stmt].anak, 1, k)
+    yen jenis == "kanggo":
+        yen ekspresi_ngowahi(node, node[stmt].anak[0], k) utawa ekspresi_ngowahi(node, node[stmt].anak[1], k):
+            mbalekake bener
+        mbalekake ana_stmt_ngowahi(node, &node[stmt].anak, 2, k)
+    yen jenis == "cocogake":
+        yen ekspresi_ngowahi(node, node[stmt].anak[0], k):
+            mbalekake bener
+        kanggo i ing 1 nganti dawa(node[stmt].anak) - 1:
+            iki cabang = node[stmt].anak[i]
+            iki wiwit = 1
+            yen node[cabang].teks == "penjaga":
+                yen ekspresi_ngowahi(node, node[cabang].anak[1], k):
+                    mbalekake bener
+                wiwit = 2
+            yen ana_stmt_ngowahi(node, &node[cabang].anak, wiwit, k):
+                mbalekake bener
+        mbalekake salah
+    yen jenis == "mbalekake":
+        yen dawa(node[stmt].anak) > 0:
+            mbalekake ekspresi_ngowahi(node, node[stmt].anak[0], k)
+        mbalekake salah
+    yen jenis == "bebaya" utawa jenis == "tandha":
+        mbalekake ana_stmt_ngowahi(node, &node[stmt].anak, 0, k)
+    # Awak upomo ora dilakokake saiki; definisi ora ngowahi.
+    mbalekake salah
+
+upomo ana_stmt_ngowahi(node: &dhaptar<ast.Node>, anak: &dhaptar<utuh>, wiwit: utuh, k: &Katrangan) -> bolean:
+    kanggo i ing wiwit nganti dawa(anak) - 1:
+        yen stmt_ngowahi(node, anak[i], k):
+            mbalekake bener
+    mbalekake salah
+
+# Apa pranyatan masukan disimpen ing sesi?
+upomo disimpen(node: &dhaptar<ast.Node>, stmt: utuh, k: &Katrangan) -> bolean:
+    iki jenis = node[stmt].jenis
+    yen jenis == "iki" utawa jenis == "iki-gandhengan" utawa jenis == "wadah" utawa jenis == "upomo" utawa jenis == "wangun" utawa jenis == "gabungan" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "nglakoni" utawa jenis == "nganggo" utawa jenis == "tetep" utawa jenis == "njaba-ffi" utawa jenis == "tetep-konstanta" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "abstrak":
+        mbalekake bener
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo" utawa jenis == "kanggo-saben" utawa jenis == "cocogake" utawa jenis == "bebaya" utawa jenis == "tandha":
+        mbalekake stmt_ngowahi(node, stmt, k)
+    yen jenis == "ekspresi":
+        mbalekake ekspresi_ngowahi(node, node[stmt].anak[0], k)
+    # nulis, mbalekake ing ndhuwur, njero/njero-ffi (mung kanggo
+    # pustaka baku, ditolak pemuat modul nalika dikompile), lan
+    # wangun pranyatan sing durung dikenal: sepisan, ora disimpen.
+    mbalekake salah
+
+# Ekspresi telanjang dituduhake, kajaba cekelan (ora bisa dicithak)
+# lan celuk sing dikenal ora mbalekake apa-apa (nyithak () mung
+# rame). Celuk pustaka/modul sing ora mbalekake apa-apa bisa isih
+# nyithak (), persis Rust.
+upomo kudu_dituduhake(node: &dhaptar<ast.Node>, expr: utuh, k: &Katrangan) -> bolean:
+    iki jenis = node[expr].jenis
+    yen jenis == "cekelan":
+        mbalekake salah
+    yen jenis == "panggil":
+        iki jeneng = salinan(node[expr].nilai)
+        yen ana_jeneng(&k.upomo_dhewe, &jeneng):
+            mbalekake ora ana_jeneng(&k.upomo_tanpa_bali, &jeneng)
+        iki kanonik = kanonik_bawaan(&jeneng)
+        mbalekake ora (kanonik == "tambah" utawa kanonik == "lebokake" utawa kanonik == "turu" utawa kanonik == "metu" utawa kanonik == "nulis_galat" utawa kanonik == "kirim" utawa kanonik == "tutup" utawa kanonik == "kirim_http" utawa kanonik == "kirim_json" utawa kanonik == "kirim_respons" utawa kanonik == "kirim_teks" utawa kanonik == "alih_http" utawa kanonik == "layani_http" utawa kanonik == "layani_http_alamat")
+    mbalekake bener
+
+upomo ana_takon_expr(node: &dhaptar<ast.Node>, expr: utuh) -> bolean:
+    iki jenis = node[expr].jenis
+    yen jenis == "cekelan":
+        mbalekake salah
+    yen jenis == "panggil" lan node[expr].nilai == "takon":
+        mbalekake bener
+    yen jenis == "panggil" utawa jenis == "panggil-modul" utawa jenis == "pinjam" utawa jenis == "binop" utawa jenis == "unop" utawa jenis == "deref" utawa jenis == "coba" utawa jenis == "ngenteni" utawa jenis == "dhaptar" utawa jenis == "gandhengan" utawa jenis == "indeks" utawa jenis == "akses" utawa jenis == "wangun-literal" utawa jenis == "wangun-modul" utawa jenis == "field-nilai" utawa jenis == "peta" utawa jenis == "pasangan" utawa jenis == "timbali":
+        kanggo i ing 0 nganti dawa(node[expr].anak) - 1:
+            yen ana_takon_expr(node, node[expr].anak[i]):
+                mbalekake bener
+    mbalekake salah
+
+# Apa masukan nimbali takon() ing bageyan sing dilakokake saiki?
+# Awak upomo ora dilakokake nalika ditegesi; sumber/awal/akhir
+# kanggo(-saben) lan penjaga cocogake ora dietung, persis Rust.
+upomo ana_takon_stmt(node: &dhaptar<ast.Node>, stmt: utuh) -> bolean:
+    iki jenis = node[stmt].jenis
+    yen jenis == "iki":
+        mbalekake ana_takon_expr(node, node[stmt].anak[0])
+    yen jenis == "iki-gandhengan":
+        mbalekake ana_takon_expr(node, node[stmt].anak[dawa(node[stmt].anak) - 1])
+    yen jenis == "tetep":
+        mbalekake ana_takon_expr(node, node[stmt].anak[1])
+    yen jenis == "nulis" utawa jenis == "ekspresi":
+        kanggo i ing 0 nganti dawa(node[stmt].anak) - 1:
+            yen ana_takon_expr(node, node[stmt].anak[i]):
+                mbalekake bener
+        mbalekake salah
+    yen jenis == "yen" utawa jenis == "nalika":
+        yen ana_takon_expr(node, node[stmt].anak[0]):
+            mbalekake bener
+        mbalekake ana_takon_anak(node, &node[stmt].anak, 1)
+    yen jenis == "kanggo":
+        mbalekake ana_takon_anak(node, &node[stmt].anak, 2)
+    yen jenis == "kanggo-saben":
+        mbalekake ana_takon_anak(node, &node[stmt].anak, 1)
+    yen jenis == "cocogake":
+        yen ana_takon_expr(node, node[stmt].anak[0]):
+            mbalekake bener
+        kanggo i ing 1 nganti dawa(node[stmt].anak) - 1:
+            iki cabang = node[stmt].anak[i]
+            iki wiwit = 1
+            yen node[cabang].teks == "penjaga":
+                wiwit = 2
+            yen ana_takon_anak(node, &node[cabang].anak, wiwit):
+                mbalekake bener
+        mbalekake salah
+    yen jenis == "bebaya" utawa jenis == "tandha":
+        mbalekake ana_takon_anak(node, &node[stmt].anak, 0)
+    mbalekake salah
+
+upomo ana_takon_anak(node: &dhaptar<ast.Node>, anak: &dhaptar<utuh>, wiwit: utuh) -> bolean:
+    kanggo i ing wiwit nganti dawa(anak) - 1:
+        yen ana_takon_stmt(node, anak[i]):
+            mbalekake bener
+    mbalekake salah
+
+# Pecah sumber masukan saben pranyatan miturut baris wiwitane,
+# supaya sing disimpen bisa dipilih saben pranyatan.
+upomo pecah_potongan(baris: &dhaptar<tulisan>, node: &dhaptar<ast.Node>, oyod: utuh) -> dhaptar<Potongan>:
+    iki stmts = salinan(node[oyod].anak)
+    iki asil: dhaptar<Potongan> = []
+    kanggo i ing 0 nganti dawa(stmts) - 1:
+        iki wiwit = node[stmts[i]].baris - 1
+        yen wiwit < 0:
+            wiwit = 0
+        yen wiwit > dawa(baris):
+            wiwit = dawa(baris)
+        iki pungkasan = dawa(baris)
+        yen i + 1 < dawa(stmts):
+            pungkasan = node[stmts[i + 1]].baris - 1
+            yen pungkasan < 0:
+                pungkasan = 0
+            yen pungkasan > dawa(baris):
+                pungkasan = dawa(baris)
+        yen pungkasan < wiwit:
+            pungkasan = wiwit
+        iki potongan_baris: dhaptar<tulisan> = []
+        kanggo j ing wiwit nganti pungkasan - 1:
+            yen j > wiwit:
+                tambah(potongan_baris, "\n")
+            tambah(potongan_baris, salinan(baris[j]))
+        tambah(potongan_baris, "\n")
+        iki isi = ast.gabung_bageyan(&potongan_baris)
+        tambah(asil, Potongan { sumber: isi, node: salinan(*node), stmt: stmts[i] })
+    mbalekake asil
+
+# --- Label galat --------------------------------------------------
+#
+# Ganti dalan berkas sauntara dadi <repl>/<sesi> lan benerake nomer
+# baris: masukan anyar dietung saka 1, bageyan sesi tetep nomere ing
+# program sesi. Jeneng berkas sauntara ora tau bocor.
+
+upomo ganti_karo_baris(teks: &tulisan, dalan: &tulisan, baris_tandha: utuh) -> tulisan:
+    yen *dalan == "":
+        mbalekake salinan(*teks)
+    iki asil = ""
+    iki i = 0
+    nalika bener:
+        iki ketemu = dhasar.golek_teks(teks, dalan, i)
+        yen ketemu < 0:
+            mbalekake asil + potong_tulisan(teks, i, dawa(teks))
+        asil = asil + potong_tulisan(teks, i, ketemu)
+        iki sawise = ketemu + dawa(dalan)
+        # :<baris>: sawise dalan?
+        iki nomer = -1
+        iki dawane_digit = 0
+        yen sawise < dawa(teks) lan aksara(teks, sawise) == 58:
+            iki j = sawise + 1
+            iki nilai = 0
+            nalika j < dawa(teks) lan aksara(teks, j) >= 48 lan aksara(teks, j) <= 57:
+                nilai = nilai * 10 + (aksara(teks, j) - 48)
+                j = j + 1
+            yen j > sawise + 1 lan j < dawa(teks) lan aksara(teks, j) == 58:
+                nomer = nilai
+                dawane_digit = j - (sawise + 1)
+        yen nomer >= 0:
+            yen nomer > baris_tandha:
+                asil = asil + "<repl>:" + dadi_tulisan(nomer - baris_tandha)
+            liyane:
+                yen nomer == baris_tandha:
+                    asil = asil + "<repl>:1"
+                liyane:
+                    asil = asil + "<sesi>:" + dadi_tulisan(nomer)
+            i = sawise + 1 + dawane_digit
+        liyane:
+            asil = asil + "<repl>"
+            i = sawise
+    mbalekake asil
+
+upomo rapikake_baris_dituduhake(baris: &tulisan) -> tulisan:
+    yen wiwitan(*baris, "  | nulis "):
+        mbalekake "  | " + potong_tulisan(baris, 10, dawa(baris))
+    yen wiwitan(*baris, "  | "):
+        iki sisa = potong_tulisan(baris, 4, dawa(baris))
+        yen trim_teks(&sisa) == "^" lan dawa(sisa) > 6:
+            mbalekake "  | " + potong_tulisan(&sisa, 6, dawa(sisa))
+        mbalekake salinan(*baris)
+    iki tandha = "<repl>:1:"
+    iki panggonan = dhasar.golek_teks(baris, &tandha, 0)
+    yen panggonan >= 0:
+        iki wiwit = panggonan + dawa(tandha)
+        iki j = wiwit
+        iki kolom = 0
+        nalika j < dawa(baris) lan aksara(baris, j) >= 48 lan aksara(baris, j) <= 57:
+            kolom = kolom * 10 + (aksara(baris, j) - 48)
+            j = j + 1
+        yen j > wiwit:
+            iki anyar = kolom - 6
+            yen anyar < 1:
+                anyar = 1
+            mbalekake potong_tulisan(baris, 0, panggonan) + tandha + dadi_tulisan(anyar) + potong_tulisan(baris, j, dawa(baris))
+    mbalekake salinan(*baris)
+
+upomo rapikake_galat(galat: &tulisan, dalan: &tulisan, baris_tandha: utuh, dituduhake: bolean) -> tulisan:
+    iki asil = salinan(*galat)
+    iki kanonik = sistem.dalan_kanonik(dalan)
+    yen kanonik != "" lan kanonik != *dalan:
+        asil = ganti_karo_baris(&asil, &kanonik, baris_tandha)
+    asil = ganti_karo_baris(&asil, dalan, baris_tandha)
+    yen ora dituduhake:
+        mbalekake asil
+    # Ekspresi telanjang dilakokake minangka `nulis <ekspresi>`;
+    # galate aja nuduhake tembung sing ora diketik pangguna, lan
+    # kolom sarta tandha '^' digeser bali enem aksara.
+    iki baris_kabeh = diagnostik.pecah_baris(&asil)
+    iki metu: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(baris_kabeh) - 1:
+        tambah(metu, rapikake_baris_dituduhake(&baris_kabeh[i]))
+    iki pamisah = "\n"
+    mbalekake ast.gabung_pamisah(&metu, &pamisah)
+
+# --- Ng lakokake program anak -------------------------------------
+#
+# Anak gabung: stdin kosong, stdout+stderr siji pipa. Weton
+# sadurunge tandha ditelan, sing sawise dicithak mentah apa anane
+# nalika program isih mlaku (poll saben 15 ms, kaya Rust). Yen
+# tandha ora tau katon (bageyan sesi dhewe panik/metu dhisik),
+# kabeh weton dituduhake supaya sebabe ora ilang. Bali (kode metu,
+# tandha ketemu, galat miwiti).
+upomo lakokake_anak(dalan: &tulisan) -> (utuh, bolean, tulisan):
+    iki argumen: dhaptar<tulisan> = []
+    iki id = -1
+    cocogake sistem.miwiti_gabung(dalan, &argumen):
+        Kasil(id_anyar):
+            id = id_anyar
+        Kliru(e):
+            mbalekake (0, salah, "ora bisa nglakokake program sesi: " + e)
+    iki tandha = tandha_wiwitan()
+    iki wadhah = ""
+    iki ketemu_tandha = salah
+    iki mili = salah
+    iki kode = 0
+    iki rampung = salah
+    # Ctrl-C sajrone anak mlaku: anak ing grombolan dhewe ora
+    # nampa SIGINT terminal, mula REPL sing mateni. Nyuwun
+    # mandheg rapi dhisik (mandheg_gabung = SIGTERM sak
+    # grombolane), banjur pateni yen isih bandel sawise
+    # kira-kira sedetik (poll saben 15 ms). sinyal_int_ana()
+    # uga ngonsumsi cathetan signalfd supaya ora mbatalake
+    # baris sabanjure.
+    iki dipateni_ctrl_c = salah
+    iki poll_sawise_ctrl_c = 0
+    nalika ora rampung:
+        cocogake sistem.rampung_gabung(id):
+            Ana(k):
+                kode = k
+                rampung = bener
+            OraAna:
+                rampung = salah
+        yen ora rampung:
+            yen ora dipateni_ctrl_c lan sistem.sinyal_int_ana():
+                dipateni_ctrl_c = bener
+                sistem.mandheg_gabung(id)
+            yen dipateni_ctrl_c:
+                poll_sawise_ctrl_c = poll_sawise_ctrl_c + 1
+                yen poll_sawise_ctrl_c == 67:
+                    sistem.pateni_gabung(id)
+        iki potongan = sistem.waca_gabung(id)
+        nalika potongan != "":
+            wadhah = wadhah + potongan
+            yen mili:
+                sistem.cithak_mentah(&wadhah)
+                wadhah = ""
+            potongan = sistem.waca_gabung(id)
+        yen ora ketemu_tandha:
+            iki panggonan = dhasar.golek_teks(&wadhah, &tandha, 0)
+            yen panggonan >= 0:
+                iki sawise = panggonan + dawa(tandha)
+                # Enteni baris anyar sawise tandha, kajaba programe
+                # wis rampung.
+                yen sawise < dawa(wadhah) utawa rampung:
+                    iki wiwit = sawise
+                    yen sawise < dawa(wadhah) lan aksara(wadhah, sawise) == 10:
+                        wiwit = sawise + 1
+                    wadhah = potong_tulisan(&wadhah, wiwit, dawa(wadhah))
+                    ketemu_tandha = bener
+                    mili = bener
+            liyane:
+                yen rampung:
+                    mili = bener
+        yen mili lan wadhah != "":
+            sistem.cithak_mentah(&wadhah)
+            wadhah = ""
+        yen ora rampung:
+            turu(0.015)
+    iki _busak = sistem.busak_gabung(id)
+    yen dipateni_ctrl_c:
+        # Dilaporake kaya anak mati kena SIGINT (128+2) sanajan
+        # sing mateni SIGTERM/SIGKILL saka REPL dhewe, supaya
+        # pesen lan ora-disimpen-e padha karo Ctrl-C terminal.
+        kode = 130
+    mbalekake (kode, ketemu_tandha, "")
+
+# --- Siji masukan -------------------------------------------------
+
+upomo resikake_sauntara(dalan: &tulisan, wadhah: &tulisan):
+    sistem.busak_berkas(dalan)
+    yen *wadhah != "":
+        sistem.busak_wadhah_kabeh(wadhah)
+
+upomo lakokake_masukan(sesi: &owah dhaptar<Potongan>, masukan: &tulisan, tanpa_cache: bolean):
+    iki pungkasan_masukan = dawa(masukan)
+    nalika pungkasan_masukan > 0 lan (aksara(masukan, pungkasan_masukan - 1) == 10 utawa aksara(masukan, pungkasan_masukan - 1) == 13):
+        pungkasan_masukan = pungkasan_masukan - 1
+    iki sumber = potong_tulisan(masukan, 0, pungkasan_masukan) + "\n"
+    iki asil_lexer = lexer.tokenisasi(salinan(sumber))
+    yen asil_lexer.galat != "":
+        # Sintaks masukan dhewe: panolakan Hansip sing padha karo
+        # layang, label-e <repl>.
+        iki wutuh = "<repl>:" + asil_lexer.galat
+        iki galat_bosok = diagnostik.bosok("sintaks", &wutuh)
+        dhasar.cithak_galat(&galat_bosok)
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+    iki baris_sumber = asil_lexer.baris
+    yen dawa(sumber) >= 3 lan aksara(&sumber, 0) == 239 lan aksara(&sumber, 1) == 187 lan aksara(&sumber, 2) == 191:
+        baris_sumber = diagnostik.pecah_baris(&sumber)
+    iki asil_parser = parser.parse_program(asil_lexer.token, baris_sumber)
+    yen asil_parser.galat != "":
+        iki wutuh = "<repl>:" + asil_parser.galat
+        iki galat_bosok = diagnostik.bosok("sintaks", &wutuh)
+        dhasar.cithak_galat(&galat_bosok)
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+    iki node = asil_parser.node
+    yen dawa(node[asil_parser.oyod].anak) == 0:
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+    iki anyar = pecah_potongan(&baris_sumber, &node, asil_parser.oyod)
+
+    # Coba-coba: definisi anyar ngganti sing jenenge padha. Sesi asli
+    # mung diowahi yen masukan iki kasil kabeh.
+    iki jeneng_anyar: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(anyar) - 1:
+        iki jeneng = jeneng_definisi(&anyar[i].node, anyar[i].stmt)
+        yen jeneng != "":
+            tambah_jeneng_unik(&owah jeneng_anyar, &jeneng)
+    iki coba: dhaptar<Potongan> = []
+    kanggo i ing 0 nganti dawa(*sesi) - 1:
+        iki node_potongan = (*sesi)[i].node
+        iki jeneng = jeneng_definisi(&node_potongan, (*sesi)[i].stmt)
+        yen jeneng == "" utawa ora ana_jeneng(&jeneng_anyar, &jeneng):
+            tambah(coba, salin_potongan(&(*sesi)[i]))
+
+    iki katrangan = katrangan_saka(&coba, &anyar)
+    iki mung_definisi = bener
+    kanggo i ing 0 nganti dawa(anyar) - 1:
+        yen jeneng_definisi(&anyar[i].node, anyar[i].stmt) == "":
+            mung_definisi = salah
+    iki dituduhake = salah
+    yen dawa(anyar) == 1 lan anyar[0].node[anyar[0].stmt].jenis == "ekspresi":
+        iki expr = anyar[0].node[anyar[0].stmt].anak[0]
+        dituduhake = kudu_dituduhake(&anyar[0].node, expr, &katrangan)
+    iki masukan_program = salinan(sumber)
+    yen dituduhake:
+        masukan_program = "nulis " + trim_teks(&sumber) + "\n"
+
+    # Gabung sumber sesi pasangan (pairwise), dudu sambung siji
+    # siji sing kuadratik ing dawa sesi.
+    iki bageyan_sesi: dhaptar<tulisan> = []
+    iki baris_tandha = 1
+    kanggo i ing 0 nganti dawa(coba) - 1:
+        tambah(bageyan_sesi, salinan(coba[i].sumber))
+        kanggo k ing 0 nganti dawa(coba[i].sumber) - 1:
+            yen aksara(coba[i].sumber, k) == 10:
+                baris_tandha = baris_tandha + 1
+    tambah(bageyan_sesi, "nulis \"" + tandha_wiwitan() + "\"\n")
+    tambah(bageyan_sesi, masukan_program)
+    iki program_sumber = ast.gabung_bageyan(&bageyan_sesi)
+
+    iki (dalan, galat_berkas) = dhasar.berkas_sauntara(&program_sumber)
+    yen galat_berkas != "":
+        nulis_galat("jowo: " + galat_berkas)
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+    iki program = modul.muat_program(&dalan)
+    yen program.galat != "":
+        iki galat_rapik = rapikake_galat(&program.galat, &dalan, baris_tandha, dituduhake)
+        dhasar.cithak_galat(&galat_rapik)
+        sistem.busak_berkas(&dalan)
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+    iki (binari, wadhah_sauntara, galat_binari) = dhasar.binari_kanggo(&program, tanpa_cache)
+    yen galat_binari != "":
+        iki galat_rapik = rapikake_galat(&galat_binari, &dalan, baris_tandha, dituduhake)
+        dhasar.cithak_galat(&galat_rapik)
+        sistem.busak_berkas(&dalan)
+        iki _sinyal = sistem.sinyal_int_ana()
+        mbalekake
+
+    # Ctrl-C sajrone kompile (sadurunge anak mlaku utawa definisi
+    # disimpen): batalake masukan iki, aja dilakokake/disimpan.
+    # Cathetane dikonsumsi sinyal_int_ana() ing kene dhewe.
+    yen sistem.sinyal_int_ana():
+        nulis_galat("(Ctrl-C; masukan dibatalake lan ora disimpen ing sesi)")
+        resikake_sauntara(&dalan, &wadhah_sauntara)
+        mbalekake
+    yen mung_definisi:
+        # Wis dipriksa kompiler kabeh; nglakokake mung bakal ngulang
+        # efek samping sesi tanpa nuduhake apa-apa.
+        kanggo i ing 0 nganti dawa(anyar) - 1:
+            tambah(coba, salin_potongan(&anyar[i]))
+        *sesi = coba
+        resikake_sauntara(&dalan, &wadhah_sauntara)
+        mbalekake
+    iki ana_takon = salah
+    kanggo i ing 0 nganti dawa(anyar) - 1:
+        yen ana_takon_stmt(&anyar[i].node, anyar[i].stmt):
+            ana_takon = bener
+    yen ana_takon:
+        nulis_galat("cathetan: takon() ing REPL entuk stdin kosong (mbalekake \"\"); kanggo takon sungguhan lakokake layange langsung")
+    iki (kode, ketemu_tandha, galat_anak) = lakokake_anak(&binari)
+    yen galat_anak != "":
+        nulis_galat("jowo: " + galat_anak)
+    liyane:
+        yen ora ketemu_tandha:
+            # Tandha ora katon: bageyan sesi dhewe mandheg sadurunge
+            # masukan (metu(0) ing pranyatan sing disimpen, utawa
+            # berkas sing diwaca iki lawas ilang). Wetone wis
+            # dituduhake kabeh; aja nyimpen apa-apa meneng-meneng.
+            nulis_galat("jowo: bageyan sesi mandheg sadurunge masukan iki, mula masukan ora disimpen; wiwit_maneh kanggo miwiti sesi anyar")
+        liyane:
+            yen kode == 0:
+                kanggo i ing 0 nganti dawa(anyar) - 1:
+                    yen disimpen(&anyar[i].node, anyar[i].stmt, &katrangan):
+                        tambah(coba, salin_potongan(&anyar[i]))
+                *sesi = coba
+            liyane:
+                yen kode > 128:
+                    nulis_galat("jowo: masukan iki mati tanpa kode weton (signal: " + dadi_tulisan(kode - 128) + ") lan ora disimpen ing sesi")
+                liyane:
+                    nulis_galat("jowo: masukan iki metu kode " + dadi_tulisan(kode) + " lan ora disimpen ing sesi")
+    resikake_sauntara(&dalan, &wadhah_sauntara)
+    # Ctrl-C nalika program mlaku wis mateni programe; tandhane aja
+    # uga mbatalake baris sabanjure.
+    iki _sinyal = sistem.sinyal_int_ana()
+
+# --- Puteran REPL -------------------------------------------------
+
+# Baris sing miwiti blok: dipungkasi ':' ing njaba tulisan lan
+# komentar. `iki x: utuh = 1`, `nulis "halo:"`, lan peta ora mlebu.
+upomo miwiti_blok(baris: &tulisan) -> bolean:
+    iki ing_tulisan = salah
+    iki pungkasan = dawa(baris)
+    iki i = 0
+    iki rampung = salah
+    nalika i < dawa(baris) lan ora rampung:
+        iki b = aksara(baris, i)
+        yen b == 92 lan ing_tulisan:
+            i = i + 2
+        liyane:
+            yen b == 34:
+                ing_tulisan = ora ing_tulisan
+                i = i + 1
+            liyane:
+                yen b == 35 lan ora ing_tulisan:
+                    pungkasan = i
+                    rampung = bener
+                liyane:
+                    i = i + 1
+    iki ngarep_komentar = potong_tulisan(baris, 0, pungkasan)
+    iki resik = lexer.potong_spasi_pungkasan(&ngarep_komentar)
+    mbalekake dawa(resik) > 0 lan aksara(resik, dawa(resik) - 1) == 58
+
+upomo cetak_pitulung():
+    nulis "REPL jowo — sing bisa diketik:"
+    nulis "  iki x = 20            variabel keri ing sesi"
+    nulis "  x + 22                ekspresi telanjang dituduhake asile"
+    nulis "  nulis \"halo\", x       pranyatan biyasa"
+    nulis "  upomo tikel(n: utuh) -> utuh:"
+    nulis "      mbalekake n * 2   blok: indentasi dhewe, baris kosong mungkasi"
+    nulis "  yen / nalika / kanggo / cocogake / wangun / pamilih / nganggo"
+    nulis "                        kabeh kaya ing layang .jowo"
+    nulis ""
+    nulis "  pitulung              pitulung iki"
+    nulis "  wiwit_maneh           kosongake sesi (variabel lan definisi ilang)"
+    nulis "  metu                  metu (utawa Ctrl-D; Ctrl-C mbatalake baris"
+    nulis "                        utawa program sing lagi mlaku)"
+    nulis ""
+    nulis "Carane nyambut gawe, jujur wae: saben masukan dikompile maneh"
+    nulis "minangka program wutuh (kahanan sesi sing disimpen + masukan"
+    nulis "anyar) liwat kompiler sing padha karo layang .jowo, dudu"
+    nulis "interpreter. nulis lan pranyatan sing ora nyekel kahanan mung"
+    nulis "dilakokake sepisan, mula weton lawas ora mbaleni. Nanging efek"
+    nulis "samping ing njero iki/tetepan/blok sing disimpen (maca utawa"
+    nulis "nulis berkas, turu) mbaleni saben masukan, takon() entuk stdin"
+    nulis "kosong, lan sambungan/jendela ora urip ngliwati masukan."
+    nulis "Masukan sing galat utawa panik ora disimpen; sesi tetep urip."
+
+# Maca siji baris mawa prompt. Bali (jinising, baris): 0 baris,
+# 1 entek (EOF utawa galat maca liyane, kaya Pamaos Rust sing
+# nganggep galat maca minangka entek), 2 interupsi Ctrl-C.
+upomo waca_baris_prompt(prompt: tulisan) -> (utuh, tulisan):
+    cocogake sistem.waca_baris_stdin(&prompt):
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(baris):
+                    mbalekake (0, baris)
+                OraAna:
+                    mbalekake (1, "")
+        Kliru(e):
+            yen e == "sinyal-int":
+                # Konsumsi cathetan signalfd saiki uga: yen ora,
+                # wacan sabanjure langsung "sinyal-int" maneh
+                # tanpa maca stdin (REPL muter pesen Ctrl-C lan
+                # Ctrl-D ora tau tekan).
+                iki _sinyal = sistem.sinyal_int_ana()
+                mbalekake (2, "")
+            mbalekake (1, "")
+    mbalekake (1, "")
+
+upomo mlaku(tanpa_cache: bolean) -> utuh:
+    nulis "jowo " + dhasar.versi() + " — REPL basa Jowo"
+    nulis "Ketik kode Jowo; pitulung kanggo pitulung, metu utawa Ctrl-D kanggo metu."
+    nulis "Saben masukan dikompile dhisik (iki kompiler, dudu interpreter), mula bisa ngenteni sedhela."
+    sistem.sinyal_int_pasang()
+    iki sesi: dhaptar<Potongan> = []
+    iki rampung = salah
+    nalika ora rampung:
+        iki (jinising_wacan, baris) = waca_baris_prompt("jowo> ")
+        yen jinising_wacan == 1:
+            nulis ""
+            rampung = bener
+        liyane:
+            yen jinising_wacan == 2:
+                nulis "(Ctrl-C; ketik metu kanggo metu)"
+            liyane:
+                iki resik = trim_teks(&baris)
+                yen resik == "":
+                    iki _liwat = 0
+                liyane:
+                    yen resik == "metu" utawa resik == "metu()":
+                        rampung = bener
+                    liyane:
+                        yen resik == "pitulung" utawa resik == "pitulung()":
+                            cetak_pitulung()
+                        liyane:
+                            yen resik == "wiwit_maneh" utawa resik == "wiwit_maneh()":
+                                sesi = []
+                                nulis "sesi wis dikosongake"
+                            liyane:
+                                # Blok: kumpulake nganti baris kosong.
+                                iki masukan = salinan(baris)
+                                iki entek = salah
+                                yen miwiti_blok(&baris):
+                                    iki blok_rampung = salah
+                                    nalika ora blok_rampung:
+                                        iki (jinising_blok, baris_blok) = waca_baris_prompt("...   ")
+                                        yen jinising_blok == 1:
+                                            entek = bener
+                                            blok_rampung = bener
+                                        liyane:
+                                            yen jinising_blok == 2:
+                                                nulis "(Ctrl-C; blok dibatalake)"
+                                                masukan = ""
+                                                blok_rampung = bener
+                                            liyane:
+                                                yen trim_teks(&baris_blok) == "":
+                                                    blok_rampung = bener
+                                                liyane:
+                                                    masukan = masukan + "\n" + baris_blok
+                                yen trim_teks(&masukan) != "":
+                                    lakokake_masukan(&owah sesi, &masukan, tanpa_cache)
+                                yen entek:
+                                    nulis ""
+                                    rampung = bener
+    sistem.sinyal_int_copot()
+    mbalekake 0

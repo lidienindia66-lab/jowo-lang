@@ -1,0 +1,334 @@
+# layanan — modul utama layanan abot: HTTPS/SQLite/WebSocket/multipart/sesi/CSRF/sandi/PostgreSQL, ditambah API portabel kripto/WebSocket klien/OAuth2; kapisah saka web lan data. Wiwit v0.9.0 Tahap 3D logika backend asli ana ing asli.jowo/db_asli.jowo/sesi_asli.jowo/net_asli.jowo (Linux OpenSSL+libargon2+libsqlite3+libpq, Windows BCrypt+Schannel+sqlite3.dll; Argon2id/PostgreSQL Windows ditolak cetha).
+# layanan — HTTPS, SQLite, WebSocket (server lan klien), multipart,
+# sesi, sandi Argon2id, PostgreSQL, kripto, klien HTTP aman, lan
+# klien OAuth2. Berkas iki diwaca kompiler saben modul iki diimpor.
+#
+# Blok `njero _layanan:` ing ngisor iku tandha tangan 168 upomo
+# native sing katon tenan lan siji-sijine sumber kebenarane —
+# kompiler maca blok iki, ora ana tabel salinan ing Rust (pola sing
+# padha karo gui/webkit/webview2). Awake backend Rust ana ing
+# native/layanan.rs; awake backend asli kode Jowo ing berkas
+# *_asli.jowo jejer berkas iki. Impor tanpa panggilan ora
+# nyisipake runtime.
+#
+# API portabel (kripto/WebSocket klien/OAuth2, rincian lan wates ing
+# LAYANAN-KRIPTO-WEBSOCKET-OAUTH2.md): jeneng, jinising, lan wangun
+# data ora ngiket Rust/OpenSSL. Wakil bita tulisan base64url tanpa
+# padding, kajaba cithakan/HMAC sing heksa cilik. Backend Rust
+# Linux OpenSSL+libargon2 sistem lan nolak target Windows;
+# backend asli Linux/Windows mlaku kanthi pustaka sistem saben
+# platform (Argon2id/PostgreSQL Windows ditolak cetha nalika
+# mlaku, ora diganti algoritma liya). PostgreSQL pg_* liwat libpq
+# sing di-dlopen mung
+# nalika ditimbali; alamat mung saka JOWO_DATABASE_URL utawa
+# DATABASE_URL ing sakubeng.
+nganggo _layanan
+
+njero _layanan:
+    # HTTPS server, sesi, CSRF, multipart.
+    upomo layani_https(port: utuh, sertifikat: &tulisan, kunci: &tulisan, nangani: upomo(sambungan, panjaluk) -> kosong) -> kosong
+    upomo layani_https_alamat(alamat: &tulisan, port: utuh, sertifikat: &tulisan, kunci: &tulisan, nangani: upomo(sambungan, panjaluk) -> kosong) -> kosong
+    # TLS SNI/ALPN/rotasi (v0.22.0, Linux OpenSSL): ndhaftarake
+    # sertifikat saben inang (oleh wildcard "*.domain") sadurunge
+    # layani_https*; layani_https_alamat kanthi sertifikat/kunci
+    # kosong nglayani registry iki. SNI ora dikenal nganggo
+    # sertifikat bawaan yen ana, yen ora jabat tangan gagal.
+    # ALPN: h2 luwih dhisik tinimbang http/1.1, acme-tls/1 mung
+    # nalika tantangan ACME aktif; ALPN liya sing mung ditawakake
+    # klien ditolak kanthi alert. Berkas sertifikat/kunci sing
+    # owah (mtime) dimuat maneh saben worker; sertifikat rusak
+    # ora ngganti sing lawas. Windows Schannel: https_tambah_inang
+    # lan https_muat_maneh gagal cetha, https_atur_bawaan tetep
+    # oleh kanggo siji sertifikat http/1.1.
+    upomo https_tambah_inang(inang: &tulisan, sertifikat: &tulisan, kunci: &tulisan) -> asil<utuh, tulisan>
+    upomo https_atur_bawaan(sertifikat: &tulisan, kunci: &tulisan) -> asil<utuh, tulisan>
+    upomo https_muat_maneh() -> asil<utuh, tulisan>
+    # ACME (v0.22.0, Linux wae; Windows gagal cetha): akun lan
+    # sertifikat server EC P-256, tandha tangan ES256, tantangan
+    # "http-01" utawa "tls-alpn-01". Direktori baku Let's Encrypt
+    # produksi; staging/CA uji diisi liwat acme_atur_direktori
+    # (https, http mung loopback). Kahanan/kunci/sertifikat ing
+    # wadhah (baku ".jowo-acme") ditulis atomik mode 0600.
+    # acme_entekake tansah njaluk sertifikat anyar lan mbalekake
+    # dalan berkas sertifikat; acme_priksa_anyari mbalekake 1 yen
+    # anyar digawe, 0 yen sing lawas isih suwe/ lagi dianyari
+    # proses liya. Kegagalan ora ngrusak sertifikat lawas.
+    # layani_https_otomatis njupuk/anyari sertifikat dhisik,
+    # banjur nglayani HTTPS lan mriksa anyari ing latar; gagal
+    # wiwitan tanpa sertifikat lawas mandheg cetha, ora tau
+    # mudhun dadi HTTP polos.
+    upomo acme_atur_direktori(url: &tulisan) -> bolean
+    upomo acme_atur_kontak(email: &tulisan) -> bolean
+    upomo acme_atur_wadhah(jalur: &tulisan) -> bolean
+    upomo acme_atur_tantangan(jinis: &tulisan) -> bolean
+    upomo acme_entekake(domain: &dhaptar<tulisan>) -> asil<tulisan, tulisan>
+    upomo acme_priksa_anyari(domain: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo layani_https_otomatis(alamat: &tulisan, port: utuh, domain: &dhaptar<tulisan>, nangani: upomo(sambungan, panjaluk) -> kosong) -> kosong
+    upomo tandha_csrf(p: &panjaluk) -> tulisan
+    upomo csrf_bener(p: &panjaluk) -> bolean
+    upomo atur_berkas_sesi(jalur: &tulisan) -> asil<utuh, tulisan>
+    upomo ngidini_asal_websocket(asal: &tulisan) -> bolean
+    upomo cacah_bageyan(p: &panjaluk) -> utuh
+    upomo jeneng_bageyan(p: &panjaluk, indeks: utuh) -> tulisan
+    upomo isi_bageyan(p: &panjaluk, indeks: utuh) -> tulisan
+    upomo jeneng_berkas_bageyan(p: &panjaluk, indeks: utuh) -> tulisan
+    upomo simpen_bageyan(p: &panjaluk, indeks: utuh, wadhah: &tulisan) -> asil<tulisan, tulisan>
+    upomo gawe_sesi(sapa: &tulisan) -> tulisan
+    upomo sesi_sapa(p: &panjaluk) -> mbokmenawa<tulisan>
+    upomo metu_sesi(p: &panjaluk) -> bolean
+    upomo kirim_karo_sesi(klien: &sambungan, kode: utuh, isi: &tulisan, tandha: &tulisan, aman: bolean) -> kosong
+    upomo lolos_html(teks: &tulisan) -> tulisan
+    # SQLite.
+    upomo bukak_panyimpen(jalur: &tulisan) -> asil<panyimpen, tulisan>
+    upomo lakokake(db: &panyimpen, prentah: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo takon_panyimpen(db: &panyimpen, prentah: &tulisan, isian: &dhaptar<tulisan>) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>
+    # Bind/kolom bertipe SQLite (v0.29.0): isian json skalar
+    # diiket miturut jinise (utuh/pecahan/tulisan/bolean
+    # 1-0/nul), kolom bali json bertipe miturut
+    # sqlite3_column_type, NULL dadi nul. Pecahan NaN/tanpa
+    # wates lan json dhaptar/objek Kliru cetha sadurunge
+    # prentah mlaku. *_typed njupuk jalur berkas (sambungan
+    # pool saben jalur, pragma WAL/foreign_keys/busy timeout
+    # padha bukak_panyimpen; rerembugan ora nyebrang
+    # panggilan, ":memory:" kosong anyar saben panggilan);
+    # *_typed_ing nganggo pegangan bukak_panyimpen kanggo
+    # rerembugan. lakokake_* balene baris kena
+    # (sqlite3_changes) tanpa RETURNING; RETURNING diwaca
+    # nganggo takon_*. Wates 100000 baris padha takon lawas.
+    upomo takon_panyimpen_typed(db: &tulisan, prentah: &tulisan, isian: &dhaptar<json>) -> asil<dhaptar<dhaptar<json>>, tulisan>
+    upomo lakokake_panyimpen_typed(db: &tulisan, prentah: &tulisan, isian: &dhaptar<json>) -> asil<utuh, tulisan>
+    upomo takon_panyimpen_typed_ing(db: &panyimpen, prentah: &tulisan, isian: &dhaptar<json>) -> asil<dhaptar<dhaptar<json>>, tulisan>
+    upomo lakokake_panyimpen_typed_ing(db: &panyimpen, prentah: &tulisan, isian: &dhaptar<json>) -> asil<utuh, tulisan>
+    upomo wiwit_rerembugan(db: &panyimpen) -> asil<utuh, tulisan>
+    upomo rampungake_rerembugan(db: &panyimpen) -> asil<utuh, tulisan>
+    upomo batalake_rerembugan(db: &panyimpen) -> asil<utuh, tulisan>
+    # Sandi Argon2id: cithakan kanggo mlebu, dudu enkripsi.
+    upomo sandi_digawe(sandi: &tulisan) -> asil<tulisan, tulisan>
+    upomo sandi_cocog(sandi: &tulisan, cithakan: &tulisan) -> bolean
+    # WebSocket server: teks lawas ora owah, biner base64url.
+    upomo websocket_ana(p: &panjaluk) -> bolean
+    upomo tampani_websocket(klien: &sambungan, p: &panjaluk) -> bolean
+    upomo waca_pesen(klien: &sambungan) -> mbokmenawa<tulisan>
+    upomo kirim_pesen(klien: &sambungan, isi: &tulisan) -> bolean
+    upomo nutup_websocket(klien: &sambungan) -> bolean
+    upomo waca_pesen_bita(klien: &sambungan) -> mbokmenawa<tulisan>
+    upomo kirim_pesen_bita(klien: &sambungan, data: &tulisan) -> bolean
+    upomo websocket_ping(klien: &sambungan, data: &tulisan) -> bolean
+    upomo nutup_websocket_kode(klien: &sambungan, kode: utuh) -> bolean
+    # PostgreSQL liwat libpq sistem (tandha utuh pool/sambungan/asil).
+    upomo pg_bukak_pool(maks_sambungan: utuh, wates_entuk_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_tutup_pool(pool: utuh) -> asil<utuh, tulisan>
+    upomo pg_jupuk_sambungan(pool: utuh) -> asil<utuh, tulisan>
+    upomo pg_balekake_sambungan(sambungan: utuh) -> asil<utuh, tulisan>
+    upomo pg_versi_server(sambungan: utuh) -> tulisan
+    upomo pg_takon(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo pg_takon_nul(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<mbokmenawa<tulisan>>) -> asil<utuh, tulisan>
+    upomo pg_lakokake(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo pg_lakokake_nul(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<mbokmenawa<tulisan>>) -> asil<utuh, tulisan>
+    # PostgreSQL bertipe (v0.29.0): parameter json skalar
+    # diformat aman dadi parameter teks libpq $1..$n (pecahan
+    # persis bolak-balik f64, bolean true/false, nul NULL;
+    # ora tau ditempel menyang SQL), asil diurai miturut
+    # jinis_kolom saben kolom (utuh/pecahan/teks/bolean;
+    # kosong utawa kolom ngluwihi dhaptar tegese teks), NULL
+    # dadi nul. Pool/prepared registry transparan padha
+    # pg_takon. pg_lakokake_typed balene baris kena tanpa
+    # RETURNING; RETURNING nganggo pg_takon_typed.
+    upomo pg_takon_typed(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<json>, jinis_kolom: &dhaptar<tulisan>) -> asil<dhaptar<dhaptar<json>>, tulisan>
+    upomo pg_lakokake_typed(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<json>) -> asil<utuh, tulisan>
+    upomo pg_cacah_baris(asil: utuh) -> utuh
+    upomo pg_cacah_kolom(asil: utuh) -> utuh
+    upomo pg_jeneng_kolom(asil: utuh, kolom: utuh) -> tulisan
+    upomo pg_kothak(asil: utuh, baris: utuh, kolom: utuh) -> mbokmenawa<tulisan>
+    upomo pg_tutup_asil(asil: utuh) -> asil<utuh, tulisan>
+    upomo pg_wiwit_rerembugan(sambungan: utuh) -> asil<utuh, tulisan>
+    upomo pg_rampungake_rerembugan(sambungan: utuh) -> asil<utuh, tulisan>
+    upomo pg_batalake_rerembugan(sambungan: utuh) -> asil<utuh, tulisan>
+    upomo pg_migrasi(sambungan: utuh, nomer: utuh, jeneng: &tulisan, prentah: &tulisan) -> asil<utuh, tulisan>
+    # Kripto portabel: bita base64url tanpa padding, cithakan/HMAC
+    # heksa cilik, enkripsi AES-256-GCM wangun "jowo1...." nonce
+    # runtime. Ora ana ECB/CBC/IV pangguna.
+    upomo acak_bita(cacah: utuh) -> asil<tulisan, tulisan>
+    upomo base64url_saka_teks(teks: &tulisan) -> tulisan
+    upomo teks_saka_base64url(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo heksa_saka_teks(teks: &tulisan) -> tulisan
+    upomo teks_saka_heksa(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo heksa_saka_base64url(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo base64url_saka_heksa(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo berkas_dadi_base64url(jalur: &tulisan) -> asil<tulisan, tulisan>
+    upomo base64url_dadi_berkas(jalur: &tulisan, data: &tulisan) -> asil<utuh, tulisan>
+    upomo kripto_sha256(teks: &tulisan) -> tulisan
+    upomo kripto_sha512(teks: &tulisan) -> tulisan
+    upomo kripto_sha256_bita(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_sha512_bita(data: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_hmac_sha256(kunci: &tulisan, teks: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_hmac_sha256_bita(kunci: &tulisan, data: &tulisan) -> asil<tulisan, tulisan>
+    upomo padha_ajeg(a: &tulisan, b: &tulisan) -> bolean
+    upomo kripto_kunci_anyar() -> asil<tulisan, tulisan>
+    upomo kripto_enkripsi(kunci: &tulisan, teks: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_dekripsi(kunci: &tulisan, kotak: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_enkripsi_bita(kunci: &tulisan, data: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_dekripsi_bita(kunci: &tulisan, kotak: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_enkripsi_konteks(kunci: &tulisan, teks: &tulisan, konteks: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_dekripsi_konteks(kunci: &tulisan, kotak: &tulisan, konteks: &tulisan) -> asil<tulisan, tulisan>
+    upomo kripto_kunci_saka_sandi(sandi: &tulisan, uyah: &tulisan) -> asil<tulisan, tulisan>
+    # WebSocket klien ws (loopback wae) / wss (TLS kaverifikasi).
+    # websocket_klien_waca mbalekake "teks:...", "bita:<base64url>",
+    # utawa "tutup:<kode>".
+    upomo websocket_nyambung(url: &tulisan, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo websocket_klien_kirim_teks(tandha: utuh, teks: &tulisan) -> asil<utuh, tulisan>
+    upomo websocket_klien_kirim_bita(tandha: utuh, data: &tulisan) -> asil<utuh, tulisan>
+    upomo websocket_klien_waca(tandha: utuh, wates_ms: utuh) -> asil<tulisan, tulisan>
+    upomo websocket_klien_ping(tandha: utuh, data: &tulisan) -> asil<utuh, tulisan>
+    upomo websocket_klien_tutup(tandha: utuh, kode: utuh) -> asil<utuh, tulisan>
+    # Klien HTTP aman: https (http mung loopback), alihan ora
+    # ditututi, isi/sirah wangsulan ing *_pungkasan ulir iki.
+    upomo http_kirim(cara: &tulisan, url: &tulisan, sirah: &dhaptar<tulisan>, isi: &tulisan, jinis_isi: &tulisan) -> asil<utuh, tulisan>
+    # Njro klien HTTP bebarengan (v0.26.0): dienggo
+    # async.jowo, balene [kode_teks, isi, sirah gantian...]
+    # kanthi tenggat wutuh; parkir fd ing njero tugas.
+    upomo http_kirim_bebarengan_njero(cara: &tulisan, url: &tulisan, sirah: &dhaptar<tulisan>, isi: &tulisan, jinis_isi: &tulisan, wates_ms: utuh) -> asil<dhaptar<tulisan>, tulisan>
+    upomo http_isi_pungkasan() -> tulisan
+    upomo http_sirah_pungkasan(jeneng: &tulisan) -> tulisan
+    upomo http_form(pasangan: &dhaptar<tulisan>) -> asil<tulisan, tulisan>
+    # OAuth2 klien: Authorization Code+PKCE S256, Device Flow,
+    # Client Credentials, anyari/cabut, state/nonce, panemu, info
+    # panganggo. Ora ana verifikasi JWT/id_token. Asil token JSON
+    # apa anane, diwaca oauth2_isi/oauth2_isi_utuh, aja dicithak.
+    upomo oauth2_pkce_verifier_anyar() -> asil<tulisan, tulisan>
+    upomo oauth2_pkce_tantangan(verifier: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_kahanan_anyar() -> asil<tulisan, tulisan>
+    upomo oauth2_nonce_anyar() -> asil<tulisan, tulisan>
+    upomo oauth2_url_idin(titik_idin: &tulisan, klien_id: &tulisan, alih: &tulisan, ruang: &tulisan, kahanan: &tulisan, tantangan: &tulisan, nonce: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_urai_alih(url: &tulisan, kahanan_diarep: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_tukar_kode(titik_token: &tulisan, klien_id: &tulisan, rahasia: &tulisan, kode: &tulisan, alih: &tulisan, verifier: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_kredensial_klien(titik_token: &tulisan, klien_id: &tulisan, rahasia: &tulisan, ruang: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_piranti_wiwit(titik_piranti: &tulisan, klien_id: &tulisan, rahasia: &tulisan, ruang: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_piranti_takon(titik_token: &tulisan, klien_id: &tulisan, rahasia: &tulisan, kode_piranti: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_anyari(titik_token: &tulisan, klien_id: &tulisan, rahasia: &tulisan, tandha_anyari: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_cabut(titik_cabut: &tulisan, klien_id: &tulisan, rahasia: &tulisan, tandha: &tulisan, jinis_tandha: &tulisan) -> asil<utuh, tulisan>
+    upomo oauth2_info_panganggo(titik: &tulisan, tandha_akses: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_panemu(penerbit: &tulisan) -> asil<tulisan, tulisan>
+    upomo oauth2_isi(json: &tulisan, jeneng: &tulisan) -> tulisan
+    upomo oauth2_isi_utuh(json: &tulisan, jeneng: &tulisan) -> utuh
+
+    # Penyimpanan bersama + keamanan (v0.22.0): sesi/CSRF/cache/
+    # antrean kerja/wates/lockout/tandha sapisan/MFA ing SQLite
+    # WAL siji mesin utawa PostgreSQL akeh mesin. Koneksi malas
+    # saben worker penjaga pid; berkas sesi mung siji worker.
+    # Tanpa bersama cache/antrean/wates/lockout/tandha/MFA
+    # memori siji proses. Idle sesi 30 menit, absolut 12 jam,
+    # paling akeh 10 sesi saben sapa.
+    upomo bersama_sqlite(jalur: &tulisan) -> asil<utuh, tulisan>
+    upomo bersama_postgres(pool: utuh) -> asil<utuh, tulisan>
+    upomo tutup_panyimpen(db: &panyimpen) -> asil<utuh, tulisan>
+    upomo gawe_sesi_saka(p: &panjaluk, sapa: &tulisan) -> tulisan
+    upomo cabut_sesi_sapa(sapa: &tulisan) -> asil<utuh, tulisan>
+    upomo cabut_sesi_liyane(p: &panjaluk) -> asil<utuh, tulisan>
+    upomo simpen_cache(kunci: &tulisan, nilai: &tulisan, umur_detik: utuh) -> asil<utuh, tulisan>
+    upomo jupuk_cache(kunci: &tulisan) -> mbokmenawa<tulisan>
+    upomo busak_cache(kunci: &tulisan) -> asil<utuh, tulisan>
+    # Jupuk+busak cache atomik siji tumindak (v0.26.0):
+    # nilai sapisan ora bisa diwaca kaping pindho dening
+    # panjaluk bebarengan mawa kunci padha, kalebu saka
+    # worker liya ing panyimpen bersama.
+    upomo jupuk_busak_cache(kunci: &tulisan) -> mbokmenawa<tulisan>
+    # Cache memori proses eksplisit (v0.26.0): tansah ing
+    # memori proses iki (tabel hash 4096 mlebu, wates padha
+    # cache bersama), ora tau ditulis menyang basis data
+    # bersama sanajan bersama wis diatur. Kanggo metadata
+    # panas sing oleh digawe maneh (rute/model/konfig/
+    # cithakan framework); saben worker prefork nduwe
+    # salinane dhewe sing diwarisi nalika cabang. Fondasi
+    # ora ngerti kunci khusus framework apa wae.
+    upomo simpen_cache_proses(kunci: &tulisan, nilai: &tulisan, umur_detik: utuh) -> asil<utuh, tulisan>
+    upomo jupuk_cache_proses(kunci: &tulisan) -> mbokmenawa<tulisan>
+    upomo busak_cache_proses(kunci: &tulisan) -> asil<utuh, tulisan>
+    # Siaran WebSocket umum (v0.26.0): terusake pesen
+    # (paling gedhe 256 KiB) menyang kabeh sambungan
+    # WebSocket event sing urip ing proses iki; bali cacah
+    # sing kasil diantre. Ora disimpen lan ora tekan worker
+    # liya; sing butuh riwayat/polling nyimpen dhewe.
+    upomo siaran_websocket(pesen: &tulisan) -> asil<utuh, tulisan>
+    upomo antre_kerja(jinis: &tulisan, isi: &tulisan, tundha_detik: utuh) -> asil<utuh, tulisan>
+    upomo jupuk_kerja(jinis: &tulisan, sewa_detik: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>
+    # Njro jupuk kerja bebarengan (v0.26.0): parkir fiber
+    # ngenteni kerja siyap nganti wates_ms, dibangunake
+    # antre_kerja; Kasil([]) yen wates entek.
+    upomo jupuk_kerja_bebarengan_njero(jinis: &tulisan, sewa_detik: utuh, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>
+    upomo rampung_kerja(id: utuh) -> asil<utuh, tulisan>
+    upomo gagal_kerja(id: utuh, galat: &tulisan, tundha_detik: utuh) -> asil<utuh, tulisan>
+    upomo wates_oleh(kunci: &tulisan, maks: utuh, jendela_detik: utuh) -> bolean
+    upomo mlebu_dikunci(sapa: &tulisan, ip: &tulisan) -> utuh
+    upomo catet_gagal_mlebu(sapa: &tulisan, ip: &tulisan) -> utuh
+    upomo resiki_gagal_mlebu(sapa: &tulisan, ip: &tulisan) -> bolean
+    upomo totp_rahasia_anyar() -> asil<tulisan, tulisan>
+    upomo totp_kode_bener(rahasia: &tulisan, kode: &tulisan) -> bolean
+    upomo totp_priksa_sapisan(sapa: &tulisan, rahasia: &tulisan, kode: &tulisan) -> bolean
+    upomo totp_url(sapa: &tulisan, rahasia: &tulisan, penerbit: &tulisan) -> tulisan
+    upomo gawe_tandha_setel_sandi(sapa: &tulisan, umur_detik: utuh) -> asil<tulisan, tulisan>
+    upomo tebus_tandha_setel_sandi(tandha: &tulisan) -> mbokmenawa<tulisan>
+    upomo jinis_bageyan(p: &panjaluk, indeks: utuh) -> tulisan
+    upomo bageyan_cocog_jinis(p: &panjaluk, indeks: utuh, ekstensi_diidini: &dhaptar<tulisan>) -> bolean
+    # WebSocket event-driven: callback pesen nampa isi teks
+    # (biner dadi "bita:<base64url>"), callback tutup nampa
+    # kode tutup minangka teks. kirim_pesen menyang sambungan
+    # event diantre (kebak = salah), dudu mblokir.
+    upomo websocket_miwiti(klien: &sambungan, p: &panjaluk, nalika_pesen: upomo(sambungan, tulisan) -> kosong, nalika_tutup: upomo(sambungan, tulisan) -> kosong) -> bolean
+    upomo websocket_atur_jantung(ping_detik: utuh, wates_pong_detik: utuh) -> bolean
+    upomo websocket_atur_wates(meneng_detik: utuh, maks_pesen: utuh) -> bolean
+    # PostgreSQL lanjutan: wates prentah/sambung/umur pool,
+    # SQLSTATE pungkasan, prepared saben sambungan, migrasi
+    # lock timeout + tanpa rerembugan, takon nonblocking
+    # polling handle, rerembugan idempoten eksplisit.
+    upomo pg_atur_pool(pool: utuh, wates_prentah_ms: utuh, wates_sambung_ms: utuh, umur_maks_detik: utuh) -> asil<utuh, tulisan>
+    upomo pg_kode_galat_pungkasan(sambungan: utuh) -> tulisan
+    upomo pg_siapake(sambungan: utuh, jeneng: &tulisan, prentah: &tulisan) -> asil<utuh, tulisan>
+    upomo pg_takon_siyap(sambungan: utuh, jeneng: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo pg_lakokake_siyap(sambungan: utuh, jeneng: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo pg_migrasi_atur(wates_kunci_ms: utuh, tanpa_rerembugan: bolean) -> bolean
+    upomo pg_takon_miwiti(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<tulisan>) -> asil<utuh, tulisan>
+    upomo pg_takon_siyap_asil(tandha: utuh, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_rerembugan_idempoten(sambungan: utuh, nyoba_maks: utuh, gawean: upomo(utuh) -> bolean) -> asil<utuh, tulisan>
+    # Njro PostgreSQL bebarengan (v0.26.0): dienggo async.jowo;
+    # ngenteni soket parkir fd ing njero tugas, tenggat klien
+    # mbatalake prentah. wates_ms jupuk 0 = wates pool.
+    upomo pg_jupuk_sambungan_bebarengan_njero(pool: utuh, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_takon_bebarengan_njero(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_lakokake_bebarengan_njero(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_takon_siyap_bebarengan_njero(sambungan: utuh, jeneng: &tulisan, isian: &dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>
+    upomo pg_lakokake_siyap_bebarengan_njero(sambungan: utuh, jeneng: &tulisan, isian: &dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>
+    # Njro PostgreSQL bertipe bebarengan (v0.29.0): parkir
+    # fd padha pg_takon_bebarengan_njero, tenggat klien
+    # wates_ms 100..600000.
+    upomo pg_takon_typed_bebarengan_njero(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<json>, jinis_kolom: &dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<json>>, tulisan>
+    upomo pg_lakokake_typed_bebarengan_njero(sambungan: utuh, prentah: &tulisan, isian: &dhaptar<json>, wates_ms: utuh) -> asil<utuh, tulisan>
+
+# Varian bebarengan (async) v0.26.0: kolam watesan, klien
+# HTTP, SQLite, PostgreSQL, cache/sesi/antrean, sandi,
+# WebSocket klien. Diekspor maneh minangka layanan.<jeneng>;
+# rincian parkir fd vs FFI sinkron ing async.jowo lan
+# dokumentasi/28-async-inti.md.
+nganggo "async.jowo" dadi _
+
+# ===== Bind/kolom bertipe bebarengan (v0.29.0) =====
+# PostgreSQL parkir fiber ing soket libpq nalika ngenteni
+# asil (padha pg_takon_bebarengan), wates_ms 100..600000
+# tenggat klien sing mbatalake prentah yen entek.
+bebarengan upomo pg_takon_typed_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<json>, jinis_kolom: dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<json>>, tulisan>:
+    mbalekake _layanan.pg_takon_typed_bebarengan_njero(sambungan, &prentah, &isian, &jinis_kolom, wates_ms)
+
+bebarengan upomo pg_lakokake_typed_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<json>, wates_ms: utuh) -> asil<utuh, tulisan>:
+    mbalekake _layanan.pg_lakokake_typed_bebarengan_njero(sambungan, &prentah, &isian, wates_ms)
+
+# SQLite bebarengan ing kene JATUH SINKRON: query FFI SQLite
+# mlaku ing ulir executor lan mblokir sajrone query mlaku
+# (padha takon_sqlite_bebarengan ing async.jowo lan dalan
+# SQLite Laras saiki); wangun bebarengan mung nyamakake
+# panggilan, dudu parkir. Sing butuh wates giliran nganggo
+# Kolam/KolamSqlite layanan dhisik.
+bebarengan upomo takon_panyimpen_typed_bebarengan(db: tulisan, prentah: tulisan, isian: dhaptar<json>) -> asil<dhaptar<dhaptar<json>>, tulisan>:
+    mbalekake _layanan.takon_panyimpen_typed(&db, &prentah, &isian)
+
+bebarengan upomo lakokake_panyimpen_typed_bebarengan(db: tulisan, prentah: tulisan, isian: dhaptar<json>) -> asil<utuh, tulisan>:
+    mbalekake _layanan.lakokake_panyimpen_typed(&db, &prentah, &isian)

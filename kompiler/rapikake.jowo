@@ -1,0 +1,1118 @@
+# rapikake.jowo — formatter `jowo rapikake`, ditulis Jowo (Tahap 4D).
+# Padanan src/rapikake.rs kompiler Rust: layang kudu sah miturut
+# lexer + parser sing padha dhisik (jinising lan memori ora dipriksa,
+# kaya rustfmt), saben baris dibangun maneh saka tembung asline
+# persis mung spasine sing dibakukake, mlebu baris 4 spasi saben
+# tataran saka token indent/dedent lexer, komentar lan isi tulisan
+# persis, baris kosong diresiki lan siji mesthi ana sadurunge
+# upomo/wangun/pamilih/watak/nglakoni tataran ndhuwur. Sadurunge
+# asile dibalekake, asil kuwi di-lexer maneh lan kudu ngasilake
+# urutan token, tembung, lan komentar sing persis padha karo asline;
+# yen ora, galat njero lan ora ana sing ditulis. Idempoten.
+# Prentah mlaku nampa argumen sawise tembung 'rapikake' lan mbalekake
+# kode metu; galat dicithak menyang stderr persis bosok::cithak_galat
+# Rust (Bosok tanpa ater-ater, liyane nganggo 'jowo: ').
+
+nganggo "ast.jowo" dadi ast
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "lexer.jowo" dadi lexer
+nganggo "parser.jowo" dadi parser
+nganggo "unicode.jowo" dadi unicode
+nganggo sistem
+
+# Asil urai siji layang: galat "" yen sah, token lan AST arena yen
+# sah. Dipakai rapikake lan peling (peling.jowo ngimpor berkas iki).
+wangun Urai:
+    galat: tulisan
+    token: dhaptar<ast.Token>
+    node: dhaptar<ast.Node>
+    oyod: utuh
+
+# Pindhai baris mentah: mlebu baris asli (tab = 4), tembung persis
+# saben baris, lan komentar (teks "" yen ora ana, kolom wiwit 1).
+wangun Mentah:
+    mlebu: dhaptar<utuh>
+    tembung: dhaptar<dhaptar<tulisan>>
+    komentar: dhaptar<tulisan>
+    komentar_kolom: dhaptar<utuh>
+
+# Tandha saben token ing siji baris kanggo aturan spasi.
+wangun Tandha:
+    umum_buka: dhaptar<bolean>
+    umum_tutup: dhaptar<bolean>
+    umum_padha: dhaptar<bolean>
+    unary: dhaptar<bolean>
+    wangun_literal: dhaptar<bolean>
+    cekelan: dhaptar<bolean>
+
+# Pindhai jinising spekulatif kanggo mutusake '<' generik utawa
+# tandha bandhing, wujude ngetutake parse_tipe parser.
+wangun PindhaiJinising:
+    posisi: utuh
+    buka: dhaptar<utuh>
+    tutup: dhaptar<utuh>
+    padha: dhaptar<utuh>
+    jero: utuh
+
+# Cithak galat menyang stderr persis cithak_galat Rust.
+upomo cetak_galat(galat: &tulisan):
+    yen diagnostik.wis_bosok(galat):
+        nulis_galat(salinan(*galat))
+    liyane:
+        nulis_galat("jowo: " + salinan(*galat))
+
+upomo jeneng_pungkasan(d: &tulisan) -> tulisan:
+    iki i = dawa(d) - 1
+    nalika i >= 0:
+        yen aksara(d, i) == 47 utawa aksara(d, i) == 92:
+            mbalekake potong_tulisan(d, i + 1, dawa(d))
+        i = i - 1
+    mbalekake salinan(*d)
+
+upomo ekstensi_dalan(d: &tulisan) -> tulisan:
+    iki jeneng = jeneng_pungkasan(d)
+    iki i = dawa(jeneng) - 1
+    nalika i > 0:
+        yen aksara(jeneng, i) == 46:
+            mbalekake potong_tulisan(&jeneng, i + 1, dawa(jeneng))
+        i = i - 1
+    mbalekake ""
+
+upomo galat_layang_lawas(dalan: &tulisan) -> tulisan:
+    mbalekake "galat: '" + salinan(*dalan) + "' iku layang .jawa lawas (Jawascript nganti v0.25.0); Jowo mung maca layang .jowo. Migrasikake dhisik nganggo piranti/migrasi-jowo.py <wadhah utawa layang> (ora nimpa berkas sing wis ana), banjur lakokake sing .jowo"
+
+# Buwang ater-ater yen ana.
+upomo buwang_ater(teks: &tulisan, ater: &tulisan) -> tulisan:
+    yen wiwitan(teks, *ater):
+        mbalekake potong_tulisan(teks, dawa(ater), dawa(teks))
+    mbalekake salinan(*teks)
+
+# Sebab galat runtime Jowo dadi pesen io Rust (strerror + nomer),
+# supaya pesen waca/nulis padha karo kompiler Rust ing Linux.
+upomo peta_sebab(sebab: &tulisan) -> tulisan:
+    yen *sebab == "berkas ora ana":
+        mbalekake "No such file or directory (os error 2)"
+    yen *sebab == "ora oleh (izin ditolak)":
+        mbalekake "Permission denied (os error 13)"
+    yen *sebab == "iku wadhah, dudu berkas":
+        mbalekake "Is a directory (os error 21)"
+    yen *sebab == "bageyan dalane dudu wadhah":
+        mbalekake "Not a directory (os error 20)"
+    yen *sebab == "dalane kedawan":
+        mbalekake "File name too long (os error 36)"
+    yen *sebab == "pranala simbolis muter":
+        mbalekake "Too many levels of symbolic links (os error 40)"
+    mbalekake salinan(*sebab)
+
+# Indeks bita pisanan sing rusak UTF-8, -1 yen sah (valid_up_to).
+upomo utf8_rusak_ing(bita: &dhaptar<utuh>) -> utuh:
+    iki i = 0
+    nalika i < dawa(bita):
+        iki b0 = bita[i]
+        yen b0 < 128:
+            i = i + 1
+        liyane:
+            yen b0 >= 194 lan b0 <= 223:
+                yen i + 1 >= dawa(bita) utawa bita[i + 1] < 128 utawa bita[i + 1] > 191:
+                    mbalekake i
+                i = i + 2
+            liyane:
+                yen b0 >= 224 lan b0 <= 239:
+                    yen i + 2 >= dawa(bita):
+                        mbalekake i
+                    iki b1 = bita[i + 1]
+                    iki b2 = bita[i + 2]
+                    yen b1 < 128 utawa b1 > 191 utawa b2 < 128 utawa b2 > 191:
+                        mbalekake i
+                    yen b0 == 224 lan b1 < 160:
+                        mbalekake i
+                    yen b0 == 237 lan b1 > 159:
+                        mbalekake i
+                    i = i + 3
+                liyane:
+                    yen b0 >= 240 lan b0 <= 244:
+                        yen i + 3 >= dawa(bita):
+                            mbalekake i
+                        iki b1 = bita[i + 1]
+                        iki b2 = bita[i + 2]
+                        iki b3 = bita[i + 3]
+                        yen b1 < 128 utawa b1 > 191 utawa b2 < 128 utawa b2 > 191 utawa b3 < 128 utawa b3 > 191:
+                            mbalekake i
+                        yen b0 == 240 lan b1 < 144:
+                            mbalekake i
+                        yen b0 == 244 lan b1 > 143:
+                            mbalekake i
+                        i = i + 4
+                    liyane:
+                        mbalekake i
+    mbalekake -1
+
+# Waca siji layang .jowo nganggo wates lan pesen sing padha karo
+# pemuat modul, tanpa ngetutake impor.
+upomo waca_layang(dalan: &tulisan) -> asil<tulisan, tulisan>:
+    iki ekstensi = ekstensi_dalan(dalan)
+    yen ekstensi == "jawa":
+        mbalekake Kliru(galat_layang_lawas(dalan))
+    yen ekstensi != "jowo":
+        mbalekake Kliru("galat: '" + salinan(*dalan) + "' dudu layang .jowo")
+    iki ukuran = 0
+    cocogake ukuran_berkas(salinan(*dalan)):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            yen ngandhut(e, "iku wadhah") utawa ngandhut(e, "dudu berkas biyasa"):
+                mbalekake Kliru("'" + salinan(*dalan) + "' dudu layang biyasa")
+            iki sebab = buwang_ater(&e, "ukuran_berkas '")
+            sebab = buwang_ater(&sebab, salinan(*dalan) + "': ")
+            mbalekake Kliru("ora bisa maca '" + salinan(*dalan) + "': " + peta_sebab(&sebab))
+    yen ukuran > 8388608:
+        mbalekake Kliru("galat: layang '" + salinan(*dalan) + "' kegedhen (" + dadi_tulisan(ukuran) + " bita, watese 8388608 bita); pecahen dadi modul sing luwih cilik")
+    iki bita: dhaptar<utuh> = []
+    cocogake waca_bita(salinan(*dalan)):
+        Kasil(b):
+            bita = b
+        Kliru(e):
+            iki sebab = buwang_ater(&e, "waca_bita '")
+            sebab = buwang_ater(&sebab, salinan(*dalan) + "': ")
+            mbalekake Kliru("ora bisa maca '" + salinan(*dalan) + "': " + peta_sebab(&sebab))
+    yen dawa(bita) > 8388608:
+        mbalekake Kliru("galat: layang '" + salinan(*dalan) + "' kegedhen (" + dadi_tulisan(dawa(bita)) + " bita, watese 8388608 bita)")
+    iki rusak = utf8_rusak_ing(&bita)
+    yen rusak >= 0:
+        mbalekake Kliru("galat: '" + salinan(*dalan) + "' dudu tulisan UTF-8 sing sah (bita pisanan sing rusak ing " + dadi_tulisan(rusak) + "); simpenen maneh minangka UTF-8")
+    mbalekake Kasil(waca_berkas(salinan(*dalan)))
+
+# Waca program saka stdin wutuh liwat primitif sistem (UTF-8
+# ketat); wates layang 8 MiB dipriksa ing kene kaya Rust.
+upomo waca_stdin() -> asil<tulisan, tulisan>:
+    cocogake sistem.waca_stdin_kabeh():
+        Kasil(isi):
+            yen dawa(isi) > 8388608:
+                mbalekake Kliru("galat: program saka stdin kegedhen (" + dadi_tulisan(dawa(isi)) + " bita, watese 8388608 bita)")
+            mbalekake Kasil(isi)
+        Kliru(e):
+            yen ngandhut(e, "UTF-8"):
+                mbalekake Kliru("program saka stdin dudu tulisan UTF-8 sing sah")
+            mbalekake Kliru("ora bisa maca program saka stdin: " + e)
+    mbalekake Kliru("ora bisa maca program saka stdin")
+
+# Lexer + parser sing padha karo kompiler, galate mawa label layang
+# lan wangun panolakan Bosok sintaks sing padha.
+upomo urai(sumber: &tulisan, label: &tulisan) -> Urai:
+    iki asil_lexer = lexer.tokenisasi(salinan(*sumber))
+    yen asil_lexer.galat != "":
+        iki wutuh = salinan(*label) + ":" + asil_lexer.galat
+        mbalekake Urai { galat: diagnostik.bosok("sintaks", &wutuh), token: [], node: [], oyod: -1 }
+    iki baris_sumber = asil_lexer.baris
+    yen dawa(sumber) >= 3 lan aksara(sumber, 0) == 239 lan aksara(sumber, 1) == 187 lan aksara(sumber, 2) == 191:
+        baris_sumber = diagnostik.pecah_baris(sumber)
+    iki asil_parser = parser.parse_program(asil_lexer.token, baris_sumber)
+    yen asil_parser.galat != "":
+        iki wutuh = salinan(*label) + ":" + asil_parser.galat
+        mbalekake Urai { galat: diagnostik.bosok("sintaks", &wutuh), token: [], node: [], oyod: -1 }
+    mbalekake Urai { galat: "", token: asil_lexer.token, node: asil_parser.node, oyod: asil_parser.oyod }
+
+# --- Pindhai baris mentah: tembung persis + komentar ---
+
+# Pindhai mentah bita-bita ing sumber wutuh, tanpa dhaptar kode
+# saben aksara lan tanpa nyalin saben baris. Asile persis pindhai
+# lawas: mlebu baris (tab = 4), tembung persis saben baris
+# (tulisan, angka, jeneng, operator loro/siji), lan komentar
+# kanthi kolom aksara. Tabel Unicode mung digawe yen ana jeneng
+# non-ASCII; ASCII dipriksa langsung saka bitane.
+upomo pindhai(sumber: &tulisan) -> Mentah:
+    iki teks = sumber
+    iki wiwit_baris = 0
+    yen dawa(teks) >= 3 lan aksara(teks, 0) == 239 lan aksara(teks, 1) == 187 lan aksara(teks, 2) == 191:
+        wiwit_baris = 3
+    iki tabel = unicode.TabelAksara { alfabetik: [], numerik: [] }
+    iki tabel_digawe = salah
+    iki mentah = Mentah { mlebu: [], tembung: [], komentar: [], komentar_kolom: [] }
+    nalika wiwit_baris < dawa(teks):
+        iki pungkasan_baris = wiwit_baris
+        nalika pungkasan_baris < dawa(teks) lan aksara(teks, pungkasan_baris) != 10:
+            pungkasan_baris = pungkasan_baris + 1
+        iki isi_pungkasan = pungkasan_baris
+        yen isi_pungkasan > wiwit_baris lan pungkasan_baris < dawa(teks) lan aksara(teks, isi_pungkasan - 1) == 13:
+            isi_pungkasan = isi_pungkasan - 1
+        iki i = wiwit_baris
+        iki mlebu = 0
+        nalika i < isi_pungkasan lan (aksara(teks, i) == 32 utawa aksara(teks, i) == 9):
+            yen aksara(teks, i) == 9:
+                mlebu = mlebu + 4
+            liyane:
+                mlebu = mlebu + 1
+            i = i + 1
+        iki aksara_i = i - wiwit_baris
+        iki tembung: dhaptar<tulisan> = []
+        iki komentar = ""
+        iki komentar_kolom = 0
+        iki rampung = salah
+        nalika ora rampung lan i < isi_pungkasan:
+            iki c = aksara(teks, i)
+            yen c == 32 utawa c == 9:
+                i = i + 1
+                aksara_i = aksara_i + 1
+            liyane:
+                yen c == 35:
+                    iki teks_komentar = potong_tulisan(teks, i, isi_pungkasan)
+                    komentar = lexer.potong_spasi_pungkasan(&teks_komentar)
+                    komentar_kolom = aksara_i + 1
+                    rampung = bener
+                liyane:
+                    iki wiwit = i
+                    yen c == 34:
+                        i = i + 1
+                        aksara_i = aksara_i + 1
+                        iki katutup = salah
+                        nalika ora katutup lan i < isi_pungkasan:
+                            iki b = aksara(teks, i)
+                            yen b == 92 lan i + 1 < isi_pungkasan:
+                                i = i + 2
+                                aksara_i = aksara_i + 2
+                                nalika i < isi_pungkasan lan aksara(teks, i) >= 128 lan aksara(teks, i) < 192:
+                                    i = i + 1
+                            liyane:
+                                yen b == 34:
+                                    i = i + 1
+                                    aksara_i = aksara_i + 1
+                                    katutup = bener
+                                liyane:
+                                    yen b < 128 utawa b >= 192:
+                                        aksara_i = aksara_i + 1
+                                    i = i + 1
+                    liyane:
+                        yen c >= 48 lan c <= 57:
+                            iki ana_titik = salah
+                            iki isih = bener
+                            nalika isih lan i < isi_pungkasan lan ((aksara(teks, i) >= 48 lan aksara(teks, i) <= 57) utawa (aksara(teks, i) == 46 lan ora ana_titik)):
+                                yen aksara(teks, i) == 46:
+                                    yen i + 1 < isi_pungkasan lan aksara(teks, i + 1) >= 48 lan aksara(teks, i + 1) <= 57:
+                                        ana_titik = bener
+                                        i = i + 1
+                                        aksara_i = aksara_i + 1
+                                    liyane:
+                                        isih = salah
+                                liyane:
+                                    i = i + 1
+                                    aksara_i = aksara_i + 1
+                        liyane:
+                            yen c == 39 lan i + 1 < isi_pungkasan lan (aksara(teks, i + 1) == 95 utawa (aksara(teks, i + 1) >= 65 lan aksara(teks, i + 1) <= 90) utawa (aksara(teks, i + 1) >= 97 lan aksara(teks, i + 1) <= 122)):
+                                # Tembung lifetime 'a: siji token lexer.
+                                i = i + 1
+                                aksara_i = aksara_i + 1
+                                nalika i < isi_pungkasan lan (aksara(teks, i) == 95 utawa (aksara(teks, i) >= 65 lan aksara(teks, i) <= 90) utawa (aksara(teks, i) >= 97 lan aksara(teks, i) <= 122) utawa (aksara(teks, i) >= 48 lan aksara(teks, i) <= 57)):
+                                    i = i + 1
+                                    aksara_i = aksara_i + 1
+                            liyane:
+                                iki wiwit_jeneng = c == 95 utawa (c >= 65 lan c <= 90) utawa (c >= 97 lan c <= 122)
+                                yen c >= 128:
+                                    yen ora tabel_digawe:
+                                        tabel = unicode.gawe_tabel()
+                                        tabel_digawe = bener
+                                    iki (kode, dawa_bita) = diagnostik.dekode(teks, i)
+                                    wiwit_jeneng = unicode.alfabetik(&tabel, kode)
+                                yen wiwit_jeneng:
+                                    iki isih_jeneng = bener
+                                    nalika isih_jeneng lan i < isi_pungkasan:
+                                        iki b = aksara(teks, i)
+                                        yen b < 128:
+                                            yen b == 95 utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57):
+                                                i = i + 1
+                                                aksara_i = aksara_i + 1
+                                            liyane:
+                                                isih_jeneng = salah
+                                        liyane:
+                                            yen ora tabel_digawe:
+                                                tabel = unicode.gawe_tabel()
+                                                tabel_digawe = bener
+                                            iki (kode2, dawa_bita2) = diagnostik.dekode(teks, i)
+                                            yen unicode.alfanumerik(&tabel, kode2):
+                                                i = i + dawa_bita2
+                                                aksara_i = aksara_i + 1
+                                            liyane:
+                                                isih_jeneng = salah
+                                liyane:
+                                    iki loro = salah
+                                    yen i + 1 < isi_pungkasan:
+                                        iki sabanjure = aksara(teks, i + 1)
+                                        yen (c == 61 lan sabanjure == 61) utawa (c == 33 lan sabanjure == 61) utawa (c == 60 lan sabanjure == 61) utawa (c == 62 lan sabanjure == 61) utawa (c == 45 lan sabanjure == 62):
+                                            loro = bener
+                                    yen loro:
+                                        i = i + 2
+                                        aksara_i = aksara_i + 2
+                                    liyane:
+                                        yen c < 128:
+                                            i = i + 1
+                                        liyane:
+                                            iki (kode3, dawa_bita3) = diagnostik.dekode(teks, i)
+                                            i = i + dawa_bita3
+                                        aksara_i = aksara_i + 1
+                    tambah(tembung, potong_tulisan(teks, wiwit, i))
+        tambah(mentah.mlebu, mlebu)
+        tambah(mentah.tembung, tembung)
+        tambah(mentah.komentar, komentar)
+        tambah(mentah.komentar_kolom, komentar_kolom)
+        wiwit_baris = pungkasan_baris + 1
+    mbalekake mentah
+
+# Kabeh komentar (baris, kolom, teks) kanggo peling TODO/FIXME.
+# Pindhai bita-bita mung kanggo komentar, tanpa mbangun tembung
+# saben baris kaya pindhai wutuh. Tulisan diliwati, dadi '#' ing
+# njero tulisan dudu komentar; kahanan tulisan reset saben baris
+# persis pindhai. Kolom iku kolom aksara wiwit 1, BOM ora dietung.
+upomo komentar_sumber(sumber: &tulisan) -> (dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    iki baris: dhaptar<utuh> = []
+    iki kolom: dhaptar<utuh> = []
+    iki teks: dhaptar<tulisan> = []
+    iki wiwit_baris = 0
+    yen dawa(sumber) >= 3 lan aksara(sumber, 0) == 239 lan aksara(sumber, 1) == 187 lan aksara(sumber, 2) == 191:
+        wiwit_baris = 3
+    iki no_baris = 1
+    nalika wiwit_baris < dawa(sumber):
+        iki pungkasan_baris = wiwit_baris
+        nalika pungkasan_baris < dawa(sumber) lan aksara(sumber, pungkasan_baris) != 10:
+            pungkasan_baris = pungkasan_baris + 1
+        iki isi_pungkasan = pungkasan_baris
+        yen isi_pungkasan > wiwit_baris lan pungkasan_baris < dawa(sumber) lan aksara(sumber, isi_pungkasan - 1) == 13:
+            isi_pungkasan = isi_pungkasan - 1
+        iki i = wiwit_baris
+        iki aksara_i = 0
+        iki ing_tulisan = salah
+        iki rampung = salah
+        nalika ora rampung lan i < isi_pungkasan:
+            iki b = aksara(sumber, i)
+            yen ing_tulisan:
+                yen b == 92 lan i + 1 < isi_pungkasan:
+                    i = i + 2
+                    aksara_i = aksara_i + 2
+                    nalika i < isi_pungkasan lan aksara(sumber, i) >= 128 lan aksara(sumber, i) < 192:
+                        i = i + 1
+                liyane:
+                    yen b == 34:
+                        ing_tulisan = salah
+                    yen b < 128 utawa b >= 192:
+                        aksara_i = aksara_i + 1
+                    i = i + 1
+            liyane:
+                yen b == 34:
+                    ing_tulisan = bener
+                    i = i + 1
+                    aksara_i = aksara_i + 1
+                liyane:
+                    yen b == 35:
+                        iki teks_komentar = potong_tulisan(sumber, i, isi_pungkasan)
+                        iki resik = lexer.potong_spasi_pungkasan(&teks_komentar)
+                        yen resik != "":
+                            tambah(baris, no_baris)
+                            tambah(kolom, aksara_i + 1)
+                            tambah(teks, resik)
+                        rampung = bener
+                    liyane:
+                        yen b < 128 utawa b >= 192:
+                            aksara_i = aksara_i + 1
+                        i = i + 1
+        wiwit_baris = pungkasan_baris + 1
+        no_baris = no_baris + 1
+    mbalekake (baris, kolom, teks)
+
+# --- Spasi saben baris ---
+
+upomo gawe_tandha(cacah: utuh) -> Tandha:
+    iki t = Tandha { umum_buka: [], umum_tutup: [], umum_padha: [], unary: [], wangun_literal: [], cekelan: [] }
+    kanggo i ing 1 nganti cacah:
+        tambah(t.umum_buka, salah)
+        tambah(t.umum_tutup, salah)
+        tambah(t.umum_padha, salah)
+        tambah(t.unary, salah)
+        tambah(t.wangun_literal, salah)
+        tambah(t.cekelan, salah)
+    mbalekake t
+
+# Token sing mungkasi nilai, dadi sing sabanjure '-'/'*' iku
+# operator loro lan '(' / '[' iku panggilan/indeks.
+upomo pungkasan_nilai(token: &dhaptar<ast.Token>, tandha: &Tandha, i: utuh) -> bolean:
+    yen tandha.umum_tutup[i]:
+        mbalekake bener
+    iki jenis = token[i].jenis
+    mbalekake jenis == "ident" utawa jenis == "utuh" utawa jenis == "pecahan" utawa jenis == "teks" utawa jenis == "bener" utawa jenis == "salah" utawa jenis == "kurung-tutup" utawa jenis == "siku-tutup" utawa jenis == "kurawal-tutup" utawa jenis == "pitakon"
+
+upomo operator_loro(token: &dhaptar<ast.Token>, tandha: &Tandha, i: utuh) -> bolean:
+    yen tandha.unary[i] utawa tandha.umum_buka[i] utawa tandha.umum_tutup[i] utawa tandha.umum_padha[i]:
+        mbalekake salah
+    iki jenis = token[i].jenis
+    mbalekake jenis == "tambah" utawa jenis == "kurang" utawa jenis == "kali" utawa jenis == "bagi" utawa jenis == "sisa" utawa jenis == "sama" utawa jenis == "beda" utawa jenis == "cilik" utawa jenis == "gedhe" utawa jenis == "cilik-sama" utawa jenis == "gedhe-sama" utawa jenis == "tetep" utawa jenis == "panah" utawa jenis == "lan" utawa jenis == "utawa"
+
+upomo pj_kini(token: &dhaptar<ast.Token>, p: &PindhaiJinising) -> tulisan:
+    yen p.posisi < dawa(token):
+        mbalekake salinan(token[p.posisi].jenis)
+    mbalekake ""
+
+upomo pj_sabanjure(token: &dhaptar<ast.Token>, p: &PindhaiJinising) -> tulisan:
+    yen p.posisi + 1 < dawa(token):
+        mbalekake salinan(token[p.posisi + 1].jenis)
+    mbalekake ""
+
+upomo pj_cocok(token: &dhaptar<ast.Token>, p: &owah PindhaiJinising, jenis: &tulisan) -> bolean:
+    yen pj_kini(token, p) == *jenis:
+        p.posisi = p.posisi + 1
+        mbalekake bener
+    mbalekake salah
+
+# <...> wutuh; mbalekake panggonan '>'-ne utawa -1.
+upomo pj_umum(token: &dhaptar<ast.Token>, p: &owah PindhaiJinising) -> utuh:
+    yen ora pj_cocok(token, p, "cilik"):
+        mbalekake -1
+    tambah(p.buka, p.posisi - 1)
+    iki rampung = salah
+    nalika ora rampung:
+        yen ora pj_isian(token, p):
+            mbalekake -1
+        yen ora pj_cocok(token, p, "koma"):
+            rampung = bener
+    iki tutup = p.posisi
+    yen ora pj_cocok(token, p, "gedhe"):
+        mbalekake -1
+    tambah(p.tutup, tutup)
+    mbalekake tutup
+
+upomo pj_isian(token: &dhaptar<ast.Token>, p: &owah PindhaiJinising) -> bolean:
+    yen pj_kini(token, p) == "lifetime":
+        p.posisi = p.posisi + 1
+        yen pj_cocok(token, p, "titik-dua"):
+            yen ora pj_jinising(token, p):
+                mbalekake salah
+            nalika pj_cocok(token, p, "lan"):
+                yen ora pj_jinising(token, p):
+                    mbalekake salah
+        mbalekake bener
+    yen pj_kini(token, p) == "ident":
+        yen pj_sabanjure(token, p) == "titik-dua":
+            p.posisi = p.posisi + 2
+            yen ora pj_jinising(token, p):
+                mbalekake salah
+            nalika pj_cocok(token, p, "lan"):
+                yen ora pj_jinising(token, p):
+                    mbalekake salah
+            mbalekake bener
+        yen pj_sabanjure(token, p) == "tetep":
+            tambah(p.padha, p.posisi + 1)
+            p.posisi = p.posisi + 2
+            mbalekake pj_jinising(token, p)
+    mbalekake pj_jinising(token, p)
+
+upomo pj_jinising(token: &dhaptar<ast.Token>, p: &owah PindhaiJinising) -> bolean:
+    yen p.jero >= 128:
+        mbalekake salah
+    p.jero = p.jero + 1
+    iki asil = pj_jinising_isi(token, p)
+    p.jero = p.jero - 1
+    mbalekake asil
+
+upomo pj_jinising_isi(token: &dhaptar<ast.Token>, p: &owah PindhaiJinising) -> bolean:
+    yen pj_cocok(token, p, "dan"):
+        iki _lifetime = pj_cocok(token, p, "lifetime")
+        iki _owah = pj_cocok(token, p, "owah")
+    yen pj_kini(token, p) == "lifetime":
+        p.posisi = p.posisi + 1
+        mbalekake bener
+    iki kini = pj_kini(token, p)
+    yen kini == "upomo":
+        p.posisi = p.posisi + 1
+        yen ora pj_cocok(token, p, "kurung-buka"):
+            mbalekake salah
+        yen pj_kini(token, p) != "kurung-tutup":
+            iki rampung = salah
+            nalika ora rampung:
+                yen ora pj_jinising(token, p):
+                    mbalekake salah
+                yen ora pj_cocok(token, p, "koma"):
+                    rampung = bener
+        yen ora pj_cocok(token, p, "kurung-tutup"):
+            mbalekake salah
+        yen pj_cocok(token, p, "panah"):
+            mbalekake pj_jinising(token, p)
+        mbalekake bener
+    yen kini == "kurung-buka":
+        p.posisi = p.posisi + 1
+        yen ora pj_cocok(token, p, "kurung-tutup"):
+            iki rampung = salah
+            nalika ora rampung:
+                yen ora pj_jinising(token, p):
+                    mbalekake salah
+                yen ora pj_cocok(token, p, "koma"):
+                    rampung = bener
+                liyane:
+                    yen pj_kini(token, p) == "kurung-tutup":
+                        rampung = bener
+            yen ora pj_cocok(token, p, "kurung-tutup"):
+                mbalekake salah
+        mbalekake bener
+    yen kini == "ident":
+        p.posisi = p.posisi + 1
+        nalika pj_kini(token, p) == "titik" lan pj_sabanjure(token, p) == "ident":
+            p.posisi = p.posisi + 2
+        yen pj_kini(token, p) == "cilik":
+            yen pj_umum(token, p) < 0:
+                mbalekake salah
+            yen pj_kini(token, p) == "titik" lan pj_sabanjure(token, p) == "ident":
+                p.posisi = p.posisi + 2
+        mbalekake bener
+    mbalekake salah
+
+# Tandhani kabeh generik ing siji baris: '<' mung dicoba sawise
+# jeneng, isine kudu dhaptar jinising/wates sing sah, lan sawise '>'
+# kudu token sing pancen oleh ngetutake generik.
+upomo tandhani_umum(token: &dhaptar<ast.Token>, tandha: &owah Tandha):
+    kanggo i ing 0 nganti dawa(token) - 1:
+        yen token[i].jenis == "cilik" lan ora tandha.umum_buka[i] lan i > 0 lan token[i - 1].jenis == "ident":
+            iki p = PindhaiJinising { posisi: i, buka: [], tutup: [], padha: [], jero: 0 }
+            iki tutup = pj_umum(token, &owah p)
+            yen tutup >= 0:
+                iki sah = salah
+                yen tutup + 1 >= dawa(token):
+                    sah = bener
+                liyane:
+                    iki sabanjure = token[tutup + 1].jenis
+                    yen sabanjure == "kurung-buka" utawa sabanjure == "kurawal-buka" utawa sabanjure == "titik" utawa sabanjure == "koma" utawa sabanjure == "kurung-tutup" utawa sabanjure == "siku-tutup" utawa sabanjure == "kurawal-tutup" utawa sabanjure == "titik-dua" utawa sabanjure == "tetep" utawa sabanjure == "panah" utawa sabanjure == "lan" utawa sabanjure == "kanggo" utawa sabanjure == "gedhe":
+                        sah = bener
+                    liyane:
+                        yen sabanjure == "ident" lan token[tutup + 1].teks == "turunan":
+                            sah = bener
+                        liyane:
+                            yen sabanjure == "ident" lan token[tutup + 1].teks == "lawas":
+                                sah = token[0].jenis == "upomo"
+                            liyane:
+                                yen sabanjure == "ident":
+                                    sah = i == 1 lan token[0].jenis == "ident" lan token[0].teks == "nglakoni"
+                yen sah:
+                    kanggo x ing p.buka:
+                        tandha.umum_buka[x] = bener
+                    kanggo x ing p.tutup:
+                        tandha.umum_tutup[x] = bener
+                    kanggo x ing p.padha:
+                        tandha.umum_padha[x] = bener
+
+# Apa kudu siji spasi ing antarane token i - 1 lan i?
+upomo butuh_spasi(token: &dhaptar<ast.Token>, tandha: &Tandha, i: utuh) -> bolean:
+    iki p = token[i - 1].jenis
+    iki c = token[i].jenis
+    yen tandha.umum_buka[i] utawa tandha.umum_buka[i - 1] utawa tandha.umum_tutup[i] utawa tandha.umum_padha[i - 1] utawa tandha.umum_padha[i]:
+        mbalekake salah
+    yen c == "koma" utawa c == "kurung-tutup" utawa c == "siku-tutup" utawa c == "pitakon" utawa c == "titik" utawa c == "titik-dua" utawa c == "seru":
+        mbalekake salah
+    yen c == "kurawal-tutup":
+        mbalekake tandha.wangun_literal[i] lan p != "kurawal-buka"
+    yen p == "titik" utawa p == "kurung-buka" utawa p == "siku-buka" utawa p == "seru":
+        mbalekake salah
+    yen p == "kurawal-buka":
+        mbalekake tandha.wangun_literal[i - 1]
+    yen tandha.unary[i - 1]:
+        mbalekake salah
+    yen p == "koma" utawa p == "titik-dua":
+        mbalekake bener
+    yen operator_loro(token, tandha, i - 1) utawa operator_loro(token, tandha, i):
+        mbalekake bener
+    yen c == "kurung-buka":
+        yen tandha.cekelan[i]:
+            mbalekake bener
+        mbalekake p != "upomo" lan ora pungkasan_nilai(token, tandha, i - 1)
+    yen c == "siku-buka":
+        mbalekake ora pungkasan_nilai(token, tandha, i - 1)
+    mbalekake bener
+
+upomo rapikake_baris(token: &dhaptar<ast.Token>, tembung: &dhaptar<tulisan>) -> tulisan:
+    iki tandha = gawe_tandha(dawa(token))
+    tandhani_umum(token, &owah tandha)
+    kanggo i ing 0 nganti dawa(token) - 1:
+        yen token[i].jenis == "dan":
+            tandha.unary[i] = bener
+        liyane:
+            yen token[i].jenis == "kurang" utawa token[i].jenis == "kali":
+                tandha.unary[i] = i == 0 utawa ora pungkasan_nilai(token, &tandha, i - 1)
+    # Literal wangun mung sawise jeneng utawa generik; liyane peta.
+    iki tumpukan: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(token) - 1:
+        yen token[i].jenis == "kurawal-buka":
+            tandha.wangun_literal[i] = i > 0 lan (token[i - 1].jenis == "ident" utawa tandha.umum_tutup[i - 1])
+            tambah(tumpukan, i)
+        liyane:
+            yen token[i].jenis == "kurawal-tutup" lan dawa(tumpukan) > 0:
+                iki buka = tumpukan[dawa(tumpukan) - 1]
+                iki anyar: dhaptar<utuh> = []
+                kanggo k ing 0 nganti dawa(tumpukan) - 2:
+                    tambah(anyar, tumpukan[k])
+                tumpukan = anyar
+                tandha.wangun_literal[i] = tandha.wangun_literal[buka]
+    # Cekelan nyekel(...): kurung parameter sawise kurung
+    # tangkapan diwenehi spasi, upomo nyekel(&x) () -> T.
+    kanggo i ing 0 nganti dawa(token) - 3:
+        yen token[i].jenis == "upomo" lan token[i + 1].jenis == "ident" lan token[i + 1].teks == "nyekel" lan token[i + 2].jenis == "kurung-buka":
+            iki jero_nyekel = 0
+            iki tutup_nyekel = -1
+            kanggo j ing i + 2 nganti dawa(token) - 1:
+                yen token[j].jenis == "kurung-buka":
+                    jero_nyekel = jero_nyekel + 1
+                liyane:
+                    yen token[j].jenis == "kurung-tutup":
+                        jero_nyekel = jero_nyekel - 1
+                        yen jero_nyekel == 0 lan tutup_nyekel < 0:
+                            tutup_nyekel = j
+            yen tutup_nyekel >= 0 lan tutup_nyekel + 1 < dawa(token) lan token[tutup_nyekel + 1].jenis == "kurung-buka":
+                tandha.cekelan[tutup_nyekel + 1] = bener
+    # Cekelan: parameter-e wajib mawa jinising, dadi ana ':' ing njero
+    # kurunge; sing tanpa parameter dibedakake saka buntut-e.
+    kanggo i ing 0 nganti dawa(token) - 2:
+        yen token[i].jenis == "upomo" lan token[i + 1].jenis == "kurung-buka":
+            iki jero = 0
+            iki tutup = -1
+            kanggo j ing i + 1 nganti dawa(token) - 1:
+                yen token[j].jenis == "kurung-buka":
+                    jero = jero + 1
+                liyane:
+                    yen token[j].jenis == "kurung-tutup":
+                        jero = jero - 1
+                        yen jero == 0 lan tutup < 0:
+                            tutup = j
+                    liyane:
+                        yen token[j].jenis == "titik-dua" lan jero >= 1 lan tutup < 0:
+                            tandha.cekelan[i + 1] = bener
+            yen tutup == i + 2 lan (i == 0 utawa token[i - 1].jenis != "panah"):
+                iki posisi = tutup + 1
+                yen posisi < dawa(token) lan token[posisi].jenis == "panah":
+                    iki p = PindhaiJinising { posisi: posisi + 1, buka: [], tutup: [], padha: [], jero: 0 }
+                    yen pj_jinising(token, &owah p):
+                        posisi = p.posisi
+                yen posisi < dawa(token) lan token[posisi].jenis == "titik-dua":
+                    tandha.cekelan[i + 1] = bener
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(token) - 1:
+        yen i > 0 lan butuh_spasi(token, &tandha, i):
+            tambah(potongan, " ")
+        tambah(potongan, salinan(tembung[i]))
+    mbalekake ast.gabung_bageyan(&potongan)
+
+# Wiwitan upomo tataran ndhuwur sing diwenehi baris kosong ing
+# ndhuwure. watak/nglakoni kontekstual kaya parser.
+upomo upomo_ndhuwur(token: &dhaptar<ast.Token>) -> bolean:
+    yen dawa(token) == 0:
+        mbalekake salah
+    iki kapisan = token[0].jenis
+    yen kapisan == "upomo" utawa kapisan == "wangun" utawa kapisan == "pamilih":
+        mbalekake bener
+    yen kapisan == "ident" lan token[0].teks == "bebarengan":
+        mbalekake dawa(token) > 1 lan token[1].jenis == "upomo"
+    yen kapisan == "ident" lan token[0].teks == "watak":
+        mbalekake dawa(token) > 1 lan token[1].jenis == "ident"
+    yen kapisan == "ident" lan token[0].teks == "nglakoni":
+        mbalekake dawa(token) > 1 lan (token[1].jenis == "ident" utawa token[1].jenis == "cilik")
+    # Tandha anyar v0.20.0: publik/aman/bebaya/warisan ing
+    # ngarep upomo, lan gabungan/modul/makro/njaba/tetep
+    # konstanta tataran ndhuwur.
+    yen kapisan == "ident" lan (token[0].teks == "publik" utawa token[0].teks == "aman" utawa token[0].teks == "bebaya" utawa token[0].teks == "warisan" utawa token[0].teks == "gabungan" utawa token[0].teks == "modul" utawa token[0].teks == "makro" utawa token[0].teks == "njaba"):
+        mbalekake dawa(token) > 1 lan token[1].jenis == "ident"
+    yen kapisan == "tetep":
+        mbalekake dawa(token) > 1 lan token[1].jenis == "ident"
+    mbalekake salah
+
+upomo galat_njero(label: &tulisan, sebab: &tulisan) -> tulisan:
+    mbalekake "galat njero rapikake ing '" + salinan(*label) + "': " + salinan(*sebab) + "; ora ana sing ditulis (iki bug jowo, dudu bug layangmu)"
+
+# Tataran komentar saka tumpukan indentasi baris kode jejer sing
+# paling cedhak karo mlebu asline.
+upomo tataran_komentar(mentah: &Mentah, tumpukan_baris: &dhaptar<dhaptar<utuh>>, i: utuh) -> utuh:
+    iki calon_wadah: dhaptar<utuh> = []
+    iki calon_tataran: dhaptar<utuh> = []
+    iki j = i - 1
+    iki ketemu = salah
+    nalika j >= 0 lan ora ketemu:
+        yen dawa(tumpukan_baris[j]) > 0:
+            kanggo t ing 0 nganti dawa(tumpukan_baris[j]) - 1:
+                tambah(calon_wadah, tumpukan_baris[j][t])
+                tambah(calon_tataran, t)
+            ketemu = bener
+        j = j - 1
+    iki k = i + 1
+    ketemu = salah
+    nalika k < dawa(mentah.mlebu) lan ora ketemu:
+        yen dawa(tumpukan_baris[k]) > 0:
+            kanggo t ing 0 nganti dawa(tumpukan_baris[k]) - 1:
+                iki wis = -1
+                kanggo x ing 0 nganti dawa(calon_wadah) - 1:
+                    yen calon_wadah[x] == tumpukan_baris[k][t]:
+                        wis = x
+                yen wis >= 0:
+                    calon_tataran[wis] = t
+                liyane:
+                    tambah(calon_wadah, tumpukan_baris[k][t])
+                    tambah(calon_tataran, t)
+            ketemu = bener
+        k = k + 1
+    iki paling = -1
+    iki paling_beda = 0
+    kanggo x ing 0 nganti dawa(calon_wadah) - 1:
+        iki beda = calon_wadah[x] - mentah.mlebu[i]
+        yen beda < 0:
+            beda = 0 - beda
+        yen paling < 0 utawa beda < paling_beda utawa (beda == paling_beda lan calon_tataran[x] < calon_tataran[paling]):
+            paling = x
+            paling_beda = beda
+    yen paling < 0:
+        mbalekake 0
+    mbalekake calon_tataran[paling]
+
+upomo rapikake_sumber(sumber: &tulisan, label: &tulisan) -> asil<tulisan, tulisan>:
+    iki asil_urai = urai(sumber, label)
+    yen asil_urai.galat != "":
+        mbalekake Kliru(asil_urai.galat)
+    iki mentah = pindhai(sumber)
+    iki cacah_baris = dawa(mentah.mlebu)
+    # Tataran lan token kode saben baris, saka lexer dhewe.
+    iki tataran_baris: dhaptar<utuh> = []
+    iki token_baris: dhaptar<dhaptar<ast.Token>> = []
+    kanggo i ing 1 nganti cacah_baris:
+        tambah(tataran_baris, -1)
+        tambah(token_baris, [])
+    iki tataran = 0
+    kanggo idx ing 0 nganti dawa(asil_urai.token) - 1:
+        iki t = asil_urai.token[idx]
+        yen t.jenis == "indent":
+            tataran = tataran + 1
+        liyane:
+            yen t.jenis == "dedent":
+                tataran = tataran - 1
+                yen tataran < 0:
+                    tataran = 0
+            liyane:
+                yen t.jenis != "baris-baru" lan t.jenis != "eof":
+                    iki i = t.baris - 1
+                    yen i < 0 utawa i >= cacah_baris:
+                        mbalekake Kliru(galat_njero(label, "token ing njaba dhaptar baris"))
+                    yen tataran_baris[i] < 0:
+                        tataran_baris[i] = tataran
+                    tambah(token_baris[i], t)
+    # Tumpukan indentasi asli saben baris kode kanggo komentar.
+    iki tumpukan_baris: dhaptar<dhaptar<utuh>> = []
+    kanggo i ing 1 nganti cacah_baris:
+        tambah(tumpukan_baris, [])
+    iki tumpukan: dhaptar<utuh> = [0]
+    kanggo i ing 0 nganti cacah_baris - 1:
+        yen dawa(token_baris[i]) > 0:
+            iki jembar = mentah.mlebu[i]
+            yen jembar > tumpukan[dawa(tumpukan) - 1]:
+                tambah(tumpukan, jembar)
+            liyane:
+                nalika tumpukan[dawa(tumpukan) - 1] > jembar:
+                    iki anyar: dhaptar<utuh> = []
+                    kanggo k ing 0 nganti dawa(tumpukan) - 2:
+                        tambah(anyar, tumpukan[k])
+                    tumpukan = anyar
+            tumpukan_baris[i] = salinan(tumpukan)
+    # Baris rapi: wujud kode/komentar/kosong, tataran, teks, tandha
+    # upomo tataran ndhuwur.
+    iki wujud: dhaptar<tulisan> = []
+    iki tataran_rapi: dhaptar<utuh> = []
+    iki teks_rapi: dhaptar<tulisan> = []
+    iki upomo_rapi: dhaptar<bolean> = []
+    kanggo i ing 0 nganti cacah_baris - 1:
+        yen dawa(token_baris[i]) > 0:
+            yen dawa(token_baris[i]) != dawa(mentah.tembung[i]):
+                mbalekake Kliru(galat_njero(label, "cacah tembung pindhai beda karo token lexer"))
+            iki teks = rapikake_baris(&token_baris[i], &mentah.tembung[i])
+            yen mentah.komentar[i] != "":
+                teks = teks + "  " + mentah.komentar[i]
+            tambah(wujud, "kode")
+            iki t = tataran_baris[i]
+            yen t < 0:
+                t = 0
+            tambah(tataran_rapi, t)
+            tambah(teks_rapi, teks)
+            tambah(upomo_rapi, upomo_ndhuwur(&token_baris[i]))
+        liyane:
+            yen mentah.komentar[i] != "":
+                tambah(wujud, "komentar")
+                tambah(tataran_rapi, tataran_komentar(&mentah, &tumpukan_baris, i))
+                tambah(teks_rapi, salinan(mentah.komentar[i]))
+                tambah(upomo_rapi, salah)
+            liyane:
+                tambah(wujud, "kosong")
+                tambah(tataran_rapi, 0)
+                tambah(teks_rapi, "")
+                tambah(upomo_rapi, salah)
+    # Baris kosong: runtutan dadi siji, ora ana ing wiwitan/pungkasan.
+    iki wujud_resik: dhaptar<tulisan> = []
+    iki tataran_resik: dhaptar<utuh> = []
+    iki teks_resik: dhaptar<tulisan> = []
+    iki upomo_resik: dhaptar<bolean> = []
+    kanggo i ing 0 nganti dawa(wujud) - 1:
+        iki lewati = salah
+        yen wujud[i] == "kosong":
+            yen dawa(wujud_resik) == 0 utawa wujud_resik[dawa(wujud_resik) - 1] == "kosong":
+                lewati = bener
+        yen ora lewati:
+            tambah(wujud_resik, salinan(wujud[i]))
+            tambah(tataran_resik, tataran_rapi[i])
+            tambah(teks_resik, salinan(teks_rapi[i]))
+            tambah(upomo_resik, upomo_rapi[i])
+    nalika dawa(wujud_resik) > 0 lan wujud_resik[dawa(wujud_resik) - 1] == "kosong":
+        iki w_anyar: dhaptar<tulisan> = []
+        iki t_anyar: dhaptar<utuh> = []
+        iki x_anyar: dhaptar<tulisan> = []
+        iki d_anyar: dhaptar<bolean> = []
+        kanggo i ing 0 nganti dawa(wujud_resik) - 2:
+            tambah(w_anyar, salinan(wujud_resik[i]))
+            tambah(t_anyar, tataran_resik[i])
+            tambah(x_anyar, salinan(teks_resik[i]))
+            tambah(d_anyar, upomo_resik[i])
+        wujud_resik = w_anyar
+        tataran_resik = t_anyar
+        teks_resik = x_anyar
+        upomo_resik = d_anyar
+    # Siji baris kosong sadurunge upomo tataran ndhuwur; komentar
+    # sing nempel persis ing ndhuwure melu upomo kuwi, mula
+    # komentar ditahan dhisik nganti baris kode sabanjure katon.
+    iki wujud_metu: dhaptar<tulisan> = []
+    iki tataran_metu: dhaptar<utuh> = []
+    iki teks_metu: dhaptar<tulisan> = []
+    iki komentar_tahan_tataran: dhaptar<utuh> = []
+    iki komentar_tahan_teks: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(wujud_resik) - 1:
+        yen wujud_resik[i] == "komentar":
+            tambah(komentar_tahan_tataran, tataran_resik[i])
+            tambah(komentar_tahan_teks, salinan(teks_resik[i]))
+        liyane:
+            yen wujud_resik[i] == "kode" lan tataran_resik[i] == 0 lan upomo_resik[i]:
+                yen dawa(wujud_metu) > 0 lan wujud_metu[dawa(wujud_metu) - 1] != "kosong":
+                    tambah(wujud_metu, "kosong")
+                    tambah(tataran_metu, 0)
+                    tambah(teks_metu, "")
+            kanggo k ing 0 nganti dawa(komentar_tahan_teks) - 1:
+                tambah(wujud_metu, "komentar")
+                tambah(tataran_metu, komentar_tahan_tataran[k])
+                tambah(teks_metu, salinan(komentar_tahan_teks[k]))
+            komentar_tahan_tataran = []
+            komentar_tahan_teks = []
+            tambah(wujud_metu, salinan(wujud_resik[i]))
+            tambah(tataran_metu, tataran_resik[i])
+            tambah(teks_metu, salinan(teks_resik[i]))
+    kanggo k ing 0 nganti dawa(komentar_tahan_teks) - 1:
+        tambah(wujud_metu, "komentar")
+        tambah(tataran_metu, komentar_tahan_tataran[k])
+        tambah(teks_metu, salinan(komentar_tahan_teks[k]))
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(wujud_metu) - 1:
+        yen wujud_metu[i] != "kosong":
+            tambah(potongan, ast.baleni("    ", tataran_metu[i]) + teks_metu[i])
+        tambah(potongan, "\n")
+    iki asil = ast.gabung_bageyan(&potongan)
+    # Bukti ora ngowahi teges: token, tembung, lan komentar persis.
+    iki lexer_anyar = lexer.tokenisasi(salinan(asil))
+    yen lexer_anyar.galat != "":
+        mbalekake Kliru(galat_njero(label, "asile ora bisa di-lexer maneh"))
+    iki padha = dawa(lexer_anyar.token) == dawa(asil_urai.token)
+    yen padha:
+        kanggo i ing 0 nganti dawa(asil_urai.token) - 1:
+            yen lexer_anyar.token[i].jenis != asil_urai.token[i].jenis utawa lexer_anyar.token[i].teks != asil_urai.token[i].teks:
+                padha = salah
+    iki mentah_anyar = pindhai(&asil)
+    # Bandhing tembung lan komentar kanthi mlaku (streaming)
+    # loro-lorone, tanpa ngratakake lan nyalin saben isine.
+    iki baris_lawas = 0
+    iki indeks_lawas = 0
+    iki baris_anyar = 0
+    iki indeks_anyar = 0
+    iki tembung_rampung = salah
+    nalika padha lan ora tembung_rampung:
+        nalika baris_lawas < dawa(mentah.tembung) lan indeks_lawas >= dawa(mentah.tembung[baris_lawas]):
+            baris_lawas = baris_lawas + 1
+            indeks_lawas = 0
+        nalika baris_anyar < dawa(mentah_anyar.tembung) lan indeks_anyar >= dawa(mentah_anyar.tembung[baris_anyar]):
+            baris_anyar = baris_anyar + 1
+            indeks_anyar = 0
+        yen baris_lawas >= dawa(mentah.tembung) utawa baris_anyar >= dawa(mentah_anyar.tembung):
+            yen baris_lawas < dawa(mentah.tembung) utawa baris_anyar < dawa(mentah_anyar.tembung):
+                padha = salah
+            tembung_rampung = bener
+        liyane:
+            yen mentah.tembung[baris_lawas][indeks_lawas] != mentah_anyar.tembung[baris_anyar][indeks_anyar]:
+                padha = salah
+            indeks_lawas = indeks_lawas + 1
+            indeks_anyar = indeks_anyar + 1
+    iki komentar_lawas = 0
+    iki komentar_anyar = 0
+    iki komentar_rampung = salah
+    nalika padha lan ora komentar_rampung:
+        nalika komentar_lawas < dawa(mentah.komentar) lan mentah.komentar[komentar_lawas] == "":
+            komentar_lawas = komentar_lawas + 1
+        nalika komentar_anyar < dawa(mentah_anyar.komentar) lan mentah_anyar.komentar[komentar_anyar] == "":
+            komentar_anyar = komentar_anyar + 1
+        yen komentar_lawas >= dawa(mentah.komentar) utawa komentar_anyar >= dawa(mentah_anyar.komentar):
+            yen komentar_lawas < dawa(mentah.komentar) utawa komentar_anyar < dawa(mentah_anyar.komentar):
+                padha = salah
+            komentar_rampung = bener
+        liyane:
+            yen mentah.komentar[komentar_lawas] != mentah_anyar.komentar[komentar_anyar]:
+                padha = salah
+            komentar_lawas = komentar_lawas + 1
+            komentar_anyar = komentar_anyar + 1
+    yen ora padha:
+        mbalekake Kliru(galat_njero(label, "asile ora padha token, tembung, utawa komentar karo asline"))
+    mbalekake Kasil(asil)
+
+# --- Prentah ---
+
+upomo carane() -> tulisan:
+    mbalekake "carane: jowo rapikake [--priksa | --cithak] <layang.jowo> [layang...], utawa jowo rapikake - (stdin)"
+
+upomo cetak_bantuan():
+    nulis "jowo rapikake — rapikake layang .jowo ing papane\n\n  jowo rapikake <layang.jowo> [layang...]   tulis maneh sing durung rapi\n  jowo rapikake --priksa <layang.jowo>...   ora nulis; metu 1 yen ana\n                                            sing durung rapi\n  jowo rapikake --cithak <layang.jowo>      asile menyang stdout\n  jowo rapikake -                           saka stdin menyang stdout\n\n  Mlebu baris 4 spasi saben tataran, spasi operator/koma dibakukake,\n  baris kosong diresiki, komentar lan isi tulisan persis kaya asline,\n  ora ana baris sing dipecah. Layang sing ora sah sintakse ditolak lan\n  ora ditimpa; jinising lan memori ora dipriksa Hansip ing kene, dadi kode sing lagi\n  ditulis tetep oleh dirapikake. Idempoten."
+
+# Nulis liwat layang sauntara banjur rename (simpen_bita atomik lan
+# njaga idin layang), symlink ditututi menyang sasarane kanonik, lan
+# layang sing owah ing antarane diwaca lan ditulis ditolak. Bali ""
+# yen kasil, pesen galat yen ora.
+upomo tulis_aman(dalan: &tulisan, kanonik: &tulisan, asli: &tulisan, anyar: &tulisan) -> tulisan:
+    yen ora berkas_ana(salinan(*kanonik)) utawa waca_berkas(salinan(*kanonik)) != *asli:
+        mbalekake "'" + salinan(*dalan) + "' owah ing antarane diwaca lan ditulis; ora ditimpa, lakokake rapikake maneh"
+    yen dawa(anyar) > 8388608:
+        yen nulis_berkas(salinan(*kanonik), salinan(*anyar)):
+            mbalekake ""
+        mbalekake "ora bisa nulis '" + salinan(*dalan) + "'"
+    iki bita: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(anyar) - 1:
+        tambah(bita, aksara(anyar, i))
+    cocogake simpen_bita(salinan(*kanonik), bita):
+        Kasil(cacah):
+            mbalekake ""
+        Kliru(e):
+            iki sebab = buwang_ater(&e, "simpen_bita '")
+            sebab = buwang_ater(&sebab, salinan(*kanonik) + "': ")
+            yen ngandhut(sebab, "wadhah induke"):
+                sebab = "No such file or directory (os error 2)"
+                mbalekake "ora bisa nulis '" + salinan(*dalan) + "': " + sebab
+            mbalekake "ora bisa nulis '" + salinan(*dalan) + "': " + peta_sebab(&sebab)
+
+# Cithak asil rapikake menyang stdout persis bita-ne.
+upomo cithak_asil(asil: &tulisan):
+    sistem.cithak_mentah(asil)
+
+upomo mlaku(args: &dhaptar<tulisan>) -> utuh:
+    iki priksa = salah
+    iki cithak = salah
+    iki stdin = salah
+    iki layang: dhaptar<tulisan> = []
+    iki i = 0
+    iki rampung = salah
+    nalika ora rampung lan i < dawa(args):
+        iki a = salinan(args[i])
+        yen a == "-h" utawa a == "--help":
+            cetak_bantuan()
+            mbalekake 0
+        liyane:
+            yen a == "--priksa":
+                priksa = bener
+                i = i + 1
+            liyane:
+                yen a == "--cithak":
+                    cithak = bener
+                    i = i + 1
+                liyane:
+                    yen a == "-":
+                        stdin = bener
+                        i = i + 1
+                    liyane:
+                        yen a == "--":
+                            kanggo k ing i + 1 nganti dawa(args) - 1:
+                                tambah(layang, salinan(args[k]))
+                            rampung = bener
+                        liyane:
+                            yen dawa(a) > 1 lan aksara(a, 0) == 45:
+                                cetak_galat("pilihan rapikake ora dikenal '" + a + "'; " + carane())
+                                mbalekake 1
+                            tambah(layang, a)
+                            i = i + 1
+    yen priksa lan cithak:
+        cetak_galat("--priksa lan --cithak ora bisa digabung; " + carane())
+        mbalekake 1
+    yen stdin:
+        yen dawa(layang) > 0 utawa cithak:
+            cetak_galat("'-' (stdin) kudu dhewe, tanpa layang utawa --cithak; " + carane())
+            mbalekake 1
+        iki isi = ""
+        cocogake waca_stdin():
+            Kasil(s):
+                isi = s
+            Kliru(e):
+                cetak_galat(&e)
+                mbalekake 1
+        iki asil = ""
+        cocogake rapikake_sumber(&isi, "<stdin>"):
+            Kasil(s):
+                asil = s
+            Kliru(e):
+                cetak_galat(&e)
+                mbalekake 1
+        yen priksa:
+            yen asil == isi:
+                mbalekake 0
+            nulis "durung rapi: <stdin>"
+            mbalekake 1
+        cithak_asil(&asil)
+        mbalekake 0
+    yen dawa(layang) == 0:
+        cetak_galat(carane())
+        mbalekake 1
+    yen cithak lan dawa(layang) != 1:
+        cetak_galat("--cithak mung kanggo siji layang; " + carane())
+        mbalekake 1
+    # Kabeh diwaca lan dirapikake dhisik: siji sing ora sah tegese
+    # ora ana siji-sijia sing ditimpa. Layang sing padha mung sepisan.
+    iki g_dalan: dhaptar<tulisan> = []
+    iki g_kanonik: dhaptar<tulisan> = []
+    iki g_asli: dhaptar<tulisan> = []
+    iki g_asil: dhaptar<tulisan> = []
+    kanggo idx ing 0 nganti dawa(layang) - 1:
+        iki dalan = salinan(layang[idx])
+        iki isi = ""
+        cocogake waca_layang(&dalan):
+            Kasil(s):
+                isi = s
+            Kliru(e):
+                cetak_galat(&e)
+                mbalekake 1
+        iki kanonik = sistem.dalan_kanonik(&dalan)
+        yen kanonik == "":
+            cetak_galat("ora bisa maca '" + dalan + "': No such file or directory (os error 2)")
+            mbalekake 1
+        yen ora ast.ana_ing(&g_kanonik, &kanonik):
+            iki asil = ""
+            cocogake rapikake_sumber(&isi, &dalan):
+                Kasil(s):
+                    asil = s
+                Kliru(e):
+                    cetak_galat(&e)
+                    mbalekake 1
+            tambah(g_dalan, dalan)
+            tambah(g_kanonik, kanonik)
+            tambah(g_asli, isi)
+            tambah(g_asil, asil)
+    yen cithak:
+        cithak_asil(&g_asil[0])
+        mbalekake 0
+    yen priksa:
+        iki durung = 0
+        kanggo idx ing 0 nganti dawa(g_dalan) - 1:
+            yen g_asli[idx] != g_asil[idx]:
+                nulis "durung rapi: " + g_dalan[idx]
+                durung = durung + 1
+        yen durung > 0:
+            mbalekake 1
+        mbalekake 0
+    kanggo idx ing 0 nganti dawa(g_dalan) - 1:
+        yen g_asli[idx] != g_asil[idx]:
+            iki galat = tulis_aman(&g_dalan[idx], &g_kanonik[idx], &g_asli[idx], &g_asil[idx])
+            yen galat != "":
+                cetak_galat(&galat)
+                mbalekake 1
+            nulis "jowo: '" + g_dalan[idx] + "' wis dirapikake"
+    mbalekake 0

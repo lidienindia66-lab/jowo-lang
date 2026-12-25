@@ -1,0 +1,1632 @@
+# registry_paket.jowo — dependensi dan registry paket Jowo,
+# ditulis dengan Jowo.
+#
+# Registry adalah direktori lokal atau URL HTTP/HTTPS statis
+# yang ditentukan pengguna sendiri di jowo.proyek (kunci
+# registry = <sumber> atau registry.<jeneng> = <sumber>).
+# Tidak ada registry internet publik bawaan dan klien ini tidak
+# pernah menunjuk sumber yang tidak ditulis pengguna.
+#
+# Format registry statis:
+#   indeks.txt
+#     Baris: paket <jeneng> <versi> <hash-isi-sha256>
+#     Baris kosong dan baris diawali '#' diabaikan.
+#   paket/<jeneng>/<versi>/manifes.txt
+#     jeneng = <jeneng>
+#     versi = <versi>
+#     utama = <dalan-relatif-berkas-utama>
+#     hash-isi = <sha256 isi>
+#     dependensi <jeneng> <syarat> <sumber-registry|registry>
+#     berkas <dalan-relatif> <sha256-berkas> <ukuran> <teks|base64url>
+#   paket/<jeneng>/<versi>/isi/<dalan-relatif>
+#     Isi berkas apa adanya untuk kode teks, atau base64url
+#     untuk berkas biner (supaya aman lewat HTTP statis).
+# Hash isi adalah SHA-256 atas baris "<dalan-relatif>\n
+# <sha256-berkas> <ukuran>\n" untuk semua berkas urut nama
+# (proyek.proyek_hash_isi). Berkas jowo.proyek paket wajib ada
+# di dalam isi dan jeneng/versi/utama/dependensinya wajib sama
+# dengan manifes.
+#
+# Paket registry dipasang ke .jowo-paket/<jeneng>-<versi>/ di
+# oyod proyek, diverifikasi hash per berkas dan hash isi
+# sebelum dipindah dari folder sementara, lalu dicatat di
+# jowo.kunci beserta sumber dan hashnya. Salinan murni sebelum
+# penulisan ulang manifest disimpan di .jowo-paket/cache/
+# supaya pemasangan luring (offline) tetap bisa memakai cache
+# yang terverifikasi. Dependensi di dalam paket terpasang
+# ditulis ulang menjadi dalan lokal saudara
+# (../<jeneng>-<versi>@<syarat>) sehingga impor paket.<jeneng>
+# berjalan lewat pemuat modul yang sudah ada, dengan gerbang
+# privat/publik yang sama seperti dependensi lokal.
+#
+# Perintah (dipasang koordinator CLI sebagai jowo paket ...):
+#   jowo paket tambah <jeneng>@<syarat> [--saka <sumber>]
+#   jowo paket tambah <jeneng> <dalan-lokal>@<syarat>
+#   jowo paket hapus <jeneng>
+#   jowo paket pasang [--luring] [--anyari]
+#   jowo paket daftar
+#   jowo paket terbit <wadhah-paket> <wadhah-registry>
+
+nganggo sistem
+nganggo layanan
+nganggo "proyek.jowo" dadi proyek
+
+# Batas ukuran supaya manifes/indeks/isi registry yang jahat
+# atau rusak tidak menghabiskan memori dan cakram.
+upomo reg_wates_berkas() -> utuh:
+    mbalekake 6291456
+
+upomo reg_wates_gunggung() -> utuh:
+    mbalekake 67108864
+
+upomo reg_wates_teks() -> utuh:
+    mbalekake 4194304
+
+# Keadaan resolusi satu kali pemasangan. Semua daftar sejajar.
+wangun KahananPaket:
+    oyod: tulisan
+    luring: bolean
+    anyari: bolean
+    pilih_jeneng: dhaptar<tulisan>
+    pilih_versi: dhaptar<tulisan>
+    pilih_sumber: dhaptar<tulisan>
+    pilih_hash: dhaptar<tulisan>
+    pilih_dalan: dhaptar<tulisan>
+    pilih_manifes: dhaptar<tulisan>
+    syarat_jeneng: dhaptar<tulisan>
+    syarat_nilai: dhaptar<tulisan>
+    syarat_saka: dhaptar<tulisan>
+    cap_jeneng: dhaptar<tulisan>
+    cap_versi: dhaptar<tulisan>
+    indeks_dimuat: dhaptar<tulisan>
+    indeks_sumber: dhaptar<tulisan>
+    indeks_jeneng: dhaptar<tulisan>
+    indeks_versi: dhaptar<tulisan>
+    indeks_hash: dhaptar<tulisan>
+    mlaku_dalan: dhaptar<tulisan>
+    kunci_jeneng: dhaptar<tulisan>
+    kunci_versi: dhaptar<tulisan>
+    kunci_sumber: dhaptar<tulisan>
+    kunci_hash: dhaptar<tulisan>
+    registry_jeneng_oyod: dhaptar<tulisan>
+    registry_sumber_oyod: dhaptar<tulisan>
+
+upomo reg_kahanan_anyar(oyod: &tulisan, luring: bolean, anyari: bolean) -> KahananPaket:
+    mbalekake KahananPaket { oyod: salinan(*oyod), luring: luring, anyari: anyari, pilih_jeneng: [], pilih_versi: [], pilih_sumber: [], pilih_hash: [], pilih_dalan: [], pilih_manifes: [], syarat_jeneng: [], syarat_nilai: [], syarat_saka: [], cap_jeneng: [], cap_versi: [], indeks_dimuat: [], indeks_sumber: [], indeks_jeneng: [], indeks_versi: [], indeks_hash: [], mlaku_dalan: [], kunci_jeneng: [], kunci_versi: [], kunci_sumber: [], kunci_hash: [], registry_jeneng_oyod: [], registry_sumber_oyod: [] }
+
+# Bandingkan dua versi semver sah: -1, 0, atau 1.
+upomo reg_bandhing_versi(a: &tulisan, b: &tulisan) -> utuh:
+    iki (a1, a2, a3) = proyek.versi_angka(a)
+    iki (b1, b2, b3) = proyek.versi_angka(b)
+    yen a1 != b1:
+        yen a1 < b1:
+            mbalekake 0 - 1
+        mbalekake 1
+    yen a2 != b2:
+        yen a2 < b2:
+            mbalekake 0 - 1
+        mbalekake 1
+    yen a3 != b3:
+        yen a3 < b3:
+            mbalekake 0 - 1
+        mbalekake 1
+    mbalekake 0
+
+# Pecah baris menjadi kata-kata yang dipisah spasi/tab.
+upomo reg_pecah_kata(baris: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki wiwit = 0 - 1
+    kanggo i ing 0 nganti dawa(baris):
+        iki pamisah = i == dawa(baris) utawa aksara(baris, i) == 32 utawa aksara(baris, i) == 9
+        yen pamisah:
+            yen wiwit >= 0:
+                tambah(asil, potong_tulisan(baris, wiwit, i))
+                wiwit = 0 - 1
+        liyane:
+            yen wiwit < 0:
+                wiwit = i
+    mbalekake asil
+
+upomo reg_indeks_ing(dhaptar: &dhaptar<tulisan>, golek: &tulisan) -> utuh:
+    kanggo i ing 0 nganti dawa(*dhaptar) - 1:
+        yen (*dhaptar)[i] == *golek:
+            mbalekake i
+    mbalekake 0 - 1
+
+# Normalkan sumber registry: buang garis miring di akhir
+# (kecuali akar "/").
+upomo reg_sumber_resik(sumber: &tulisan) -> tulisan:
+    iki asil = salinan(*sumber)
+    nalika dawa(asil) > 1 lan aksara(&asil, dawa(asil) - 1) == 47:
+        asil = potong_tulisan(&asil, 0, dawa(asil) - 1)
+    mbalekake asil
+
+# Ambil teks dari registry (direktori lokal atau HTTP/HTTPS
+# statis) pada dalan relatif yang sudah divalidasi pemanggil.
+# Bali (isi, galat). Berkas tautan di registry lokal ditolak,
+# dan dalan kanoniknya wajib tetap di dalam oyod registry.
+upomo reg_jupuk_teks(oyod: &tulisan, sumber: &tulisan, rel: &tulisan) -> (tulisan, tulisan):
+    iki basis = reg_sumber_resik(sumber)
+    yen proyek.proyek_sumber_registry_url(&basis):
+        iki url = basis + "/" + salinan(*rel)
+        iki sirah: dhaptar<tulisan> = []
+        cocogake layanan.http_kirim("GET", &url, &sirah, "", ""):
+            Kasil(kode):
+                yen kode != 200:
+                    mbalekake ("", "galat paket: registry '" + basis + "' mangsuli HTTP " + dadi_tulisan(kode) + " kanggo '" + salinan(*rel) + "'; priksa sumber registry lan apa paket wis diterbitake ing kana")
+                iki isi = layanan.http_isi_pungkasan()
+                yen dawa(isi) > reg_wates_teks() + reg_wates_berkas():
+                    mbalekake ("", "galat paket: wangsulan registry '" + url + "' kegedhen (ngluwihi wates " + dadi_tulisan(reg_wates_teks() + reg_wates_berkas()) + " bita)")
+                mbalekake (isi, "")
+            Kliru(e):
+                mbalekake ("", "galat paket: ora bisa njupuk '" + url + "' saka registry: " + e + ". Yen lagi luring (offline), paket sing wis ana ing cache .jowo-paket/cache tetep bisa dipasang nganggo jowo paket pasang --luring")
+    iki oyod_registry_mentah = proyek.proyek_gabung_dalan(oyod, &basis)
+    iki oyod_registry = sistem.dalan_kanonik(&oyod_registry_mentah)
+    yen oyod_registry == "":
+        mbalekake ("", "galat paket: wadhah registry '" + basis + "' ora ana (digoleki saka '" + salinan(*oyod) + "'); priksa kunci registry ing jowo.proyek")
+    yen sistem.jinising_dalan(&oyod_registry) != "wadhah":
+        mbalekake ("", "galat paket: sumber registry '" + basis + "' dudu wadhah")
+    iki dalan = proyek.proyek_gabung_dalan(&oyod_registry, rel)
+    iki jinis = sistem.jinising_dalan(&dalan)
+    yen jinis == "tautan":
+        mbalekake ("", "galat paket: '" + salinan(*rel) + "' ing registry '" + basis + "' iku tautan (symlink); registry ora oleh mawa tautan")
+    yen jinis != "berkas":
+        mbalekake ("", "galat paket: '" + salinan(*rel) + "' ora ana ing registry '" + basis + "'; priksa apa paket wis diterbitake ing kana")
+    iki kanonik = sistem.dalan_kanonik(&dalan)
+    yen kanonik == "" utawa ora wiwitan(kanonik, oyod_registry + "/"):
+        mbalekake ("", "galat paket: dalan '" + salinan(*rel) + "' ing registry '" + basis + "' metu saka oyod registry; ditolak")
+    iki ukuran = 0
+    cocogake ukuran_berkas(dalan):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            mbalekake ("", "galat paket: ora bisa maca '" + dalan + "': " + e)
+    yen ukuran > reg_wates_teks() + reg_wates_berkas():
+        mbalekake ("", "galat paket: berkas registry '" + dalan + "' kegedhen (" + dadi_tulisan(ukuran) + " bita)")
+    iki bita: dhaptar<utuh> = []
+    cocogake waca_bita(dalan):
+        Kasil(b):
+            bita = b
+        Kliru(e):
+            mbalekake ("", "galat paket: ora bisa maca '" + dalan + "': " + e)
+    yen ora proyek.proyek_utf8_sah(&bita):
+        mbalekake ("", "galat paket: berkas registry '" + dalan + "' dudu teks UTF-8; berkas biner kudu disimpen base64url ing registry")
+    mbalekake (waca_berkas(dalan), "")
+
+# Urai indeks.txt registry. Bali daftar sejajar dan galat.
+upomo reg_urai_indeks(teks: &tulisan, sumber: &tulisan) -> (dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, tulisan):
+    iki jeneng_kabeh: dhaptar<tulisan> = []
+    iki versi_kabeh: dhaptar<tulisan> = []
+    iki hash_kabeh: dhaptar<tulisan> = []
+    yen dawa(*teks) > reg_wates_teks():
+        mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' kegedhen (ngluwihi " + dadi_tulisan(reg_wates_teks()) + " bita)")
+    iki baris_kabeh = proyek.proyek_pecah_baris(teks)
+    kanggo i ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris = proyek.proyek_resik(&baris_kabeh[i])
+        yen baris != "" lan aksara(&baris, 0) != 35:
+            iki kata = reg_pecah_kata(&baris)
+            yen dawa(kata) != 4 utawa kata[0] != "paket":
+                mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' baris " + dadi_tulisan(i + 1) + " ora sah; dikarepake `paket <jeneng> <versi> <hash-isi>`")
+            yen ora proyek.jeneng_paket_sah(&kata[1]):
+                mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' baris " + dadi_tulisan(i + 1) + ": jeneng paket '" + kata[1] + "' ora oleh")
+            yen ora proyek.versi_sah(&kata[2]):
+                mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' baris " + dadi_tulisan(i + 1) + ": versi '" + kata[2] + "' ora sah; kudu semver X.Y.Z")
+            yen ora proyek.proyek_heksa_sah(&kata[3]):
+                mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' baris " + dadi_tulisan(i + 1) + ": hash isi kudu SHA-256 heksa cilik 64 aksara")
+            kanggo k ing 0 nganti dawa(jeneng_kabeh) - 1:
+                yen jeneng_kabeh[k] == kata[1] lan versi_kabeh[k] == kata[2]:
+                    mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "galat paket: indeks registry '" + salinan(*sumber) + "' ngemot paket '" + kata[1] + "' versi " + kata[2] + " kaping pindho")
+            tambah(jeneng_kabeh, kata[1])
+            tambah(versi_kabeh, kata[2])
+            tambah(hash_kabeh, kata[3])
+    mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh, "")
+
+# Urai manifes.txt satu versi paket. Bali (utama, hash isi,
+# dependensi jeneng/syarat/sumber, berkas rel/hash/ukuran/kode,
+# galat). Semua nama, dalan, dan hash divalidasi di sini
+# sebelum ada berkas yang ditulis.
+upomo reg_urai_manifes(teks: &tulisan, jeneng_diarep: &tulisan, versi_diarep: &tulisan, sumber: &tulisan) -> (tulisan, tulisan, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, tulisan):
+    iki utama = ""
+    iki hash_isi = ""
+    iki dep_jeneng: dhaptar<tulisan> = []
+    iki dep_syarat: dhaptar<tulisan> = []
+    iki dep_sumber: dhaptar<tulisan> = []
+    iki berkas_rel: dhaptar<tulisan> = []
+    iki berkas_hash: dhaptar<tulisan> = []
+    iki berkas_ukuran: dhaptar<tulisan> = []
+    iki berkas_kode: dhaptar<tulisan> = []
+    iki jeneng_manifes = ""
+    iki versi_manifes = ""
+    yen dawa(*teks) > reg_wates_teks():
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' " + salinan(*versi_diarep) + " saka registry '" + salinan(*sumber) + "' kegedhen")
+    iki baris_kabeh = proyek.proyek_pecah_baris(teks)
+    kanggo i ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris = proyek.proyek_resik(&baris_kabeh[i])
+        yen baris != "" lan aksara(&baris, 0) != 35:
+            iki kata = reg_pecah_kata(&baris)
+            yen kata[0] == "dependensi":
+                yen dawa(kata) != 4:
+                    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": dikarepake `dependensi <jeneng> <syarat> <sumber-registry|registry>`")
+                yen ora proyek.jeneng_paket_sah(&kata[1]):
+                    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": jeneng dependensi '" + kata[1] + "' ora oleh")
+                yen ora proyek.syarat_sah(&kata[2]):
+                    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": syarat '" + kata[2] + "' ora sah")
+                yen kata[3] != "registry":
+                    iki galat_sumber = proyek.proyek_priksa_sumber_registry(&kata[3])
+                    yen galat_sumber != "":
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": " + galat_sumber)
+                yen reg_indeks_ing(&dep_jeneng, &kata[1]) >= 0:
+                    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' ngemot dependensi '" + kata[1] + "' kaping pindho")
+                tambah(dep_jeneng, kata[1])
+                tambah(dep_syarat, kata[2])
+                tambah(dep_sumber, kata[3])
+            liyane:
+                yen kata[0] == "berkas":
+                    yen dawa(kata) != 5:
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": dikarepake `berkas <dalan-relatif> <sha256> <ukuran> <teks|base64url>`")
+                    yen ora proyek.proyek_berkas_relatif_sah(&kata[1]):
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": dalan berkas '" + kata[1] + "' ora oleh; mung dalan relatif aman tanpa '..', dalan mutlak, utawa aksara aneh")
+                    yen ora proyek.proyek_heksa_sah(&kata[2]):
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": hash berkas kudu SHA-256 heksa cilik 64 aksara")
+                    iki ukuran_sah = dawa(kata[3]) > 0 lan dawa(kata[3]) <= 10
+                    yen ukuran_sah:
+                        kanggo j ing 0 nganti dawa(kata[3]) - 1:
+                            iki b = aksara(&kata[3], j)
+                            yen b < 48 utawa b > 57:
+                                ukuran_sah = salah
+                    yen ora ukuran_sah utawa dadi_utuh(kata[3]) > reg_wates_berkas():
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": ukuran berkas '" + kata[1] + "' ora sah utawa ngluwihi wates " + dadi_tulisan(reg_wates_berkas()) + " bita")
+                    yen kata[4] != "teks" lan kata[4] != "base64url":
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": kode berkas kudu teks utawa base64url")
+                    # Duplikat persis lan duplikat beda aksara
+                    # gedhe/cilik (mbebayani ing Windows) ditolak.
+                    kanggo k ing 0 nganti dawa(berkas_rel) - 1:
+                        yen reg_cilik_ascii(&berkas_rel[k]) == reg_cilik_ascii(&kata[1]):
+                            mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' ngemot berkas '" + kata[1] + "' kaping pindho")
+                    tambah(berkas_rel, kata[1])
+                    tambah(berkas_hash, kata[2])
+                    tambah(berkas_ukuran, kata[3])
+                    tambah(berkas_kode, kata[4])
+                    yen dawa(berkas_rel) > 10000:
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' berkase ngluwihi 10000")
+                liyane:
+                    iki padha = 0 - 1
+                    kanggo j ing 0 nganti dawa(baris) - 1:
+                        yen aksara(&baris, j) == 61 lan padha < 0:
+                            padha = j
+                    yen padha <= 0:
+                        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + " ora dikenal; dikarepake jeneng/versi/utama/hash-isi, dependensi, utawa berkas")
+                    iki kunci_mentah = potong_tulisan(&baris, 0, padha)
+                    iki kunci = proyek.proyek_resik(&kunci_mentah)
+                    iki nilai_mentah = potong_tulisan(&baris, padha + 1, dawa(baris))
+                    iki nilai = proyek.proyek_resik(&nilai_mentah)
+                    yen kunci == "jeneng":
+                        jeneng_manifes = nilai
+                    liyane:
+                        yen kunci == "versi":
+                            versi_manifes = nilai
+                        liyane:
+                            yen kunci == "utama":
+                                utama = nilai
+                            liyane:
+                                yen kunci == "hash-isi":
+                                    hash_isi = nilai
+                                liyane:
+                                    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' baris " + dadi_tulisan(i + 1) + ": kunci '" + kunci + "' ora dikenal")
+    yen jeneng_manifes != *jeneng_diarep utawa versi_manifes != *versi_diarep:
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes saka registry '" + salinan(*sumber) + "' ngaku paket '" + jeneng_manifes + "' versi " + versi_manifes + ", nanging sing dijaluk '" + salinan(*jeneng_diarep) + "' versi " + salinan(*versi_diarep))
+    yen ora proyek.proyek_berkas_relatif_sah(&utama) utawa proyek.proyek_ekstensi(&utama) != "jowo":
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' utama '" + utama + "' kudu dalan relatif .jowo sing aman")
+    yen ora proyek.proyek_heksa_sah(&hash_isi):
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' hash-isi kudu SHA-256 heksa cilik 64 aksara")
+    yen reg_indeks_ing(&berkas_rel, "jowo.proyek") < 0:
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' ora ngemot jowo.proyek ing oyod paket")
+    yen reg_indeks_ing(&berkas_rel, &utama) < 0:
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: manifes paket '" + salinan(*jeneng_diarep) + "' berkas utama '" + utama + "' ora ana ing dhaptar berkas")
+    iki gunggung = 0
+    kanggo k ing 0 nganti dawa(berkas_ukuran) - 1:
+        gunggung = gunggung + dadi_utuh(berkas_ukuran[k])
+    yen gunggung > reg_wates_gunggung():
+        mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "galat paket: paket '" + salinan(*jeneng_diarep) + "' gunggung ukurane ngluwihi wates " + dadi_tulisan(reg_wates_gunggung()) + " bita")
+    mbalekake (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, "")
+
+# Huruf kecil ASCII untuk pemeriksaan duplikat dalan.
+upomo reg_cilik_ascii(s: &tulisan) -> tulisan:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(s) - 1:
+        iki b = aksara(s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+        liyane:
+            asil = asil + potong_tulisan(s, i, i + 1)
+    mbalekake asil
+
+# --- Cache lokal ---------------------------------------------------
+# Cache nyimpen salinan murni paket registry sing wis
+# terverifikasi: .jowo-paket/cache/<jeneng>-<versi>/ isi paket
+# lan .jowo-paket/cache/<jeneng>-<versi>.manifes.txt manifese.
+upomo reg_wadhah_paket(oyod: &tulisan) -> tulisan:
+    mbalekake proyek.proyek_gabung_dalan(oyod, ".jowo-paket")
+
+upomo reg_wadhah_cache(oyod: &tulisan) -> tulisan:
+    iki wadhah = reg_wadhah_paket(oyod)
+    mbalekake proyek.proyek_gabung_dalan(&wadhah, "cache")
+
+upomo reg_dalan_cache(oyod: &tulisan, jeneng: &tulisan, versi: &tulisan) -> tulisan:
+    iki cache = reg_wadhah_cache(oyod)
+    iki jeneng_wadhah = salinan(*jeneng) + "-" + salinan(*versi)
+    mbalekake proyek.proyek_gabung_dalan(&cache, &jeneng_wadhah)
+
+upomo reg_dalan_manifes_cache(oyod: &tulisan, jeneng: &tulisan, versi: &tulisan) -> tulisan:
+    iki cache = reg_wadhah_cache(oyod)
+    iki jeneng_berkas = salinan(*jeneng) + "-" + salinan(*versi) + ".manifes.txt"
+    mbalekake proyek.proyek_gabung_dalan(&cache, &jeneng_berkas)
+
+# Pecah jeneng wadhah cache "<jeneng>-<versi>". Bali
+# (jeneng, versi) utawa ("", "") yen ora cocog wangun.
+upomo reg_pecah_jeneng_cache(jeneng_wadhah: &tulisan) -> (tulisan, tulisan):
+    iki i = dawa(jeneng_wadhah) - 1
+    nalika i > 0:
+        yen aksara(jeneng_wadhah, i) == 45:
+            iki jeneng = potong_tulisan(jeneng_wadhah, 0, i)
+            iki versi = potong_tulisan(jeneng_wadhah, i + 1, dawa(jeneng_wadhah))
+            yen proyek.jeneng_paket_sah(&jeneng) lan proyek.versi_sah(&versi):
+                mbalekake (jeneng, versi)
+            mbalekake ("", "")
+        i = i - 1
+    mbalekake ("", "")
+
+# Calon paket saka cache lokal. Bali daftar sejajar
+# jeneng/versi/hash-isi saka manifes cache sing sah.
+upomo reg_calon_cache(oyod: &tulisan) -> (dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>):
+    iki jeneng_kabeh: dhaptar<tulisan> = []
+    iki versi_kabeh: dhaptar<tulisan> = []
+    iki hash_kabeh: dhaptar<tulisan> = []
+    iki cache = reg_wadhah_cache(oyod)
+    yen sistem.jinising_dalan(&cache) != "wadhah":
+        mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh)
+    iki isi = sistem.isi_wadhah(&cache)
+    kanggo i ing 0 nganti dawa(isi) - 1:
+        iki jeneng_entri = isi[i]
+        yen dawa(jeneng_entri) > 0 lan aksara(&jeneng_entri, dawa(jeneng_entri) - 1) == 47:
+            iki jeneng_wadhah = potong_tulisan(&jeneng_entri, 0, dawa(jeneng_entri) - 1)
+            iki (jeneng, versi) = reg_pecah_jeneng_cache(&jeneng_wadhah)
+            yen jeneng != "":
+                iki dalan_wadhah = proyek.proyek_gabung_dalan(&cache, &jeneng_wadhah)
+                yen sistem.jinising_dalan(&dalan_wadhah) == "wadhah":
+                    iki dalan_manifes = reg_dalan_manifes_cache(oyod, &jeneng, &versi)
+                    yen sistem.jinising_dalan(&dalan_manifes) == "berkas":
+                        iki teks = waca_berkas(dalan_manifes)
+                        iki (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, galat) = reg_urai_manifes(&teks, &jeneng, &versi, "cache")
+                        yen galat == "":
+                            tambah(jeneng_kabeh, jeneng)
+                            tambah(versi_kabeh, versi)
+                            tambah(hash_kabeh, hash_isi)
+    mbalekake (jeneng_kabeh, versi_kabeh, hash_kabeh)
+
+# Muat indeks siji sumber registry menyang kahanan (sepisan).
+# Yen ora bisa dijupuk nanging cache nduweni calon, cache
+# dienggo lan dicathet supaya pangguna ngerti. Bali galat.
+upomo reg_muat_indeks(k: &owah KahananPaket, sumber: &tulisan) -> tulisan:
+    iki basis = reg_sumber_resik(sumber)
+    yen reg_indeks_ing(&k.indeks_dimuat, &basis) >= 0:
+        mbalekake ""
+    yen k.luring:
+        iki (jeneng_cache, versi_cache, hash_cache) = reg_calon_cache(&k.oyod)
+        kanggo i ing 0 nganti dawa(jeneng_cache) - 1:
+            tambah(k.indeks_sumber, salinan(basis))
+            tambah(k.indeks_jeneng, jeneng_cache[i])
+            tambah(k.indeks_versi, versi_cache[i])
+            tambah(k.indeks_hash, hash_cache[i])
+        tambah(k.indeks_dimuat, basis)
+        mbalekake ""
+    iki (teks, galat_jupuk) = reg_jupuk_teks(&k.oyod, &basis, "indeks.txt")
+    yen galat_jupuk != "":
+        iki (jeneng_cache, versi_cache, hash_cache) = reg_calon_cache(&k.oyod)
+        yen dawa(jeneng_cache) > 0:
+            nulis "jowo: cathetan: registry '" + basis + "' ora bisa dijupuk, nganggo cache lokal .jowo-paket/cache sing terverifikasi"
+            kanggo i ing 0 nganti dawa(jeneng_cache) - 1:
+                tambah(k.indeks_sumber, salinan(basis))
+                tambah(k.indeks_jeneng, jeneng_cache[i])
+                tambah(k.indeks_versi, versi_cache[i])
+                tambah(k.indeks_hash, hash_cache[i])
+            tambah(k.indeks_dimuat, basis)
+            mbalekake ""
+        mbalekake galat_jupuk
+    iki (jeneng_kabeh, versi_kabeh, hash_kabeh, galat_urai) = reg_urai_indeks(&teks, &basis)
+    yen galat_urai != "":
+        mbalekake galat_urai
+    kanggo i ing 0 nganti dawa(jeneng_kabeh) - 1:
+        tambah(k.indeks_sumber, salinan(basis))
+        tambah(k.indeks_jeneng, jeneng_kabeh[i])
+        tambah(k.indeks_versi, versi_kabeh[i])
+        tambah(k.indeks_hash, hash_kabeh[i])
+    tambah(k.indeks_dimuat, basis)
+    mbalekake ""
+
+# Jupuk manifes siji versi paket: saka cache yen luring utawa
+# registry ora bisa dijupuk, liyane saka registry. Hash isi
+# manifes kudu padha karo indeks. Bali (teks manifes, galat).
+upomo reg_jupuk_manifes(k: &owah KahananPaket, sumber: &tulisan, jeneng: &tulisan, versi: &tulisan, hash_diarep: &tulisan) -> (tulisan, tulisan):
+    iki basis = reg_sumber_resik(sumber)
+    iki dalan_manifes_cache = reg_dalan_manifes_cache(&k.oyod, jeneng, versi)
+    yen k.luring:
+        yen sistem.jinising_dalan(&dalan_manifes_cache) != "berkas":
+            mbalekake ("", "galat paket: paket '" + salinan(*jeneng) + "' versi " + salinan(*versi) + " ora ana ing cache lokal lan cara luring ora njupuk saka registry '" + basis + "'; sambungna menyang registry utawa salinen cache saka mesin liya")
+        iki teks_cache = waca_berkas(dalan_manifes_cache)
+        iki (utama_c, hash_c, dep_j_c, dep_s_c, dep_sum_c, rel_c, hash_b_c, ukuran_c, kode_c, galat_c) = reg_urai_manifes(&teks_cache, jeneng, versi, "cache")
+        yen galat_c != "":
+            mbalekake ("", galat_c)
+        yen hash_c != *hash_diarep:
+            mbalekake ("", "galat paket: manifes cache paket '" + salinan(*jeneng) + "' versi " + salinan(*versi) + " hash isine " + hash_c + ", ora cocog karo sing dikunci " + salinan(*hash_diarep) + "; cache bisa uga rusak")
+        mbalekake (teks_cache, "")
+    iki rel = "paket/" + salinan(*jeneng) + "/" + salinan(*versi) + "/manifes.txt"
+    iki (teks, galat_jupuk) = reg_jupuk_teks(&k.oyod, &basis, &rel)
+    yen galat_jupuk != "":
+        yen sistem.jinising_dalan(&dalan_manifes_cache) == "berkas":
+            iki teks_cache = waca_berkas(dalan_manifes_cache)
+            iki (utama_c, hash_c, dep_j_c, dep_s_c, dep_sum_c, rel_c, hash_b_c, ukuran_c, kode_c, galat_c) = reg_urai_manifes(&teks_cache, jeneng, versi, "cache")
+            yen galat_c == "" lan hash_c == *hash_diarep:
+                nulis "jowo: cathetan: manifes paket '" + salinan(*jeneng) + "' " + salinan(*versi) + " dijupuk saka cache lokal"
+                mbalekake (teks_cache, "")
+        mbalekake ("", galat_jupuk)
+    iki (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, galat_urai) = reg_urai_manifes(&teks, jeneng, versi, &basis)
+    yen galat_urai != "":
+        mbalekake ("", galat_urai)
+    yen hash_isi != *hash_diarep:
+        mbalekake ("", "galat paket: manifes paket '" + salinan(*jeneng) + "' versi " + salinan(*versi) + " saka registry '" + basis + "' hash isine " + hash_isi + ", nanging indeks registry nulis " + salinan(*hash_diarep) + "; registry ora konsisten, ditolak")
+    mbalekake (teks, "")
+
+# --- Resolusi graf dependensi ---------------------------------------
+# Syarat sing wis kacathet kanggo siji jeneng kudu kabeh
+# dipenuhi versi pilihan. Yen syarat anyar ora dipenuhi versi
+# sing wis dipilih, resolusi diulang kanthi wates ndhuwur
+# (cap) ing ngisor versi rancu iku, supaya versi luwih cilik
+# sing netepi kabeh syarat bisa dipilih. Yen ora ana versi
+# sing netepi kabeh, galate nyebut kabeh syarat lan sumbere.
+
+upomo reg_tambah_syarat(k: &owah KahananPaket, jeneng: &tulisan, syarat: &tulisan, saka: &tulisan):
+    kanggo i ing 0 nganti dawa(k.syarat_jeneng) - 1:
+        yen k.syarat_jeneng[i] == *jeneng lan k.syarat_nilai[i] == *syarat lan k.syarat_saka[i] == *saka:
+            mbalekake
+    tambah(k.syarat_jeneng, salinan(*jeneng))
+    tambah(k.syarat_nilai, salinan(*syarat))
+    tambah(k.syarat_saka, salinan(*saka))
+
+upomo reg_versi_netepi_kabeh(k: &KahananPaket, jeneng: &tulisan, versi: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(k.syarat_jeneng) - 1:
+        yen k.syarat_jeneng[i] == *jeneng lan ora proyek.versi_cocog(versi, &k.syarat_nilai[i]):
+            mbalekake salah
+    kanggo i ing 0 nganti dawa(k.cap_jeneng) - 1:
+        yen k.cap_jeneng[i] == *jeneng lan reg_bandhing_versi(versi, &k.cap_versi[i]) >= 0:
+            mbalekake salah
+    mbalekake bener
+
+upomo reg_dhaptar_syarat(k: &KahananPaket, jeneng: &tulisan) -> tulisan:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(k.syarat_jeneng) - 1:
+        yen k.syarat_jeneng[i] == *jeneng:
+            yen asil != "":
+                asil = asil + ", "
+            asil = asil + k.syarat_nilai[i] + " (saka " + k.syarat_saka[i] + ")"
+    mbalekake asil
+
+# Pilih versi registry kanggo siji jeneng saka indeks sumber
+# iku. Bali (versi, hash, galat); galat awalan REG-ULANG tegese
+# resolusi kudu diulang kanthi cap anyar.
+upomo reg_pilih_versi(k: &owah KahananPaket, sumber: &tulisan, jeneng: &tulisan) -> (tulisan, tulisan, tulisan):
+    iki basis = reg_sumber_resik(sumber)
+    iki galat_indeks = reg_muat_indeks(k, &basis)
+    yen galat_indeks != "":
+        mbalekake ("", "", galat_indeks)
+    # Versi sing wis dikunci diutamakake yen isih netepi kabeh
+    # syarat lan sumbere padha, kajaba --anyari.
+    yen ora k.anyari:
+        kanggo i ing 0 nganti dawa(k.kunci_jeneng) - 1:
+            yen k.kunci_jeneng[i] == *jeneng lan k.kunci_sumber[i] == "registry:" + basis lan reg_versi_netepi_kabeh(k, jeneng, &k.kunci_versi[i]):
+                # Hash kunci kudu padha karo indeks yen versi iku
+                # ana ing indeks; yen ora ana (luring), hash
+                # kunci sing dienggo.
+                iki hash_pilih = k.kunci_hash[i]
+                kanggo j ing 0 nganti dawa(k.indeks_jeneng) - 1:
+                    yen k.indeks_sumber[j] == basis lan k.indeks_jeneng[j] == *jeneng lan k.indeks_versi[j] == k.kunci_versi[i]:
+                        yen k.indeks_hash[j] != hash_pilih:
+                            mbalekake ("", "", "galat paket: paket '" + salinan(*jeneng) + "' versi " + k.kunci_versi[i] + " ing registry '" + basis + "' hash isine " + k.indeks_hash[j] + ", nanging jowo.kunci ngunci " + hash_pilih + "; isi registry owah kanggo versi sing padha, ditolak. Yen owahan disengaja, busaken cathetan paket iku saka jowo.kunci lan lakokake jowo paket pasang --anyari")
+                        mbalekake (k.kunci_versi[i], hash_pilih, "")
+                yen k.luring:
+                    mbalekake (k.kunci_versi[i], hash_pilih, "")
+    iki versi_pilih = ""
+    iki hash_pilih = ""
+    iki ana_calon = salah
+    iki versi_kasedhiya = ""
+    kanggo j ing 0 nganti dawa(k.indeks_jeneng) - 1:
+        yen k.indeks_sumber[j] == basis lan k.indeks_jeneng[j] == *jeneng:
+            ana_calon = bener
+            yen versi_kasedhiya != "":
+                versi_kasedhiya = versi_kasedhiya + ", "
+            versi_kasedhiya = versi_kasedhiya + k.indeks_versi[j]
+            yen reg_versi_netepi_kabeh(k, jeneng, &k.indeks_versi[j]):
+                yen versi_pilih == "" utawa reg_bandhing_versi(&k.indeks_versi[j], &versi_pilih) > 0:
+                    versi_pilih = k.indeks_versi[j]
+                    hash_pilih = k.indeks_hash[j]
+    yen versi_pilih == "":
+        yen ora ana_calon:
+            yen k.luring:
+                mbalekake ("", "", "galat paket: paket '" + salinan(*jeneng) + "' ora ana ing cache lokal lan cara luring ora njupuk saka registry '" + basis + "'; sambungna menyang registry dhisik nganggo jowo paket pasang")
+            mbalekake ("", "", "galat paket: paket '" + salinan(*jeneng) + "' ora ketemu ing registry '" + basis + "'; priksa ejaan jeneng lan apa paket wis diterbitake ing kana")
+        mbalekake ("", "", "galat paket: ora ana versi paket '" + salinan(*jeneng) + "' saka registry '" + basis + "' sing netepi kabeh syarat: " + reg_dhaptar_syarat(k, jeneng) + ". Versi sing kasedhiya: " + versi_kasedhiya + ". Owahana syarat ing manifest supaya ana versi sing cocog kanggo kabeh")
+    mbalekake (versi_pilih, hash_pilih, "")
+
+# Mlaku siji dependensi registry. Bali galat utawa "".
+upomo reg_mlaku_registry(k: &owah KahananPaket, sumber: &tulisan, jeneng: &tulisan, syarat: &tulisan, saka: &tulisan) -> tulisan:
+    iki basis = reg_sumber_resik(sumber)
+    reg_tambah_syarat(k, jeneng, syarat, saka)
+    iki indeks_pilih = reg_indeks_ing(&k.pilih_jeneng, jeneng)
+    yen indeks_pilih >= 0:
+        yen k.pilih_sumber[indeks_pilih] == "lokal":
+            mbalekake "galat paket: dependensi '" + salinan(*jeneng) + "' rancu sumbere: wis dipilih saka dalan lokal '" + k.pilih_dalan[indeks_pilih] + "', nanging " + salinan(*saka) + " njaluk saka registry '" + basis + "'; siji jeneng paket kudu siji sumber"
+        yen k.pilih_sumber[indeks_pilih] != "registry:" + basis:
+            mbalekake "galat paket: dependensi '" + salinan(*jeneng) + "' rancu sumbere: wis dipilih saka '" + k.pilih_sumber[indeks_pilih] + "', nanging " + salinan(*saka) + " njaluk saka registry '" + basis + "'; siji jeneng paket kudu siji sumber"
+        yen ora proyek.versi_cocog(&k.pilih_versi[indeks_pilih], syarat):
+            mbalekake "REG-ULANG\t" + salinan(*jeneng) + "\t" + k.pilih_versi[indeks_pilih]
+        mbalekake ""
+    iki (versi, hash, galat_pilih) = reg_pilih_versi(k, &basis, jeneng)
+    yen galat_pilih != "":
+        mbalekake galat_pilih
+    iki (teks_manifes, galat_manifes) = reg_jupuk_manifes(k, &basis, jeneng, &versi, &hash)
+    yen galat_manifes != "":
+        mbalekake galat_manifes
+    iki (utama, hash_isi, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, galat_urai) = reg_urai_manifes(&teks_manifes, jeneng, &versi, &basis)
+    yen galat_urai != "":
+        mbalekake galat_urai
+    tambah(k.pilih_jeneng, salinan(*jeneng))
+    tambah(k.pilih_versi, versi)
+    tambah(k.pilih_sumber, "registry:" + basis)
+    tambah(k.pilih_hash, hash)
+    tambah(k.pilih_dalan, "")
+    tambah(k.pilih_manifes, teks_manifes)
+    kanggo i ing 0 nganti dawa(dep_jeneng) - 1:
+        iki sumber_dep = dep_sumber[i]
+        yen sumber_dep == "registry":
+            sumber_dep = salinan(basis)
+        iki saka_dep = "paket '" + salinan(*jeneng) + "' " + versi
+        iki galat = reg_mlaku_registry(k, &sumber_dep, &dep_jeneng[i], &dep_syarat[i], &saka_dep)
+        yen galat != "":
+            mbalekake galat
+    mbalekake ""
+
+# Mlaku dependensi saka manifest siji paket/proyek.
+upomo reg_mlaku_manifest(k: &owah KahananPaket, oyod_pemilik: &tulisan, pr: &proyek.Proyek, saka: &tulisan) -> tulisan:
+    kanggo i ing 0 nganti dawa(pr.paket_jeneng) - 1:
+        iki jeneng_dep = pr.paket_jeneng[i]
+        iki syarat_dep = pr.paket_syarat[i]
+        yen pr.paket_sumber[i] == "lokal":
+            iki dalan_mentah = proyek.proyek_gabung_dalan(oyod_pemilik, &pr.paket_dalan[i])
+            iki oyod_dep = sistem.dalan_kanonik(&dalan_mentah)
+            yen oyod_dep == "":
+                mbalekake "galat paket: dependensi 'paket." + jeneng_dep + "' ing '" + salinan(*oyod_pemilik) + "' nuduh dalan '" + pr.paket_dalan[i] + "' sing ora ana; priksa dalan lokal ing jowo.proyek"
+            iki pr_dep = proyek.proyek_kosong()
+            cocogake proyek.waca_proyek_saka(&oyod_dep):
+                Kasil(asil_dep):
+                    pr_dep = asil_dep
+                Kliru(e):
+                    mbalekake "galat paket: dependensi 'paket." + jeneng_dep + "' saka '" + salinan(*oyod_pemilik) + "': " + e
+            yen pr_dep.jeneng != jeneng_dep:
+                mbalekake "galat paket: dependensi 'paket." + jeneng_dep + "' ing '" + salinan(*oyod_pemilik) + "' nuduh paket jenenge '" + pr_dep.jeneng + "' ing '" + oyod_dep + "'; jeneng ing manifest dependensi kudu padha karo kunci paket." + jeneng_dep
+            yen pr_dep.versi == "":
+                mbalekake "galat paket: paket '" + jeneng_dep + "' ing '" + oyod_dep + "' ora nulis versi ing jowo.proyek; tambahna versi = X.Y.Z supaya syarat '" + syarat_dep + "' bisa dipriksa"
+            reg_tambah_syarat(k, &jeneng_dep, &syarat_dep, saka)
+            yen ora proyek.versi_cocog(&pr_dep.versi, &syarat_dep):
+                mbalekake "galat paket: paket '" + jeneng_dep + "' versi " + pr_dep.versi + " ing '" + oyod_dep + "' ora netepi syarat '" + syarat_dep + "' saka " + salinan(*saka) + " (kabeh syarat: " + reg_dhaptar_syarat(k, &jeneng_dep) + "); owahana syarat ing manifest utawa enggoa versi paket sing cocog"
+            iki indeks_pilih = reg_indeks_ing(&k.pilih_jeneng, &jeneng_dep)
+            yen indeks_pilih >= 0:
+                yen k.pilih_sumber[indeks_pilih] != "lokal":
+                    mbalekake "galat paket: dependensi '" + jeneng_dep + "' rancu sumbere: wis dipilih saka '" + k.pilih_sumber[indeks_pilih] + "', nanging " + salinan(*saka) + " njaluk saka dalan lokal '" + oyod_dep + "'; siji jeneng paket kudu siji sumber"
+                yen k.pilih_versi[indeks_pilih] != pr_dep.versi utawa k.pilih_dalan[indeks_pilih] != oyod_dep:
+                    mbalekake "galat paket: dependensi '" + jeneng_dep + "' rancu: wis dipilih versi " + k.pilih_versi[indeks_pilih] + " ing '" + k.pilih_dalan[indeks_pilih] + "', nanging " + salinan(*saka) + " njaluk versi " + pr_dep.versi + " ing '" + oyod_dep + "'; siji jeneng paket kudu siji oyod lan versi"
+            liyane:
+                tambah(k.pilih_jeneng, salinan(jeneng_dep))
+                tambah(k.pilih_versi, salinan(pr_dep.versi))
+                tambah(k.pilih_sumber, "lokal")
+                tambah(k.pilih_hash, "")
+                tambah(k.pilih_dalan, salinan(oyod_dep))
+                tambah(k.pilih_manifes, "")
+            yen reg_indeks_ing(&k.mlaku_dalan, &oyod_dep) < 0:
+                tambah(k.mlaku_dalan, salinan(oyod_dep))
+                iki saka_dep = "paket '" + jeneng_dep + "' " + pr_dep.versi
+                iki galat = reg_mlaku_manifest(k, &oyod_dep, &pr_dep, &saka_dep)
+                yen galat != "":
+                    mbalekake galat
+        liyane:
+            iki sumber_registry = proyek.proyek_registry_saka_karo(pr, &pr.paket_sumber[i], &k.registry_jeneng_oyod, &k.registry_sumber_oyod)
+            yen sumber_registry == "":
+                mbalekake "galat paket: dependensi 'paket." + jeneng_dep + "' nganggo " + pr.paket_sumber[i] + "@" + syarat_dep + " nanging registry iku ora dinyatakan ing manifest '" + salinan(*oyod_pemilik) + "'; tambahna kunci registry = <wadhah utawa URL statis> utawa registry.<jeneng> = <sumber>"
+            iki galat = reg_mlaku_registry(k, &sumber_registry, &jeneng_dep, &syarat_dep, saka)
+            yen galat != "":
+                mbalekake galat
+    mbalekake ""
+
+# Resolusi kabeh dependensi proyek. Bali galat utawa "" lan
+# kahanan kebak pilihan versi. Diulang kanthi cap yen ana
+# syarat anyar sing ora dipenuhi versi pilihan sadurunge.
+upomo reg_resolusi(k: &owah KahananPaket, pr: &proyek.Proyek) -> tulisan:
+    iki (ana_kunci, kunci_jeneng, kunci_versi, kunci_dalan, kunci_sumber, kunci_hash, kunci_hash_pasang, galat_kunci) = proyek.waca_kunci(&k.oyod)
+    yen galat_kunci != "":
+        mbalekake galat_kunci
+    k.registry_jeneng_oyod = salinan(pr.registry_jeneng)
+    k.registry_sumber_oyod = salinan(pr.registry_sumber)
+    k.kunci_jeneng = kunci_jeneng
+    k.kunci_versi = kunci_versi
+    k.kunci_sumber = kunci_sumber
+    k.kunci_hash = kunci_hash
+    iki puteran = 0
+    nalika puteran < 64:
+        puteran = puteran + 1
+        k.pilih_jeneng = []
+        k.pilih_versi = []
+        k.pilih_sumber = []
+        k.pilih_hash = []
+        k.pilih_dalan = []
+        k.pilih_manifes = []
+        k.syarat_jeneng = []
+        k.syarat_nilai = []
+        k.syarat_saka = []
+        k.mlaku_dalan = [salinan(k.oyod)]
+        iki oyod_proyek = salinan(k.oyod)
+        iki galat = reg_mlaku_manifest(k, &oyod_proyek, pr, "proyek iki")
+        yen galat == "":
+            mbalekake ""
+        yen wiwitan(galat, "REG-ULANG\t"):
+            iki bageyan = reg_pecah_kata(&galat)
+            # Wangun: REG-ULANG <jeneng> <versi rancu> (tab dadi
+            # pamisah kata ing reg_pecah_kata mung spasi/tab).
+            yen dawa(bageyan) != 3:
+                mbalekake "galat paket: resolusi dependensi gagal ing njero"
+            iki jeneng_rancu = bageyan[1]
+            iki versi_rancu = bageyan[2]
+            iki indeks_cap = reg_indeks_ing(&k.cap_jeneng, &jeneng_rancu)
+            yen indeks_cap >= 0:
+                yen reg_bandhing_versi(&versi_rancu, &k.cap_versi[indeks_cap]) < 0:
+                    k.cap_versi[indeks_cap] = versi_rancu
+            liyane:
+                tambah(k.cap_jeneng, jeneng_rancu)
+                tambah(k.cap_versi, versi_rancu)
+        liyane:
+            mbalekake galat
+    mbalekake "galat paket: resolusi dependensi ora rampung sawise 64 puteran; syarat versi bisa uga rancu banget, priksa dependensi ing manifest"
+
+# --- Pemasangan -----------------------------------------------------
+# Salin berkas per potongan 64 KiB supaya berkas gedhe ora
+# dimuat kabeh ing memori. Bali galat utawa "".
+upomo reg_salin_berkas(saka: &tulisan, menyang: &tulisan) -> tulisan:
+    iki ukuran = 0
+    cocogake ukuran_berkas(*saka):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            mbalekake "galat paket: ora bisa maca '" + salinan(*saka) + "': " + e
+    yen ora nulis_berkas(*menyang, ""):
+        mbalekake "galat paket: ora bisa nulis '" + salinan(*menyang) + "'"
+    iki posisi = 0
+    nalika posisi < ukuran:
+        iki njaluk = ukuran - posisi
+        yen njaluk > 65536:
+            njaluk = 65536
+        iki potongan: dhaptar<utuh> = []
+        cocogake waca_bita_bageyan(*saka, posisi, njaluk):
+            Kasil(b):
+                potongan = b
+            Kliru(e):
+                mbalekake "galat paket: ora bisa maca '" + salinan(*saka) + "' ing posisi " + dadi_tulisan(posisi) + ": " + e
+        cocogake ganti_bita_bageyan(*menyang, posisi, 0, potongan):
+            Kasil(n):
+                iki abaikan = n
+            Kliru(e):
+                mbalekake "galat paket: ora bisa nulis '" + salinan(*menyang) + "' ing posisi " + dadi_tulisan(posisi) + ": " + e
+        posisi = posisi + njaluk
+    mbalekake ""
+
+# Salin wit berkas miturut dhaptar dalan relatif.
+upomo reg_salin_wit(saka_oyod: &tulisan, menyang_oyod: &tulisan, dhaptar: &dhaptar<tulisan>) -> tulisan:
+    kanggo i ing 0 nganti dawa(*dhaptar) - 1:
+        iki saka = proyek.proyek_gabung_dalan(saka_oyod, &(*dhaptar)[i])
+        iki menyang = proyek.proyek_gabung_dalan(menyang_oyod, &(*dhaptar)[i])
+        iki galat = reg_salin_berkas(&saka, &menyang)
+        yen galat != "":
+            mbalekake galat
+    mbalekake ""
+
+# Busak wadhah ing njero .jowo-paket kanthi aman: dalane kudu
+# persis anak .jowo-paket lan jenenge wangun sing dikenal.
+upomo reg_busak_wadhah_paket(oyod: &tulisan, dalan: &tulisan) -> tulisan:
+    iki wadhah_paket = reg_wadhah_paket(oyod)
+    iki kanonik_wadhah = sistem.dalan_kanonik(&wadhah_paket)
+    yen kanonik_wadhah == "":
+        mbalekake ""
+    yen proyek.proyek_induk(dalan) != kanonik_wadhah lan proyek.proyek_induk(dalan) != wadhah_paket:
+        mbalekake "galat paket: nolak mbusak '" + salinan(*dalan) + "' amarga dudu anak .jowo-paket"
+    yen sistem.jinising_dalan(dalan) == "":
+        mbalekake ""
+    cocogake sistem.busak_wadhah_kabeh(dalan):
+        Kasil(apik):
+            iki abaikan = apik
+            mbalekake ""
+        Kliru(e):
+            mbalekake "galat paket: ora bisa mbusak '" + salinan(*dalan) + "': " + e
+
+# Owahi siji baris kunci = nilai ing teks manifest, njaga baris
+# liyane apa anane. Yen kunci durung ana, baris anyar
+# ditambahake ing pungkasan.
+upomo reg_atur_baris_manifest(teks: &tulisan, kunci: &tulisan, nilai: &tulisan) -> tulisan:
+    iki baris_kabeh = proyek.proyek_pecah_baris(teks)
+    iki asil: dhaptar<tulisan> = []
+    iki ketemu = salah
+    kanggo i ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris = baris_kabeh[i]
+        iki resik = proyek.proyek_resik(&baris)
+        iki kunci_baris = ""
+        yen resik != "" lan aksara(&resik, 0) != 35:
+            iki padha = 0 - 1
+            kanggo j ing 0 nganti dawa(resik) - 1:
+                yen aksara(&resik, j) == 61 lan padha < 0:
+                    padha = j
+            yen padha > 0:
+                iki kunci_mentah = potong_tulisan(&resik, 0, padha)
+                kunci_baris = proyek.proyek_resik(&kunci_mentah)
+        yen kunci_baris == *kunci lan ora ketemu:
+            tambah(asil, salinan(*kunci) + " = " + salinan(*nilai))
+            ketemu = bener
+        liyane:
+            tambah(asil, baris)
+    yen ora ketemu:
+        tambah(asil, salinan(*kunci) + " = " + salinan(*nilai))
+    iki metu = ""
+    kanggo i ing 0 nganti dawa(asil) - 1:
+        metu = metu + asil[i] + "\n"
+    mbalekake metu
+
+# Busak siji baris kunci saka teks manifest. Bali (teks, ana).
+upomo reg_busak_baris_manifest(teks: &tulisan, kunci: &tulisan) -> (tulisan, bolean):
+    iki baris_kabeh = proyek.proyek_pecah_baris(teks)
+    iki asil: dhaptar<tulisan> = []
+    iki ketemu = salah
+    kanggo i ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris = baris_kabeh[i]
+        iki resik = proyek.proyek_resik(&baris)
+        iki kunci_baris = ""
+        yen resik != "" lan aksara(&resik, 0) != 35:
+            iki padha = 0 - 1
+            kanggo j ing 0 nganti dawa(resik) - 1:
+                yen aksara(&resik, j) == 61 lan padha < 0:
+                    padha = j
+            yen padha > 0:
+                iki kunci_mentah = potong_tulisan(&resik, 0, padha)
+                kunci_baris = proyek.proyek_resik(&kunci_mentah)
+        yen kunci_baris == *kunci:
+            ketemu = bener
+        liyane:
+            tambah(asil, baris)
+    iki metu = ""
+    kanggo i ing 0 nganti dawa(asil) - 1:
+        metu = metu + asil[i] + "\n"
+    mbalekake (metu, ketemu)
+
+# Pasang siji paket registry pilihan menyang
+# .jowo-paket/<jeneng>-<versi>. Isi dijupuk saka cache yen
+# terverifikasi, liyane saka registry; kabeh hash dipriksa
+# sadurunge folder sementara dipindah dadi terpasang.
+upomo reg_pasang_siji(k: &owah KahananPaket, indeks: utuh) -> tulisan:
+    iki jeneng = k.pilih_jeneng[indeks]
+    iki versi = k.pilih_versi[indeks]
+    iki sumber = potong_tulisan(&k.pilih_sumber[indeks], 9, dawa(k.pilih_sumber[indeks]))
+    iki hash_isi = k.pilih_hash[indeks]
+    iki teks_manifes = k.pilih_manifes[indeks]
+    iki (utama, hash_manifes, dep_jeneng, dep_syarat, dep_sumber, berkas_rel, berkas_hash, berkas_ukuran, berkas_kode, galat_urai) = reg_urai_manifes(&teks_manifes, &jeneng, &versi, &sumber)
+    yen galat_urai != "":
+        mbalekake galat_urai
+    iki wadhah_paket = reg_wadhah_paket(&k.oyod)
+    cocogake sistem.gawe_wadhah(&wadhah_paket):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            mbalekake "galat paket: ora bisa nggawe wadhah '" + wadhah_paket + "': " + e
+    iki jeneng_sementara = ".sementara-" + jeneng + "-" + versi
+    iki sementara = proyek.proyek_gabung_dalan(&wadhah_paket, &jeneng_sementara)
+    iki galat_busak = reg_busak_wadhah_paket(&k.oyod, &sementara)
+    yen galat_busak != "":
+        mbalekake galat_busak
+    cocogake sistem.gawe_wadhah(&sementara):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            mbalekake "galat paket: ora bisa nggawe wadhah sementara '" + sementara + "': " + e
+    # Sumber isi: cache terverifikasi luwih dhisik.
+    iki dalan_cache = reg_dalan_cache(&k.oyod, &jeneng, &versi)
+    iki saka_cache = salah
+    yen sistem.jinising_dalan(&dalan_cache) == "wadhah":
+        iki (hash_cache, galat_hash_cache) = proyek.proyek_hash_isi(&dalan_cache)
+        yen galat_hash_cache == "" lan hash_cache == hash_isi:
+            saka_cache = bener
+    yen k.luring lan ora saka_cache:
+        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+        mbalekake "galat paket: paket '" + jeneng + "' versi " + versi + " ora ana ing cache lokal sing terverifikasi lan cara luring ora njupuk saka registry '" + sumber + "'; sambungna menyang registry dhisik nganggo jowo paket pasang"
+    kanggo i ing 0 nganti dawa(berkas_rel) - 1:
+        iki tujuan = proyek.proyek_gabung_dalan(&sementara, &berkas_rel[i])
+        iki induk_tujuan = proyek.proyek_induk(&tujuan)
+        yen induk_tujuan != "":
+            cocogake sistem.gawe_wadhah(&induk_tujuan):
+                Kasil(apik):
+                    iki abaikan = apik
+                Kliru(e):
+                    iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                    mbalekake "galat paket: ora bisa nggawe wadhah '" + induk_tujuan + "': " + e
+        yen saka_cache:
+            iki saka = proyek.proyek_gabung_dalan(&dalan_cache, &berkas_rel[i])
+            iki galat_salin = reg_salin_berkas(&saka, &tujuan)
+            yen galat_salin != "":
+                iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                mbalekake galat_salin
+        liyane:
+            iki rel_registry = "paket/" + jeneng + "/" + versi + "/isi/" + berkas_rel[i]
+            iki (isi, galat_jupuk) = reg_jupuk_teks(&k.oyod, &sumber, &rel_registry)
+            yen galat_jupuk != "":
+                # Registry gagal ing tengah: coba cache yen ana.
+                yen sistem.jinising_dalan(&dalan_cache) == "wadhah":
+                    iki (hash_cache, galat_hash_cache) = proyek.proyek_hash_isi(&dalan_cache)
+                    yen galat_hash_cache == "" lan hash_cache == hash_isi:
+                        nulis "jowo: cathetan: isi paket '" + jeneng + "' " + versi + " dijupuk saka cache lokal"
+                        saka_cache = bener
+                        iki saka = proyek.proyek_gabung_dalan(&dalan_cache, &berkas_rel[i])
+                        iki galat_salin = reg_salin_berkas(&saka, &tujuan)
+                        yen galat_salin != "":
+                            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                            mbalekake galat_salin
+                    liyane:
+                        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                        mbalekake galat_jupuk
+                liyane:
+                    iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                    mbalekake galat_jupuk
+            liyane:
+                yen berkas_kode[i] == "base64url":
+                    iki isi_resik = ""
+                    kanggo j ing 0 nganti dawa(isi) - 1:
+                        iki b = aksara(&isi, j)
+                        yen b > 32:
+                            isi_resik = isi_resik + potong_tulisan(&isi, j, j + 1)
+                    cocogake layanan.base64url_dadi_berkas(&tujuan, &isi_resik):
+                        Kasil(n):
+                            iki abaikan = n
+                        Kliru(e):
+                            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                            mbalekake "galat paket: berkas '" + berkas_rel[i] + "' paket '" + jeneng + "' dudu base64url sing sah: " + e
+                liyane:
+                    yen ora nulis_berkas(tujuan, &isi):
+                        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                        mbalekake "galat paket: ora bisa nulis '" + tujuan + "'"
+        # Verifikasi ukuran lan hash saben berkas.
+        iki ukuran = 0
+        cocogake ukuran_berkas(tujuan):
+            Kasil(u):
+                ukuran = u
+            Kliru(e):
+                iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                mbalekake "galat paket: ora bisa maca '" + tujuan + "': " + e
+        yen ukuran != dadi_utuh(berkas_ukuran[i]):
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: berkas '" + berkas_rel[i] + "' paket '" + jeneng + "' ukurane " + dadi_tulisan(ukuran) + " bita, manifes nulis " + berkas_ukuran[i] + " bita; isi registry ora cocog karo manifes, ditolak"
+        iki (hash_berkas, galat_hash) = proyek.proyek_sha256_berkas(&tujuan)
+        yen galat_hash != "":
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: " + galat_hash
+        yen hash_berkas != berkas_hash[i]:
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: hash berkas '" + berkas_rel[i] + "' paket '" + jeneng + "' ora cocog (saiki " + hash_berkas + ", manifes " + berkas_hash[i] + "); isi registry rusak utawa owah, ditolak lan ora dipasang"
+    # Verifikasi hash isi sakabehe lan manifest paket.
+    iki (hash_sementara, galat_hash_isi) = proyek.proyek_hash_isi(&sementara)
+    yen galat_hash_isi != "" utawa hash_sementara != hash_isi:
+        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+        yen galat_hash_isi != "":
+            mbalekake galat_hash_isi
+        mbalekake "galat paket: hash isi paket '" + jeneng + "' versi " + versi + " ora cocog (saiki " + hash_sementara + ", dikarepake " + hash_isi + "); ditolak lan ora dipasang"
+    iki pr_paket = proyek.proyek_kosong()
+    cocogake proyek.waca_proyek_saka(&sementara):
+        Kasil(asil_pr):
+            pr_paket = asil_pr
+        Kliru(e):
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: manifest paket '" + jeneng + "' saka registry '" + sumber + "' ora sah: " + e
+    yen pr_paket.jeneng != jeneng utawa pr_paket.versi != versi utawa pr_paket.utama != utama:
+        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+        mbalekake "galat paket: manifest paket saka registry '" + sumber + "' ngaku jeneng '" + pr_paket.jeneng + "' versi " + pr_paket.versi + " utama '" + pr_paket.utama + "', nanging manifes registry nulis '" + jeneng + "' " + versi + " '" + utama + "'; ditolak"
+    yen dawa(pr_paket.paket_jeneng) != dawa(dep_jeneng):
+        iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+        mbalekake "galat paket: dependensi manifest paket '" + jeneng + "' ora padha karo manifes registry; ditolak"
+    kanggo i ing 0 nganti dawa(dep_jeneng) - 1:
+        iki indeks_dep = reg_indeks_ing(&pr_paket.paket_jeneng, &dep_jeneng[i])
+        yen indeks_dep < 0 utawa pr_paket.paket_syarat[indeks_dep] != dep_syarat[i]:
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: dependensi '" + dep_jeneng[i] + "' ing manifest paket '" + jeneng + "' ora padha karo manifes registry; ditolak"
+        yen pr_paket.paket_sumber[indeks_dep] == "lokal":
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: paket registry '" + jeneng + "' ora oleh nduweni dependensi dalan lokal ('" + dep_jeneng[i] + "'); dependensi paket terbit kudu saka registry"
+    # Simpen salinan murni menyang cache sadurunge manifest
+    # ditulis ulang.
+    yen ora saka_cache:
+        iki cache = reg_wadhah_cache(&k.oyod)
+        cocogake sistem.gawe_wadhah(&cache):
+            Kasil(apik):
+                iki abaikan = apik
+            Kliru(e):
+                iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                mbalekake "galat paket: ora bisa nggawe wadhah cache '" + cache + "': " + e
+        yen sistem.jinising_dalan(&dalan_cache) == "wadhah":
+            cocogake sistem.busak_wadhah_kabeh(&dalan_cache):
+                Kasil(apik):
+                    iki abaikan = apik
+                Kliru(e):
+                    iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                    mbalekake "galat paket: ora bisa ngresiki cache lawas '" + dalan_cache + "': " + e
+        cocogake sistem.gawe_wadhah(&dalan_cache):
+            Kasil(apik):
+                iki abaikan = apik
+            Kliru(e):
+                iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                mbalekake "galat paket: ora bisa nggawe wadhah cache '" + dalan_cache + "': " + e
+        iki galat_salin_cache = reg_salin_wit(&sementara, &dalan_cache, &berkas_rel)
+        yen galat_salin_cache != "":
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake galat_salin_cache
+        iki dalan_manifes_cache = reg_dalan_manifes_cache(&k.oyod, &jeneng, &versi)
+        yen ora nulis_berkas(dalan_manifes_cache, &teks_manifes):
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: ora bisa nulis manifes cache '" + dalan_manifes_cache + "'"
+    # Tulis ulang dependensi manifest terpasang dadi dalan
+    # lokal saudara ing .jowo-paket, supaya impor paket.<jeneng>
+    # mlaku liwat pemuat modul sing wis ana.
+    yen dawa(dep_jeneng) > 0:
+        iki dalan_manifest = proyek.proyek_gabung_dalan(&sementara, "jowo.proyek")
+        iki teks_manifest = waca_berkas(dalan_manifest)
+        kanggo i ing 0 nganti dawa(dep_jeneng) - 1:
+            iki indeks_dep_pilih = reg_indeks_ing(&k.pilih_jeneng, &dep_jeneng[i])
+            yen indeks_dep_pilih < 0:
+                iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+                mbalekake "galat paket: dependensi '" + dep_jeneng[i] + "' paket '" + jeneng + "' ora ana ing asil resolusi"
+            iki kunci_dep = "paket." + dep_jeneng[i]
+            iki nilai_dep = "../" + dep_jeneng[i] + "-" + k.pilih_versi[indeks_dep_pilih] + "@" + dep_syarat[i]
+            teks_manifest = reg_atur_baris_manifest(&teks_manifest, &kunci_dep, &nilai_dep)
+        yen ora nulis_berkas(dalan_manifest, &teks_manifest):
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake "galat paket: ora bisa nulis manifest terpasang '" + dalan_manifest + "'"
+    # Pindah folder sementara dadi terpasang.
+    iki jeneng_tujuan = jeneng + "-" + versi
+    iki tujuan = proyek.proyek_gabung_dalan(&wadhah_paket, &jeneng_tujuan)
+    yen sistem.jinising_dalan(&tujuan) == "wadhah":
+        iki (hash_tujuan, galat_hash_tujuan) = proyek.proyek_hash_isi(&tujuan)
+        iki (hash_sementara2, galat_hash_sementara2) = proyek.proyek_hash_isi(&sementara)
+        yen galat_hash_tujuan == "" lan galat_hash_sementara2 == "" lan hash_tujuan == hash_sementara2:
+            iki galat_resik = reg_busak_wadhah_paket(&k.oyod, &sementara)
+            mbalekake galat_resik
+        iki jeneng_lawas = ".lawas-" + jeneng + "-" + versi
+        iki lawas = proyek.proyek_gabung_dalan(&wadhah_paket, &jeneng_lawas)
+        iki galat_busak_lawas = reg_busak_wadhah_paket(&k.oyod, &lawas)
+        yen galat_busak_lawas != "":
+            mbalekake galat_busak_lawas
+        cocogake sistem.ganti_jeneng(&tujuan, &lawas):
+            Kasil(apik):
+                iki abaikan = apik
+            Kliru(e):
+                mbalekake "galat paket: ora bisa mindhah paket terpasang lawas '" + tujuan + "': " + e
+        cocogake sistem.ganti_jeneng(&sementara, &tujuan):
+            Kasil(apik):
+                iki abaikan = apik
+            Kliru(e):
+                # Coba balekake sing lawas supaya ora ilang.
+                cocogake sistem.ganti_jeneng(&lawas, &tujuan):
+                    Kasil(apik2):
+                        iki abaikan2 = apik2
+                    Kliru(e2):
+                        iki abaikan2 = e2
+                mbalekake "galat paket: ora bisa masang paket '" + jeneng + "' menyang '" + tujuan + "': " + e
+        mbalekake reg_busak_wadhah_paket(&k.oyod, &lawas)
+    cocogake sistem.ganti_jeneng(&sementara, &tujuan):
+        Kasil(apik):
+            iki abaikan = apik
+            mbalekake ""
+        Kliru(e):
+            mbalekake "galat paket: ora bisa masang paket '" + jeneng + "' menyang '" + tujuan + "': " + e
+
+# Resiki wadhah paket terpasang sing ora ana maneh ing kunci.
+# Mung wadhah anak .jowo-paket kanthi jeneng <jeneng>-<versi>
+# sing dibusak; cache lan folder sementara ora disentuh.
+upomo reg_resiki_ora_kanggo(oyod: &tulisan, jeneng_kunci: &dhaptar<tulisan>, versi_kunci: &dhaptar<tulisan>) -> tulisan:
+    iki wadhah_paket = reg_wadhah_paket(oyod)
+    yen sistem.jinising_dalan(&wadhah_paket) != "wadhah":
+        mbalekake ""
+    iki isi = sistem.isi_wadhah(&wadhah_paket)
+    kanggo i ing 0 nganti dawa(isi) - 1:
+        iki jeneng_entri = isi[i]
+        yen dawa(jeneng_entri) > 0 lan aksara(&jeneng_entri, dawa(jeneng_entri) - 1) == 47:
+            iki jeneng_wadhah = potong_tulisan(&jeneng_entri, 0, dawa(jeneng_entri) - 1)
+            iki (jeneng, versi) = reg_pecah_jeneng_cache(&jeneng_wadhah)
+            yen jeneng != "":
+                iki isih_kanggo = salah
+                kanggo j ing 0 nganti dawa(*jeneng_kunci) - 1:
+                    yen (*jeneng_kunci)[j] == jeneng lan (*versi_kunci)[j] == versi:
+                        isih_kanggo = bener
+                yen ora isih_kanggo:
+                    iki dalan = proyek.proyek_gabung_dalan(&wadhah_paket, &jeneng_wadhah)
+                    iki galat = reg_busak_wadhah_paket(oyod, &dalan)
+                    yen galat != "":
+                        mbalekake galat
+    mbalekake ""
+
+# Pasang kabeh dependensi proyek lan tulis jowo.kunci. Bali
+# galat utawa "". Yen kabeh wis terpasang lan terverifikasi
+# miturut kunci, ora ana jaringan sing disentuh. --anyari
+# meksa resolusi ulang menyang versi paling dhuwur sing netepi
+# syarat; --luring mung nganggo cache lan sing wis terpasang.
+upomo pasang_kabeh(oyod: &tulisan, pr: &proyek.Proyek, luring: bolean, anyari: bolean) -> tulisan:
+    yen ora anyari:
+        iki (jeneng_kabeh, versi_kabeh, dalan_kabeh, sumber_kabeh, hash_kabeh, hash_pasang_kabeh, galat_resolusi) = proyek.resolusi_paket(oyod, pr)
+        yen galat_resolusi == "":
+            iki galat_nulis = proyek.nulis_kunci(oyod, &jeneng_kabeh, &versi_kabeh, &dalan_kabeh, &sumber_kabeh, &hash_kabeh, &hash_pasang_kabeh)
+            yen galat_nulis != "":
+                mbalekake "galat paket: " + galat_nulis
+            mbalekake reg_resiki_ora_kanggo(oyod, &jeneng_kabeh, &versi_kabeh)
+    iki k = reg_kahanan_anyar(oyod, luring, anyari)
+    iki galat = reg_resolusi(&owah k, pr)
+    yen galat != "":
+        mbalekake galat
+    kanggo i ing 0 nganti dawa(k.pilih_jeneng) - 1:
+        yen k.pilih_sumber[i] != "lokal":
+            iki galat_pasang = reg_pasang_siji(&owah k, i)
+            yen galat_pasang != "":
+                mbalekake galat_pasang
+    iki tambahan_jeneng: dhaptar<tulisan> = []
+    iki tambahan_versi: dhaptar<tulisan> = []
+    iki tambahan_sumber: dhaptar<tulisan> = []
+    iki tambahan_hash: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(k.pilih_jeneng) - 1:
+        yen k.pilih_sumber[i] != "lokal":
+            tambah(tambahan_jeneng, k.pilih_jeneng[i])
+            tambah(tambahan_versi, k.pilih_versi[i])
+            tambah(tambahan_sumber, k.pilih_sumber[i])
+            tambah(tambahan_hash, k.pilih_hash[i])
+    iki (jeneng_kabeh, versi_kabeh, dalan_kabeh, sumber_kabeh, hash_kabeh, hash_pasang_kabeh, galat_resolusi) = proyek.resolusi_paket_karo(oyod, pr, &tambahan_jeneng, &tambahan_versi, &tambahan_sumber, &tambahan_hash)
+    yen galat_resolusi != "":
+        mbalekake galat_resolusi
+    iki galat_nulis = proyek.nulis_kunci(oyod, &jeneng_kabeh, &versi_kabeh, &dalan_kabeh, &sumber_kabeh, &hash_kabeh, &hash_pasang_kabeh)
+    yen galat_nulis != "":
+        mbalekake "galat paket: " + galat_nulis
+    mbalekake reg_resiki_ora_kanggo(oyod, &jeneng_kabeh, &versi_kabeh)
+
+# --- Perintah jowo paket ---------------------------------------------
+upomo reg_oyod_saiki() -> tulisan:
+    iki oyod = sistem.dalan_kanonik(".")
+    yen oyod == "":
+        oyod = sistem.wadhah_saiki()
+    mbalekake oyod
+
+upomo reg_waca_manifest_saiki() -> (proyek.Proyek, tulisan, tulisan):
+    iki oyod = reg_oyod_saiki()
+    iki pr = proyek.proyek_kosong()
+    cocogake proyek.waca_proyek():
+        Kasil(asil_pr):
+            pr = asil_pr
+        Kliru(e):
+            mbalekake (pr, oyod, e)
+    iki dalan_manifest = proyek.proyek_gabung_dalan(&oyod, "jowo.proyek")
+    mbalekake (pr, oyod, "")
+
+upomo reg_teks_manifest(oyod: &tulisan) -> tulisan:
+    iki dalan_manifest = proyek.proyek_gabung_dalan(oyod, "jowo.proyek")
+    mbalekake waca_berkas(dalan_manifest)
+
+upomo reg_nulis_manifest(oyod: &tulisan, teks: &tulisan) -> bolean:
+    iki dalan_manifest = proyek.proyek_gabung_dalan(oyod, "jowo.proyek")
+    mbalekake nulis_berkas(dalan_manifest, teks)
+
+# jowo paket pasang [--luring] [--anyari]
+upomo paket_pasang(args: &dhaptar<tulisan>) -> utuh:
+    iki luring = salah
+    iki anyari = salah
+    kanggo i ing 0 nganti dawa(args) - 1:
+        yen args[i] == "--luring" utawa args[i] == "--offline":
+            luring = bener
+        liyane:
+            yen args[i] == "--anyari":
+                anyari = bener
+            liyane:
+                yen args[i] == "--help" utawa args[i] == "-h":
+                    reg_tulung_paket()
+                    mbalekake 0
+                nulis_galat("jowo: carane: jowo paket pasang [--luring] [--anyari]")
+                mbalekake 1
+    iki (pr, oyod, galat) = reg_waca_manifest_saiki()
+    yen galat != "":
+        nulis_galat("jowo: " + galat)
+        mbalekake 1
+    iki galat_pasang = pasang_kabeh(&oyod, &pr, luring, anyari)
+    yen galat_pasang != "":
+        nulis_galat("jowo: " + galat_pasang)
+        mbalekake 1
+    iki (ana, jeneng_kabeh, versi_kabeh, dalan_kabeh, sumber_kabeh, hash_kabeh, hash_pasang_kabeh, galat_kunci) = proyek.waca_kunci(&oyod)
+    nulis "jowo: paket wis dipasang (" + dadi_tulisan(dawa(jeneng_kabeh)) + " dependensi, jowo.kunci ditulis)"
+    mbalekake 0
+
+# jowo paket tambah <jeneng>@<syarat> [--saka <sumber>] [--tanpa-pasang]
+# jowo paket tambah <jeneng> <dalan-lokal>@<syarat> [--tanpa-pasang]
+upomo paket_tambah(args: &dhaptar<tulisan>) -> utuh:
+    iki posisi: dhaptar<tulisan> = []
+    iki saka = ""
+    iki tanpa_pasang = salah
+    iki i = 0
+    nalika i < dawa(args):
+        yen args[i] == "--saka":
+            yen i + 1 >= dawa(args):
+                nulis_galat("jowo: carane: jowo paket tambah <jeneng>@<syarat> [--saka <sumber-registry>] [--tanpa-pasang]")
+                mbalekake 1
+            saka = args[i + 1]
+            i = i + 2
+        liyane:
+            yen args[i] == "--tanpa-pasang":
+                tanpa_pasang = bener
+                i = i + 1
+            liyane:
+                yen args[i] == "--help" utawa args[i] == "-h":
+                    reg_tulung_paket()
+                    mbalekake 0
+                tambah(posisi, args[i])
+                i = i + 1
+    yen dawa(posisi) < 1 utawa dawa(posisi) > 2:
+        nulis_galat("jowo: carane: jowo paket tambah <jeneng>@<syarat> [--saka <sumber-registry>] utawa jowo paket tambah <jeneng> <dalan-lokal>@<syarat>")
+        mbalekake 1
+    iki jeneng = ""
+    iki syarat = ""
+    iki dalan_lokal = ""
+    yen dawa(posisi) == 2:
+        jeneng = posisi[0]
+        iki at = 0 - 1
+        kanggo j ing 0 nganti dawa(posisi[1]) - 1:
+            yen aksara(&posisi[1], j) == 64:
+                at = j
+        yen at <= 0 utawa at + 1 >= dawa(posisi[1]):
+            nulis_galat("jowo: dependensi lokal kudu wangun <dalan>@<syarat versi>, tuladhane ../" + jeneng + "@^0.1.0")
+            mbalekake 1
+        dalan_lokal = potong_tulisan(&posisi[1], 0, at)
+        syarat = potong_tulisan(&posisi[1], at + 1, dawa(posisi[1]))
+    liyane:
+        iki at = 0 - 1
+        kanggo j ing 0 nganti dawa(posisi[0]) - 1:
+            yen aksara(&posisi[0], j) == 64:
+                at = j
+        yen at <= 0 utawa at + 1 >= dawa(posisi[0]):
+            nulis_galat("jowo: carane: jowo paket tambah <jeneng>@<syarat versi>, tuladhane jowo paket tambah itungan@^0.2.0 --saka ../registry")
+            mbalekake 1
+        jeneng = potong_tulisan(&posisi[0], 0, at)
+        syarat = potong_tulisan(&posisi[0], at + 1, dawa(posisi[0]))
+    yen ora proyek.jeneng_paket_sah(&jeneng):
+        nulis_galat("jowo: jeneng paket '" + jeneng + "' ora oleh: kudu ident (aksara/garis ngisor, banjur aksara/angka/garis ngisor) supaya bisa diimpor nganggo paket." + jeneng)
+        mbalekake 1
+    yen ora proyek.syarat_sah(&syarat):
+        nulis_galat("jowo: syarat versi '" + syarat + "' ora sah; sing ana persis X.Y.Z, ^X.Y.Z, utawa ~X.Y.Z")
+        mbalekake 1
+    iki (pr, oyod, galat) = reg_waca_manifest_saiki()
+    yen galat != "":
+        nulis_galat("jowo: " + galat)
+        mbalekake 1
+    yen dalan_lokal != "":
+        yen saka != "":
+            nulis_galat("jowo: --saka mung kanggo dependensi registry, dudu dalan lokal")
+            mbalekake 1
+        yen ngandhut(dalan_lokal, " ") utawa ngandhut(dalan_lokal, ";"):
+            nulis_galat("jowo: dalan lokal '" + dalan_lokal + "' ora oleh mawa spasi utawa ';'")
+            mbalekake 1
+        iki dalan_mentah = proyek.proyek_gabung_dalan(&oyod, &dalan_lokal)
+        iki oyod_dep = sistem.dalan_kanonik(&dalan_mentah)
+        yen oyod_dep == "":
+            nulis_galat("jowo: dalan lokal '" + dalan_lokal + "' ora ana")
+            mbalekake 1
+        iki pr_dep = proyek.proyek_kosong()
+        cocogake proyek.waca_proyek_saka(&oyod_dep):
+            Kasil(asil_dep):
+                pr_dep = asil_dep
+            Kliru(e):
+                nulis_galat("jowo: dependensi '" + jeneng + "': " + e)
+                mbalekake 1
+        yen pr_dep.jeneng != jeneng:
+            nulis_galat("jowo: dalan lokal '" + dalan_lokal + "' iku paket jenenge '" + pr_dep.jeneng + "', dudu '" + jeneng + "'")
+            mbalekake 1
+        yen pr_dep.versi == "" utawa ora proyek.versi_cocog(&pr_dep.versi, &syarat):
+            nulis_galat("jowo: paket '" + jeneng + "' versi " + pr_dep.versi + " ing '" + dalan_lokal + "' ora netepi syarat '" + syarat + "'")
+            mbalekake 1
+    liyane:
+        yen saka != "":
+            iki galat_sumber = proyek.proyek_priksa_sumber_registry(&saka)
+            yen galat_sumber != "":
+                nulis_galat("jowo: " + galat_sumber)
+                mbalekake 1
+            iki sumber_ana = proyek.proyek_registry_saka(&pr, "registry")
+            yen sumber_ana != "" lan reg_sumber_resik(&sumber_ana) != reg_sumber_resik(&saka):
+                nulis_galat("jowo: manifest wis nduweni registry = " + sumber_ana + ", beda karo --saka " + saka + "; owahana kunci registry ing jowo.proyek dhewe yen pancen arep ganti sumber")
+                mbalekake 1
+        liyane:
+            yen proyek.proyek_registry_saka(&pr, "registry") == "":
+                nulis_galat("jowo: durung ana registry sing dinyatakan ing jowo.proyek; tambahna --saka <wadhah utawa URL statis> utawa tulis kunci registry = <sumber> ing manifest")
+                mbalekake 1
+    iki teks_lawas = reg_teks_manifest(&oyod)
+    iki teks_anyar = salinan(teks_lawas)
+    yen dalan_lokal == "" lan saka != "" lan proyek.proyek_registry_saka(&pr, "registry") == "":
+        teks_anyar = reg_atur_baris_manifest(&teks_anyar, "registry", &saka)
+    iki kunci_dep = "paket." + jeneng
+    iki nilai_dep = "registry@" + syarat
+    yen dalan_lokal != "":
+        nilai_dep = dalan_lokal + "@" + syarat
+    teks_anyar = reg_atur_baris_manifest(&teks_anyar, &kunci_dep, &nilai_dep)
+    yen ora reg_nulis_manifest(&oyod, &teks_anyar):
+        nulis_galat("jowo: ora bisa nulis jowo.proyek")
+        mbalekake 1
+    yen tanpa_pasang:
+        nulis "jowo: dependensi paket." + jeneng + " = " + nilai_dep + " ditambahake ing jowo.proyek (durung dipasang; lakokake jowo paket pasang)"
+        mbalekake 0
+    iki (pr_anyar, oyod2, galat_anyar) = reg_waca_manifest_saiki()
+    yen galat_anyar != "":
+        iki balek = reg_nulis_manifest(&oyod, &teks_lawas)
+        nulis_galat("jowo: " + galat_anyar)
+        mbalekake 1
+    iki galat_pasang = pasang_kabeh(&oyod, &pr_anyar, salah, salah)
+    yen galat_pasang != "":
+        iki balek = reg_nulis_manifest(&oyod, &teks_lawas)
+        nulis_galat("jowo: " + galat_pasang)
+        nulis_galat("jowo: jowo.proyek dibalekake kaya sadurunge amarga pemasangan gagal")
+        mbalekake 1
+    nulis "jowo: dependensi paket." + jeneng + " = " + nilai_dep + " ditambahake lan dipasang"
+    mbalekake 0
+
+# jowo paket hapus <jeneng>
+upomo paket_hapus(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(args) == 1 lan (args[0] == "--help" utawa args[0] == "-h"):
+        reg_tulung_paket()
+        mbalekake 0
+    yen dawa(args) != 1:
+        nulis_galat("jowo: carane: jowo paket hapus <jeneng>")
+        mbalekake 1
+    iki jeneng = args[0]
+    iki (pr, oyod, galat) = reg_waca_manifest_saiki()
+    yen galat != "":
+        nulis_galat("jowo: " + galat)
+        mbalekake 1
+    yen reg_indeks_ing(&pr.paket_jeneng, &jeneng) < 0:
+        nulis_galat("jowo: paket '" + jeneng + "' ora ana ing dependensi jowo.proyek")
+        mbalekake 1
+    iki teks_lawas = reg_teks_manifest(&oyod)
+    iki kunci_dep = "paket." + jeneng
+    iki (teks_anyar, ana) = reg_busak_baris_manifest(&teks_lawas, &kunci_dep)
+    yen ora ana:
+        nulis_galat("jowo: paket '" + jeneng + "' ora ana ing dependensi jowo.proyek")
+        mbalekake 1
+    yen ora reg_nulis_manifest(&oyod, &teks_anyar):
+        nulis_galat("jowo: ora bisa nulis jowo.proyek")
+        mbalekake 1
+    iki (pr_anyar, oyod2, galat_anyar) = reg_waca_manifest_saiki()
+    yen galat_anyar != "":
+        iki balek = reg_nulis_manifest(&oyod, &teks_lawas)
+        nulis_galat("jowo: " + galat_anyar)
+        mbalekake 1
+    # Hapus ora njupuk jaringan: dependensi sing keri kudu wis
+    # terpasang; yen ora, manifest dibalekake.
+    iki galat_pasang = pasang_kabeh(&oyod, &pr_anyar, bener, salah)
+    yen galat_pasang != "":
+        iki balek = reg_nulis_manifest(&oyod, &teks_lawas)
+        nulis_galat("jowo: " + galat_pasang)
+        nulis_galat("jowo: jowo.proyek dibalekake kaya sadurunge amarga dependensi sing keri durung bisa dikunci luring")
+        mbalekake 1
+    nulis "jowo: dependensi paket." + jeneng + " dibusak saka jowo.proyek lan jowo.kunci"
+    mbalekake 0
+
+# jowo paket daftar
+upomo paket_daftar(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(args) == 1 lan (args[0] == "--help" utawa args[0] == "-h"):
+        reg_tulung_paket()
+        mbalekake 0
+    yen dawa(args) != 0:
+        nulis_galat("jowo: carane: jowo paket daftar")
+        mbalekake 1
+    iki (pr, oyod, galat) = reg_waca_manifest_saiki()
+    yen galat != "":
+        nulis_galat("jowo: " + galat)
+        mbalekake 1
+    kanggo i ing 0 nganti dawa(pr.registry_jeneng) - 1:
+        yen pr.registry_jeneng[i] == "":
+            nulis "registry = " + pr.registry_sumber[i]
+        liyane:
+            nulis "registry." + pr.registry_jeneng[i] + " = " + pr.registry_sumber[i]
+    iki (ana, jeneng_kabeh, versi_kabeh, dalan_kabeh, sumber_kabeh, hash_kabeh, hash_pasang_kabeh, galat_kunci) = proyek.waca_kunci(&oyod)
+    yen galat_kunci != "":
+        nulis_galat("jowo: " + galat_kunci)
+        mbalekake 1
+    yen dawa(pr.paket_jeneng) == 0 lan dawa(jeneng_kabeh) == 0:
+        nulis "ora ana dependensi paket"
+        mbalekake 0
+    kanggo i ing 0 nganti dawa(jeneng_kabeh) - 1:
+        iki kahanan = "terpasang, hash apik"
+        yen sistem.jinising_dalan(&dalan_kabeh[i]) != "wadhah":
+            kahanan = "ora ana ing dalan sing dikunci"
+        liyane:
+            yen hash_pasang_kabeh[i] != "":
+                iki (hash_saiki, galat_hash) = proyek.proyek_hash_isi(&dalan_kabeh[i])
+                yen galat_hash != "":
+                    kahanan = galat_hash
+                liyane:
+                    yen hash_saiki != hash_pasang_kabeh[i]:
+                        kahanan = "isi owah saka jowo.kunci (hash ora cocog)"
+        nulis jeneng_kabeh[i] + " " + versi_kabeh[i] + "  sumber=" + sumber_kabeh[i] + "  dalan=" + proyek.proyek_dalan_relatif(&oyod, &dalan_kabeh[i]) + "  " + kahanan
+    kanggo i ing 0 nganti dawa(pr.paket_jeneng) - 1:
+        yen reg_indeks_ing(&jeneng_kabeh, &pr.paket_jeneng[i]) < 0:
+            nulis pr.paket_jeneng[i] + " " + pr.paket_syarat[i] + "  sumber=" + pr.paket_sumber[i] + "  durung dikunci/dipasang (lakokake jowo paket pasang)"
+    mbalekake 0
+
+# jowo paket terbit <wadhah-paket> <wadhah-registry>
+# Nerbitake paket lokal menyang registry wadhah statis. Versi
+# sing padha ora oleh diterbitake maneh kanthi isi beda.
+upomo paket_terbit(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(args) == 1 lan (args[0] == "--help" utawa args[0] == "-h"):
+        reg_tulung_paket()
+        mbalekake 0
+    yen dawa(args) != 2:
+        nulis_galat("jowo: carane: jowo paket terbit <wadhah-paket> <wadhah-registry>")
+        mbalekake 1
+    iki oyod_paket = sistem.dalan_kanonik(&args[0])
+    yen oyod_paket == "" utawa sistem.jinising_dalan(&oyod_paket) != "wadhah":
+        nulis_galat("jowo: wadhah paket '" + args[0] + "' ora ana")
+        mbalekake 1
+    iki pr = proyek.proyek_kosong()
+    cocogake proyek.waca_proyek_saka(&oyod_paket):
+        Kasil(asil_pr):
+            pr = asil_pr
+        Kliru(e):
+            nulis_galat("jowo: " + e)
+            mbalekake 1
+    yen pr.versi == "":
+        nulis_galat("jowo: paket '" + pr.jeneng + "' ora nulis versi ing jowo.proyek; tambahna versi = X.Y.Z sadurunge terbit")
+        mbalekake 1
+    yen ora proyek.jeneng_paket_sah(&pr.jeneng):
+        nulis_galat("jowo: jeneng paket '" + pr.jeneng + "' ora oleh kanggo registry: kudu ident supaya bisa diimpor nganggo paket." + pr.jeneng)
+        mbalekake 1
+    kanggo i ing 0 nganti dawa(pr.paket_jeneng) - 1:
+        yen pr.paket_sumber[i] == "lokal":
+            nulis_galat("jowo: paket '" + pr.jeneng + "' nduweni dependensi dalan lokal '" + pr.paket_jeneng[i] + "'; paket terbit mung oleh dependensi registry")
+            mbalekake 1
+    iki (berkas_rel, galat_dhaptar) = proyek.proyek_dhaptar_berkas(&oyod_paket)
+    yen galat_dhaptar != "":
+        nulis_galat("jowo: " + galat_dhaptar)
+        mbalekake 1
+    yen reg_indeks_ing(&berkas_rel, &pr.utama) < 0:
+        nulis_galat("jowo: berkas utama '" + pr.utama + "' paket '" + pr.jeneng + "' ora ana ing isi paket")
+        mbalekake 1
+    iki (hash_isi, galat_hash) = proyek.proyek_hash_isi_dhaptar(&oyod_paket, &berkas_rel)
+    yen galat_hash != "":
+        nulis_galat("jowo: " + galat_hash)
+        mbalekake 1
+    # Siapake manifes lan priksa ukuran saben berkas.
+    iki baris_manifes: dhaptar<tulisan> = []
+    tambah(baris_manifes, "# manifes paket registry Jowo — digawe jowo paket terbit; aja disunting nganggo tangan.")
+    tambah(baris_manifes, "jeneng = " + pr.jeneng)
+    tambah(baris_manifes, "versi = " + pr.versi)
+    tambah(baris_manifes, "utama = " + pr.utama)
+    tambah(baris_manifes, "hash-isi = " + hash_isi)
+    kanggo i ing 0 nganti dawa(pr.paket_jeneng) - 1:
+        iki sumber_dep = proyek.proyek_registry_saka(&pr, &pr.paket_sumber[i])
+        yen sumber_dep == "":
+            sumber_dep = "registry"
+        tambah(baris_manifes, "dependensi " + pr.paket_jeneng[i] + " " + pr.paket_syarat[i] + " " + reg_sumber_resik(&sumber_dep))
+    iki berkas_kode: dhaptar<tulisan> = []
+    iki gunggung = 0
+    kanggo i ing 0 nganti dawa(berkas_rel) - 1:
+        iki dalan = proyek.proyek_gabung_dalan(&oyod_paket, &berkas_rel[i])
+        iki ukuran = 0
+        cocogake ukuran_berkas(dalan):
+            Kasil(u):
+                ukuran = u
+            Kliru(e):
+                nulis_galat("jowo: ora bisa maca '" + dalan + "': " + e)
+                mbalekake 1
+        yen ukuran > reg_wates_berkas():
+            nulis_galat("jowo: berkas '" + berkas_rel[i] + "' ukurane " + dadi_tulisan(ukuran) + " bita, ngluwihi wates paket registry " + dadi_tulisan(reg_wates_berkas()) + " bita")
+            mbalekake 1
+        gunggung = gunggung + ukuran
+        iki (hash_berkas, galat_hash_berkas) = proyek.proyek_sha256_berkas(&dalan)
+        yen galat_hash_berkas != "":
+            nulis_galat("jowo: " + galat_hash_berkas)
+            mbalekake 1
+        iki kode = "base64url"
+        iki bita: dhaptar<utuh> = []
+        cocogake waca_bita(dalan):
+            Kasil(b):
+                bita = b
+            Kliru(e):
+                nulis_galat("jowo: ora bisa maca '" + dalan + "': " + e)
+                mbalekake 1
+        yen proyek.proyek_utf8_sah(&bita):
+            iki ana_nul = salah
+            kanggo j ing 0 nganti dawa(bita) - 1:
+                yen bita[j] == 0:
+                    ana_nul = bener
+            yen ora ana_nul:
+                kode = "teks"
+        tambah(berkas_kode, kode)
+        tambah(baris_manifes, "berkas " + berkas_rel[i] + " " + hash_berkas + " " + dadi_tulisan(ukuran) + " " + kode)
+    yen gunggung > reg_wates_gunggung():
+        nulis_galat("jowo: paket '" + pr.jeneng + "' gunggung ukurane ngluwihi wates " + dadi_tulisan(reg_wates_gunggung()) + " bita")
+        mbalekake 1
+    iki teks_manifes = ""
+    kanggo i ing 0 nganti dawa(baris_manifes) - 1:
+        teks_manifes = teks_manifes + baris_manifes[i] + "\n"
+    # Wadhah registry digawe yen durung ana; indeks lawas diwaca
+    # kanthi ketat sadurunge ana sing ditulis.
+    iki oyod_registry_mentah = args[1]
+    cocogake sistem.gawe_wadhah(&oyod_registry_mentah):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            nulis_galat("jowo: ora bisa nggawe wadhah registry '" + args[1] + "': " + e)
+            mbalekake 1
+    iki oyod_registry = sistem.dalan_kanonik(&oyod_registry_mentah)
+    yen oyod_registry == "":
+        nulis_galat("jowo: wadhah registry '" + args[1] + "' ora ana")
+        mbalekake 1
+    iki indeks_jeneng: dhaptar<tulisan> = []
+    iki indeks_versi: dhaptar<tulisan> = []
+    iki indeks_hash: dhaptar<tulisan> = []
+    iki dalan_indeks = proyek.proyek_gabung_dalan(&oyod_registry, "indeks.txt")
+    yen sistem.jinising_dalan(&dalan_indeks) == "berkas":
+        iki teks_indeks = waca_berkas(dalan_indeks)
+        iki (jeneng_lawas, versi_lawas, hash_lawas, galat_indeks) = reg_urai_indeks(&teks_indeks, &oyod_registry)
+        yen galat_indeks != "":
+            nulis_galat("jowo: " + galat_indeks)
+            mbalekake 1
+        indeks_jeneng = jeneng_lawas
+        indeks_versi = versi_lawas
+        indeks_hash = hash_lawas
+    liyane:
+        yen sistem.jinising_dalan(&dalan_indeks) != "":
+            nulis_galat("jowo: indeks registry '" + dalan_indeks + "' dudu berkas biyasa")
+            mbalekake 1
+    kanggo i ing 0 nganti dawa(indeks_jeneng) - 1:
+        yen indeks_jeneng[i] == pr.jeneng lan indeks_versi[i] == pr.versi:
+            yen indeks_hash[i] != hash_isi:
+                nulis_galat("jowo: paket '" + pr.jeneng + "' versi " + pr.versi + " wis ana ing registry kanthi isi beda (hash " + indeks_hash[i] + ", saiki " + hash_isi + "); versi registry ora oleh diganti isine, undhakna versi ing jowo.proyek")
+                mbalekake 1
+            nulis "jowo: paket '" + pr.jeneng + "' versi " + pr.versi + " wis ana ing registry kanthi isi padha; ora ana sing owah"
+            mbalekake 0
+    # Tulis isi menyang folder sementara ing registry, banjur
+    # pindah dadi paket/<jeneng>/<versi>.
+    iki wadhah_paket_registry = proyek.proyek_gabung_dalan(&oyod_registry, "paket")
+    iki wadhah_jeneng = proyek.proyek_gabung_dalan(&wadhah_paket_registry, &pr.jeneng)
+    cocogake sistem.gawe_wadhah(&wadhah_jeneng):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            nulis_galat("jowo: ora bisa nggawe wadhah '" + wadhah_jeneng + "': " + e)
+            mbalekake 1
+    iki jeneng_sementara = ".sementara-" + pr.versi
+    iki sementara = proyek.proyek_gabung_dalan(&wadhah_jeneng, &jeneng_sementara)
+    yen sistem.jinising_dalan(&sementara) == "wadhah":
+        cocogake sistem.busak_wadhah_kabeh(&sementara):
+            Kasil(apik):
+                iki abaikan = apik
+            Kliru(e):
+                nulis_galat("jowo: ora bisa ngresiki '" + sementara + "': " + e)
+                mbalekake 1
+    iki wadhah_isi = proyek.proyek_gabung_dalan(&sementara, "isi")
+    cocogake sistem.gawe_wadhah(&wadhah_isi):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            nulis_galat("jowo: ora bisa nggawe wadhah '" + wadhah_isi + "': " + e)
+            mbalekake 1
+    kanggo i ing 0 nganti dawa(berkas_rel) - 1:
+        iki saka = proyek.proyek_gabung_dalan(&oyod_paket, &berkas_rel[i])
+        iki menyang = proyek.proyek_gabung_dalan(&wadhah_isi, &berkas_rel[i])
+        yen berkas_kode[i] == "teks":
+            iki galat_salin = reg_salin_berkas(&saka, &menyang)
+            yen galat_salin != "":
+                nulis_galat("jowo: " + galat_salin)
+                mbalekake 1
+        liyane:
+            cocogake layanan.berkas_dadi_base64url(&saka):
+                Kasil(isi_b64):
+                    yen ora nulis_berkas(menyang, &isi_b64):
+                        nulis_galat("jowo: ora bisa nulis '" + menyang + "'")
+                        mbalekake 1
+                Kliru(e):
+                    nulis_galat("jowo: ora bisa ngode berkas '" + berkas_rel[i] + "' dadi base64url: " + e)
+                    mbalekake 1
+    iki dalan_manifes = proyek.proyek_gabung_dalan(&sementara, "manifes.txt")
+    yen ora nulis_berkas(dalan_manifes, &teks_manifes):
+        nulis_galat("jowo: ora bisa nulis '" + dalan_manifes + "'")
+        mbalekake 1
+    iki tujuan = proyek.proyek_gabung_dalan(&wadhah_jeneng, &pr.versi)
+    yen sistem.jinising_dalan(&tujuan) != "":
+        nulis_galat("jowo: wadhah '" + tujuan + "' wis ana nanging ora ana ing indeks registry; priksa registry kanthi tangan sadurunge terbit")
+        mbalekake 1
+    cocogake sistem.ganti_jeneng(&sementara, &tujuan):
+        Kasil(apik):
+            iki abaikan = apik
+        Kliru(e):
+            nulis_galat("jowo: ora bisa nerbitake menyang '" + tujuan + "': " + e)
+            mbalekake 1
+    tambah(indeks_jeneng, salinan(pr.jeneng))
+    tambah(indeks_versi, salinan(pr.versi))
+    tambah(indeks_hash, hash_isi)
+    # Urut indeks miturut jeneng banjur versi semver.
+    kanggo i ing 1 nganti dawa(indeks_jeneng) - 1:
+        iki j = i
+        nalika j > 0 lan (indeks_jeneng[j] < indeks_jeneng[j - 1] utawa (indeks_jeneng[j] == indeks_jeneng[j - 1] lan reg_bandhing_versi(&indeks_versi[j], &indeks_versi[j - 1]) < 0)):
+            iki sauntara = indeks_jeneng[j]
+            indeks_jeneng[j] = indeks_jeneng[j - 1]
+            indeks_jeneng[j - 1] = sauntara
+            sauntara = indeks_versi[j]
+            indeks_versi[j] = indeks_versi[j - 1]
+            indeks_versi[j - 1] = sauntara
+            sauntara = indeks_hash[j]
+            indeks_hash[j] = indeks_hash[j - 1]
+            indeks_hash[j - 1] = sauntara
+            j = j - 1
+    iki teks_indeks_anyar = "# indeks registry paket Jowo — digawe jowo paket terbit; aja disunting nganggo tangan.\n"
+    kanggo i ing 0 nganti dawa(indeks_jeneng) - 1:
+        teks_indeks_anyar = teks_indeks_anyar + "paket " + indeks_jeneng[i] + " " + indeks_versi[i] + " " + indeks_hash[i] + "\n"
+    yen ora nulis_berkas(dalan_indeks, &teks_indeks_anyar):
+        nulis_galat("jowo: paket wis ditulis menyang '" + tujuan + "' nanging indeks registry ora bisa ditulis; priksa idin wadhah registry")
+        mbalekake 1
+    nulis "jowo: paket '" + pr.jeneng + "' versi " + pr.versi + " diterbitake menyang registry '" + oyod_registry + "' (hash isi " + hash_isi + ")"
+    mbalekake 0
+
+upomo reg_tulung_paket():
+    nulis "jowo paket — dependensi lan registry paket"
+    nulis ""
+    nulis "  jowo paket tambah <jeneng>@<syarat> [--saka <sumber>]"
+    nulis "      tambah dependensi registry, banjur pasang lan kunci."
+    nulis "      Sumber registry iku wadhah lokal utawa URL http/https"
+    nulis "      statis sing sampeyan temtokake dhewe; ora ana registry"
+    nulis "      internet publik gawan."
+    nulis "  jowo paket tambah <jeneng> <dalan-lokal>@<syarat>"
+    nulis "      tambah dependensi dalan lokal, banjur kunci."
+    nulis "  jowo paket hapus <jeneng>"
+    nulis "      busak dependensi saka jowo.proyek lan jowo.kunci."
+    nulis "  jowo paket pasang [--luring] [--anyari]"
+    nulis "      pasang kabeh dependensi menyang .jowo-paket/ lan tulis"
+    nulis "      jowo.kunci (sumber, versi, hash isi). --luring mung"
+    nulis "      nganggo cache lokal; --anyari milih versi paling dhuwur"
+    nulis "      sing netepi syarat."
+    nulis "  jowo paket daftar"
+    nulis "      dhaptar dependensi, sumber, lan kahanan hash."
+    nulis "  jowo paket terbit <wadhah-paket> <wadhah-registry>"
+    nulis "      terbitake paket lokal menyang registry wadhah statis."
+    nulis ""
+    nulis "Manifest: registry = <sumber> utawa registry.<jeneng> = <sumber>,"
+    nulis "dependensi paket.<jeneng> = registry@<syarat> utawa"
+    nulis "registry:<jeneng>@<syarat> utawa <dalan-lokal>@<syarat>."
+    nulis "Impor ing kode: nganggo paket.<jeneng>"
+
+# Titik mlebu subprentah jowo paket kanggo koordinator CLI.
+upomo paket_mlaku(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(args) == 0 utawa args[0] == "--help" utawa args[0] == "-h":
+        reg_tulung_paket()
+        mbalekake 0
+    iki sisa: dhaptar<tulisan> = []
+    kanggo i ing 1 nganti dawa(args) - 1:
+        tambah(sisa, args[i])
+    yen args[0] == "tambah":
+        mbalekake paket_tambah(&sisa)
+    yen args[0] == "hapus":
+        mbalekake paket_hapus(&sisa)
+    yen args[0] == "pasang":
+        mbalekake paket_pasang(&sisa)
+    yen args[0] == "daftar":
+        mbalekake paket_daftar(&sisa)
+    yen args[0] == "terbit":
+        mbalekake paket_terbit(&sisa)
+    nulis_galat("jowo: subprentah paket '" + args[0] + "' ora dikenal; sing ana tambah, hapus, pasang, daftar, terbit")
+    mbalekake 1

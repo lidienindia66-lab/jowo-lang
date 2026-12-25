@@ -1,0 +1,2794 @@
+# sesi_asli.jowo — logika multipart, sesi/CSRF, lan WebSocket
+# (server + klien) backend asli layanan (Tahap 3D v0.9.0).
+#
+# Berkas iki BUKAN modul kanggo kode pengguna lan ora di-`nganggo`:
+# kompiler macaake minangka runtime Jowo internal (ctx.rt) sawise
+# layanan/asli.jowo (inti) lan layanan/db_asli.jowo, sadurunge
+# layanan/net_asli.jowo. Deklarasi API publik siji sumber kebenaran
+# ana ing pustaka/layanan/utama.jowo; kompiler macaake menyang
+# lay_<jeneng> ing kene, deskriptor asil diterusake minangka isian
+# pungkasan `desk` kanggo sing mbalekake asil<...>. Backend Rust
+# tetep nganggo native/layanan.rs kanthi prilaku sing padha; wates,
+# jeneng kuki, bendera, wangun berkas sesi, aturan frame, lan pesen
+# galat ing kene disalin saka kana.
+#
+# Kahanan (tabel sesi, dhaptar asal WebSocket, berkas sesi) ana ing
+# blok lay_st saka layanan/asli.jowo miturut kontrak internal:
+# geser 40 teks berkas_sesi, 48 teks asal_ws (siji asal saben baris,
+# dipisah "\n"), 72 cacah sesi; tabel sesi geser 795624 saka wiwitan
+# isi blok (lay_st()+32), 10000 mlebu 48 bita: 0 hash teks (heksa
+# SHA-256 tandha), 8 sapa teks, 16 entek (detik Unix), 24 csrf teks
+# (heksa SHA-256 tandha CSRF, dipisah koma, paling akeh 8).
+# Panyangga frame WebSocket ana ing mlebu transport pegangan
+# (lay_transport_mlebu): 16 buf teks, 24 frag_op (0 ora ana, 1 teks,
+# 2 biner), 32 frag teks, 40 tutup_kode.
+#
+# Concurrency: siji ulir. Backend asli ora duwe ulir saben sambungan,
+# mula kahanan ing kene ora dikunci; pangolah sinkron sing
+# mblokir ing waca_pesen nahan worker-e nganti pesen teka utawa
+# wates 300 detik entek. Penangan bebarengan (rute
+# *_bebarengan v0.26.0) parkir fiber ing waca_pesen, dadi
+# sambungan liya tetep diladeni worker sing padha. Tandha klien WebSocket iku pegangan web
+# dhewe (jinis 6 polos / 7 TLS), dudu etungan kapisah kaya backend
+# Rust; regane ora tau 1, 2, ... nanging sah lan ora bisa ditebak
+# saka tandha liya amarga ana generasine.
+#
+# Beda sing dinyatakake cetha saka backend Rust:
+# - Wektu entek sesi mung detik Unix (ora ana jam monoton kapisah),
+#   dadi mlumpate jam sistem bisa ndawakake utawa nyepetake umur
+#   sesi nganti 1 detik bedane saka 12 jam persis.
+# - Nyambung klien WebSocket nganggo DNS IPv4 saka net_asli.jowo
+#   (lay_dns_ipv4) lan web_os_sambung: alamat IPv6 durung
+#   didhukung backend asli. TLS-e tetep kaverifikasi liwat
+#   lay_tls_nyambung.
+# - Multipart saka unggahan mili (berkas_unggahan) diwaca wutuh
+#   menyang memori paling akeh 32 MiB; luwih saka iku dianggep ora
+#   ana bageyan, dudu dipotong meneng-meneng.
+
+# ===== Pambiyantu cilik =====
+
+# Trim spasi/tab/CR/LF ing pinggir (Rust trim kanggo teks ASCII).
+upomo lay_teks_trim(t: tulisan) -> tulisan:
+    iki wiwit = 0
+    nalika wiwit < dawa(t) lan (aksara(t, wiwit) == 32 utawa aksara(t, wiwit) == 9 utawa aksara(t, wiwit) == 13 utawa aksara(t, wiwit) == 10):
+        wiwit = wiwit + 1
+    iki pungkasan = dawa(t)
+    nalika pungkasan > wiwit lan (aksara(t, pungkasan - 1) == 32 utawa aksara(t, pungkasan - 1) == 9 utawa aksara(t, pungkasan - 1) == 13 utawa aksara(t, pungkasan - 1) == 10):
+        pungkasan = pungkasan - 1
+    mbalekake web_potong(t, wiwit, pungkasan)
+
+upomo lay_utf8_sah(t: tulisan) -> bolean:
+    iki n = dawa(t)
+    mbalekake utf8_sah(__asli_tambah_bungkus(__asli_kata(t), 32), n)
+
+# XOR rong bita tanpa intrinsik xor.
+upomo lay_xor_bita(a: utuh, b: utuh) -> utuh:
+    mbalekake __asli_utawa(a, b) - __asli_lan(a, b)
+
+# Base64 baku (dudu url) saka base64url: -_ dadi +/, ditambah
+# padding = nganti dawa kelipatan 4. Kanggo Sec-WebSocket-Accept
+# lan Sec-WebSocket-Key.
+upomo lay_base64_baku(data: tulisan) -> tulisan:
+    iki url = lay_base64url(data)
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(url) - 1:
+        iki b = aksara(url, i)
+        yen b == 45:
+            asil = asil + "+"
+        liyane:
+            yen b == 95:
+                asil = asil + "/"
+            liyane:
+                asil = asil + tulisan_saka_bita([b])
+    nalika dawa(asil) % 4 != 0:
+        asil = asil + "="
+    mbalekake asil
+
+# Waca berkas bita wutuh nganti wates; ("", salah) yen gagal utawa
+# kegedhen. Kanggo unggahan mili lan berkas sesi.
+upomo lay_waca_berkas_bita(dalan: tulisan, wates: utuh) -> (tulisan, bolean):
+    yen dawa(dalan) == 0:
+        mbalekake ("", salah)
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 0:
+            mbalekake ("", salah)
+    iki fd = bukak_dalan(dalan, 0, 0)
+    yen fd < 0:
+        mbalekake ("", salah)
+    iki isi = ""
+    iki rampung = salah
+    iki gagal = salah
+    nalika ora rampung:
+        iki buf = alokasi(32 + 65536, 0)
+        iki n = __asli_syscall(1, fd, __asli_tambah_bungkus(buf, 32), 65536)
+        yen n == 0 - 4:
+            bebas_blok(buf, 32 + 65536)
+        liyane:
+            yen n < 0:
+                gagal = bener
+                rampung = bener
+                bebas_blok(buf, 32 + 65536)
+            liyane:
+                yen n == 0:
+                    rampung = bener
+                    bebas_blok(buf, 32 + 65536)
+                liyane:
+                    isi = isi + tulisan_saka_rodata(__asli_tambah_bungkus(buf, 32), n)
+                    bebas_blok(buf, 32 + 65536)
+                    yen dawa(isi) > wates:
+                        gagal = bener
+                        rampung = bener
+    __asli_syscall(4, fd)
+    yen gagal:
+        mbalekake ("", salah)
+    mbalekake (isi, bener)
+
+# Cacah aksara Unicode (bita wiwitan UTF-8), kanggo wates jeneng
+# berkas 100 aksara lan ekstensi 16 aksara kaya native.
+upomo lay_cacah_aksara(t: tulisan) -> utuh:
+    iki cacah = 0
+    kanggo i ing 0 nganti dawa(t) - 1:
+        yen __asli_lan(aksara(t, i), 192) != 128:
+            cacah = cacah + 1
+    mbalekake cacah
+
+upomo lay_potong_aksara(t: tulisan, maks: utuh) -> tulisan:
+    iki cacah = 0
+    kanggo i ing 0 nganti dawa(t) - 1:
+        yen __asli_lan(aksara(t, i), 192) != 128:
+            cacah = cacah + 1
+            yen cacah > maks:
+                mbalekake web_potong(t, 0, i)
+    mbalekake t
+
+# ===== Multipart/form-data =====
+# Wates persis native: paling akeh 32 bageyan, sirah bageyan 8 KiB,
+# boundary RFC 2046 1..70 bchars ora rampung spasi. Wujud rusak
+# apa wae = ora ana bageyan babar blas, dudu separo asil tebakan.
+# filename* (RFC 5987) ora diwaca.
+
+# Pisah `a=1; b="x;y"` ngormati tandha kutip; bageyan kapisan
+# (jinis utama) diliwati. Bali (jeneng cilik, nilai) saben param.
+upomo lay_pisah_param(teks: tulisan) -> (dhaptar<tulisan>, dhaptar<tulisan>):
+    iki potong: dhaptar<tulisan> = []
+    iki saiki = ""
+    iki ing_kutip = salah
+    iki i = 0
+    nalika i < dawa(teks):
+        iki b = aksara(teks, i)
+        yen b == 92 lan ing_kutip:
+            saiki = saiki + tulisan_saka_bita([b])
+            yen i + 1 < dawa(teks):
+                saiki = saiki + tulisan_saka_bita([aksara(teks, i + 1)])
+                i = i + 1
+        liyane:
+            yen b == 34:
+                ing_kutip = ora ing_kutip
+                saiki = saiki + tulisan_saka_bita([b])
+            liyane:
+                yen b == 59 lan ora ing_kutip:
+                    tambah(potong, saiki)
+                    saiki = ""
+                liyane:
+                    saiki = saiki + tulisan_saka_bita([b])
+        i = i + 1
+    tambah(potong, saiki)
+    iki jeneng_kabeh: dhaptar<tulisan> = []
+    iki nilai_kabeh: dhaptar<tulisan> = []
+    kanggo j ing 1 nganti dawa(potong) - 1:
+        iki padha = web_golek(potong[j], "=", 0)
+        yen padha >= 0:
+            iki jeneng = web_cilik(lay_teks_trim(web_potong(potong[j], 0, padha)))
+            iki nilai = lay_teks_trim(web_potong(potong[j], padha + 1, dawa(potong[j])))
+            yen dawa(nilai) >= 2 lan aksara(nilai, 0) == 34 lan aksara(nilai, dawa(nilai) - 1) == 34:
+                iki njero = web_potong(nilai, 1, dawa(nilai) - 1)
+                iki metu = ""
+                iki k = 0
+                nalika k < dawa(njero):
+                    iki b2 = aksara(njero, k)
+                    yen b2 == 92:
+                        yen k + 1 < dawa(njero):
+                            iki n2 = aksara(njero, k + 1)
+                            yen n2 == 34 utawa n2 == 92:
+                                metu = metu + tulisan_saka_bita([n2])
+                            liyane:
+                                metu = metu + tulisan_saka_bita([92, n2])
+                            k = k + 1
+                        liyane:
+                            metu = metu + tulisan_saka_bita([92])
+                    liyane:
+                        metu = metu + tulisan_saka_bita([b2])
+                    k = k + 1
+                nilai = metu
+            tambah(jeneng_kabeh, jeneng)
+            tambah(nilai_kabeh, nilai)
+    mbalekake (jeneng_kabeh, nilai_kabeh)
+
+upomo lay_boundary(p: __Panjaluk) -> tulisan:
+    iki jinis = web_header_http(p, "content-type")
+    yen dawa(jinis) == 0:
+        mbalekake ""
+    iki titik_koma = web_golek(jinis, ";", 0)
+    iki utama = jinis
+    yen titik_koma >= 0:
+        utama = web_potong(jinis, 0, titik_koma)
+    yen ora web_padha_cilik(lay_teks_trim(utama), "multipart/form-data"):
+        mbalekake ""
+    iki (jeneng_kabeh, nilai_kabeh) = lay_pisah_param(jinis)
+    iki boundary = ""
+    iki ketemu = salah
+    kanggo i ing 0 nganti dawa(jeneng_kabeh) - 1:
+        yen ora ketemu lan jeneng_kabeh[i] == "boundary":
+            boundary = nilai_kabeh[i]
+            ketemu = bener
+    yen ora ketemu utawa dawa(boundary) == 0 utawa dawa(boundary) > 70:
+        mbalekake ""
+    yen aksara(boundary, dawa(boundary) - 1) == 32:
+        mbalekake ""
+    kanggo i ing 0 nganti dawa(boundary) - 1:
+        iki b = aksara(boundary, i)
+        iki sah = salah
+        yen b >= 48 lan b <= 57:
+            sah = bener
+        yen b >= 65 lan b <= 90:
+            sah = bener
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen web_ngandhut("'()+_,-./:=? ", tulisan_saka_bita([b])):
+            sah = bener
+        yen ora sah:
+            mbalekake ""
+    mbalekake boundary
+
+# Sawise `--boundary`: (sah, penutup, posisi sawise baris
+# pemisah). Varian kata: ngliwati isi gedhe minangka
+# parameter nyalin sakabehe saben panggilan.
+upomo lay_buntut_pemisah_kata(kata: utuh, n: utuh, wiwit: utuh) -> (bolean, bolean, utuh):
+    iki dhasar = __asli_tambah_bungkus(kata, 32)
+    iki i = wiwit
+    iki penutup = salah
+    yen i + 1 < n lan __asli_muat_bita(dhasar, i) == 45 lan __asli_muat_bita(dhasar, i + 1) == 45:
+        penutup = bener
+        i = i + 2
+    nalika i < n lan (__asli_muat_bita(dhasar, i) == 32 utawa __asli_muat_bita(dhasar, i) == 9):
+        i = i + 1
+    yen i + 1 < n lan __asli_muat_bita(dhasar, i) == 13 lan __asli_muat_bita(dhasar, i + 1) == 10:
+        mbalekake (bener, penutup, i + 2)
+    yen i < n lan __asli_muat_bita(dhasar, i) == 10:
+        mbalekake (bener, penutup, i + 1)
+    yen i >= n lan penutup:
+        mbalekake (bener, bener, i)
+    mbalekake (salah, salah, i)
+
+# Urai sirah siji bageyan multipart (dipisah saka lay_bageyan_kabeh).
+upomo lay_bageyan_sirah(header: tulisan) -> (tulisan, bolean, tulisan, utuh, bolean, tulisan):
+    iki rusak = salah
+    iki jeneng = ""
+    iki ana_jeneng = salah
+    iki berkas = ""
+    iki ana_berkas = 0
+    iki jinis_isi = ""
+    iki baris_kabeh = web_pecah(header, "\n")
+    kanggo bi ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris = baris_kabeh[bi]
+        yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+            baris = web_potong(baris, 0, dawa(baris) - 1)
+        kanggo ci ing 0 nganti dawa(baris) - 1:
+            iki cb = aksara(baris, ci)
+            yen (cb < 32 lan cb != 9) utawa cb == 127:
+                rusak = bener
+            yen cb == 194 lan ci + 1 < dawa(baris) lan aksara(baris, ci + 1) >= 128 lan aksara(baris, ci + 1) <= 159:
+                rusak = bener
+        iki titik = web_golek(baris, ":", 0)
+        yen titik >= 0 lan web_padha_cilik(lay_teks_trim(web_potong(baris, 0, titik)), "content-type"):
+            iki nilai_jinis = lay_teks_trim(web_potong(baris, titik + 1, dawa(baris)))
+            iki tk_jinis = web_golek(nilai_jinis, ";", 0)
+            yen tk_jinis >= 0:
+                nilai_jinis = lay_teks_trim(web_potong(nilai_jinis, 0, tk_jinis))
+            jinis_isi = web_cilik(nilai_jinis)
+        yen titik >= 0 lan web_padha_cilik(lay_teks_trim(web_potong(baris, 0, titik)), "content-disposition"):
+            iki nilai = web_potong(baris, titik + 1, dawa(baris))
+            iki tk = web_golek(nilai, ";", 0)
+            iki utama = nilai
+            yen tk >= 0:
+                utama = web_potong(nilai, 0, tk)
+            yen ora web_padha_cilik(lay_teks_trim(utama), "form-data"):
+                rusak = bener
+            liyane:
+                iki (pn, pv) = lay_pisah_param(lay_teks_trim(nilai))
+                kanggo pi ing 0 nganti dawa(pn) - 1:
+                    yen pn[pi] == "name":
+                        jeneng = pv[pi]
+                        ana_jeneng = bener
+                    yen pn[pi] == "filename":
+                        berkas = pv[pi]
+                        ana_berkas = 1
+    mbalekake (jeneng, ana_jeneng, berkas, ana_berkas, rusak, jinis_isi)
+
+# Urai kabeh bageyan saben panggilan (tanpa cache sing bisa basi).
+# Bali (jeneng, berkas, ana_berkas, isi); dhaptar kosong = ora ana
+# utawa wujud rusak.
+upomo lay_bageyan_kabeh(p: __Panjaluk) -> (dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<tulisan>, dhaptar<tulisan>):
+    iki jeneng_kabeh: dhaptar<tulisan> = []
+    iki berkas_kabeh: dhaptar<tulisan> = []
+    iki ana_kabeh: dhaptar<utuh> = []
+    iki isi_kabeh: dhaptar<tulisan> = []
+    iki jinis_kabeh: dhaptar<tulisan> = []
+    iki boundary = lay_boundary(p)
+    yen dawa(boundary) == 0:
+        mbalekake (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh)
+    # Isi dijupuk langsung (ora liwat fungsi bali tulisan):
+    # mbalekake p.isi sing dienggo bareng nyalin sakabehe.
+    iki isi = p.isi
+    iki isi_sah = bener
+    yen dawa(p.berkas_unggahan) > 0:
+        iki (isi_berkas, sah_berkas) = lay_waca_berkas_bita(p.berkas_unggahan, 33554432)
+        isi = isi_berkas
+        isi_sah = sah_berkas
+    yen ora isi_sah:
+        mbalekake (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh)
+    iki kata_isi = __asli_kata(isi)
+    iki n_isi = dawa(isi)
+    iki pemisah = "--" + boundary
+    yen n_isi < dawa(pemisah) utawa web_potong_kata(kata_isi, n_isi, 0, dawa(pemisah)) != pemisah:
+        mbalekake (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh)
+    iki (buntut_sah, buntut_penutup, posisi) = lay_buntut_pemisah_kata(kata_isi, n_isi, dawa(pemisah))
+    yen ora buntut_sah utawa buntut_penutup:
+        mbalekake (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh)
+    iki rampung = salah
+    iki rusak = salah
+    nalika ora rampung lan ora rusak:
+        yen dawa(jeneng_kabeh) >= 32:
+            rusak = bener
+        liyane:
+            iki akhir_header = web_golek_kata(kata_isi, n_isi, web_crlf() + web_crlf(), posisi)
+            iki dawa_pemisah = 4
+            yen akhir_header < 0:
+                akhir_header = web_golek_kata(kata_isi, n_isi, "\n\n", posisi)
+                dawa_pemisah = 2
+            yen akhir_header < 0 utawa akhir_header - posisi > 8192:
+                rusak = bener
+            liyane:
+                iki header = web_potong_kata(kata_isi, n_isi, posisi, akhir_header)
+                yen ora lay_utf8_sah(header):
+                    rusak = bener
+                liyane:
+                    iki (jeneng, ana_jeneng, berkas, ana_berkas, rusak, jinis_isi) = lay_bageyan_sirah(header)
+                    yen rusak utawa ora ana_jeneng:
+                        rusak = bener
+                    liyane:
+                        iki wiwit_isi = akhir_header + dawa_pemisah
+                        iki golek = wiwit_isi
+                        iki akhir_isi = 0 - 1
+                        iki penutup = salah
+                        iki sabanjure = 0
+                        nalika akhir_isi < 0 lan ora rusak:
+                            iki ketemu = web_golek_kata(kata_isi, n_isi, pemisah, golek)
+                            yen ketemu < 0:
+                                rusak = bener
+                            liyane:
+                                iki calon_akhir = ketemu
+                                iki ing_wiwit_baris = salah
+                                yen ketemu >= 2 lan __asli_muat_bita(__asli_tambah_bungkus(kata_isi, 32), ketemu - 2) == 13 lan __asli_muat_bita(__asli_tambah_bungkus(kata_isi, 32), ketemu - 1) == 10:
+                                    calon_akhir = ketemu - 2
+                                    ing_wiwit_baris = bener
+                                liyane:
+                                    yen ketemu >= 1 lan __asli_muat_bita(__asli_tambah_bungkus(kata_isi, 32), ketemu - 1) == 10:
+                                        calon_akhir = ketemu - 1
+                                        ing_wiwit_baris = bener
+                                yen ing_wiwit_baris lan calon_akhir >= wiwit_isi:
+                                    iki (bsah, bpenutup, bsabanjure) = lay_buntut_pemisah_kata(kata_isi, n_isi, ketemu + dawa(pemisah))
+                                    yen bsah:
+                                        akhir_isi = calon_akhir
+                                        penutup = bpenutup
+                                        sabanjure = bsabanjure
+                                yen akhir_isi < 0:
+                                    golek = ketemu + 1
+                        yen ora rusak:
+                            tambah(jeneng_kabeh, jeneng)
+                            tambah(berkas_kabeh, berkas)
+                            tambah(ana_kabeh, ana_berkas)
+                            tambah(isi_kabeh, web_potong_kata(kata_isi, n_isi, wiwit_isi, akhir_isi))
+                            tambah(jinis_kabeh, jinis_isi)
+                            yen penutup:
+                                rampung = bener
+                            liyane:
+                                posisi = sabanjure
+    yen rusak:
+        iki kosong_t: dhaptar<tulisan> = []
+        iki kosong_u: dhaptar<utuh> = []
+        mbalekake (kosong_t, kosong_t, kosong_u, kosong_t, kosong_t)
+    mbalekake (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh)
+
+# Jeneng berkas aman: komponen pungkasan wae (pamisah / lan \),
+# tanpa aksara kontrol, tanpa titik ing ngarep, paling akeh 100
+# aksara. "../../jahat.txt" dadi "jahat.txt".
+upomo lay_jeneng_berkas_aman(mentah: tulisan) -> tulisan:
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(mentah) - 1:
+        yen aksara(mentah, i) == 47 utawa aksara(mentah, i) == 92:
+            wiwit = i + 1
+    iki pungkasan = web_potong(mentah, wiwit, dawa(mentah))
+    iki resik = ""
+    kanggo i ing 0 nganti dawa(pungkasan) - 1:
+        iki b = aksara(pungkasan, i)
+        yen b >= 32 lan b != 127 lan b != 47 lan b != 92:
+            resik = resik + tulisan_saka_bita([b])
+    resik = lay_teks_trim(resik)
+    nalika dawa(resik) > 0 lan aksara(resik, 0) == 46:
+        resik = web_potong(resik, 1, dawa(resik))
+    resik = lay_teks_trim(resik)
+    # Windows: titik/spasi ing pungkasan dibuwang sistem berkas
+    # lan jeneng piranti (CON/PRN/AUX/NUL/COM1-9/LPT1-9, uga
+    # mawa ekstensi) ora oleh dadi jeneng berkas.
+    nalika dawa(resik) > 0 lan (aksara(resik, dawa(resik) - 1) == 46 utawa aksara(resik, dawa(resik) - 1) == 32):
+        resik = web_potong(resik, 0, dawa(resik) - 1)
+    yen dawa(resik) == 0:
+        mbalekake "berkas"
+    iki oyot = resik
+    iki titik = web_golek(resik, ".", 0)
+    yen titik > 0:
+        oyot = web_potong(resik, 0, titik)
+    iki oyot_cilik = web_cilik(oyot)
+    iki cadangan = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"]
+    kanggo i ing 0 nganti dawa(cadangan) - 1:
+        yen oyot_cilik == cadangan[i]:
+            resik = "_" + resik
+    mbalekake lay_potong_aksara(resik, 100)
+
+upomo lay_cacah_bageyan(p: __Panjaluk) -> utuh:
+    iki (jeneng_kabeh, _berkas, _ana, _isi, _jinis) = lay_bageyan_kabeh(p)
+    mbalekake dawa(jeneng_kabeh)
+
+upomo lay_jeneng_bageyan(p: __Panjaluk, indeks: utuh) -> tulisan:
+    iki (jeneng_kabeh, _berkas, _ana, _isi, _jinis) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake ""
+    mbalekake jeneng_kabeh[indeks]
+
+# Isi bageyan minangka teks (lossy); berkas biner simpen liwat
+# simpen_bageyan supaya bitane persis.
+upomo lay_isi_bageyan(p: __Panjaluk, indeks: utuh) -> tulisan:
+    iki (jeneng_kabeh, _berkas, _ana, isi_kabeh, _jinis) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake ""
+    mbalekake web_lossy(isi_kabeh[indeks])
+
+# Jeneng berkas sing WIS diamanke, utawa "" yen bageyan iki field
+# biyasa (utawa filename kosong).
+upomo lay_jeneng_berkas_bageyan(p: __Panjaluk, indeks: utuh) -> tulisan:
+    iki (jeneng_kabeh, berkas_kabeh, ana_kabeh, _isi, _jinis) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake ""
+    yen ana_kabeh[indeks] == 0 utawa dawa(lay_teks_trim(berkas_kabeh[indeks])) == 0:
+        mbalekake ""
+    mbalekake lay_jeneng_berkas_aman(berkas_kabeh[indeks])
+
+# Jinis isi (Content-Type) bageyan, aksara cilik tanpa
+# parameter, utawa "" yen ora ana/ora ditulis klien. Iki
+# pratelan klien, dudu bukti: priksa nganggo
+# bageyan_cocog_jinis sadurunge percaya.
+upomo lay_jinis_bageyan(p: __Panjaluk, indeks: utuh) -> tulisan:
+    iki (jeneng_kabeh, _berkas, _ana, _isi, jinis_kabeh) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake ""
+    mbalekake jinis_kabeh[indeks]
+
+# Ekstensi jeneng berkas aman, aksara cilik tanpa titik, utawa "".
+upomo lay_ekstensi_jeneng(jeneng: tulisan) -> tulisan:
+    iki titik = 0 - 1
+    kanggo i ing 0 nganti dawa(jeneng) - 1:
+        yen aksara(jeneng, i) == 46:
+            titik = i
+    yen titik <= 0 utawa titik >= dawa(jeneng) - 1:
+        mbalekake ""
+    mbalekake web_cilik(web_potong(jeneng, titik + 1, dawa(jeneng)))
+
+# Isi diwiwiti bita awalan iki?
+upomo lay_isi_awalan(isi: tulisan, awalan: dhaptar<utuh>) -> bolean:
+    yen dawa(isi) < dawa(awalan):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(awalan) - 1:
+        yen aksara(isi, i) != awalan[i]:
+            mbalekake salah
+    mbalekake bener
+
+# Magic bita kanggo ekstensi sing dikenal. Ekstensi njaba
+# dhaptar iki tansah salah (gagal tertutup): tambahana mung
+# mawa magic sing tenan bisa dipriksa. txt/csv/json/xml
+# kudu UTF-8 tanpa NUL; svg/html/js ora ana ing dhaptar
+# amarga gampang dadi XSS yen dilayani maneh.
+upomo lay_magic_cocog(ekstensi: tulisan, isi: tulisan) -> bolean:
+    yen ekstensi == "png":
+        mbalekake lay_isi_awalan(isi, [137, 80, 78, 71, 13, 10, 26, 10])
+    yen ekstensi == "jpg" utawa ekstensi == "jpeg":
+        mbalekake lay_isi_awalan(isi, [255, 216, 255])
+    yen ekstensi == "gif":
+        mbalekake lay_isi_awalan(isi, [71, 73, 70, 56, 55, 97]) utawa lay_isi_awalan(isi, [71, 73, 70, 56, 57, 97])
+    yen ekstensi == "webp":
+        yen dawa(isi) < 12:
+            mbalekake salah
+        mbalekake lay_isi_awalan(isi, [82, 73, 70, 70]) lan web_potong(isi, 8, 12) == "WEBP"
+    yen ekstensi == "pdf":
+        mbalekake lay_isi_awalan(isi, [37, 80, 68, 70, 45])
+    yen ekstensi == "zip":
+        mbalekake lay_isi_awalan(isi, [80, 75, 3, 4]) utawa lay_isi_awalan(isi, [80, 75, 5, 6]) utawa lay_isi_awalan(isi, [80, 75, 7, 8])
+    yen ekstensi == "gz":
+        mbalekake lay_isi_awalan(isi, [31, 139])
+    yen ekstensi == "mp3":
+        mbalekake lay_isi_awalan(isi, [73, 68, 51]) utawa lay_isi_awalan(isi, [255, 251]) utawa lay_isi_awalan(isi, [255, 243]) utawa lay_isi_awalan(isi, [255, 242])
+    yen ekstensi == "mp4":
+        yen dawa(isi) < 12:
+            mbalekake salah
+        mbalekake web_potong(isi, 4, 8) == "ftyp"
+    yen ekstensi == "wav":
+        yen dawa(isi) < 12:
+            mbalekake salah
+        mbalekake lay_isi_awalan(isi, [82, 73, 70, 70]) lan web_potong(isi, 8, 12) == "WAVE"
+    yen ekstensi == "ogg":
+        mbalekake lay_isi_awalan(isi, [79, 103, 103, 83])
+    yen ekstensi == "txt" utawa ekstensi == "csv" utawa ekstensi == "json" utawa ekstensi == "xml":
+        yen lay_ana_nul(isi):
+            mbalekake salah
+        mbalekake lay_utf8_sah(isi)
+    mbalekake salah
+
+upomo lay_mime_ekstensi(ekstensi: tulisan) -> tulisan:
+    yen ekstensi == "png":
+        mbalekake "image/png"
+    yen ekstensi == "jpg" utawa ekstensi == "jpeg":
+        mbalekake "image/jpeg"
+    yen ekstensi == "gif":
+        mbalekake "image/gif"
+    yen ekstensi == "webp":
+        mbalekake "image/webp"
+    yen ekstensi == "pdf":
+        mbalekake "application/pdf"
+    yen ekstensi == "zip":
+        mbalekake "application/zip"
+    yen ekstensi == "gz":
+        mbalekake "application/gzip"
+    yen ekstensi == "mp3":
+        mbalekake "audio/mpeg"
+    yen ekstensi == "mp4":
+        mbalekake "video/mp4"
+    yen ekstensi == "wav":
+        mbalekake "audio/wav"
+    yen ekstensi == "ogg":
+        mbalekake "audio/ogg"
+    yen ekstensi == "txt":
+        mbalekake "text/plain"
+    yen ekstensi == "csv":
+        mbalekake "text/csv"
+    yen ekstensi == "json":
+        mbalekake "application/json"
+    yen ekstensi == "xml":
+        mbalekake "application/xml"
+    mbalekake ""
+
+# Bageyan berkas iki cocog karo ekstensi sing diidini?
+# Katelune kudu cocog: ekstensi jeneng ana ing dhaptar
+# (oleh ditulis "png" utawa ".png"), magic bita isi cocog
+# ekstensine, lan Content-Type pratelan klien (yen ana lan
+# dudu application/octet-stream) padha karo mime ekstensine.
+upomo lay_bageyan_cocog_jinis(p: __Panjaluk, indeks: utuh, ekstensi_diidini: dhaptar<tulisan>) -> bolean:
+    iki (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, jinis_kabeh) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake salah
+    yen ana_kabeh[indeks] == 0 utawa dawa(lay_teks_trim(berkas_kabeh[indeks])) == 0:
+        mbalekake salah
+    iki ekstensi = lay_ekstensi_jeneng(lay_jeneng_berkas_aman(berkas_kabeh[indeks]))
+    yen dawa(ekstensi) == 0:
+        mbalekake salah
+    iki diidini = salah
+    kanggo i ing 0 nganti dawa(ekstensi_diidini) - 1:
+        iki calon = web_cilik(lay_teks_trim(ekstensi_diidini[i]))
+        yen dawa(calon) > 0 lan aksara(calon, 0) == 46:
+            calon = web_potong(calon, 1, dawa(calon))
+        yen calon == ekstensi:
+            diidini = bener
+    yen ora diidini:
+        mbalekake salah
+    yen ora lay_magic_cocog(ekstensi, isi_kabeh[indeks]):
+        mbalekake salah
+    iki jinis = jinis_kabeh[indeks]
+    yen dawa(jinis) > 0 lan jinis != "application/octet-stream":
+        yen jinis != lay_mime_ekstensi(ekstensi):
+            # text/xml iku jeneng lawas application/xml.
+            yen ora (ekstensi == "xml" lan jinis == "text/xml"):
+                mbalekake salah
+    mbalekake bener
+
+# Simpen bageyan berkas menyang folder (digawe yen durung ana)
+# kanthi jeneng aman, izin 0600 ing Unix, lan ORA TAU nimpa:
+# tabrakan dadi
+# "jeneng (1).txt" lan sabanjure, diputusake create_new sistem
+# berkas. Asile dalan wutuh berkas sing kesimpen.
+upomo lay_simpen_bageyan(p: __Panjaluk, indeks: utuh, wadhah: tulisan, desk: utuh) -> utuh:
+    iki (jeneng_kabeh, berkas_kabeh, ana_kabeh, isi_kabeh, _jinis) = lay_bageyan_kabeh(p)
+    yen indeks < 0 utawa indeks >= dawa(jeneng_kabeh):
+        mbalekake lay_galat("bageyan " + utuh_dadi_teks(indeks) + " ora ana", desk)
+    yen ana_kabeh[indeks] == 0 utawa dawa(lay_teks_trim(berkas_kabeh[indeks])) == 0:
+        mbalekake lay_galat("bageyan " + utuh_dadi_teks(indeks) + " dudu berkas", desk)
+    iki jeneng = lay_jeneng_berkas_aman(berkas_kabeh[indeks])
+    yen dawa(wadhah) == 0:
+        mbalekake lay_galat("ora bisa gawe folder " + wadhah + ": " + pros_os_galat_teks(2), desk)
+    kanggo i ing 0 nganti dawa(wadhah) - 1:
+        yen aksara(wadhah, i) == 0:
+            mbalekake lay_galat("ora bisa gawe folder " + wadhah + ": " + pros_os_galat_teks(22), desk)
+    yen ora gawe_wadhah_induk(wadhah + "/x"):
+        mbalekake lay_galat("ora bisa gawe folder " + wadhah + ": " + pros_os_galat_teks(13), desk)
+    iki folder = sis_dalan_kanonik(wadhah)
+    yen dawa(folder) == 0:
+        mbalekake lay_galat("folder " + wadhah + " ora bisa diwaca: " + pros_os_galat_teks(2), desk)
+    iki oyot = jeneng
+    iki ekstensi = ""
+    iki titik = 0 - 1
+    kanggo i ing 0 nganti dawa(jeneng) - 1:
+        yen aksara(jeneng, i) == 46:
+            titik = i
+    yen titik > 0 lan titik < dawa(jeneng) - 1:
+        iki calon_ekstensi = web_potong(jeneng, titik + 1, dawa(jeneng))
+        yen lay_cacah_aksara(calon_ekstensi) <= 16:
+            oyot = web_potong(jeneng, 0, titik)
+            ekstensi = "." + calon_ekstensi
+    iki pamisah = "/"
+    yen lay_windows():
+        pamisah = "\\"
+    yen dawa(folder) > 0 lan (aksara(folder, dawa(folder) - 1) == 47 utawa aksara(folder, dawa(folder) - 1) == 92):
+        pamisah = ""
+    kanggo urut ing 0 nganti 999:
+        iki calon_jeneng = jeneng
+        yen urut > 0:
+            calon_jeneng = oyot + " (" + utuh_dadi_teks(urut) + ")" + ekstensi
+        iki calon = folder + pamisah + calon_jeneng
+        iki fd = bukak_dalan(calon, 193, 384)
+        yen fd >= 0:
+            iki asil_nulis = nulis_fd_teks(fd, isi_kabeh[indeks])
+            __asli_syscall(4, fd)
+            yen asil_nulis < 0:
+                iki _busak = pros_os_busak_berkas(calon)
+                mbalekake lay_galat("ora bisa nulis " + calon + ": " + pros_os_galat_teks(0 - asil_nulis), desk)
+            mbalekake lay_kasil_teks(calon, desk)
+        yen fd != 0 - 17:
+            mbalekake lay_galat("ora bisa gawe " + calon + ": " + pros_os_galat_teks(0 - fd), desk)
+    mbalekake lay_galat("jeneng berkas " + jeneng + " wis kakehan tabrakan", desk)
+
+# ===== Sesi / CSRF =====
+# Tandha sesi 32 bita acak (64 heksa), umur 12 jam, paling akeh
+# 10000 sesi urip (sing paling lawas dibuwang). Sing disimpen mung
+# cithakan SHA-256 tandha (heksa), ora tau tandhane dhewe. Kuki
+# sesi_jowo; sesi_wojo lawas mung diwaca kanggo kompatibilitas lan
+# dibusak nalika mlebu/metu. Siji ulir: ora ana kunci.
+
+upomo lay_sesi_mlebu(indeks: utuh) -> utuh:
+    mbalekake __asli_tambah_bungkus(lay_st(), 32 + 795624 + indeks * 48)
+
+upomo lay_sesi_cacah() -> utuh:
+    mbalekake lay_cfg(72)
+
+upomo lay_sesi_atur_cacah(cacah: utuh) -> kosong:
+    lay_atur_cfg(72, cacah)
+
+# Detik Unix tenanan (dudu monotonik): sesi bersama lan
+# berkas kudu padha antarproses; sesi berkas lawas sing
+# nyimpen wektu monotonik bakal entek sepisan sawise nganyari.
+upomo lay_saiki_unix() -> utuh:
+    mbalekake wektu_epoch_ms_saiki() / 1000
+
+# Busak mlebu indeks, geser sabanjure mudhun supaya tabel tetep
+# rapet 0..cacah-1 urut tuwa menyang anyar.
+upomo lay_sesi_busak(indeks: utuh) -> kosong:
+    iki cacah = lay_sesi_cacah()
+    yen indeks < 0 utawa indeks >= cacah:
+        mbalekake
+    kanggo i ing indeks nganti cacah - 2:
+        iki saka = lay_sesi_mlebu(i + 1)
+        iki menyang = lay_sesi_mlebu(i)
+        web_simpen_teks_mlebu(menyang, 0, web_teks_mlebu(saka, 0))
+        web_simpen_teks_mlebu(menyang, 8, web_teks_mlebu(saka, 8))
+        simpen(menyang, 16, muat(saka, 16))
+        web_simpen_teks_mlebu(menyang, 24, web_teks_mlebu(saka, 24))
+        simpen(menyang, 32, muat(saka, 32))
+    iki pungkasan = lay_sesi_mlebu(cacah - 1)
+    web_simpen_teks_mlebu(pungkasan, 0, "")
+    web_simpen_teks_mlebu(pungkasan, 8, "")
+    simpen(pungkasan, 16, 0)
+    web_simpen_teks_mlebu(pungkasan, 24, "")
+    simpen(pungkasan, 32, 0)
+    lay_sesi_atur_cacah(cacah - 1)
+
+# Sapu sesi kedaluwarsa: absolut (entek <= saiki) utawa meneng
+# ngluwihi idle (pungkasan aktif lawas; 0 = durung kacathet,
+# dianggep aktif saiki kanggo sesi berkas lawas).
+upomo lay_sesi_sapu() -> kosong:
+    iki saiki = lay_saiki_unix()
+    iki i = 0
+    nalika i < lay_sesi_cacah():
+        iki mlebu = lay_sesi_mlebu(i)
+        yen muat(mlebu, 32) == 0:
+            simpen(mlebu, 32, saiki)
+        yen muat(mlebu, 16) <= saiki utawa muat(mlebu, 32) + lay_sesi_idle_detik() <= saiki:
+            lay_sesi_busak(i)
+        liyane:
+            i = i + 1
+
+# Cithakan heksa SHA-256 tandha 64 heksa, utawa "" yen wujude
+# dudu tandha kita.
+upomo lay_cithakan_token(tandha: tulisan) -> tulisan:
+    yen dawa(tandha) != 64:
+        mbalekake ""
+    kanggo i ing 0 nganti 63:
+        yen web_hex_nilai(aksara(tandha, i)) < 0:
+            mbalekake ""
+    iki mentah = lay_sha256_mentah(tandha)
+    yen dawa(mentah) != 32:
+        mbalekake ""
+    mbalekake lay_heksa(mentah)
+
+# Kuki persis native: potong ";" trim, jeneng persis, nilai trim
+# lan tandha kutip ing pinggir dibusak kabeh. Dipindai ing
+# panggonan tanpa dhaptar perangan/trim saben perangan:
+# mung nilai sing cocog sing disalin metu.
+upomo lay_kuki(p: __Panjaluk, jeneng: tulisan) -> tulisan:
+    iki kuki = web_header_http(p, "cookie")
+    iki n = dawa(kuki)
+    yen n == 0:
+        mbalekake ""
+    iki wiwit = 0
+    nalika wiwit <= n:
+        iki pungkasan = wiwit
+        nalika pungkasan < n lan aksara(kuki, pungkasan) != 59:
+            pungkasan = pungkasan + 1
+        iki a = wiwit
+        iki b = pungkasan
+        nalika a < b lan (aksara(kuki, a) == 32 utawa aksara(kuki, a) == 9 utawa aksara(kuki, a) == 13 utawa aksara(kuki, a) == 10):
+            a = a + 1
+        nalika b > a lan (aksara(kuki, b - 1) == 32 utawa aksara(kuki, b - 1) == 9 utawa aksara(kuki, b - 1) == 13 utawa aksara(kuki, b - 1) == 10):
+            b = b - 1
+        iki padha = a
+        nalika padha < b lan aksara(kuki, padha) != 61:
+            padha = padha + 1
+        yen padha < b lan padha - a == dawa(jeneng) lan web_potong(kuki, a, padha) == jeneng:
+            iki va = padha + 1
+            iki vb = b
+            nalika va < vb lan (aksara(kuki, va) == 32 utawa aksara(kuki, va) == 9 utawa aksara(kuki, va) == 13 utawa aksara(kuki, va) == 10):
+                va = va + 1
+            nalika vb > va lan (aksara(kuki, vb - 1) == 32 utawa aksara(kuki, vb - 1) == 9 utawa aksara(kuki, vb - 1) == 13 utawa aksara(kuki, vb - 1) == 10):
+                vb = vb - 1
+            nalika va < vb lan aksara(kuki, va) == 34:
+                va = va + 1
+            nalika vb > va lan aksara(kuki, vb - 1) == 34:
+                vb = vb - 1
+            mbalekake web_potong(kuki, va, vb)
+        yen pungkasan >= n:
+            mbalekake ""
+        wiwit = pungkasan + 1
+    mbalekake ""
+
+upomo lay_cithakan_sesi_saka_panjaluk(p: __Panjaluk) -> tulisan:
+    iki cithakan = lay_cithakan_token(lay_kuki(p, "sesi_jowo"))
+    yen dawa(cithakan) > 0:
+        mbalekake cithakan
+    mbalekake lay_cithakan_token(lay_kuki(p, "sesi_wojo"))
+
+# Cocokake menyang KABEH sesi tanpa mandheg luwih awal, supaya
+# wektu wangsulan ora mbocorake sesi endi sing cocog.
+upomo lay_golek_sesi(cithakan: tulisan) -> utuh:
+    iki ketemu = 0 - 1
+    kanggo i ing 0 nganti lay_sesi_cacah() - 1:
+        yen lay_padha_ajeg_mentah(web_teks_mlebu(lay_sesi_mlebu(i), 0), cithakan):
+            ketemu = i
+    mbalekake ketemu
+
+# Tulis kabeh sesi menyang berkas yen wis diuripake, atomik
+# (berkas sauntara 0600 + rename liwat atomik_* runtime inti).
+# Bali pesen galat utawa "" yen sah / durung diuripake.
+upomo lay_simpen_sesi() -> tulisan:
+    iki jalur = lay_teks_st(40)
+    yen dawa(jalur) == 0:
+        mbalekake ""
+    iki isi = "jowo-sesi-1\n"
+    kanggo i ing 0 nganti lay_sesi_cacah() - 1:
+        iki mlebu = lay_sesi_mlebu(i)
+        iki csrf = web_teks_mlebu(mlebu, 24)
+        yen dawa(csrf) == 0:
+            csrf = "-"
+        isi = isi + web_teks_mlebu(mlebu, 0) + " " + utuh_dadi_teks(muat(mlebu, 16)) + " " + csrf + " " + lay_heksa(web_teks_mlebu(mlebu, 8)) + "\n"
+    iki (fd, sauntara) = atomik_miwiti(jalur, 384)
+    yen fd < 0:
+        mbalekake "ora bisa nulis berkas sesi " + jalur + ": " + pros_os_galat_teks(0 - fd)
+    iki asil_nulis = nulis_fd_teks(fd, isi)
+    yen asil_nulis < 0:
+        atomik_gagal(fd, sauntara)
+        mbalekake "ora bisa nulis berkas sesi " + jalur + ": " + pros_os_galat_teks(0 - asil_nulis)
+    iki asil_rampung = atomik_rampung(fd, sauntara, jalur)
+    yen asil_rampung < 0:
+        mbalekake "ora bisa nulis berkas sesi " + jalur + ": " + pros_os_galat_teks(0 - asil_rampung)
+    mbalekake ""
+
+# Urai angka desimal tanpa tandha; -1 yen rusak utawa kegedhen.
+upomo lay_angka_utuh(teks: tulisan) -> utuh:
+    yen dawa(teks) == 0:
+        mbalekake 0 - 1
+    iki nilai = 0
+    kanggo i ing 0 nganti dawa(teks) - 1:
+        iki b = aksara(teks, i)
+        yen b < 48 utawa b > 57:
+            mbalekake 0 - 1
+        yen nilai > 1000000000000000:
+            mbalekake 0 - 1
+        nilai = nilai * 10 + b - 48
+    mbalekake nilai
+
+# Cithakan saka heksa persis 64 aksara, dinormalake cilik; ""
+# yen rusak.
+upomo lay_cithakan_saka_heksa(teks: tulisan) -> tulisan:
+    yen dawa(teks) != 64:
+        mbalekake ""
+    iki (sah, mentah) = lay_saka_heksa(teks)
+    yen ora sah utawa dawa(mentah) != 32:
+        mbalekake ""
+    mbalekake lay_heksa(mentah)
+
+# Uripake sesi awet ing berkas iki lan wacanen sing wis ana.
+# Asile cacah sesi urip sing kawaca saka berkas. Berkas sing wis
+# ana nanging izine bisa diwaca wong liya (Unix), kegedhen
+# (>32 MiB), utawa wujude rusak kabeh Kliru sing cetha. Sesi
+# kedaluwarsa diliwati. Siji proses wae.
+upomo lay_atur_berkas_sesi(jalur: tulisan, desk: utuh) -> utuh:
+    yen dawa(lay_teks_trim(jalur)) == 0:
+        mbalekake lay_galat("jalur berkas sesi kosong", desk)
+    yen lay_bersama_ana():
+        mbalekake lay_galat("penyimpanan bersama wis diatur; berkas sesi ora dienggo maneh, sesi wis bersama", desk)
+    yen web_cfg(5000) > 1:
+        mbalekake lay_galat("berkas sesi mung kanggo siji worker/proses; worker luwih saka siji kudu nganggo bersama_sqlite utawa bersama_postgres", desk)
+    yen ora gawe_wadhah_induk(jalur):
+        mbalekake lay_galat("ora bisa gawe folder berkas sesi: " + pros_os_galat_teks(13), desk)
+    iki saiki_unix = lay_saiki_unix()
+    iki hash_kawaca: dhaptar<tulisan> = []
+    iki sapa_kawaca: dhaptar<tulisan> = []
+    iki entek_kawaca: dhaptar<utuh> = []
+    iki csrf_kawaca: dhaptar<tulisan> = []
+    iki (asil_stat, mode_stat, ukuran_stat) = stat_dalan(jalur, bener)
+    yen asil_stat == 0:
+        yen __asli_lan(mode_stat, 61440) != 32768 utawa ukuran_stat > 33554432:
+            mbalekake lay_galat("berkas sesi " + jalur + " dudu berkas biasa utawa kegedhen", desk)
+        yen ora lay_windows() lan __asli_lan(mode_stat, 63) != 0:
+            mbalekake lay_galat("berkas sesi " + jalur + " bisa diwaca wong liya; owahana izine dadi 600 dhisik", desk)
+        iki (isi, isi_sah) = lay_waca_berkas_bita(jalur, 33554432)
+        yen ora isi_sah utawa ora lay_utf8_sah(isi):
+            mbalekake lay_galat("ora bisa maca berkas sesi " + jalur + ": " + pros_os_galat_teks(13), desk)
+        iki baris_kabeh = web_pecah(isi, "\n")
+        iki sirah = ""
+        yen dawa(baris_kabeh) > 0:
+            sirah = baris_kabeh[0]
+            yen dawa(sirah) > 0 lan aksara(sirah, dawa(sirah) - 1) == 13:
+                sirah = web_potong(sirah, 0, dawa(sirah) - 1)
+        yen sirah != "jowo-sesi-1" lan sirah != "wojo-sesi-1":
+            mbalekake lay_galat("berkas sesi " + jalur + " wujude ora dikenal", desk)
+        iki rusak = salah
+        kanggo bi ing 1 nganti dawa(baris_kabeh) - 1:
+            yen ora rusak:
+                iki baris = baris_kabeh[bi]
+                yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+                    baris = web_potong(baris, 0, dawa(baris) - 1)
+                yen dawa(baris) > 0:
+                    yen dawa(hash_kawaca) >= 10000:
+                        rusak = bener
+                    liyane:
+                        iki perangan = web_pecah(baris, " ")
+                        yen dawa(perangan) != 4:
+                            rusak = bener
+                        liyane:
+                            iki cithakan = lay_cithakan_saka_heksa(perangan[0])
+                            iki entek_unix = lay_angka_utuh(perangan[1])
+                            yen dawa(cithakan) == 0 utawa entek_unix < 0:
+                                rusak = bener
+                            liyane:
+                                yen entek_unix > saiki_unix:
+                                    yen entek_unix > saiki_unix + 43200 + 300:
+                                        rusak = bener
+                                    liyane:
+                                        iki csrf_teks = ""
+                                        yen perangan[2] != "-":
+                                            iki dhaptar_csrf = web_pecah(perangan[2], ",")
+                                            yen dawa(dhaptar_csrf) > 8:
+                                                rusak = bener
+                                            kanggo ci ing 0 nganti dawa(dhaptar_csrf) - 1:
+                                                iki siji_csrf = lay_cithakan_saka_heksa(dhaptar_csrf[ci])
+                                                yen dawa(siji_csrf) == 0:
+                                                    rusak = bener
+                                                liyane:
+                                                    yen dawa(csrf_teks) > 0:
+                                                        csrf_teks = csrf_teks + ","
+                                                    csrf_teks = csrf_teks + siji_csrf
+                                        iki (sapa_sah, sapa_mentah) = lay_saka_heksa(perangan[3])
+                                        yen ora sapa_sah utawa dawa(sapa_mentah) == 0 utawa dawa(sapa_mentah) > 512 utawa ora lay_utf8_sah(sapa_mentah):
+                                            rusak = bener
+                                        liyane:
+                                            kanggo hi ing 0 nganti dawa(hash_kawaca) - 1:
+                                                yen hash_kawaca[hi] == cithakan:
+                                                    rusak = bener
+                                            yen ora rusak:
+                                                tambah(hash_kawaca, cithakan)
+                                                tambah(sapa_kawaca, sapa_mentah)
+                                                tambah(entek_kawaca, entek_unix)
+                                                tambah(csrf_kawaca, csrf_teks)
+        yen rusak:
+            mbalekake lay_galat("berkas sesi " + jalur + " rusak", desk)
+    iki cacah = dawa(hash_kawaca)
+    lay_sesi_sapu()
+    kanggo i ing 0 nganti cacah - 1:
+        yen lay_golek_sesi(hash_kawaca[i]) < 0:
+            nalika lay_sesi_cacah() >= 10000:
+                lay_sesi_busak(0)
+            iki indeks = lay_sesi_cacah()
+            iki mlebu = lay_sesi_mlebu(indeks)
+            web_simpen_teks_mlebu(mlebu, 0, hash_kawaca[i])
+            web_simpen_teks_mlebu(mlebu, 8, sapa_kawaca[i])
+            simpen(mlebu, 16, entek_kawaca[i])
+            web_simpen_teks_mlebu(mlebu, 24, csrf_kawaca[i])
+            simpen(mlebu, 32, saiki_unix)
+            lay_sesi_atur_cacah(indeks + 1)
+    nalika lay_sesi_cacah() > 10000:
+        lay_sesi_busak(0)
+    lay_simpen_teks_st(40, jalur)
+    iki galat_simpen = lay_simpen_sesi()
+    yen dawa(galat_simpen) > 0:
+        lay_simpen_teks_st(40, "")
+        mbalekake lay_galat(galat_simpen, desk)
+    mbalekake lay_kasil_utuh(cacah, desk)
+
+# Tandha CSRF anyar kanggo sesi ing panjaluk iki, utawa "". Selehna
+# ing formulir minangka isian ndhelik jeneng `tandha_csrf`, utawa
+# kirim minangka sirah `X-Tandha-CSRF`. Mung cithakan SHA-256-e
+# sing disimpen, paling akeh 64 tandha urip saben sesi.
+upomo lay_tandha_csrf(p: __Panjaluk) -> tulisan:
+    iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
+    yen dawa(cithakan) == 0:
+        mbalekake ""
+    yen lay_bersama_ana():
+        iki (galat_sapa, _sapa, ana_sesi) = lay_bersama_sesi_sapa(cithakan, lay_saiki_unix())
+        yen dawa(galat_sapa) > 0 utawa ora ana_sesi:
+            mbalekake ""
+        iki acak_b = lay_acak_mentah(32)
+        yen dawa(acak_b) != 32:
+            mbalekake ""
+        iki tandha_b = lay_heksa(acak_b)
+        iki cithakan_csrf_b = lay_cithakan_token(tandha_b)
+        yen dawa(cithakan_csrf_b) == 0:
+            mbalekake ""
+        iki galat_csrf = lay_bersama_csrf_tambah(cithakan, cithakan_csrf_b, lay_saiki_unix())
+        yen dawa(galat_csrf) > 0:
+            nulis_galat("galat: simpen CSRF bersama gagal: " + galat_csrf)
+            mbalekake ""
+        mbalekake tandha_b
+    iki acak = lay_acak_mentah(32)
+    yen dawa(acak) != 32:
+        mbalekake ""
+    iki tandha = lay_heksa(acak)
+    iki cithakan_csrf = lay_cithakan_token(tandha)
+    yen dawa(cithakan_csrf) == 0:
+        mbalekake ""
+    lay_sesi_sapu()
+    iki i = lay_golek_sesi(cithakan)
+    yen i < 0:
+        mbalekake ""
+    iki mlebu = lay_sesi_mlebu(i)
+    iki lawas = web_teks_mlebu(mlebu, 24)
+    iki anyar = cithakan_csrf
+    yen dawa(lawas) > 0:
+        anyar = lawas + "," + cithakan_csrf
+    iki dhaptar_csrf = web_pecah(anyar, ",")
+    nalika dawa(dhaptar_csrf) > 64:
+        iki suda: dhaptar<tulisan> = []
+        kanggo j ing 1 nganti dawa(dhaptar_csrf) - 1:
+            tambah(suda, dhaptar_csrf[j])
+        dhaptar_csrf = suda
+    web_simpen_teks_mlebu(mlebu, 24, web_gabung(dhaptar_csrf, ","))
+    iki galat_simpen = lay_simpen_sesi()
+    yen dawa(galat_simpen) > 0:
+        nulis_galat("galat: " + galat_simpen)
+        web_simpen_teks_mlebu(mlebu, 24, lawas)
+        mbalekake ""
+    mbalekake tandha
+
+# Panjaluk iki nggawa tandha CSRF sing sah kanggo sesine dhewe?
+# Sing diwaca, urut: sirah `X-Tandha-CSRF`, isian formulir
+# `tandha_csrf`, bageyan multipart `tandha_csrf`.
+upomo lay_csrf_bener(p: __Panjaluk) -> bolean:
+    iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
+    yen dawa(cithakan) == 0:
+        mbalekake salah
+    iki tandha = lay_teks_trim(web_header_http(p, "x-tandha-csrf"))
+    yen dawa(tandha) == 0:
+        tandha = web_form_http(p, "tandha_csrf")
+    yen dawa(tandha) == 0:
+        iki (jeneng_kabeh, _berkas, ana_kabeh, isi_kabeh, _jinis) = lay_bageyan_kabeh(p)
+        kanggo i ing 0 nganti dawa(jeneng_kabeh) - 1:
+            yen dawa(tandha) == 0 lan jeneng_kabeh[i] == "tandha_csrf" lan ana_kabeh[i] == 0:
+                tandha = web_lossy(isi_kabeh[i])
+    iki cithakan_csrf = lay_cithakan_token(tandha)
+    yen dawa(cithakan_csrf) == 0:
+        mbalekake salah
+    yen lay_bersama_ana():
+        iki (galat_sapa, _sapa, ana_sesi) = lay_bersama_sesi_sapa(cithakan, lay_saiki_unix())
+        yen dawa(galat_sapa) > 0 utawa ora ana_sesi:
+            mbalekake salah
+        iki (galat_csrf, ana_csrf) = lay_bersama_csrf_ana(cithakan, cithakan_csrf)
+        yen dawa(galat_csrf) > 0:
+            nulis_galat("galat: priksa CSRF bersama gagal: " + galat_csrf)
+            mbalekake salah
+        mbalekake ana_csrf
+    lay_sesi_sapu()
+    iki i = lay_golek_sesi(cithakan)
+    yen i < 0:
+        mbalekake salah
+    iki csrf_teks = web_teks_mlebu(lay_sesi_mlebu(i), 24)
+    yen dawa(csrf_teks) == 0:
+        mbalekake salah
+    iki cocog = salah
+    iki dhaptar_csrf = web_pecah(csrf_teks, ",")
+    kanggo j ing 0 nganti dawa(dhaptar_csrf) - 1:
+        yen lay_padha_ajeg_mentah(dhaptar_csrf[j], cithakan_csrf):
+            cocog = bener
+    mbalekake cocog
+
+# Gawe sesi anyar kanggo `sapa`: "" yen acak aman gagal, `sapa`
+# kosong utawa >512 bita, utawa berkas sesi ora bisa ditulis.
+upomo lay_gawe_sesi(sapa: tulisan) -> tulisan:
+    yen dawa(sapa) == 0 utawa dawa(sapa) > 512:
+        mbalekake ""
+    iki acak = lay_acak_mentah(32)
+    yen dawa(acak) != 32:
+        mbalekake ""
+    iki tandha = lay_heksa(acak)
+    iki cithakan = lay_cithakan_token(tandha)
+    yen dawa(cithakan) == 0:
+        mbalekake ""
+    yen lay_bersama_ana():
+        iki saiki_b = lay_saiki_unix()
+        iki galat_gawe = lay_bersama_sesi_gawe(cithakan, sapa, saiki_b, saiki_b + 43200)
+        yen dawa(galat_gawe) > 0:
+            nulis_galat("galat: gawe sesi bersama gagal: " + galat_gawe)
+            mbalekake ""
+        mbalekake tandha
+    lay_sesi_sapu()
+    # Wates saben sapa ing memori: sing paling lawas dicabut.
+    iki cacah_sapa = 0
+    kanggo i ing 0 nganti lay_sesi_cacah() - 1:
+        yen web_teks_mlebu(lay_sesi_mlebu(i), 8) == sapa:
+            cacah_sapa = cacah_sapa + 1
+    nalika cacah_sapa >= lay_sesi_maks_sapa():
+        iki dibusak = salah
+        kanggo i ing 0 nganti lay_sesi_cacah() - 1:
+            yen ora dibusak lan web_teks_mlebu(lay_sesi_mlebu(i), 8) == sapa:
+                lay_sesi_busak(i)
+                dibusak = bener
+                cacah_sapa = cacah_sapa - 1
+        yen ora dibusak:
+            cacah_sapa = 0
+    nalika lay_sesi_cacah() >= 10000:
+        lay_sesi_busak(0)
+    iki indeks = lay_sesi_cacah()
+    iki mlebu = lay_sesi_mlebu(indeks)
+    web_simpen_teks_mlebu(mlebu, 0, cithakan)
+    web_simpen_teks_mlebu(mlebu, 8, sapa)
+    simpen(mlebu, 16, lay_saiki_unix() + 43200)
+    web_simpen_teks_mlebu(mlebu, 24, "")
+    simpen(mlebu, 32, lay_saiki_unix())
+    lay_sesi_atur_cacah(indeks + 1)
+    iki galat_simpen = lay_simpen_sesi()
+    yen dawa(galat_simpen) > 0:
+        nulis_galat("galat: " + galat_simpen)
+        iki i = lay_golek_sesi(cithakan)
+        yen i >= 0:
+            lay_sesi_busak(i)
+        mbalekake ""
+    mbalekake tandha
+
+upomo lay_sesi_sapa(p: __Panjaluk) -> mbokmenawa<tulisan>:
+    iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
+    yen dawa(cithakan) == 0:
+        mbalekake OraAna
+    yen lay_bersama_ana():
+        iki (galat, sapa, ana) = lay_bersama_sesi_sapa(cithakan, lay_saiki_unix())
+        yen dawa(galat) > 0:
+            nulis_galat("galat: waca sesi bersama gagal: " + galat)
+            mbalekake OraAna
+        yen ora ana:
+            mbalekake OraAna
+        mbalekake Ana(sapa)
+    lay_sesi_sapu()
+    iki i = lay_golek_sesi(cithakan)
+    yen i < 0:
+        mbalekake OraAna
+    simpen(lay_sesi_mlebu(i), 32, lay_saiki_unix())
+    mbalekake Ana(web_teks_mlebu(lay_sesi_mlebu(i), 8))
+
+# Metu: sesi dibuwang saka server. Bener yen pancen ana sing
+# dibuwang; metu tetep metu sanajan berkase gagal ditulis.
+upomo lay_metu_sesi(p: __Panjaluk) -> bolean:
+    iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
+    yen dawa(cithakan) == 0:
+        mbalekake salah
+    yen lay_bersama_ana():
+        iki (galat, kena) = lay_bersama_sesi_busak(cithakan)
+        yen dawa(galat) > 0:
+            nulis_galat("galat: metu sesi bersama gagal: " + galat)
+            mbalekake salah
+        mbalekake kena > 0
+    lay_sesi_sapu()
+    iki i = lay_golek_sesi(cithakan)
+    yen i < 0:
+        mbalekake salah
+    lay_sesi_busak(i)
+    iki galat_simpen = lay_simpen_sesi()
+    yen dawa(galat_simpen) > 0:
+        nulis_galat("galat: " + galat_simpen)
+    mbalekake bener
+
+# Rotasi sesi: sesi lawas saka kuki panjaluk iki dicabut,
+# banjur sesi anyar kanggo sapa digawe. Enggonen sawise mlebu
+# utawa ganti hak (anti session fixation). Bali tandha anyar
+# utawa "" yen gagal (sesi lawas tetep dicabut yen wis ana).
+upomo lay_gawe_sesi_saka(p: __Panjaluk, sapa: tulisan) -> tulisan:
+    yen dawa(sapa) == 0 utawa dawa(sapa) > 512:
+        mbalekake ""
+    iki _metu = lay_metu_sesi(p)
+    mbalekake lay_gawe_sesi(sapa)
+
+# Cabut kabeh sesi sapa ing panyimpen sing aktif; bali cacah
+# sing dicabut utawa -1 yen galat panyimpen.
+upomo lay_cabut_sesi_sapa_njero(sapa: tulisan) -> utuh:
+    yen lay_bersama_ana():
+        iki (galat, kena) = lay_bersama_sesi_cabut_sapa(sapa)
+        yen dawa(galat) > 0:
+            nulis_galat("galat: cabut sesi bersama gagal: " + galat)
+            mbalekake 0 - 1
+        mbalekake kena
+    lay_sesi_sapu()
+    iki kena = 0
+    iki i = 0
+    nalika i < lay_sesi_cacah():
+        yen web_teks_mlebu(lay_sesi_mlebu(i), 8) == sapa:
+            lay_sesi_busak(i)
+            kena = kena + 1
+        liyane:
+            i = i + 1
+    yen kena > 0:
+        iki galat_simpen = lay_simpen_sesi()
+        yen dawa(galat_simpen) > 0:
+            nulis_galat("galat: " + galat_simpen)
+    mbalekake kena
+
+upomo lay_cabut_sesi_sapa(sapa: tulisan, desk: utuh) -> utuh:
+    yen dawa(sapa) == 0 utawa dawa(sapa) > 512:
+        mbalekake lay_galat("sapa kudu 1..512 bita", desk)
+    iki kena = lay_cabut_sesi_sapa_njero(sapa)
+    yen kena < 0:
+        mbalekake lay_galat("cabut sesi gagal amarga panyimpen bersama", desk)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+# Cabut sesi liyane duweke sapa sing padha karo sesi saiki;
+# sesi saiki tetep urip. Bali cacah sing dicabut.
+upomo lay_cabut_sesi_liyane(p: __Panjaluk, desk: utuh) -> utuh:
+    iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
+    yen dawa(cithakan) == 0:
+        mbalekake lay_galat("ora ana sesi saiki ing panjaluk iki", desk)
+    yen lay_bersama_ana():
+        iki (galat_sapa, sapa, ana) = lay_bersama_sesi_sapa(cithakan, lay_saiki_unix())
+        yen dawa(galat_sapa) > 0:
+            mbalekake lay_galat(galat_sapa, desk)
+        yen ora ana:
+            mbalekake lay_galat("ora ana sesi saiki ing panjaluk iki", desk)
+        iki (galat, kena) = lay_bersama_sesi_cabut_liyane(cithakan, sapa)
+        yen dawa(galat) > 0:
+            mbalekake lay_galat(galat, desk)
+        mbalekake lay_kasil_utuh(kena, desk)
+    lay_sesi_sapu()
+    iki i = lay_golek_sesi(cithakan)
+    yen i < 0:
+        mbalekake lay_galat("ora ana sesi saiki ing panjaluk iki", desk)
+    iki sapa = web_teks_mlebu(lay_sesi_mlebu(i), 8)
+    iki kena = 0
+    iki j = 0
+    nalika j < lay_sesi_cacah():
+        yen web_teks_mlebu(lay_sesi_mlebu(j), 8) == sapa lan ora lay_padha_ajeg_mentah(web_teks_mlebu(lay_sesi_mlebu(j), 0), cithakan):
+            lay_sesi_busak(j)
+            kena = kena + 1
+        liyane:
+            j = j + 1
+    yen kena > 0:
+        iki galat_simpen = lay_simpen_sesi()
+        yen dawa(galat_simpen) > 0:
+            nulis_galat("galat: " + galat_simpen)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+# Kirim wangsulan HTML karo kuki sesi: HttpOnly; SameSite=Lax;
+# Path=/; Max-Age 12 jam, lan Secure yen `aman`. Tandha kosong =
+# kuki dibusak; tandha sing wujude dudu token kita ora tau ditulis
+# menyang sirah.
+upomo lay_kirim_karo_sesi(klien: utuh, kode: utuh, isi: tulisan, tandha: tulisan, aman: bolean) -> kosong:
+    iki aman_teks = ""
+    yen aman:
+        aman_teks = "; Secure"
+    iki kuki = ""
+    yen dawa(tandha) == 0:
+        kuki = "Set-Cookie: sesi_jowo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman_teks + web_crlf() + "Set-Cookie: sesi_wojo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman_teks + web_crlf()
+    liyane:
+        yen dawa(lay_cithakan_token(tandha)) > 0:
+            kuki = "Set-Cookie: sesi_jowo=" + tandha + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200" + aman_teks + web_crlf() + "Set-Cookie: sesi_wojo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman_teks + web_crlf()
+    iki _asil = web_kirim_wangsulan_mentah(klien, kode, "text/html; charset=utf-8", isi, kuki, 0, salah)
+
+# ===== Asal (Origin) WebSocket =====
+# Baku aman: Origin sing ana kudu padha karo Host (jeneng lan port;
+# port baku skema oleh ora ditulis) utawa ana ing dhaptar sing
+# diidini aplikasi (paling akeh 32, disimpen siji saben baris ing
+# lay_teks_st(48)). Tanpa Origin tegese klien dudu browser lan
+# ditampa. "null", Origin ganda, lan wujud rusak ditolak.
+
+# (sah, jeneng cilik, port utawa -1) saka wewenang "jeneng",
+# "jeneng:8080", utawa "[::1]:8080".
+upomo lay_pisah_wewenang(w: tulisan) -> (bolean, tulisan, utuh):
+    yen dawa(w) == 0:
+        mbalekake (salah, "", 0 - 1)
+    kanggo i ing 0 nganti dawa(w) - 1:
+        iki b = aksara(w, i)
+        yen b <= 32 utawa b == 127 utawa b == 64 utawa b == 47 utawa b == 63 utawa b == 35 utawa b == 92 utawa b == 37:
+            mbalekake (salah, "", 0 - 1)
+    iki jeneng = ""
+    iki port_teks = ""
+    iki ana_port = salah
+    yen aksara(w, 0) == 91:
+        iki tutup = web_golek(w, "]", 1)
+        yen tutup < 0:
+            mbalekake (salah, "", 0 - 1)
+        iki njero = web_potong(w, 1, tutup)
+        yen dawa(njero) == 0:
+            mbalekake (salah, "", 0 - 1)
+        kanggo i ing 0 nganti dawa(njero) - 1:
+            iki b = aksara(njero, i)
+            yen web_hex_nilai(b) < 0 lan b != 58 lan b != 46:
+                mbalekake (salah, "", 0 - 1)
+        jeneng = "[" + web_cilik(njero) + "]"
+        iki buntut = web_potong(w, tutup + 1, dawa(w))
+        yen dawa(buntut) > 0:
+            yen aksara(buntut, 0) != 58:
+                mbalekake (salah, "", 0 - 1)
+            port_teks = web_potong(buntut, 1, dawa(buntut))
+            ana_port = bener
+    liyane:
+        iki cacah_titik = 0
+        kanggo i ing 0 nganti dawa(w) - 1:
+            yen aksara(w, i) == 58:
+                cacah_titik = cacah_titik + 1
+        yen cacah_titik > 1:
+            mbalekake (salah, "", 0 - 1)
+        iki titik = web_golek(w, ":", 0)
+        iki mentah = w
+        yen titik >= 0:
+            mentah = web_potong(w, 0, titik)
+            port_teks = web_potong(w, titik + 1, dawa(w))
+            ana_port = bener
+        yen dawa(mentah) > 0 lan aksara(mentah, dawa(mentah) - 1) == 46:
+            mentah = web_potong(mentah, 0, dawa(mentah) - 1)
+        yen dawa(mentah) == 0:
+            mbalekake (salah, "", 0 - 1)
+        kanggo i ing 0 nganti dawa(mentah) - 1:
+            iki b = aksara(mentah, i)
+            iki sah = salah
+            yen b >= 48 lan b <= 57:
+                sah = bener
+            yen b >= 65 lan b <= 90:
+                sah = bener
+            yen b >= 97 lan b <= 122:
+                sah = bener
+            yen b == 45 utawa b == 46 utawa b == 95:
+                sah = bener
+            yen ora sah:
+                mbalekake (salah, "", 0 - 1)
+        jeneng = web_cilik(mentah)
+    yen ora ana_port:
+        mbalekake (bener, jeneng, 0 - 1)
+    iki port = lay_angka_utuh(port_teks)
+    yen port < 1 utawa port > 65535:
+        mbalekake (salah, "", 0 - 1)
+    mbalekake (bener, jeneng, port)
+
+# (sah, skema, jeneng, port efektif, port-e baku skema?) saka
+# Origin "http(s)://wewenang" persis, tanpa dalan/pitakon.
+upomo lay_pisah_asal(asal: tulisan) -> (bolean, tulisan, tulisan, utuh, bolean):
+    iki teks = lay_teks_trim(asal)
+    iki pisah = web_golek(teks, "://", 0)
+    yen pisah < 0:
+        mbalekake (salah, "", "", 0, salah)
+    iki skema = web_cilik(web_potong(teks, 0, pisah))
+    iki baku = 0
+    yen skema == "http":
+        baku = 80
+    yen skema == "https":
+        baku = 443
+    yen baku == 0:
+        mbalekake (salah, "", "", 0, salah)
+    iki (sah, jeneng, port) = lay_pisah_wewenang(web_potong(teks, pisah + 3, dawa(teks)))
+    yen ora sah:
+        mbalekake (salah, "", "", 0, salah)
+    iki efektif = port
+    yen efektif < 0:
+        efektif = baku
+    mbalekake (bener, skema, jeneng, efektif, efektif == baku)
+
+upomo lay_asal_normal(asal: tulisan) -> tulisan:
+    iki (sah, skema, jeneng, port, baku) = lay_pisah_asal(asal)
+    yen ora sah:
+        mbalekake ""
+    yen baku:
+        mbalekake skema + "://" + jeneng
+    mbalekake skema + "://" + jeneng + ":" + utuh_dadi_teks(port)
+
+upomo lay_asal_diidini_dhaptar() -> dhaptar<tulisan>:
+    iki teks = lay_teks_st(48)
+    iki asil: dhaptar<tulisan> = []
+    yen dawa(teks) == 0:
+        mbalekake asil
+    iki perangan = web_pecah(teks, "\n")
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        yen dawa(perangan[i]) > 0:
+            tambah(asil, perangan[i])
+    mbalekake asil
+
+# Idinana siji asal WebSocket saka panggonan liya, tuladhane
+# "https://kaca.contoh.id". Paling akeh 32; salah kanggo wujud
+# rusak utawa dhaptar kebak.
+upomo lay_ngidini_asal_websocket(asal: tulisan) -> bolean:
+    iki normal = lay_asal_normal(asal)
+    yen dawa(normal) == 0:
+        mbalekake salah
+    iki dhaptar = lay_asal_diidini_dhaptar()
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        yen dhaptar[i] == normal:
+            mbalekake bener
+    yen dawa(dhaptar) >= 32:
+        mbalekake salah
+    tambah(dhaptar, normal)
+    lay_simpen_teks_st(48, web_gabung(dhaptar, "\n"))
+    mbalekake bener
+
+upomo lay_asal_ws_oleh(p: __Panjaluk) -> bolean:
+    iki asal = ""
+    iki cacah = 0
+    kanggo i ing 0 nganti dawa(p.header) - 1:
+        iki (kunci, nilai) = p.header[i]
+        yen web_padha_cilik(kunci, "origin"):
+            cacah = cacah + 1
+            asal = nilai
+    yen cacah == 0:
+        mbalekake bener
+    yen cacah > 1:
+        mbalekake salah
+    iki (sah, _skema, jeneng, port, baku) = lay_pisah_asal(asal)
+    yen ora sah:
+        mbalekake salah
+    iki normal = lay_asal_normal(asal)
+    iki dhaptar = lay_asal_diidini_dhaptar()
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        yen dhaptar[i] == normal:
+            mbalekake bener
+    iki host = web_header_http(p, "host")
+    yen dawa(host) == 0:
+        mbalekake salah
+    iki (host_sah, jeneng_host, port_host) = lay_pisah_wewenang(lay_teks_trim(host))
+    yen ora host_sah:
+        mbalekake salah
+    yen jeneng != jeneng_host:
+        mbalekake salah
+    yen port_host >= 0:
+        mbalekake port_host == port
+    mbalekake baku
+
+# ===== WebSocket server =====
+# Frame pesen paling gedhe 64 KiB, pesen wutuh 256 KiB, wates
+# meneng 300 detik. Frame klien kudu dimask; RSV, dawa ora paling
+# ringkes, frame kontrol pecahan/kegedhen, lan opcode ora dikenal
+# ditutup 1002; jinis pesen sing ora dijaluk 1003; teks dudu
+# UTF-8 1007; kegedhen 1009.
+
+upomo lay_header_ngandhut(p: __Panjaluk, jeneng: tulisan, tembung: tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(p.header) - 1:
+        iki (kunci, nilai) = p.header[i]
+        yen web_padha_cilik(kunci, jeneng):
+            iki perangan = web_pecah(nilai, ",")
+            kanggo j ing 0 nganti dawa(perangan) - 1:
+                yen web_padha_cilik(lay_teks_trim(perangan[j]), tembung):
+                    mbalekake bener
+    mbalekake salah
+
+# Panjaluk iki panjaluk upgrade WebSocket sing wujude bener?
+upomo lay_websocket_ana(p: __Panjaluk) -> bolean:
+    yen p.metode != "GET" utawa dawa(p.isi) > 0 utawa dawa(p.berkas_unggahan) > 0:
+        mbalekake salah
+    yen ora lay_asal_ws_oleh(p):
+        mbalekake salah
+    yen ora lay_header_ngandhut(p, "upgrade", "websocket"):
+        mbalekake salah
+    yen ora lay_header_ngandhut(p, "connection", "upgrade"):
+        mbalekake salah
+    yen lay_teks_trim(web_header_http(p, "sec-websocket-version")) != "13":
+        mbalekake salah
+    iki kunci = lay_teks_trim(web_header_http(p, "sec-websocket-key"))
+    yen dawa(kunci) != 24:
+        mbalekake salah
+    yen aksara(kunci, 22) != 61 utawa aksara(kunci, 23) != 61:
+        mbalekake salah
+    kanggo i ing 0 nganti 21:
+        iki b = aksara(kunci, i)
+        iki sah = salah
+        yen b >= 48 lan b <= 57:
+            sah = bener
+        yen b >= 65 lan b <= 90:
+            sah = bener
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen b == 43 utawa b == 47:
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+    mbalekake bener
+
+# Resiki kahanan frame ing mlebu transport; `sisa` iku bita sing
+# wis teka sawise sirah (frame kapisan sing kepipelining).
+upomo lay_ws_siyapake(pegangan: utuh, sisa: tulisan) -> kosong:
+    iki mlebu = lay_transport_mlebu(pegangan)
+    yen mlebu == 0:
+        mbalekake
+    web_simpen_teks_mlebu(mlebu, 16, sisa)
+    simpen(mlebu, 24, 0)
+    web_simpen_teks_mlebu(mlebu, 32, "")
+    simpen(mlebu, 40, 0)
+
+# Tampani upgrade: kirim 101 karo Sec-WebSocket-Accept, tandhani
+# pegangan jinis 4 (polos) utawa 5 (TLS), lan wangsulan dianggep
+# wis dikirim kanthi terus=false supaya puteran server nutup
+# sambungan sawise pangolah bali. Sabanjure pangolah muter
+# waca_pesen/waca_pesen_bita nganti OraAna.
+upomo lay_tampani_websocket(klien: utuh, p: __Panjaluk) -> bolean:
+    yen ora lay_websocket_ana(p):
+        mbalekake salah
+    iki fd = web_pegangan_fd(klien)
+    yen fd < 0:
+        mbalekake salah
+    iki kunci = lay_teks_trim(web_header_http(p, "sec-websocket-key"))
+    iki cithakan = lay_sha1_mentah(kunci + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    yen dawa(cithakan) != 20:
+        mbalekake salah
+    iki wangsulan = "HTTP/1.1 101 Switching Protocols" + web_crlf() + "Upgrade: websocket" + web_crlf() + "Connection: Upgrade" + web_crlf() + "Sec-WebSocket-Accept: " + lay_base64_baku(cithakan) + web_crlf() + web_crlf()
+    iki indeks = web_pegangan_indeks(klien)
+    yen indeks >= 0:
+        iki mlebu_wangsulan = web_wangsulan_mlebu(indeks)
+        simpen(mlebu_wangsulan, 0, 101)
+        simpen(mlebu_wangsulan, 8, muat(mlebu_wangsulan, 8) + 1)
+        simpen(mlebu_wangsulan, 24, 0)
+    yen ora web_kirim_mentah_pegangan(klien, wangsulan):
+        mbalekake salah
+    iki sisa = ""
+    iki mlebu_klien = web_klien_saka_pegangan(klien)
+    yen mlebu_klien != 0:
+        sisa = web_teks_mlebu(mlebu_klien, 104)
+        web_simpen_teks_mlebu(mlebu_klien, 104, "")
+    iki mlebu_transport = lay_transport_mlebu(klien)
+    yen mlebu_transport != 0:
+        # Sisa transport (Schannel Windows) iku bita sawise potongan
+        # pungkasan sing diwenehake menyang puteran HTTP, dadi urutane
+        # sawise sisa sirah ing ndhuwur.
+        sisa = sisa + web_teks_mlebu(mlebu_transport, 16)
+    lay_ws_siyapake(klien, sisa)
+    yen web_pegangan_jinis(klien) == 3:
+        web_pegangan_atur_jinis(klien, 5)
+    liyane:
+        web_pegangan_atur_jinis(klien, 4)
+    web_os_atur_wates(fd, 300)
+    mbalekake bener
+
+# Waca persis cacah bita saka panyangga transport + kabel.
+# Bali (kahanan, data): 0 sah, 1 tutup rapi, 2 wates wektu
+# (meneng luwih saka wates_ms), 3 galat. Wates iku meneng, dudu
+# total: saben potongan sing teka nganyari tenggat, kaya timeout
+# soket native.
+upomo lay_ws_waca_persis(pegangan: utuh, cacah: utuh, wates_ms: utuh) -> (utuh, tulisan):
+    yen cacah == 0:
+        mbalekake (0, "")
+    iki mlebu = lay_transport_mlebu(pegangan)
+    yen mlebu == 0:
+        mbalekake (3, "")
+    iki fd = web_pegangan_fd(pegangan)
+    yen fd < 0:
+        mbalekake (3, "")
+    # Panyangga mlebu 16 dienggo bareng transport Schannel Windows
+    # (sisa teks polos sing durung dibalekake). Mula isi panyangga
+    # dijupuk dadi lokal lan dikosongake sadurunge saben
+    # lay_transport_waca, banjur sisa anyar saka transport
+    # digabung sawise data sing dibalekake; yen ora, bita sing
+    # padha dibalekake kaping pindho utawa ilang.
+    iki buf = web_teks_mlebu(mlebu, 16)
+    web_simpen_teks_mlebu(mlebu, 16, "")
+    iki tenggat = pros_os_saiki_ms() + wates_ms
+    iki rampung = salah
+    iki kahanan = 0
+    nalika ora rampung:
+        yen dawa(buf) >= cacah:
+            web_simpen_teks_mlebu(mlebu, 16, web_potong(buf, cacah, dawa(buf)))
+            mbalekake (0, web_potong(buf, 0, cacah))
+        iki saiki = pros_os_saiki_ms()
+        yen saiki >= tenggat:
+            kahanan = 2
+            rampung = bener
+        liyane:
+            yen ora lay_transport_siyap(pegangan):
+                iki sisa_ms = tenggat - saiki
+                # Ing njero handler bebarengan: parkir fiber
+                # ngenteni frame, worker ngladeni sambungan
+                # liya. Ing njaba tugas: poll sinkron lawas.
+                yen ora intine_enteni_fd(fd, salah, sisa_ms):
+                    iki _tandha = web_os_poll([fd], [0], sisa_ms)
+            iki (data, n) = lay_transport_waca(pegangan, fd, 65536)
+            iki sisa_transport = web_teks_mlebu(mlebu, 16)
+            web_simpen_teks_mlebu(mlebu, 16, "")
+            yen n > 0:
+                buf = buf + data + sisa_transport
+                tenggat = pros_os_saiki_ms() + wates_ms
+            liyane:
+                buf = buf + sisa_transport
+                yen n == 0:
+                    kahanan = 1
+                    rampung = bener
+                liyane:
+                    yen n == 0 - 2:
+                        kahanan = 3
+                        rampung = bener
+    web_simpen_teks_mlebu(mlebu, 16, buf)
+    mbalekake (kahanan, "")
+
+# Kirim siji frame; dimask mung kanggo klien (mask acak anyar).
+# Bali (sah, galat).
+upomo lay_ws_kirim_frame(pegangan: utuh, opcode: utuh, isi: tulisan, dimask: bolean) -> (bolean, tulisan):
+    iki sirah: dhaptar<utuh> = []
+    tambah(sirah, 128 + opcode)
+    iki tandha_mask = 0
+    yen dimask:
+        tandha_mask = 128
+    yen dawa(isi) < 126:
+        tambah(sirah, tandha_mask + dawa(isi))
+    liyane:
+        yen dawa(isi) <= 65535:
+            tambah(sirah, tandha_mask + 126)
+            tambah(sirah, dawa(isi) / 256)
+            tambah(sirah, dawa(isi) % 256)
+        liyane:
+            tambah(sirah, tandha_mask + 127)
+            kanggo geser ing 0 nganti 7:
+                iki pembagi = 1
+                kanggo ambalan ing 0 nganti 6 - geser:
+                    pembagi = pembagi * 256
+                tambah(sirah, dawa(isi) / pembagi % 256)
+    iki awak = isi
+    yen dimask:
+        iki mask = lay_acak_mentah(4)
+        yen dawa(mask) != 4:
+            mbalekake (salah, "acak aman OpenSSL gagal")
+        kanggo i ing 0 nganti 3:
+            tambah(sirah, aksara(mask, i))
+        iki bita: dhaptar<utuh> = []
+        kanggo i ing 0 nganti dawa(isi) - 1:
+            tambah(bita, lay_xor_bita(aksara(isi, i), aksara(mask, i % 4)))
+        awak = tulisan_saka_bita(bita)
+    yen web_kirim_mentah_pegangan(pegangan, tulisan_saka_bita(sirah) + awak):
+        mbalekake (bener, "")
+    mbalekake (salah, "ora bisa ngirim frame websocket (sambungan pedhot)")
+
+upomo lay_ws_nutup_kode(pegangan: utuh, kode: utuh) -> bolean:
+    iki (sah, _galat) = lay_ws_kirim_frame(pegangan, 8, tulisan_saka_bita([kode / 256, kode % 256]), salah)
+    mbalekake sah
+
+upomo lay_kode_tutup_oleh(kode: utuh) -> bolean:
+    yen kode >= 1000 lan kode <= 1014 lan kode != 1005 lan kode != 1006:
+        mbalekake bener
+    mbalekake kode >= 3000 lan kode <= 4999
+
+# Olah isi frame server websocket (dipisah saka lay_ws_waca_pesen_server).
+upomo lay_ws_olah_isi_server(klien: utuh, mlebu: utuh, opcode: utuh, fin: bolean, dawa_frame: utuh, opcode_dikarepake: utuh, asil_sah: bolean, asil_isi: tulisan) -> (bolean, bolean, tulisan):
+    iki rampung = salah
+    iki (kahanan4, mask) = lay_ws_waca_persis(klien, 4, 300000)
+    iki (kahanan5, isi_mentah) = lay_ws_waca_persis(klien, dawa_frame, 300000)
+    yen kahanan4 != 0 utawa kahanan5 != 0:
+        simpen(mlebu, 24, 0)
+        web_simpen_teks_mlebu(mlebu, 32, "")
+        rampung = bener
+    liyane:
+        iki bita: dhaptar<utuh> = []
+        kanggo i ing 0 nganti dawa(isi_mentah) - 1:
+            tambah(bita, lay_xor_bita(aksara(isi_mentah, i), aksara(mask, i % 4)))
+        iki isi = tulisan_saka_bita(bita)
+        iki frag_op = muat(mlebu, 24)
+        yen opcode == 9:
+            iki (pong_sah, _galat_pong) = lay_ws_kirim_frame(klien, 10, isi, salah)
+            yen ora pong_sah:
+                simpen(mlebu, 24, 0)
+                web_simpen_teks_mlebu(mlebu, 32, "")
+                rampung = bener
+        liyane:
+            yen opcode == 10:
+                iki _abaikan = 0
+            liyane:
+                yen opcode == 8:
+                    yen dawa(isi) == 1:
+                        iki _tutup6 = lay_ws_nutup_kode(klien, 1002)
+                        simpen(mlebu, 40, 1002)
+                    liyane:
+                        iki kode_tutup = 1005
+                        yen dawa(isi) >= 2:
+                            kode_tutup = aksara(isi, 0) * 256 + aksara(isi, 1)
+                        simpen(mlebu, 40, kode_tutup)
+                        iki (_echo_sah, _galat_echo) = lay_ws_kirim_frame(klien, 8, web_potong(isi, 0, 2), salah)
+                    simpen(mlebu, 24, 0)
+                    web_simpen_teks_mlebu(mlebu, 32, "")
+                    rampung = bener
+                liyane:
+                    yen (opcode == 1 utawa opcode == 2) lan frag_op == 0:
+                        yen opcode != opcode_dikarepake:
+                            iki _tutup7 = lay_ws_nutup_kode(klien, 1003)
+                            simpen(mlebu, 40, 1003)
+                            rampung = bener
+                        liyane:
+                            yen fin:
+                                yen opcode == 1 lan ora lay_utf8_sah(isi):
+                                    iki _tutup8 = lay_ws_nutup_kode(klien, 1007)
+                                    simpen(mlebu, 40, 1007)
+                                liyane:
+                                    asil_sah = bener
+                                    asil_isi = isi
+                                rampung = bener
+                            liyane:
+                                simpen(mlebu, 24, opcode)
+                                web_simpen_teks_mlebu(mlebu, 32, isi)
+                    liyane:
+                        yen opcode == 0 lan frag_op != 0:
+                            iki kumpul = web_teks_mlebu(mlebu, 32)
+                            yen dawa(kumpul) + dawa(isi) > 262144:
+                                iki _tutup9 = lay_ws_nutup_kode(klien, 1009)
+                                simpen(mlebu, 40, 1009)
+                                simpen(mlebu, 24, 0)
+                                web_simpen_teks_mlebu(mlebu, 32, "")
+                                rampung = bener
+                            liyane:
+                                kumpul = kumpul + isi
+                                yen fin:
+                                    simpen(mlebu, 24, 0)
+                                    web_simpen_teks_mlebu(mlebu, 32, "")
+                                    yen frag_op == 1 lan ora lay_utf8_sah(kumpul):
+                                        iki _tutup10 = lay_ws_nutup_kode(klien, 1007)
+                                        simpen(mlebu, 40, 1007)
+                                    liyane:
+                                        asil_sah = bener
+                                        asil_isi = kumpul
+                                    rampung = bener
+                                liyane:
+                                    web_simpen_teks_mlebu(mlebu, 32, kumpul)
+                        liyane:
+                            iki _tutup11 = lay_ws_nutup_kode(klien, 1002)
+                            simpen(mlebu, 40, 1002)
+                            simpen(mlebu, 24, 0)
+                            web_simpen_teks_mlebu(mlebu, 32, "")
+                            rampung = bener
+    mbalekake (rampung, asil_sah, asil_isi)
+
+# Waca pesen server sabanjure mung jinis sing dijaluk (1 teks utawa
+# 2 biner). Bali (sah, isi mentah). Ping dijawab pong, pong
+# diabaikan, fragmentasi digabung.
+upomo lay_ws_waca_pesen_server(klien: utuh, opcode_dikarepake: utuh) -> (bolean, tulisan):
+    iki mlebu = lay_transport_mlebu(klien)
+    yen mlebu == 0:
+        mbalekake (salah, "")
+    yen muat(mlebu, 40) != 0:
+        mbalekake (salah, "")
+    iki rampung = salah
+    iki asil_sah = salah
+    iki asil_isi = ""
+    nalika ora rampung:
+        iki (kahanan, sirah) = lay_ws_waca_persis(klien, 2, 300000)
+        yen kahanan != 0:
+            simpen(mlebu, 24, 0)
+            web_simpen_teks_mlebu(mlebu, 32, "")
+            rampung = bener
+        liyane:
+            iki fin = aksara(sirah, 0) >= 128
+            iki opcode = __asli_lan(aksara(sirah, 0), 15)
+            iki dimask = aksara(sirah, 1) >= 128
+            iki dawa_cilik = __asli_lan(aksara(sirah, 1), 127)
+            yen __asli_lan(aksara(sirah, 0), 112) != 0 utawa ora dimask:
+                iki _tutup = lay_ws_nutup_kode(klien, 1002)
+                simpen(mlebu, 40, 1002)
+                simpen(mlebu, 24, 0)
+                web_simpen_teks_mlebu(mlebu, 32, "")
+                rampung = bener
+            liyane:
+                iki dawa_frame = dawa_cilik
+                iki dawa_rusak = salah
+                yen dawa_cilik == 126:
+                    iki (kahanan2, bita2) = lay_ws_waca_persis(klien, 2, 300000)
+                    yen kahanan2 != 0:
+                        dawa_rusak = bener
+                    liyane:
+                        dawa_frame = aksara(bita2, 0) * 256 + aksara(bita2, 1)
+                yen dawa_cilik == 127:
+                    iki (kahanan3, bita3) = lay_ws_waca_persis(klien, 8, 300000)
+                    yen kahanan3 != 0:
+                        dawa_rusak = bener
+                    liyane:
+                        yen aksara(bita3, 0) >= 128:
+                            iki _tutup2 = lay_ws_nutup_kode(klien, 1002)
+                            simpen(mlebu, 40, 1002)
+                            dawa_rusak = bener
+                            rampung = bener
+                        liyane:
+                            dawa_frame = 0
+                            kanggo i ing 0 nganti 7:
+                                yen dawa_frame <= 1048576:
+                                    dawa_frame = dawa_frame * 256 + aksara(bita3, i)
+                yen dawa_rusak:
+                    simpen(mlebu, 24, 0)
+                    web_simpen_teks_mlebu(mlebu, 32, "")
+                    rampung = bener
+                liyane:
+                    yen (dawa_cilik == 126 lan dawa_frame < 126) utawa (dawa_cilik == 127 lan dawa_frame <= 65535):
+                        iki _tutup3 = lay_ws_nutup_kode(klien, 1002)
+                        simpen(mlebu, 40, 1002)
+                        simpen(mlebu, 24, 0)
+                        web_simpen_teks_mlebu(mlebu, 32, "")
+                        rampung = bener
+                    liyane:
+                        yen opcode >= 8 lan (ora fin utawa dawa_frame > 125):
+                            iki _tutup4 = lay_ws_nutup_kode(klien, 1002)
+                            simpen(mlebu, 40, 1002)
+                            simpen(mlebu, 24, 0)
+                            web_simpen_teks_mlebu(mlebu, 32, "")
+                            rampung = bener
+                        liyane:
+                            yen dawa_frame > 65536:
+                                iki _tutup5 = lay_ws_nutup_kode(klien, 1009)
+                                simpen(mlebu, 40, 1009)
+                                simpen(mlebu, 24, 0)
+                                web_simpen_teks_mlebu(mlebu, 32, "")
+                                rampung = bener
+                            liyane:
+                                iki (rampung_anyar, asil_sah_anyar, asil_isi_anyar) = lay_ws_olah_isi_server(klien, mlebu, opcode, fin, dawa_frame, opcode_dikarepake, asil_sah, asil_isi)
+                                rampung = rampung_anyar
+                                asil_sah = asil_sah_anyar
+                                asil_isi = asil_isi_anyar
+    mbalekake (asil_sah, asil_isi)
+
+upomo lay_waca_pesen(klien: utuh) -> mbokmenawa<tulisan>:
+    iki (sah, isi) = lay_ws_waca_pesen_server(klien, 1)
+    yen ora sah:
+        mbalekake OraAna
+    mbalekake Ana(isi)
+
+upomo lay_waca_pesen_bita(klien: utuh) -> mbokmenawa<tulisan>:
+    iki (sah, isi) = lay_ws_waca_pesen_server(klien, 2)
+    yen ora sah:
+        mbalekake OraAna
+    mbalekake Ana(lay_base64url(isi))
+
+upomo lay_kirim_pesen(klien: utuh, isi: tulisan) -> bolean:
+    yen dawa(isi) > 262144:
+        mbalekake salah
+    yen lay_ws_event_golek(klien) >= 0:
+        mbalekake lay_ws_event_antre(klien, 1, isi)
+    iki (sah, _galat) = lay_ws_kirim_frame(klien, 1, isi, salah)
+    mbalekake sah
+
+upomo lay_kirim_pesen_bita(klien: utuh, data: tulisan) -> bolean:
+    iki (sah, isi) = lay_saka_base64url(data)
+    yen ora sah utawa dawa(isi) > 262144:
+        mbalekake salah
+    yen lay_ws_event_golek(klien) >= 0:
+        mbalekake lay_ws_event_antre(klien, 2, isi)
+    iki (kirim_sah, _galat) = lay_ws_kirim_frame(klien, 2, isi, salah)
+    mbalekake kirim_sah
+
+upomo lay_websocket_ping(klien: utuh, data: tulisan) -> bolean:
+    iki (sah, isi) = lay_saka_base64url(data)
+    yen ora sah utawa dawa(isi) > 125:
+        mbalekake salah
+    yen lay_ws_event_golek(klien) >= 0:
+        mbalekake lay_ws_event_antre(klien, 9, isi)
+    iki (kirim_sah, _galat) = lay_ws_kirim_frame(klien, 9, isi, salah)
+    mbalekake kirim_sah
+
+upomo lay_nutup_websocket(klien: utuh) -> bolean:
+    mbalekake lay_ws_nutup_kode(klien, 1000)
+
+upomo lay_nutup_websocket_kode(klien: utuh, kode: utuh) -> bolean:
+    yen ora lay_kode_tutup_oleh(kode):
+        mbalekake salah
+    iki indeks_event = lay_ws_event_golek(klien)
+    yen indeks_event >= 0:
+        lay_ws_event_rampung(indeks_event, kode, "ditutup server", bener)
+        mbalekake bener
+    mbalekake lay_ws_nutup_kode(klien, kode)
+
+# ===== WebSocket klien =====
+# ws mung loopback, wss TLS kaverifikasi liwat lay_tls_nyambung
+# (ora ana pilihan mateni verifikasi). Frame klien tansah dimask
+# mask acak anyar; frame server sing dimask ditolak. Wates frame
+# lan pesen 256 KiB. Tandha iku pegangan web jinis 6/7 dhewe.
+
+upomo lay_ws_inang_loopback(inang: tulisan) -> bolean:
+    iki cilik = web_cilik(inang)
+    yen cilik == "localhost" utawa cilik == "::1":
+        mbalekake bener
+    iki perangan = web_pecah(cilik, ".")
+    yen dawa(perangan) != 4:
+        mbalekake salah
+    kanggo i ing 0 nganti 3:
+        iki nilai = lay_angka_utuh(perangan[i])
+        yen nilai < 0 utawa nilai > 255:
+            mbalekake salah
+        yen dawa(perangan[i]) > 1 lan aksara(perangan[i], 0) == 48:
+            mbalekake salah
+    mbalekake lay_angka_utuh(perangan[0]) == 127
+
+# Urai URL ws/wss kanthi ketat persis native: panganggo/sandi,
+# fragment, spasi/kontrol, lan backslash ditolak. Bali (sah, aman,
+# inang, inang_sirah, port, dalan_query, galat).
+upomo lay_ws_urai_url(url: tulisan) -> (bolean, bolean, tulisan, tulisan, utuh, tulisan, tulisan):
+    yen dawa(url) > 8192:
+        mbalekake (salah, salah, "", "", 0, "", "URL rusak: kegedhen, ana spasi/kontrol, fragment, utawa backslash")
+    kanggo i ing 0 nganti dawa(url) - 1:
+        iki b = aksara(url, i)
+        yen b <= 32 utawa b == 127 utawa b == 35 utawa b == 92:
+            mbalekake (salah, salah, "", "", 0, "", "URL rusak: kegedhen, ana spasi/kontrol, fragment, utawa backslash")
+    iki pisah = web_golek(url, "://", 0)
+    yen pisah < 0:
+        mbalekake (salah, salah, "", "", 0, "", "URL kudu diwiwiti skema://")
+    iki skema = web_cilik(web_potong(url, 0, pisah))
+    iki aman = salah
+    iki port_baku = 0
+    yen skema == "wss":
+        aman = bener
+        port_baku = 443
+    yen skema == "ws":
+        port_baku = 80
+    yen port_baku == 0:
+        mbalekake (salah, salah, "", "", 0, "", "skema URL '" + skema + "' ora didhukung ing kene")
+    iki sisa = web_potong(url, pisah + 3, dawa(url))
+    iki garis = web_golek(sisa, "/", 0)
+    iki wewenang = sisa
+    iki dalan = "/"
+    yen garis >= 0:
+        wewenang = web_potong(sisa, 0, garis)
+        dalan = web_potong(sisa, garis, dawa(sisa))
+    yen dawa(wewenang) == 0 utawa web_ngandhut(wewenang, "@"):
+        mbalekake (salah, salah, "", "", 0, "", "URL ora oleh ngemot panganggo/sandi ing wewenang")
+    iki inang = ""
+    iki inang_sirah = ""
+    iki port = port_baku
+    yen aksara(wewenang, 0) == 91:
+        iki tutup = web_golek(wewenang, "]", 1)
+        yen tutup < 0:
+            mbalekake (salah, salah, "", "", 0, "", "URL IPv6 rusak: ora ana ]")
+        iki njero = web_potong(wewenang, 1, tutup)
+        yen dawa(njero) == 0 utawa ora web_ngandhut(njero, ":"):
+            mbalekake (salah, salah, "", "", 0, "", "URL IPv6 rusak")
+        kanggo i ing 0 nganti dawa(njero) - 1:
+            iki b = aksara(njero, i)
+            yen web_hex_nilai(b) < 0 lan b != 58 lan b != 46:
+                mbalekake (salah, salah, "", "", 0, "", "URL IPv6 rusak")
+        inang = web_cilik(njero)
+        inang_sirah = "[" + inang + "]"
+        iki buntut = web_potong(wewenang, tutup + 1, dawa(wewenang))
+        yen dawa(buntut) > 0:
+            yen aksara(buntut, 0) != 58:
+                mbalekake (salah, salah, "", "", 0, "", "port URL rusak")
+            port = lay_angka_utuh(web_potong(buntut, 1, dawa(buntut)))
+            yen port < 1 utawa port > 65535:
+                mbalekake (salah, salah, "", "", 0, "", "port URL rusak")
+    liyane:
+        iki cacah_titik = 0
+        kanggo i ing 0 nganti dawa(wewenang) - 1:
+            yen aksara(wewenang, i) == 58:
+                cacah_titik = cacah_titik + 1
+        yen cacah_titik > 1:
+            mbalekake (salah, salah, "", "", 0, "", "URL rusak: IPv6 kudu ing [ ]")
+        iki titik = web_golek(wewenang, ":", 0)
+        iki mentah = wewenang
+        yen titik >= 0:
+            mentah = web_potong(wewenang, 0, titik)
+            port = lay_angka_utuh(web_potong(wewenang, titik + 1, dawa(wewenang)))
+            yen port < 1 utawa port > 65535:
+                mbalekake (salah, salah, "", "", 0, "", "port URL rusak")
+        yen dawa(mentah) > 0 lan aksara(mentah, dawa(mentah) - 1) == 46:
+            mentah = web_potong(mentah, 0, dawa(mentah) - 1)
+        yen dawa(mentah) == 0 utawa dawa(mentah) > 253:
+            mbalekake (salah, salah, "", "", 0, "", "jeneng inang URL rusak")
+        yen aksara(mentah, 0) == 45 utawa aksara(mentah, 0) == 46 utawa web_ngandhut(mentah, ".."):
+            mbalekake (salah, salah, "", "", 0, "", "jeneng inang URL rusak")
+        kanggo i ing 0 nganti dawa(mentah) - 1:
+            iki b = aksara(mentah, i)
+            iki sah = salah
+            yen b >= 48 lan b <= 57:
+                sah = bener
+            yen b >= 65 lan b <= 90:
+                sah = bener
+            yen b >= 97 lan b <= 122:
+                sah = bener
+            yen b == 45 utawa b == 46 utawa b == 95:
+                sah = bener
+            yen ora sah:
+                mbalekake (salah, salah, "", "", 0, "", "jeneng inang URL rusak")
+        inang = web_cilik(mentah)
+        inang_sirah = inang
+    yen port != port_baku:
+        inang_sirah = inang_sirah + ":" + utuh_dadi_teks(port)
+    mbalekake (bener, aman, inang, inang_sirah, port, dalan, "")
+
+upomo lay_ws_wates_ms(wates_ms: utuh) -> bolean:
+    mbalekake wates_ms >= 100 lan wates_ms <= 60000
+
+upomo lay_ws_klien_sah(tandha: utuh) -> bolean:
+    iki jinis = web_pegangan_jinis(tandha)
+    mbalekake jinis == 6 utawa jinis == 7
+
+upomo lay_ws_klien_busak(tandha: utuh) -> kosong:
+    iki fd = web_pegangan_fd(tandha)
+    yen fd >= 0:
+        lay_transport_tutup(tandha, fd)
+        web_pegangan_bebas(tandha)
+
+# Waca sirah wangsulan jabat tangan nganti CRLFCRLF (wates 16 KiB);
+# bita sawise sirah tetep ing panyangga transport. Bali (sah,
+# sirah, galat).
+upomo lay_ws_waca_sirah(pegangan: utuh, wates_ms: utuh) -> (bolean, tulisan, tulisan):
+    iki mlebu = lay_transport_mlebu(pegangan)
+    yen mlebu == 0:
+        mbalekake (salah, "", "sambungan rusak")
+    iki fd = web_pegangan_fd(pegangan)
+    # Koordinasi panyangga transport padha karo lay_ws_waca_persis.
+    iki buf = web_teks_mlebu(mlebu, 16)
+    web_simpen_teks_mlebu(mlebu, 16, "")
+    iki tenggat = pros_os_saiki_ms() + wates_ms
+    iki rampung = salah
+    iki asil_sah = salah
+    iki asil_sirah = ""
+    iki asil_galat = ""
+    nalika ora rampung:
+        iki pungkasan = web_golek(buf, web_crlf() + web_crlf(), 0)
+        yen pungkasan >= 0:
+            asil_sirah = web_potong(buf, 0, pungkasan + 4)
+            web_simpen_teks_mlebu(mlebu, 16, web_potong(buf, pungkasan + 4, dawa(buf)))
+            asil_sah = bener
+            rampung = bener
+        liyane:
+            yen dawa(buf) > 16384:
+                asil_galat = "sirah wangsulan websocket kegedhen (wates 16 KiB)"
+                rampung = bener
+            liyane:
+                iki saiki = pros_os_saiki_ms()
+                yen saiki >= tenggat:
+                    asil_galat = "wates wektu entek nalika ngenteni wangsulan"
+                    rampung = bener
+                liyane:
+                    yen ora lay_transport_siyap(pegangan):
+                        yen ora intine_enteni_fd(fd, salah, tenggat - saiki):
+                            iki _tandha = web_os_poll([fd], [0], tenggat - saiki)
+                    iki (data, n) = lay_transport_waca(pegangan, fd, 4096)
+                    iki sisa_transport = web_teks_mlebu(mlebu, 16)
+                    web_simpen_teks_mlebu(mlebu, 16, "")
+                    yen n > 0:
+                        buf = buf + data + sisa_transport
+                        tenggat = pros_os_saiki_ms() + wates_ms
+                    liyane:
+                        buf = buf + sisa_transport
+                        yen n == 0:
+                            asil_galat = "server nutup sambungan nalika jabat tangan websocket"
+                            rampung = bener
+                        liyane:
+                            yen n == 0 - 2:
+                                asil_galat = "ora bisa maca wangsulan: sambungan pedhot"
+                                rampung = bener
+    yen ora asil_sah:
+        web_simpen_teks_mlebu(mlebu, 16, buf)
+    mbalekake (asil_sah, asil_sirah, asil_galat)
+
+# Priksa sirah wangsulan jabat tangan websocket (dipisah saka lay_websocket_nyambung).
+upomo lay_ws_cek_sirah_jabat(pegangan: utuh, sirah: tulisan, kunci: tulisan, desk: utuh) -> (bolean, utuh):
+    iki baris_kabeh = web_pecah(web_lossy(sirah), "\n")
+    iki status = ""
+    yen dawa(baris_kabeh) > 0:
+        status = baris_kabeh[0]
+        yen dawa(status) > 0 lan aksara(status, dawa(status) - 1) == 13:
+            status = web_potong(status, 0, dawa(status) - 1)
+    yen ora web_wiwitan(status, "HTTP/1.1 101") lan ora web_wiwitan(status, "HTTP/1.0 101"):
+        iki perangan_status = web_pecah(status, " ")
+        iki kode = "?"
+        iki ketemu_kode = salah
+        kanggo i ing 1 nganti dawa(perangan_status) - 1:
+            yen ora ketemu_kode lan dawa(perangan_status[i]) > 0:
+                kode = perangan_status[i]
+                ketemu_kode = bener
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("jabat tangan websocket ditolak server (status " + kode + ")", desk))
+    iki jeneng_sirah: dhaptar<tulisan> = []
+    iki nilai_sirah: dhaptar<tulisan> = []
+    iki sirah_rusak = salah
+    kanggo i ing 1 nganti dawa(baris_kabeh) - 1:
+        iki baris = baris_kabeh[i]
+        yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+            baris = web_potong(baris, 0, dawa(baris) - 1)
+        yen dawa(baris) > 0:
+            iki titik = web_golek(baris, ":", 0)
+            yen titik < 0:
+                sirah_rusak = bener
+            liyane:
+                tambah(jeneng_sirah, web_cilik(lay_teks_trim(web_potong(baris, 0, titik))))
+                tambah(nilai_sirah, lay_teks_trim(web_potong(baris, titik + 1, dawa(baris))))
+    yen sirah_rusak:
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("sirah wangsulan websocket rusak", desk))
+    iki ana_upgrade = salah
+    iki ana_connection = salah
+    iki ana_ekstensi = salah
+    iki ana_isi_http = salah
+    iki ditampa = ""
+    iki ana_ditampa = salah
+    kanggo i ing 0 nganti dawa(jeneng_sirah) - 1:
+        yen jeneng_sirah[i] == "upgrade" utawa jeneng_sirah[i] == "connection":
+            iki perangan = web_pecah(nilai_sirah[i], ",")
+            kanggo j ing 0 nganti dawa(perangan) - 1:
+                yen jeneng_sirah[i] == "upgrade" lan web_padha_cilik(lay_teks_trim(perangan[j]), "websocket"):
+                    ana_upgrade = bener
+                yen jeneng_sirah[i] == "connection" lan web_padha_cilik(lay_teks_trim(perangan[j]), "upgrade"):
+                    ana_connection = bener
+        yen jeneng_sirah[i] == "sec-websocket-extensions":
+            ana_ekstensi = bener
+        yen jeneng_sirah[i] == "content-length" utawa jeneng_sirah[i] == "transfer-encoding":
+            ana_isi_http = bener
+        yen jeneng_sirah[i] == "sec-websocket-accept" lan ora ana_ditampa:
+            ditampa = nilai_sirah[i]
+            ana_ditampa = bener
+    yen ora ana_upgrade utawa ora ana_connection:
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("wangsulan websocket ora ngemot Upgrade/Connection sing sah", desk))
+    yen ana_ekstensi:
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("server milih ekstensi websocket sing ora dirundingake, ditolak", desk))
+    yen ana_isi_http:
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("wangsulan websocket 101 ora oleh ngemot isi HTTP", desk))
+    iki cithakan = lay_sha1_mentah(kunci + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    iki diarep = ""
+    yen dawa(cithakan) == 20:
+        diarep = lay_base64_baku(cithakan)
+    yen dawa(diarep) == 0 utawa ora lay_padha_ajeg_mentah(ditampa, diarep):
+        lay_ws_klien_busak(pegangan)
+        mbalekake (salah, lay_galat("Sec-WebSocket-Accept server ora cocog, sambungan ditolak", desk))
+    mbalekake (bener, 0)
+
+# Nyambung menyang ws:// (mung loopback) utawa wss:// (TLS
+# kaverifikasi). Jabat tangan dipriksa: status 101,
+# Upgrade/Connection, Sec-WebSocket-Accept persis, ekstensi sing
+# ora dirundingake ditolak. Ora ngirim Origin.
+upomo lay_websocket_nyambung(url: tulisan, wates_ms: utuh, desk: utuh) -> utuh:
+    yen ora lay_ws_wates_ms(wates_ms):
+        mbalekake lay_galat("wates wektu kudu 100..60000 milidhetik", desk)
+    iki (url_sah, aman, inang, inang_sirah, port, dalan, url_galat) = lay_ws_urai_url(url)
+    yen ora url_sah:
+        mbalekake lay_galat(url_galat, desk)
+    yen ora aman lan ora lay_ws_inang_loopback(inang):
+        mbalekake lay_galat("URL websocket kudu wss (ws mung oleh menyang loopback kanggo pangembangan lokal)", desk)
+    iki cacah_klien = 0
+    kanggo i ing 0 nganti 1023:
+        iki mlebu_pegangan = web_pegangan_mlebu(i)
+        yen muat(mlebu_pegangan, 0) >= 0 lan (muat(mlebu_pegangan, 16) == 6 utawa muat(mlebu_pegangan, 16) == 7):
+            cacah_klien = cacah_klien + 1
+    yen cacah_klien >= 64:
+        mbalekake lay_galat("klien websocket kebak (wates 64 saben proses)", desk)
+    yen web_ngandhut(inang, ":"):
+        mbalekake lay_galat("ora bisa nyambung menyang " + inang_sirah + ": backend asli mung IPv4 utawa localhost, alamat IPv6 durung didhukung", desk)
+    iki alamat_dhaptar: dhaptar<tulisan> = []
+    yen lay_ipv4_sah(inang) utawa inang == "localhost":
+        tambah(alamat_dhaptar, inang)
+    liyane:
+        iki (sah_dns, ip_dhaptar, galat_dns) = lay_dns_ipv4(inang)
+        yen ora sah_dns:
+            mbalekake lay_galat(galat_dns, desk)
+        alamat_dhaptar = ip_dhaptar
+    iki fd = 0 - 1
+    iki sebab = ""
+    iki nyoba = dawa(alamat_dhaptar)
+    yen nyoba > 8:
+        nyoba = 8
+    kanggo m ing 0 nganti nyoba - 1:
+        yen fd < 0:
+            iki (fd_calon, sebab_calon) = lay_sambung_klien(alamat_dhaptar[m], port, pros_os_saiki_ms() + wates_ms)
+            yen fd_calon >= 0:
+                fd = fd_calon
+            liyane:
+                sebab = sebab_calon
+    yen fd < 0:
+        mbalekake lay_galat("ora bisa nyambung menyang " + inang_sirah + ": " + sebab, desk)
+    iki jinis = 6
+    yen aman:
+        jinis = 7
+    iki pegangan = web_pegangan_daftar(fd, jinis, inang)
+    yen pegangan < 0:
+        web_os_tutup(fd)
+        mbalekake lay_galat("klien websocket kebak (wates 64 saben proses)", desk)
+    lay_ws_siyapake(pegangan, "")
+    # Batal tugas nalika jabat tangan nutup sambungan resik;
+    # dicopot yen nyambung rampung (kasil utawa galat).
+    iki simpul_resik = lay_klien_daftar_resik(pegangan, fd)
+    web_os_nonblok(fd, bener)
+    web_os_atur_wates(fd, (wates_ms + 999) / 1000)
+    yen aman:
+        iki ca_berkas = lingkungan("JOWO_BERKAS_CA")
+        yen dawa(lay_teks_trim(ca_berkas)) == 0:
+            ca_berkas = ""
+        iki (tls_sah, tls_galat) = lay_tls_nyambung(pegangan, fd, inang, ca_berkas, pros_os_saiki_ms() + wates_ms)
+        iki _nonblok_tls = web_os_nonblok(fd, bener)
+        yen ora tls_sah:
+            lay_klien_copot_resik(simpul_resik)
+            lay_ws_klien_busak(pegangan)
+            yen dawa(tls_galat) == 0:
+                tls_galat = "ora bisa gawe sambungan TLS"
+            mbalekake lay_galat(tls_galat, desk)
+    iki kunci_bita = lay_acak_mentah(16)
+    yen dawa(kunci_bita) != 16:
+        lay_klien_copot_resik(simpul_resik)
+        lay_ws_klien_busak(pegangan)
+        mbalekake lay_galat("acak aman OpenSSL gagal", desk)
+    iki kunci = lay_base64_baku(kunci_bita)
+    iki panjaluk = "GET " + dalan + " HTTP/1.1" + web_crlf() + "Host: " + inang_sirah + web_crlf() + "Upgrade: websocket" + web_crlf() + "Connection: Upgrade" + web_crlf() + "Sec-WebSocket-Key: " + kunci + web_crlf() + "Sec-WebSocket-Version: 13" + web_crlf() + web_crlf()
+    yen ora web_kirim_mentah_pegangan(pegangan, panjaluk):
+        lay_klien_copot_resik(simpul_resik)
+        lay_ws_klien_busak(pegangan)
+        mbalekake lay_galat("ora bisa ngirim jabat tangan websocket", desk)
+    iki (sirah_sah, sirah, sirah_galat) = lay_ws_waca_sirah(pegangan, wates_ms)
+    yen ora sirah_sah:
+        lay_klien_copot_resik(simpul_resik)
+        lay_ws_klien_busak(pegangan)
+        mbalekake lay_galat(sirah_galat, desk)
+    iki (cek_sah, cek_asil) = lay_ws_cek_sirah_jabat(pegangan, sirah, kunci, desk)
+    lay_klien_copot_resik(simpul_resik)
+    yen ora cek_sah:
+        mbalekake cek_asil
+    mbalekake lay_kasil_utuh(pegangan, desk)
+
+upomo lay_websocket_klien_kirim_teks(tandha: utuh, teks: tulisan, desk: utuh) -> utuh:
+    yen dawa(teks) > 262144:
+        mbalekake lay_galat("pesen websocket kegedhen (wates 256 KiB)", desk)
+    yen ora lay_ws_klien_sah(tandha):
+        mbalekake lay_galat("tandha klien websocket ora dikenal utawa wis ditutup", desk)
+    iki (sah, galat) = lay_ws_kirim_frame(tandha, 1, teks, bener)
+    yen ora sah:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(1, desk)
+
+upomo lay_websocket_klien_kirim_bita(tandha: utuh, data: tulisan, desk: utuh) -> utuh:
+    iki (sah, isi) = lay_saka_base64url(data)
+    yen ora sah:
+        mbalekake lay_galat(isi, desk)
+    yen dawa(isi) > 262144:
+        mbalekake lay_galat("pesen websocket kegedhen (wates 256 KiB)", desk)
+    yen ora lay_ws_klien_sah(tandha):
+        mbalekake lay_galat("tandha klien websocket ora dikenal utawa wis ditutup", desk)
+    iki (kirim_sah, galat) = lay_ws_kirim_frame(tandha, 2, isi, bener)
+    yen ora kirim_sah:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(1, desk)
+
+upomo lay_websocket_klien_ping(tandha: utuh, data: tulisan, desk: utuh) -> utuh:
+    iki (sah, isi) = lay_saka_base64url(data)
+    yen ora sah:
+        mbalekake lay_galat(isi, desk)
+    yen dawa(isi) > 125:
+        mbalekake lay_galat("isi ping websocket paling dawa 125 bita", desk)
+    yen ora lay_ws_klien_sah(tandha):
+        mbalekake lay_galat("tandha klien websocket ora dikenal utawa wis ditutup", desk)
+    iki (kirim_sah, galat) = lay_ws_kirim_frame(tandha, 9, isi, bener)
+    yen ora kirim_sah:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(1, desk)
+
+# Olah isi frame klien websocket (dipisah saka lay_websocket_klien_waca).
+upomo lay_ws_olah_isi_klien(tandha: utuh, mlebu: utuh, opcode: utuh, fin: bolean, dawa_frame: utuh, wates_ms: utuh, asil: tulisan, galat: tulisan) -> (bolean, tulisan, tulisan):
+    iki rampung = salah
+    iki (kahanan4, isi) = lay_ws_waca_persis(tandha, dawa_frame, wates_ms)
+    yen kahanan4 != 0:
+        galat = "sambungan websocket ditutup server"
+        yen kahanan4 == 2:
+            galat = "wates wektu entek nalika ngenteni wangsulan"
+        rampung = bener
+    liyane:
+        iki frag_op = 0
+        yen mlebu != 0:
+            frag_op = muat(mlebu, 24)
+        yen opcode == 9:
+            iki (pong_sah, pong_galat) = lay_ws_kirim_frame(tandha, 10, isi, bener)
+            yen ora pong_sah:
+                galat = pong_galat
+                rampung = bener
+        liyane:
+            yen opcode == 10:
+                iki _abaikan = 0
+            liyane:
+                yen opcode == 8:
+                    yen dawa(isi) == 1:
+                        iki (_sah_tutup6, _galat_tutup6) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                        galat = "frame tutup server websocket rusak"
+                    liyane:
+                        iki kode_tutup = 1005
+                        yen dawa(isi) >= 2:
+                            kode_tutup = aksara(isi, 0) * 256 + aksara(isi, 1)
+                        yen dawa(isi) > 2 lan ora lay_utf8_sah(web_potong(isi, 2, dawa(isi))):
+                            galat = "sebab tutup server websocket dudu UTF-8"
+                        liyane:
+                            iki (_sah_echo, _galat_echo) = lay_ws_kirim_frame(tandha, 8, web_potong(isi, 0, 2), bener)
+                            asil = "tutup:" + utuh_dadi_teks(kode_tutup)
+                    rampung = bener
+                liyane:
+                    yen (opcode == 1 utawa opcode == 2) lan frag_op == 0:
+                        yen fin:
+                            yen opcode == 1:
+                                yen lay_utf8_sah(isi):
+                                    asil = "teks:" + isi
+                                liyane:
+                                    iki (_sah_tutup7, _galat_tutup7) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 239]), bener)
+                                    galat = "pesen teks server websocket dudu UTF-8"
+                            liyane:
+                                asil = "bita:" + lay_base64url(isi)
+                            rampung = bener
+                        liyane:
+                            yen mlebu != 0:
+                                simpen(mlebu, 24, opcode)
+                                web_simpen_teks_mlebu(mlebu, 32, isi)
+                    liyane:
+                        yen opcode == 0 lan frag_op != 0:
+                            iki kumpul = web_teks_mlebu(mlebu, 32)
+                            yen dawa(kumpul) + dawa(isi) > 262144:
+                                iki (_sah_tutup8, _galat_tutup8) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 241]), bener)
+                                galat = "pesen server websocket kegedhen (wates 256 KiB)"
+                                simpen(mlebu, 24, 0)
+                                web_simpen_teks_mlebu(mlebu, 32, "")
+                                rampung = bener
+                            liyane:
+                                kumpul = kumpul + isi
+                                yen fin:
+                                    simpen(mlebu, 24, 0)
+                                    web_simpen_teks_mlebu(mlebu, 32, "")
+                                    yen frag_op == 1:
+                                        yen lay_utf8_sah(kumpul):
+                                            asil = "teks:" + kumpul
+                                        liyane:
+                                            iki (_sah_tutup9, _galat_tutup9) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 239]), bener)
+                                            galat = "pesen teks server websocket dudu UTF-8"
+                                    liyane:
+                                        asil = "bita:" + lay_base64url(kumpul)
+                                    rampung = bener
+                                liyane:
+                                    web_simpen_teks_mlebu(mlebu, 32, kumpul)
+                        liyane:
+                            iki (_sah_tutup10, _galat_tutup10) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                            galat = "opcode frame server websocket ora sah"
+                            rampung = bener
+    mbalekake (rampung, asil, galat)
+
+# Waca pesen sabanjure saka server: "teks:<isi>", "bita:<base64url>",
+# utawa "tutup:<kode>" (1005 yen server nutup tanpa kode; tandha
+# banjur ora sah maneh). Ping dijawab pong, pong diabaikan,
+# fragmentasi digabung.
+upomo lay_websocket_klien_waca(tandha: utuh, wates_ms: utuh, desk: utuh) -> utuh:
+    yen ora lay_ws_wates_ms(wates_ms):
+        mbalekake lay_galat("wates wektu kudu 100..60000 milidhetik", desk)
+    yen ora lay_ws_klien_sah(tandha):
+        mbalekake lay_galat("tandha klien websocket ora dikenal utawa wis ditutup", desk)
+    iki fd = web_pegangan_fd(tandha)
+    web_os_atur_wates(fd, (wates_ms + 999) / 1000)
+    iki mlebu = lay_transport_mlebu(tandha)
+    iki rampung = salah
+    iki asil = ""
+    iki galat = ""
+    nalika ora rampung:
+        iki (kahanan, sirah) = lay_ws_waca_persis(tandha, 2, wates_ms)
+        yen kahanan != 0:
+            yen kahanan == 1:
+                galat = "sambungan websocket ditutup server"
+            liyane:
+                yen kahanan == 2:
+                    galat = "wates wektu entek nalika ngenteni wangsulan"
+                liyane:
+                    galat = "ora bisa maca wangsulan: sambungan pedhot"
+            rampung = bener
+        liyane:
+            iki fin = aksara(sirah, 0) >= 128
+            iki opcode = __asli_lan(aksara(sirah, 0), 15)
+            iki dimask = aksara(sirah, 1) >= 128
+            iki dawa_cilik = __asli_lan(aksara(sirah, 1), 127)
+            yen __asli_lan(aksara(sirah, 0), 112) != 0 utawa dimask:
+                iki (_sah_tutup, _galat_tutup) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                galat = "frame server websocket nglanggar aturan (RSV utawa dimask)"
+                rampung = bener
+            liyane:
+                iki dawa_frame = dawa_cilik
+                iki dawa_rusak = salah
+                yen dawa_cilik == 126:
+                    iki (kahanan2, bita2) = lay_ws_waca_persis(tandha, 2, wates_ms)
+                    yen kahanan2 != 0:
+                        dawa_rusak = bener
+                        galat = "sambungan websocket ditutup server"
+                        yen kahanan2 == 2:
+                            galat = "wates wektu entek nalika ngenteni wangsulan"
+                    liyane:
+                        dawa_frame = aksara(bita2, 0) * 256 + aksara(bita2, 1)
+                yen dawa_cilik == 127:
+                    iki (kahanan3, bita3) = lay_ws_waca_persis(tandha, 8, wates_ms)
+                    yen kahanan3 != 0:
+                        dawa_rusak = bener
+                        galat = "sambungan websocket ditutup server"
+                        yen kahanan3 == 2:
+                            galat = "wates wektu entek nalika ngenteni wangsulan"
+                    liyane:
+                        yen aksara(bita3, 0) >= 128:
+                            iki (_sah_tutup2, _galat_tutup2) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                            galat = "dawa frame server websocket ora sah"
+                            dawa_rusak = bener
+                        liyane:
+                            dawa_frame = 0
+                            kanggo i ing 0 nganti 7:
+                                yen dawa_frame <= 4194304:
+                                    dawa_frame = dawa_frame * 256 + aksara(bita3, i)
+                yen dawa_rusak:
+                    rampung = bener
+                liyane:
+                    yen (dawa_cilik == 126 lan dawa_frame < 126) utawa (dawa_cilik == 127 lan dawa_frame <= 65535):
+                        iki (_sah_tutup3, _galat_tutup3) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                        galat = "dawa frame server websocket ora paling ringkes"
+                        rampung = bener
+                    liyane:
+                        yen opcode >= 8 lan (ora fin utawa dawa_frame > 125):
+                            iki (_sah_tutup4, _galat_tutup4) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 234]), bener)
+                            galat = "frame kontrol server websocket ora sah"
+                            rampung = bener
+                        liyane:
+                            yen dawa_frame > 262144:
+                                iki (_sah_tutup5, _galat_tutup5) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([3, 241]), bener)
+                                galat = "frame server websocket kegedhen (wates 256 KiB)"
+                                rampung = bener
+                            liyane:
+                                iki (rampung_anyar, asil_anyar, galat_anyar) = lay_ws_olah_isi_klien(tandha, mlebu, opcode, fin, dawa_frame, wates_ms, asil, galat)
+                                rampung = rampung_anyar
+                                asil = asil_anyar
+                                galat = galat_anyar
+    yen dawa(galat) > 0:
+        yen mlebu != 0:
+            simpen(mlebu, 24, 0)
+            web_simpen_teks_mlebu(mlebu, 32, "")
+        mbalekake lay_galat(galat, desk)
+    yen web_wiwitan(asil, "tutup:"):
+        lay_ws_klien_busak(tandha)
+    mbalekake lay_kasil_teks(asil, desk)
+
+# Kirim close nganggo kode sing oleh dikirim, banjur tutup
+# sambungan lan busak tandha. Ora ngenteni wangsulan close server.
+upomo lay_websocket_klien_tutup(tandha: utuh, kode: utuh, desk: utuh) -> utuh:
+    yen ora lay_kode_tutup_oleh(kode):
+        mbalekake lay_galat("kode tutup websocket kudu 1000-1014 (saliyane 1005/1006) utawa 3000-4999", desk)
+    yen ora lay_ws_klien_sah(tandha):
+        mbalekake lay_galat("tandha klien websocket ora dikenal utawa wis ditutup", desk)
+    iki (sah, galat) = lay_ws_kirim_frame(tandha, 8, tulisan_saka_bita([kode / 256, kode % 256]), bener)
+    lay_ws_klien_busak(tandha)
+    yen ora sah:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(1, desk)
+
+# ===== WebSocket event-driven (v0.22.0) =====
+# websocket_miwiti ndaftarake sambungan menyang puteran web
+# worker iki (fase klien 5): callback pesen ditimbali saben
+# pesen wutuh teka (biner dadi "bita:<base64url>"), callback
+# tutup ditimbali sepisan nganggo kode tutup minangka teks.
+# Akeh sambungan event urip bebarengan ing siji worker tanpa
+# mblokir HTTP; siaran antarworker ora dijanjekake (sticky).
+# Jantung: ping saben 30 detik baku, pong kudu teka sajrone
+# 10 detik; meneng 300 detik lan pesen 256 KiB baku.
+# kirim_pesen menyang sambungan event diantre menyang antrean
+# tulis puteran web (wates 1 MiB): kebak mbalekake salah,
+# ora mblokir. API sinkron lawas (waca_pesen lsp) tetep.
+# Registry ws_event 1024 x 96 ing lay_st geser 1562344:
+# 0 pegangan, 8 mlebu_klien, 16 kata callback pesen,
+# 24 kata callback tutup, 32 ping pungkasan ms,
+# 40 pong ditunggu wiwit ms, 48 aktif pungkasan ms,
+# 56 kahanan (0 kosong, 1 urip), 64 kode tutup, 72 sebab teks.
+upomo lay_ws_event_mlebu(indeks: utuh) -> utuh:
+    mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1562344 + indeks * 96)
+
+upomo lay_ws_event_golek(pegangan: utuh) -> utuh:
+    kanggo i ing 0 nganti 1023:
+        iki mlebu = lay_ws_event_mlebu(i)
+        yen muat(mlebu, 56) != 0 lan muat(mlebu, 0) == pegangan:
+            mbalekake i
+    mbalekake 0 - 1
+
+upomo lay_ws_frame_teks(opcode: utuh, isi: tulisan, dimask: bolean) -> tulisan:
+    iki sirah: dhaptar<utuh> = []
+    tambah(sirah, 128 + opcode)
+    iki tandha_mask = 0
+    yen dimask:
+        tandha_mask = 128
+    yen dawa(isi) < 126:
+        tambah(sirah, tandha_mask + dawa(isi))
+    liyane:
+        yen dawa(isi) <= 65535:
+            tambah(sirah, tandha_mask + 126)
+            tambah(sirah, dawa(isi) / 256)
+            tambah(sirah, dawa(isi) % 256)
+        liyane:
+            tambah(sirah, tandha_mask + 127)
+            kanggo geser ing 0 nganti 7:
+                iki pembagi = 1
+                kanggo ambalan ing 0 nganti 6 - geser:
+                    pembagi = pembagi * 256
+                tambah(sirah, dawa(isi) / pembagi % 256)
+    iki awak = isi
+    yen dimask:
+        iki mask = lay_acak_mentah(4)
+        yen dawa(mask) != 4:
+            mbalekake ""
+        kanggo i ing 0 nganti 3:
+            tambah(sirah, aksara(mask, i))
+        iki bita: dhaptar<utuh> = []
+        kanggo i ing 0 nganti dawa(isi) - 1:
+            tambah(bita, lay_xor_bita(aksara(isi, i), aksara(mask, i % 4)))
+        awak = tulisan_saka_bita(bita)
+    mbalekake tulisan_saka_bita(sirah) + awak
+
+# Antre frame menyang antrean tulis puteran web. Kebak
+# (luwih saka 1 MiB durung kesiram) mbalekake salah.
+upomo lay_ws_event_antre(pegangan: utuh, opcode: utuh, isi: tulisan) -> bolean:
+    iki indeks = lay_ws_event_golek(pegangan)
+    yen indeks < 0:
+        mbalekake salah
+    iki mlebu_klien = muat(lay_ws_event_mlebu(indeks), 8)
+    yen mlebu_klien == 0 utawa muat(mlebu_klien, 88) == 0:
+        mbalekake salah
+    iki frame = lay_ws_frame_teks(opcode, isi, salah)
+    yen muat(mlebu_klien, 160) + dawa(frame) > 1048576:
+        mbalekake salah
+    web_antre_tambah_teks(mlebu_klien, frame)
+    iki _epoll = web_epoll_atur_klien(mlebu_klien)
+    iki asil_siram = web_antre_siram(mlebu_klien)
+    yen asil_siram < 0:
+        mbalekake salah
+    mbalekake bener
+
+# Rampungake sambungan event: antre frame tutup yen dijaluk,
+# fase dadi 3 (antrean dientekake puteran web banjur tutup),
+# callback tutup ditimbali sepisan, registry diresiki.
+upomo lay_ws_event_rampung(indeks: utuh, kode: utuh, sebab: tulisan, kirim_frame: bolean) -> kosong:
+    iki mlebu = lay_ws_event_mlebu(indeks)
+    yen muat(mlebu, 56) == 0:
+        mbalekake
+    iki pegangan = muat(mlebu, 0)
+    iki mlebu_klien = muat(mlebu, 8)
+    iki kata_pesen = muat(mlebu, 16)
+    iki kata_tutup = muat(mlebu, 24)
+    # Registry nyekel siji rujukan saben callback (incref nalika
+    # miwiti). Callback pesen ora ditimbali maneh: rujuke registry
+    # dibebasake ing kene. Rujukan callback tutup dipindhah menyang
+    # cekelan lokal ing ngisor (drop-e sing decref), mula ora
+    # di-decref kapisah ing kene.
+    yen kata_pesen != 0:
+        decref(kata_pesen)
+    simpen(mlebu, 56, 0)
+    simpen(mlebu, 0, 0)
+    simpen(mlebu, 8, 0)
+    simpen(mlebu, 16, 0)
+    simpen(mlebu, 24, 0)
+    simpen(mlebu, 40, 0)
+    web_simpen_teks_mlebu(mlebu, 72, sebab)
+    yen kirim_frame lan mlebu_klien != 0 lan muat(mlebu_klien, 88) != 0:
+        iki frame = lay_ws_frame_teks(8, tulisan_saka_bita([kode / 256, kode % 256]), salah)
+        yen muat(mlebu_klien, 160) + dawa(frame) <= 1048576:
+            web_antre_tambah_teks(mlebu_klien, frame)
+    yen mlebu_klien != 0 lan muat(mlebu_klien, 88) != 0:
+        simpen(mlebu_klien, 176, 1)
+        simpen(mlebu_klien, 16, 3)
+        iki _epoll = web_epoll_atur_klien(mlebu_klien)
+        iki _siram = web_antre_siram(mlebu_klien)
+    yen kata_tutup != 0:
+        iki cekelan_tutup = __asli_cekelan_saka_kata(kata_tutup)
+        cekelan_tutup(pegangan, wektu_angka_teks(kode))
+
+upomo lay_ws_event_timbali_pesen(indeks: utuh, isi: tulisan) -> kosong:
+    iki mlebu = lay_ws_event_mlebu(indeks)
+    yen muat(mlebu, 56) == 0:
+        mbalekake
+    iki kata = muat(mlebu, 16)
+    yen kata == 0:
+        mbalekake
+    # Incref dhisik: cekelan lokal di-decref nalika metu saka
+    # fungsi iki, dene registry kudu tetep nyekel rujuke dhewe
+    # kanggo pesen sabanjure. Tanpa incref, pesen kapisan
+    # ngentekake rujukan registry lan mbebasake closure, pesen
+    # kapindho ndemek memori bebas (segfault).
+    iki cekelan = __asli_cekelan_saka_kata(__asli_incref(kata))
+    cekelan(muat(mlebu, 0), isi)
+
+# Jupuk persis cacah bita tanpa mblokir: (0 sah, 1 durung
+# cukup, 2 tutup, 3 galat; data). Panyangga transport 16
+# dijupuk lokal lan dikosongake dhisik persis lay_ws_waca_persis.
+upomo lay_ws_event_jupuk(pegangan: utuh, cacah: utuh) -> (utuh, tulisan):
+    yen cacah == 0:
+        mbalekake (0, "")
+    iki mlebu = lay_transport_mlebu(pegangan)
+    yen mlebu == 0:
+        mbalekake (3, "")
+    iki buf = web_teks_mlebu(mlebu, 16)
+    web_simpen_teks_mlebu(mlebu, 16, "")
+    yen dawa(buf) < cacah:
+        iki fd = web_pegangan_fd(pegangan)
+        yen fd < 0:
+            web_simpen_teks_mlebu(mlebu, 16, buf)
+            mbalekake (3, "")
+        iki (data, n) = lay_transport_waca(pegangan, fd, 65536)
+        iki sisa_transport = web_teks_mlebu(mlebu, 16)
+        web_simpen_teks_mlebu(mlebu, 16, "")
+        yen n > 0:
+            buf = buf + data + sisa_transport
+        liyane:
+            buf = buf + sisa_transport
+            yen n == 0:
+                web_simpen_teks_mlebu(mlebu, 16, buf)
+                mbalekake (2, "")
+            yen n == 0 - 2:
+                web_simpen_teks_mlebu(mlebu, 16, buf)
+                mbalekake (3, "")
+    yen dawa(buf) >= cacah:
+        web_simpen_teks_mlebu(mlebu, 16, web_potong(buf, cacah, dawa(buf)))
+        mbalekake (0, web_potong(buf, 0, cacah))
+    web_simpen_teks_mlebu(mlebu, 16, buf)
+    mbalekake (1, "")
+
+# Olah frame sing wis siyap ing sambungan event iki. Ditimbali
+# puteran web nalika soket siyap diwaca (fase 5) lan saka sapu
+# nalika panyangga transport isih ana isine.
+upomo lay_ws_event_waca(mlebu_klien: utuh) -> kosong:
+    iki pegangan = muat(mlebu_klien, 0)
+    iki indeks = lay_ws_event_golek(pegangan)
+    yen indeks < 0:
+        simpen(mlebu_klien, 176, 1)
+        simpen(mlebu_klien, 16, 3)
+        mbalekake
+    iki maks_pesen = lay_cfg(296)
+    yen maks_pesen <= 0:
+        maks_pesen = 262144
+    iki puteran = 0
+    iki rampung = salah
+    nalika ora rampung lan puteran < 256:
+        puteran = puteran + 1
+        iki mlebu = lay_ws_event_mlebu(indeks)
+        yen muat(mlebu, 56) == 0:
+            rampung = bener
+        liyane:
+            iki (kahanan, sirah) = lay_ws_event_jupuk(pegangan, 2)
+            yen kahanan == 1:
+                rampung = bener
+            liyane:
+                yen kahanan != 0:
+                    lay_ws_event_rampung(indeks, 1006, "sambungan pedhot", salah)
+                    rampung = bener
+                liyane:
+                    simpen(mlebu, 48, pros_os_saiki_ms())
+                    iki fin = aksara(sirah, 0) >= 128
+                    iki opcode = __asli_lan(aksara(sirah, 0), 15)
+                    iki dimask = aksara(sirah, 1) >= 128
+                    iki dawa_cilik = __asli_lan(aksara(sirah, 1), 127)
+                    yen __asli_lan(aksara(sirah, 0), 112) != 0 utawa ora dimask:
+                        lay_ws_event_rampung(indeks, 1002, "frame ora sah", bener)
+                        rampung = bener
+                    liyane:
+                        iki dawa_frame = dawa_cilik
+                        iki dawa_rusak = salah
+                        yen dawa_cilik == 126:
+                            iki (kahanan2, bita2) = lay_ws_event_jupuk(pegangan, 2)
+                            yen kahanan2 == 1:
+                                # Sirah wis kemakan; sambungan ora bisa
+                                # diterusake tanpa nyimpen kahanan urai.
+                                lay_ws_event_rampung(indeks, 1006, "frame kepotong", salah)
+                                rampung = bener
+                                dawa_rusak = bener
+                            liyane:
+                                yen kahanan2 != 0:
+                                    lay_ws_event_rampung(indeks, 1006, "sambungan pedhot", salah)
+                                    rampung = bener
+                                    dawa_rusak = bener
+                                liyane:
+                                    dawa_frame = aksara(bita2, 0) * 256 + aksara(bita2, 1)
+                        yen dawa_cilik == 127 lan ora dawa_rusak:
+                            iki (kahanan3, bita3) = lay_ws_event_jupuk(pegangan, 8)
+                            yen kahanan3 != 0:
+                                lay_ws_event_rampung(indeks, 1006, "frame kepotong", salah)
+                                rampung = bener
+                                dawa_rusak = bener
+                            liyane:
+                                yen aksara(bita3, 0) >= 128:
+                                    lay_ws_event_rampung(indeks, 1002, "frame ora sah", bener)
+                                    rampung = bener
+                                    dawa_rusak = bener
+                                liyane:
+                                    dawa_frame = 0
+                                    kanggo i ing 0 nganti 7:
+                                        yen dawa_frame <= 16777216:
+                                            dawa_frame = dawa_frame * 256 + aksara(bita3, i)
+                        yen ora dawa_rusak:
+                            yen (dawa_cilik == 126 lan dawa_frame < 126) utawa (dawa_cilik == 127 lan dawa_frame <= 65535):
+                                lay_ws_event_rampung(indeks, 1002, "frame ora sah", bener)
+                                rampung = bener
+                            liyane:
+                                yen opcode >= 8 lan (ora fin utawa dawa_frame > 125):
+                                    lay_ws_event_rampung(indeks, 1002, "frame kontrol ora sah", bener)
+                                    rampung = bener
+                                liyane:
+                                    yen dawa_frame > maks_pesen:
+                                        lay_ws_event_rampung(indeks, 1009, "pesen kegedhen", bener)
+                                        rampung = bener
+                                    liyane:
+                                        iki (kahanan4, mask) = lay_ws_event_jupuk(pegangan, 4)
+                                        iki (kahanan5, isi_mentah) = lay_ws_event_jupuk(pegangan, dawa_frame)
+                                        yen kahanan4 != 0 utawa kahanan5 != 0:
+                                            lay_ws_event_rampung(indeks, 1006, "frame kepotong", salah)
+                                            rampung = bener
+                                        liyane:
+                                            iki bita: dhaptar<utuh> = []
+                                            kanggo i ing 0 nganti dawa(isi_mentah) - 1:
+                                                tambah(bita, lay_xor_bita(aksara(isi_mentah, i), aksara(mask, i % 4)))
+                                            iki isi = tulisan_saka_bita(bita)
+                                            iki mlebu_transport = lay_transport_mlebu(pegangan)
+                                            iki frag_op = muat(mlebu_transport, 24)
+                                            yen opcode == 9:
+                                                iki _pong = lay_ws_event_antre(pegangan, 10, isi)
+                                            liyane:
+                                                yen opcode == 10:
+                                                    simpen(mlebu, 40, 0)
+                                                liyane:
+                                                    yen opcode == 8:
+                                                        iki kode_tutup = 1005
+                                                        yen dawa(isi) == 1:
+                                                            kode_tutup = 1002
+                                                        yen dawa(isi) >= 2:
+                                                            kode_tutup = aksara(isi, 0) * 256 + aksara(isi, 1)
+                                                        lay_ws_event_rampung(indeks, kode_tutup, "ditutup klien", bener)
+                                                        rampung = bener
+                                                    liyane:
+                                                        yen (opcode == 1 utawa opcode == 2) lan frag_op == 0:
+                                                            yen fin:
+                                                                yen opcode == 1 lan ora lay_utf8_sah(isi):
+                                                                    lay_ws_event_rampung(indeks, 1007, "teks dudu UTF-8", bener)
+                                                                    rampung = bener
+                                                                liyane:
+                                                                    yen opcode == 1:
+                                                                        lay_ws_event_timbali_pesen(indeks, isi)
+                                                                    liyane:
+                                                                        lay_ws_event_timbali_pesen(indeks, "bita:" + lay_base64url(isi))
+                                                            liyane:
+                                                                simpen(mlebu_transport, 24, opcode)
+                                                                web_simpen_teks_mlebu(mlebu_transport, 32, isi)
+                                                        liyane:
+                                                            yen opcode == 0 lan frag_op != 0:
+                                                                iki kumpul = web_teks_mlebu(mlebu_transport, 32)
+                                                                yen dawa(kumpul) + dawa(isi) > maks_pesen:
+                                                                    lay_ws_event_rampung(indeks, 1009, "pesen kegedhen", bener)
+                                                                    rampung = bener
+                                                                liyane:
+                                                                    kumpul = kumpul + isi
+                                                                    yen fin:
+                                                                        simpen(mlebu_transport, 24, 0)
+                                                                        web_simpen_teks_mlebu(mlebu_transport, 32, "")
+                                                                        yen frag_op == 1 lan ora lay_utf8_sah(kumpul):
+                                                                            lay_ws_event_rampung(indeks, 1007, "teks dudu UTF-8", bener)
+                                                                            rampung = bener
+                                                                        liyane:
+                                                                            yen frag_op == 1:
+                                                                                lay_ws_event_timbali_pesen(indeks, kumpul)
+                                                                            liyane:
+                                                                                lay_ws_event_timbali_pesen(indeks, "bita:" + lay_base64url(kumpul))
+                                                                    liyane:
+                                                                        web_simpen_teks_mlebu(mlebu_transport, 32, kumpul)
+                                                            liyane:
+                                                                lay_ws_event_rampung(indeks, 1002, "frame ora sah", bener)
+                                                                rampung = bener
+
+# Sapu jantung/meneng sambungan event; ditimbali puteran web
+# saben sapu klien (fase 5), dudu tenggat HTTP.
+upomo lay_ws_event_sapu(mlebu_klien: utuh, saiki: utuh) -> kosong:
+    iki pegangan = muat(mlebu_klien, 0)
+    iki indeks = lay_ws_event_golek(pegangan)
+    yen indeks < 0:
+        simpen(mlebu_klien, 176, 1)
+        simpen(mlebu_klien, 16, 3)
+        mbalekake
+    iki mlebu = lay_ws_event_mlebu(indeks)
+    iki mlebu_transport = lay_transport_mlebu(pegangan)
+    yen mlebu_transport != 0 lan dawa(web_teks_mlebu(mlebu_transport, 16)) > 0:
+        lay_ws_event_waca(mlebu_klien)
+        yen muat(mlebu, 56) == 0:
+            mbalekake
+    iki ping_detik = lay_cfg(272)
+    yen ping_detik <= 0:
+        ping_detik = 30
+    iki wates_pong = lay_cfg(280)
+    yen wates_pong <= 0:
+        wates_pong = 10
+    iki meneng = lay_cfg(288)
+    yen meneng <= 0:
+        meneng = 300
+    yen muat(mlebu, 40) > 0 lan saiki - muat(mlebu, 40) > wates_pong * 1000:
+        lay_ws_event_rampung(indeks, 1001, "pong ora teka", bener)
+        mbalekake
+    yen saiki - muat(mlebu, 48) > meneng * 1000:
+        lay_ws_event_rampung(indeks, 1001, "meneng kegedhen", bener)
+        mbalekake
+    yen saiki - muat(mlebu, 32) >= ping_detik * 1000:
+        simpen(mlebu, 32, saiki)
+        yen muat(mlebu, 40) == 0:
+            simpen(mlebu, 40, saiki)
+        iki _ping = lay_ws_event_antre(pegangan, 9, "jowo")
+
+upomo lay_websocket_atur_jantung(ping_detik: utuh, wates_pong_detik: utuh) -> bolean:
+    yen ping_detik < 1 utawa ping_detik > 3600 utawa wates_pong_detik < 1 utawa wates_pong_detik > 3600:
+        mbalekake salah
+    lay_atur_cfg(272, ping_detik)
+    lay_atur_cfg(280, wates_pong_detik)
+    mbalekake bener
+
+upomo lay_websocket_atur_wates(meneng_detik: utuh, maks_pesen: utuh) -> bolean:
+    yen meneng_detik < 1 utawa meneng_detik > 86400 utawa maks_pesen < 1 utawa maks_pesen > 16777216:
+        mbalekake salah
+    lay_atur_cfg(288, meneng_detik)
+    lay_atur_cfg(296, maks_pesen)
+    mbalekake bener
+
+# Miwiti WebSocket event-driven: jabat tangan 101 banjur
+# didaftarake menyang puteran web worker iki (fase 5).
+# Bali salah yen dudu panjaluk websocket utawa ora ana ing
+# puteran server (event butuh puteran web sing mlaku).
+upomo lay_websocket_miwiti(klien: utuh, p: __Panjaluk, nalika_pesen: upomo(utuh, tulisan) -> kosong, nalika_tutup: upomo(utuh, tulisan) -> kosong) -> bolean:
+    yen lay_ws_event_golek(klien) >= 0:
+        mbalekake salah
+    iki mlebu_klien = web_klien_saka_pegangan(klien)
+    yen mlebu_klien == 0:
+        mbalekake salah
+    yen ora lay_tampani_websocket(klien, p):
+        mbalekake salah
+    iki panggon = 0 - 1
+    kanggo i ing 0 nganti 1023:
+        yen panggon < 0 lan muat(lay_ws_event_mlebu(i), 56) == 0:
+            panggon = i
+    yen panggon < 0:
+        mbalekake salah
+    iki mlebu = lay_ws_event_mlebu(panggon)
+    iki saiki = pros_os_saiki_ms()
+    simpen(mlebu, 0, klien)
+    simpen(mlebu, 8, mlebu_klien)
+    simpen(mlebu, 16, __asli_incref(__asli_kata(nalika_pesen)))
+    simpen(mlebu, 24, __asli_incref(__asli_kata(nalika_tutup)))
+    simpen(mlebu, 32, saiki)
+    simpen(mlebu, 40, 0)
+    simpen(mlebu, 48, saiki)
+    simpen(mlebu, 56, 1)
+    simpen(mlebu, 64, 0)
+    web_simpen_teks_mlebu(mlebu, 72, "")
+    simpen(mlebu_klien, 176, 0)
+    simpen(mlebu_klien, 16, 5)
+    simpen(mlebu_klien, 56, saiki)
+    mbalekake bener

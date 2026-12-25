@@ -1,0 +1,3616 @@
+# db_asli.jowo — logika SQLite + Argon2id + PostgreSQL backend asli
+# layanan (Tahap 3D v0.9.0).
+#
+# Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
+# kompiler memuatnya sebagai runtime Jowo internal sesudah
+# layanan/asli.jowo, hanya bila program memakai modul layanan.
+# Deklarasi API publiknya satu sumber kebenaran di
+# layanan/utama.jowo; berkas ini logika backend aslinya, ditulis
+# dalam Jowo. Backend Rust tetap memakai native/layanan.rs dengan
+# perilaku yang sama; jalur backend asli tidak memakai berkas
+# native itu. Pesen galat, wates, lan SQL disalin persis saka
+# native yen bisa.
+#
+# Pustaka sistem (dimuat nalika ditimbali, dudu nalika wiwit):
+# - SQLite: Linux libsqlite3.so.0, Windows sqlite3.dll sing kudu
+#   diselehake pangguna ing sandhinge .exe (x64). Ora ana API
+#   nutup panyimpen ing API publik, mula pegangan tetep mbukak
+#   salawase proses, padha karo native.
+# - Argon2id: Linux libargon2.so.1. Windows: ora ana pustaka
+#   Argon2 sing kasedhiya kanggo backend asli, mula
+#   sandi_digawe/kripto_kunci_saka_sandi mbalekake Kliru cetha
+#   lan sandi_cocog mbalekake salah. Ora diganti PBKDF2 utawa
+#   algoritma liya kanthi meneng-meneng: cithakan sing digawe
+#   ing Linux kudu tetep bisa diverifikasi mung nganggo Argon2id
+#   tenan, lan cithakan Windows sing beda algoritma bakal
+#   ngapusi pangguna.
+# - PostgreSQL: Linux libpq.so.5 (utawa JOWO_LIBPQ/WOJO_LIBPQ)
+#   di-dlopen mung nalika pg_bukak_pool ditimbali. Windows: ora
+#   ana libpq.dll, pg_bukak_pool Kliru cetha lan pg_* liyane
+#   tumindak kaya tandha ora sah ing native. Alamat mung saka
+#   JOWO_DATABASE_URL/WOJO_DATABASE_URL/DATABASE_URL ing
+#   sakubeng; DSN lan sandine ora tau metu ing pesen galat
+#   (diresiki lay_pg_resiki_pesen, pola native).
+#
+# Backend asli siji ulir: ora ana Mutex/Condvar kaya native.
+# Pool PostgreSQL sing kebak ngenteni kanthi polling turu nganti
+# wates entuk-e, banjur Kliru padha karo native; ing siji ulir
+# ora ana sing bisa mbalekake sambungan sajrone ngenteni iku,
+# mula wates mung nundha Kliru-ne. NOTICE server ora bisa
+# dibungkam ing kene (ora ana callback C saka Jowo), mula
+# NOTICE libpq bisa metu menyang stderr, beda karo native.
+# DSN diwaca maneh saka sakubeng saben operasi kanggo ngresiki
+# pesen, dudu disimpen ing pool kaya native.
+#
+# Tabel kahanan ing lay_st (kontrak layanan): panyimpen 787432
+# (256 x 32: 0 db, 8 generasi, 16 rerembugan, 24 kosong),
+# pg_pool 1275624 (64 x 64: 0 tandha, 8 maks, 16 wates_ms,
+# 24 gunggung sambungan, 32 tutup), pg_samb 1279720 (256 x 80:
+# 0 tandha, 8 tandha pool, 16 conn, 24 sibuk), pg_asil 1300200
+# (4096 x 64: 0 tandha, 8 baris, 16 kolom, 24 jeneng teks,
+# 32 isi teks, 40 nul teks, 48 kena). Tandha pg ngemot indeks
+# tabel ing bit dhuwur lan urutan lay_cfg(56) ing bit cendhek,
+# mula tandha lawas ora tau padha karo tandha anyar.
+# Jeneng/isi asil pg disimpen minangka gabungan "dawa:nilai"
+# saben kothak (prefiks dawa bita), mula nilai sing ngemot
+# bita apa wae kajaba NUL tetep wutuh; nul minangka tulisan
+# aksara '0'/'1' saben kothak, urut baris banjur kolom.
+
+# ===== Pambiyantu umum =====
+
+# Balen int 32 saka C: tandha-extend yen tembunge nol-extend.
+upomo lay_i32(nilai: utuh) -> utuh:
+    yen nilai >= 2147483648 lan nilai < 4294967296:
+        mbalekake nilai - 4294967296
+    mbalekake nilai
+
+upomo lay_trim_spasi(t: tulisan) -> tulisan:
+    iki wiwit = 0
+    nalika wiwit < dawa(t) lan (aksara(t, wiwit) == 32 utawa aksara(t, wiwit) == 9 utawa aksara(t, wiwit) == 10 utawa aksara(t, wiwit) == 13):
+        wiwit = wiwit + 1
+    iki pungkasan = dawa(t)
+    nalika pungkasan > wiwit lan (aksara(t, pungkasan - 1) == 32 utawa aksara(t, pungkasan - 1) == 9 utawa aksara(t, pungkasan - 1) == 10 utawa aksara(t, pungkasan - 1) == 13):
+        pungkasan = pungkasan - 1
+    mbalekake web_potong(t, wiwit, pungkasan)
+
+# Ganti kabeh pola dadi *** (kanggo ngresiki rahasia).
+upomo lay_ganti_rahasia(t: tulisan, pola: tulisan) -> tulisan:
+    yen dawa(pola) == 0:
+        mbalekake t
+    iki asil = ""
+    iki saka = 0
+    nalika bener:
+        iki ketemu = web_golek(t, pola, saka)
+        yen ketemu < 0:
+            asil = asil + web_potong(t, saka, dawa(t))
+            mbalekake asil
+        asil = asil + web_potong(t, saka, ketemu) + "***"
+        saka = ketemu + dawa(pola)
+    mbalekake asil
+
+# Jarum bita mentah tulisan (tanpa salinan, kanggo bind/argon2;
+# pustaka C nyalin dhewe miturut dawa sing diwenehake).
+upomo lay_bita_ptr(t: tulisan) -> utuh:
+    mbalekake __asli_tambah_bungkus(__asli_kata(t), 32)
+
+# ===== SQLite =====
+
+upomo lay_sqlite_lib() -> utuh:
+    mbalekake lay_bukak_lib(96, "libsqlite3.so.0", "sqlite3.dll")
+
+upomo lay_sqlite_galat_lib() -> tulisan:
+    yen lay_windows():
+        mbalekake "ora bisa momot sqlite3.dll; selehna sqlite3.dll x64 ing sandhinge berkas .exe banjur coba maneh"
+    mbalekake "ora bisa momot libsqlite3.so.0; pasangen runtime-ne, tuladhane sudo apt install libsqlite3-0"
+
+# Mlebu mentah tanpa penjaga pid (kanggo tutup/diagnosis).
+upomo lay_db_mlebu_mentah(pegangan: utuh) -> utuh:
+    yen pegangan < 1048576:
+        mbalekake 0
+    iki indeks = pegangan / 1048576 - 1
+    yen indeks < 0 utawa indeks > 255:
+        mbalekake 0
+    iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 787432 + indeks * 32)
+    yen muat(mlebu, 0) <= 0:
+        mbalekake 0
+    yen pegangan - (indeks + 1) * 1048576 != muat(mlebu, 8):
+        mbalekake 0
+    mbalekake mlebu
+
+upomo lay_db_jalur_mlebu(pegangan: utuh) -> utuh:
+    iki indeks = pegangan / 1048576 - 1
+    yen indeks < 0 utawa indeks > 255:
+        mbalekake 0
+    mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1660648 + indeks * 8)
+
+# Mlebu kanggo dienggo: penjaga pid. Sambungan SQLite ora oleh
+# dienggo bebarengan induk lan anak cabang (kunci WAL/fd warisan
+# bisa ngrusak). Yen pid owah (worker cabang), cekelan lawas
+# DIBOCORKE tanpa sqlite3_close (nutup fd warisan ing anak bisa
+# ngeculake kunci POSIX induke) lan berkas sing padha dibukak
+# maneh ing proses iki. ":memory:" ora bisa dibukak maneh:
+# bali 0, sing nimbali menehi Kliru cetha.
+# Pid diwaca sepisan saben operasi tingkat ndhuwur lan
+# diterusake menyang pambiyantu njero (v0.31.0): getpid iku
+# syscall ~0,85 us ing VM iki, lan cache pid antar operasi
+# ora aman amarga cabang worker kudu ketara ing operasi
+# sabanjure. Ing njero siji operasi pid ora bisa owah
+# (siji ulir, ora ana callback pangguna ing tengah).
+upomo lay_db_mlebu(pegangan: utuh) -> utuh:
+    mbalekake lay_db_mlebu_pid(pegangan, pros_os_pid())
+
+# Varian pid diterusake sing nimbali (v0.32.0): operasi
+# tingkat ndhuwur sing wis maca pid sepisan (tuladha
+# lay_bersama_sql) ora mbayar getpid kaping pindho ing kene.
+# Pid kudu diwaca ing operasi sing padha, dudu cache antar
+# operasi: cabang worker kudu tetep ketara ing operasi
+# sabanjure, persis lay_db_mlebu.
+upomo lay_db_mlebu_pid(pegangan: utuh, pid: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu_mentah(pegangan)
+    yen mlebu == 0:
+        mbalekake 0
+    yen muat(mlebu, 24) == pid:
+        mbalekake mlebu
+    iki jalur = web_teks_mlebu(lay_db_jalur_mlebu(pegangan), 0)
+    yen dawa(jalur) == 0 utawa jalur == ":memory:":
+        mbalekake 0
+    iki db_lawas = muat(mlebu, 0)
+    lay_stmt_buwang_db(db_lawas, salah)
+    iki (db_anyar, galat) = lay_sqlite_bukak_mentah(jalur, pid)
+    yen dawa(galat) > 0 utawa db_anyar == 0:
+        mbalekake 0
+    lay_db_lalekake_tandha(db_lawas)
+    simpen(mlebu, 0, db_anyar)
+    simpen(mlebu, 16, 0)
+    simpen(mlebu, 24, pid)
+    mbalekake mlebu
+
+# Tabel simbol SQLite siji blok (v0.32.0, ptr lay_cfg 440):
+# alamat kabeh simbol sing dienggo dalan SQLite diisi sepisan
+# nalika lib kasil dimuat, banjur saben operasi mung maca
+# siji lay_cfg lan muat geser, dudu ~11 lay_simbol (saben
+# lay_simbol iku panggilan + lay_cfg/lay_st + etung indeks
+# identitas) lan ~5 lay_sqlite_lib saben query. Geser:
+# 0 lib, 8 step, 16 column_count, 24 column_text,
+# 32 column_bytes, 40 column_type, 48 column_int64,
+# 56 column_double, 64 bind_text, 72 bind_int64,
+# 80 bind_double, 88 bind_null, 96 reset, 104 clear_bindings,
+# 112 finalize, 120 prepare_v2, 128 bind_parameter_count,
+# 136 changes, 144 open, 152 close, 160 busy_timeout,
+# 168 exec, 176 get_autocommit, 184 errmsg.
+# Bali 0 yen lib ora bisa dimuat (ora di-cache, panggilan
+# sabanjure nyoba maneh, padha lay_bukak_lib). Simbol sing
+# ora ana tetep 0 ing blok lan sing nimbali mriksa subset
+# sing dibutuhake persis kaya sadurunge, pesen galate padha.
+# Alamat simbol sah ing anak cabang (lib warisan padha).
+upomo lay_sqlite_simbol() -> utuh:
+    iki blok = lay_cfg(440)
+    yen blok != 0:
+        mbalekake blok
+    iki lib = lay_sqlite_lib()
+    yen lib == 0:
+        mbalekake 0
+    blok = alokasi(32 + 192, 0)
+    simpen(blok, 32, lib)
+    simpen(blok, 32 + 8, lay_simbol(lib, "sqlite3_step"))
+    simpen(blok, 32 + 16, lay_simbol(lib, "sqlite3_column_count"))
+    simpen(blok, 32 + 24, lay_simbol(lib, "sqlite3_column_text"))
+    simpen(blok, 32 + 32, lay_simbol(lib, "sqlite3_column_bytes"))
+    simpen(blok, 32 + 40, lay_simbol(lib, "sqlite3_column_type"))
+    simpen(blok, 32 + 48, lay_simbol(lib, "sqlite3_column_int64"))
+    simpen(blok, 32 + 56, lay_simbol(lib, "sqlite3_column_double"))
+    simpen(blok, 32 + 64, lay_simbol(lib, "sqlite3_bind_text"))
+    simpen(blok, 32 + 72, lay_simbol(lib, "sqlite3_bind_int64"))
+    simpen(blok, 32 + 80, lay_simbol(lib, "sqlite3_bind_double"))
+    simpen(blok, 32 + 88, lay_simbol(lib, "sqlite3_bind_null"))
+    simpen(blok, 32 + 96, lay_simbol(lib, "sqlite3_reset"))
+    simpen(blok, 32 + 104, lay_simbol(lib, "sqlite3_clear_bindings"))
+    simpen(blok, 32 + 112, lay_simbol(lib, "sqlite3_finalize"))
+    simpen(blok, 32 + 120, lay_simbol(lib, "sqlite3_prepare_v2"))
+    simpen(blok, 32 + 128, lay_simbol(lib, "sqlite3_bind_parameter_count"))
+    simpen(blok, 32 + 136, lay_simbol(lib, "sqlite3_changes"))
+    simpen(blok, 32 + 144, lay_simbol(lib, "sqlite3_open"))
+    simpen(blok, 32 + 152, lay_simbol(lib, "sqlite3_close"))
+    simpen(blok, 32 + 160, lay_simbol(lib, "sqlite3_busy_timeout"))
+    simpen(blok, 32 + 168, lay_simbol(lib, "sqlite3_exec"))
+    simpen(blok, 32 + 176, lay_simbol(lib, "sqlite3_get_autocommit"))
+    simpen(blok, 32 + 184, lay_simbol(lib, "sqlite3_errmsg"))
+    lay_atur_cfg(440, blok)
+    mbalekake blok
+
+upomo lay_sqlite_pesen(db: utuh, apa: tulisan) -> tulisan:
+    iki sebab = ""
+    yen db != 0:
+        iki blok = lay_sqlite_simbol()
+        yen blok != 0:
+            iki simbol = muat(blok, 32 + 184)
+            yen simbol != 0:
+                sebab = lay_cstr_teks(__asli_timbali_c(simbol, db))
+    yen dawa(sebab) == 0:
+        mbalekake apa
+    mbalekake apa + ": " + sebab
+
+# ===== Cache statement + pool panyimpen (v0.24.0) =====
+# Cache statement: blok dhewe (ptr lay_cfg 360), 512 mlebu x 48
+# (0 db, 8 kata SQL, 16 stmt, 24 sibuk, 32 cacah isian,
+# 40 generasi), hash langsung kunci (db, SQL). Statement sing
+# di-cache ora tau di-finalize sing nimbali; rampungake liwat
+# lay_sqlite_rampung_stmt (reset + clear_bindings). Yen skema
+# owah, sqlite3_step bali 17 (SQLITE_SCHEMA) lan sing nimbali
+# mbuwang mlebu cache banjur nyoba maneh sepisan mawa prepare
+# anyar, padha karo prepare saben query ing pola lawas.
+# Nutup sambungan kudu mbuwang mlebu cache db iku dhisik
+# (sqlite3_close nolak yen isih ana statement durung finalize).
+# Generasi (v0.31.0) mundhak saben mlebu diisi/di-buang supaya
+# cache identitas ing ngisor ora tau nyekel mlebu sing wis
+# dienggo maneh kanggo SQL liya (ABA).
+upomo lay_stmt_cache() -> utuh:
+    iki cache = lay_cfg(360)
+    yen cache == 0:
+        cache = alokasi(32 + 512 * 48, 0)
+        lay_atur_cfg(360, cache)
+    mbalekake cache
+
+upomo lay_stmt_generasi_anyar(mlebu: utuh) -> kosong:
+    iki generasi = lay_cfg(960) + 1
+    lay_atur_cfg(960, generasi)
+    simpen(mlebu, 40, generasi)
+
+upomo lay_stmt_mlebu(db: utuh, prentah: tulisan) -> utuh:
+    iki h = 2166136261
+    iki dhasar = __asli_tambah_bungkus(__asli_kata(prentah), 32)
+    kanggo i ing 0 nganti dawa(prentah) - 1:
+        h = __asli_utawa(__asli_lan(h, 0 - 256), __asli_muat_bita(dhasar, i))
+        h = h * 16777619
+        h = __asli_lan(h, 4294967295)
+    h = __asli_xor(h, __asli_lan(db, 4294967295))
+    iki indeks = h - h / 512 * 512
+    mbalekake __asli_tambah_bungkus(lay_stmt_cache(), 32 + indeks * 48)
+
+# Dalan cepet identitas statement (v0.31.0): SQL ing situs
+# panggilan lumrahe literal, obyek tulisan sing padha saben
+# query, mula kunci (db, identitas obyek SQL) ngliwati hash
+# FNV SQL, pindai NUL, pindai tandha awal, lan banding isi.
+# Mlebu identitas (ptr lay_cfg 952, 256 x 40: 0 db, 8 kata
+# SQL, 16 mlebu cache statement, 24 generasi mlebu iku,
+# 32 tandha awal SQL) mung diisi sawise dalan hash/prepare
+# mbuktekake SQL iku sah kanggo db iku, lan nyekel incref
+# SQL-e: obyek ora bisa dibebasake/dienggo maneh lan isine
+# ora owah ing panggonan (rc >= 2 meksa COW). SQL dinamis
+# (obyek anyar saben query) mung tabrakan/miss banjur tiba
+# menyang dalan hash persis kaya lawas. Validasi generasi +
+# db + stmt + ora sibuk njaga mlebu cache sing wis dibuwang
+# utawa dienggo maneh ora tau diwenehake maneh. Tandha awal
+# disimpen supaya CREATE/ATTACH/PRAGMA tetep ketandha kotor
+# kanggo pool saben query, persis dalan lawas. Cache iki
+# ora nyimpen isian/data pangguna, mung teks SQL lan stmt.
+upomo lay_stmt_identitas_mlebu(db: utuh, prentah: tulisan) -> utuh:
+    iki cache = lay_cfg(952)
+    yen cache == 0:
+        cache = alokasi(32 + 256 * 40, 0)
+        lay_atur_cfg(952, cache)
+    iki indeks = __asli_lan(__asli_xor(__asli_geser_tengen_logis(__asli_kata(prentah), 4), __asli_geser_tengen_logis(db, 4)), 255)
+    mbalekake __asli_tambah_bungkus(cache, 32 + indeks * 40)
+
+# Bali mlebu cache statement yen identitas cocog lan isih
+# sah, 0 yen kudu dalan hash. Tandha awal ditrapake ing kene
+# mung yen mlebu bener-bener diwenehake.
+upomo lay_stmt_identitas_jupuk(db: utuh, prentah: tulisan) -> utuh:
+    yen lay_cfg(952) == 0:
+        mbalekake 0
+    iki mlebu_id = lay_stmt_identitas_mlebu(db, prentah)
+    yen muat(mlebu_id, 0) != db utawa muat(mlebu_id, 8) != __asli_kata(prentah):
+        mbalekake 0
+    iki mlebu_cache = muat(mlebu_id, 16)
+    yen mlebu_cache == 0:
+        mbalekake 0
+    yen muat(mlebu_cache, 0) != db utawa muat(mlebu_cache, 16) == 0 utawa muat(mlebu_cache, 24) != 0 utawa muat(mlebu_cache, 40) != muat(mlebu_id, 24):
+        mbalekake 0
+    yen muat(mlebu_id, 32) != 0:
+        lay_db_tandha_tambah(db, muat(mlebu_id, 32))
+    mbalekake mlebu_cache
+
+upomo lay_stmt_identitas_simpen(db: utuh, prentah: tulisan, mlebu_cache: utuh, tandha_awal: utuh) -> kosong:
+    iki mlebu_id = lay_stmt_identitas_mlebu(db, prentah)
+    yen muat(mlebu_id, 8) == 0:
+        simpen(mlebu_id, 8, __asli_incref(__asli_kata("")))
+    web_simpen_teks_mlebu(mlebu_id, 8, prentah)
+    simpen(mlebu_id, 0, db)
+    simpen(mlebu_id, 16, mlebu_cache)
+    simpen(mlebu_id, 24, muat(mlebu_cache, 40))
+    simpen(mlebu_id, 32, tandha_awal)
+
+# Buwang kabeh mlebu cache kanggo db. finalize bener kanggo
+# nutup sambungan ing proses iki; salah kanggo sambungan
+# warisan cabang (statement duweke induk, mung dilalekake).
+upomo lay_stmt_buwang_db(db: utuh, finalize: bolean) -> kosong:
+    yen lay_cfg(360) == 0 utawa db == 0:
+        mbalekake
+    iki s_finalize = 0
+    yen finalize:
+        iki blok = lay_sqlite_simbol()
+        yen blok != 0:
+            s_finalize = muat(blok, 32 + 112)
+    kanggo i ing 0 nganti 511:
+        iki mlebu = __asli_tambah_bungkus(lay_cfg(360), 32 + i * 48)
+        yen muat(mlebu, 0) == db lan muat(mlebu, 16) != 0:
+            yen s_finalize != 0 lan muat(mlebu, 24) == 0:
+                __asli_timbali_c(s_finalize, muat(mlebu, 16))
+            simpen(mlebu, 0, 0)
+            simpen(mlebu, 16, 0)
+            simpen(mlebu, 24, 0)
+            simpen(mlebu, 32, 0)
+            lay_stmt_generasi_anyar(mlebu)
+            yen muat(mlebu, 8) != 0:
+                web_simpen_teks_mlebu(mlebu, 8, "")
+
+upomo lay_stmt_buwang_mlebu(mlebu: utuh) -> kosong:
+    yen muat(mlebu, 16) != 0:
+        iki blok = lay_sqlite_simbol()
+        yen blok != 0:
+            iki s_finalize = muat(blok, 32 + 112)
+            yen s_finalize != 0:
+                __asli_timbali_c(s_finalize, muat(mlebu, 16))
+    simpen(mlebu, 0, 0)
+    simpen(mlebu, 16, 0)
+    simpen(mlebu, 24, 0)
+    simpen(mlebu, 32, 0)
+    lay_stmt_generasi_anyar(mlebu)
+    yen muat(mlebu, 8) != 0:
+        web_simpen_teks_mlebu(mlebu, 8, "")
+
+# Rampungake statement saka lay_sqlite_siapake: sing di-cache
+# di-reset kanggo dienggo maneh, sing sauntara di-finalize.
+# blok iku tabel lay_sqlite_simbol sing wis dijupuk sing
+# nimbali ing operasi iki (0 yen lib ora ana: statement
+# dijarake, padha dalan lawas nalika lib ilang).
+upomo lay_sqlite_rampung_stmt(stmt: utuh, mlebu_cache: utuh, blok: utuh) -> kosong:
+    yen stmt == 0 utawa blok == 0:
+        mbalekake
+    yen mlebu_cache != 0:
+        iki s_reset = muat(blok, 32 + 96)
+        iki s_clear = muat(blok, 32 + 104)
+        yen s_reset != 0 lan s_clear != 0:
+            __asli_timbali_c(s_reset, stmt)
+            __asli_timbali_c(s_clear, stmt)
+            simpen(mlebu_cache, 24, 0)
+            mbalekake
+        lay_stmt_buwang_mlebu(mlebu_cache)
+        mbalekake
+    iki s_finalize = muat(blok, 32 + 112)
+    yen s_finalize != 0:
+        __asli_timbali_c(s_finalize, stmt)
+
+# Pool panyimpen per proses: blok dhewe (ptr lay_cfg 368),
+# 16 mlebu x 48 (0 db, 8 kata jalur, 16 pid, 24 inode).
+# lay_tutup_panyimpen markir sambungan ing kene tinimbang
+# nutup, lay_sqlite_bukak_mentah njupuk maneh kanggo jalur
+# sing padha. Syarat markir: dudu :memory:, ora ing
+# rerembugan (autocommit), ora ana database tempelan, obyek
+# temp diresiki. Njupuk mriksa pid (warisan cabang dilalekake
+# tanpa ditutup, kaya lay_db_mlebu) lan inode berkas (berkas
+# dibusak/diganti tegese bukak anyar), banjur pragma sing
+# bisa diowahi pangguna dibalekake menyang baku bukak.
+upomo lay_pool_cache() -> utuh:
+    iki cache = lay_cfg(368)
+    yen cache == 0:
+        cache = alokasi(32 + 16 * 48, 0)
+        lay_atur_cfg(368, cache)
+    mbalekake cache
+
+# Tandha kotor saben sambungan: 1 = CREATE/ATTACH tau mlaku
+# (obyek temp/tempelan kudu dipriksa sadurunge parkir),
+# 2 = PRAGMA tau mlaku (pragma kudu dibalekake nalika njupuk
+# saka pool). Tanpa tandha, parkir/njupuk ora mbayar query
+# resik lan exec pragma saben panjaluk. Inode berkas disimpen
+# ing kene supaya parkir ora stat maneh, lan cacah checkout
+# wiwit stat pungkasan (geser 24, v0.31.0) supaya njupuk
+# saka pool ora stat saben panjaluk (deleng lay_pool_jupuk).
+# Tabel 64 mlebu x 32 (0 db, 8 tandha, 16 inode, 24 cacah
+# checkout), probe hash saka ptr db (v0.31.0; sadurunge
+# pindai linear saka 0 saben bukak/tutup). Mlebu sing
+# dilalekake dadi kuburan (-1) supaya rante probe mlebu
+# liyane ora pedhot; kuburan oleh dienggo maneh mlebu anyar
+# sawise kabeh rante dipriksa.
+upomo lay_db_tandha_mlebu(db: utuh, gawe: bolean) -> utuh:
+    iki cache = lay_cfg(376)
+    yen cache == 0:
+        yen ora gawe:
+            mbalekake 0
+        cache = alokasi(32 + 64 * 32, 0)
+        lay_atur_cfg(376, cache)
+    iki wiwit = __asli_lan(__asli_geser_tengen_logis(db, 4), 63)
+    iki kuburan = 0
+    kanggo langkah ing 0 nganti 63:
+        iki indeks = wiwit + langkah
+        yen indeks >= 64:
+            indeks = indeks - 64
+        iki mlebu = __asli_tambah_bungkus(cache, 32 + indeks * 32)
+        yen muat(mlebu, 0) == db:
+            mbalekake mlebu
+        yen muat(mlebu, 0) == 0:
+            yen ora gawe:
+                mbalekake 0
+            iki panggon = mlebu
+            yen kuburan != 0:
+                panggon = kuburan
+            simpen(panggon, 0, db)
+            simpen(panggon, 8, 0)
+            simpen(panggon, 16, 0)
+            simpen(panggon, 24, 0)
+            mbalekake panggon
+        yen muat(mlebu, 0) == 0 - 1 lan kuburan == 0:
+            kuburan = mlebu
+    yen gawe lan kuburan != 0:
+        simpen(kuburan, 0, db)
+        simpen(kuburan, 8, 0)
+        simpen(kuburan, 16, 0)
+        simpen(kuburan, 24, 0)
+        mbalekake kuburan
+    mbalekake 0
+
+upomo lay_db_tandha(db: utuh) -> utuh:
+    iki mlebu = lay_db_tandha_mlebu(db, salah)
+    yen mlebu == 0:
+        mbalekake 0
+    mbalekake muat(mlebu, 8)
+
+upomo lay_db_tandha_tambah(db: utuh, tandha: utuh) -> kosong:
+    iki mlebu = lay_db_tandha_mlebu(db, bener)
+    yen mlebu != 0:
+        simpen(mlebu, 8, __asli_utawa(muat(mlebu, 8), tandha))
+    liyane:
+        # Tabel tandha kebak: tandha ora bisa dicathet, mula
+        # pool dipateni kanggo proses iki (cfg384) tinimbang
+        # parkir sambungan sing kahanane ora dingerteni.
+        lay_atur_cfg(384, 1)
+
+upomo lay_db_tandha_resik(db: utuh, tandha: utuh) -> kosong:
+    iki mlebu = lay_db_tandha_mlebu(db, salah)
+    yen mlebu != 0:
+        simpen(mlebu, 8, __asli_lan(muat(mlebu, 8), __asli_xor(0 - 1, tandha)))
+
+upomo lay_db_inode(db: utuh) -> utuh:
+    iki mlebu = lay_db_tandha_mlebu(db, salah)
+    yen mlebu == 0:
+        mbalekake 0
+    mbalekake muat(mlebu, 16)
+
+upomo lay_db_simpen_inode(db: utuh, inode: utuh) -> kosong:
+    iki mlebu = lay_db_tandha_mlebu(db, bener)
+    yen mlebu != 0:
+        simpen(mlebu, 16, inode)
+
+upomo lay_db_lalekake_tandha(db: utuh) -> kosong:
+    iki mlebu = lay_db_tandha_mlebu(db, salah)
+    yen mlebu != 0:
+        # Kuburan, dudu kosong: rante probe mlebu liya sing
+        # ngliwati panggon iki kudu tetep bisa ditemokake.
+        simpen(mlebu, 0, 0 - 1)
+        simpen(mlebu, 8, 0)
+        simpen(mlebu, 16, 0)
+        simpen(mlebu, 24, 0)
+
+# Apa prentah diwiwiti kata SQL iki (ora peka gedhe-cilik,
+# spasi lan komentar -- / /* */ ngarep diliwati, kata kudu
+# wutuh)? Komentar kudu diliwati supaya CREATE TEMP/PRAGMA
+# sing diawali komentar tetep ketandha kotor kanggo pool.
+upomo lay_sql_wiwit_indeks(prentah: tulisan) -> utuh:
+    iki i = 0
+    iki isih_komentar = bener
+    nalika isih_komentar:
+        isih_komentar = salah
+        nalika i < dawa(prentah) lan (aksara(prentah, i) == 32 utawa aksara(prentah, i) == 9 utawa aksara(prentah, i) == 10 utawa aksara(prentah, i) == 13):
+            i = i + 1
+        yen i + 1 < dawa(prentah) lan aksara(prentah, i) == 45 lan aksara(prentah, i + 1) == 45:
+            nalika i < dawa(prentah) lan aksara(prentah, i) != 10:
+                i = i + 1
+            isih_komentar = bener
+        yen i + 1 < dawa(prentah) lan aksara(prentah, i) == 47 lan aksara(prentah, i + 1) == 42:
+            i = i + 2
+            iki ketemu_pungkasan = salah
+            nalika i + 1 < dawa(prentah) lan ora ketemu_pungkasan:
+                yen aksara(prentah, i) == 42 lan aksara(prentah, i + 1) == 47:
+                    ketemu_pungkasan = bener
+                i = i + 1
+            yen ora ketemu_pungkasan:
+                mbalekake 0 - 1
+            i = i + 1
+            isih_komentar = bener
+    mbalekake i
+
+upomo lay_sql_kata_ing(prentah: tulisan, i: utuh, kata: tulisan) -> bolean:
+    yen i < 0 utawa dawa(prentah) - i < dawa(kata):
+        mbalekake salah
+    kanggo j ing 0 nganti dawa(kata) - 1:
+        iki b = aksara(prentah, i + j)
+        yen b >= 65 lan b <= 90:
+            b = b + 32
+        yen b != aksara(kata, j):
+            mbalekake salah
+    yen i + dawa(kata) < dawa(prentah):
+        iki sabanjure = aksara(prentah, i + dawa(kata))
+        yen (sabanjure >= 65 lan sabanjure <= 90) utawa (sabanjure >= 97 lan sabanjure <= 122) utawa sabanjure == 95:
+            mbalekake salah
+    mbalekake bener
+
+upomo lay_sql_wiwitan_kata(prentah: tulisan, kata: tulisan) -> bolean:
+    mbalekake lay_sql_kata_ing(prentah, lay_sql_wiwit_indeks(prentah), kata)
+
+# Tandha kotor pool saka kata awal SQL ing siji pindai:
+# bit0 create/attach, bit1 pragma. Sadurunge telu pindai
+# komentar/spasi saben prentah ing dalan panas query.
+upomo lay_sql_tandha_awal(prentah: tulisan) -> utuh:
+    iki i = lay_sql_wiwit_indeks(prentah)
+    yen i < 0 utawa i >= dawa(prentah):
+        mbalekake 0
+    iki wiwit = aksara(prentah, i)
+    yen wiwit >= 65 lan wiwit <= 90:
+        wiwit = wiwit + 32
+    yen wiwit == 99 utawa wiwit == 97:
+        yen lay_sql_kata_ing(prentah, i, "create") utawa lay_sql_kata_ing(prentah, i, "attach"):
+            mbalekake 1
+    yen wiwit == 112 lan lay_sql_kata_ing(prentah, i, "pragma"):
+        mbalekake 2
+    mbalekake 0
+
+upomo lay_pool_lalekake(mlebu: utuh) -> kosong:
+    simpen(mlebu, 0, 0)
+    simpen(mlebu, 16, 0)
+    simpen(mlebu, 24, 0)
+    yen muat(mlebu, 8) != 0:
+        web_simpen_teks_mlebu(mlebu, 8, "")
+
+upomo lay_pool_tutup_db(db: utuh) -> kosong:
+    lay_db_lalekake_tandha(db)
+    lay_stmt_buwang_db(db, bener)
+    iki blok = lay_sqlite_simbol()
+    yen blok != 0:
+        iki s_close = muat(blok, 32 + 152)
+        yen s_close != 0:
+            __asli_timbali_c(s_close, db)
+
+# Njupuk sambungan parkir kanggo jalur iki, 0 yen ora ana
+# sing aman dienggo maneh. Pid diterusake sing nimbali
+# (diwaca sepisan saben operasi, deleng lay_db_mlebu).
+# Berkas diganti/dibusak dideteksi mawa stat + banding
+# inode, nanging stat iku syscall ~1,8 us ing VM iki lan
+# sadurunge dibayar saben checkout: wiwit v0.31.0 stat
+# paling kerep saben 32 checkout sambungan sing padha
+# (cacah ing mlebu tandha, geser 24). Tegese berkas sing
+# diganti/dibusak saka njaba ketara paling telat ing
+# checkout kaping 32 sabanjure kanggo jalur iku; sajrone
+# jendela iku query isih menyang inode lawas (persis kaya
+# sambungan sing lagi dicekel pangguna lan ora ditutup,
+# sing uga ora tau weruh gantine berkas). Inode sing durung
+# dingerteni utawa mlebu tandha sing ora ana tetep stat
+# saben checkout. Parkir ora ngreset cacah, mula pola
+# bukak/tutup saben panjaluk tetep kena stat berkala.
+upomo lay_pool_jupuk(jalur: tulisan, pid: utuh) -> utuh:
+    yen jalur == ":memory:" utawa dawa(jalur) == 0 utawa lay_cfg(368) == 0:
+        mbalekake 0
+    kanggo i ing 0 nganti 15:
+        iki mlebu = __asli_tambah_bungkus(lay_cfg(368), 32 + i * 48)
+        yen muat(mlebu, 0) != 0 lan muat(mlebu, 8) != 0 lan (muat(mlebu, 8) == __asli_kata(jalur) utawa web_teks_mlebu(mlebu, 8) == jalur):
+            iki db = muat(mlebu, 0)
+            yen muat(mlebu, 16) != pid:
+                # Warisan cabang: aja dienggo lan aja ditutup
+                # saka anak; statement cache-e dilalekake.
+                lay_stmt_buwang_db(db, salah)
+                lay_pool_lalekake(mlebu)
+                mbalekake 0
+            # Mlebu tandha dijupuk sepisan kanggo cacah stat
+            # lan bit pragma ing ngisor (v0.32.0; sadurunge
+            # probe hash kaping telu ing checkout iki).
+            iki mlebu_tandha = lay_db_tandha_mlebu(db, salah)
+            iki perlu_stat = bener
+            yen muat(mlebu, 24) != 0:
+                yen mlebu_tandha != 0:
+                    iki cacah = muat(mlebu_tandha, 24) + 1
+                    yen cacah < 32:
+                        simpen(mlebu_tandha, 24, cacah)
+                        perlu_stat = salah
+                    liyane:
+                        simpen(mlebu_tandha, 24, 0)
+            yen perlu_stat:
+                iki (asil_stat, _mode, _ukuran, _mtime, _ns, inode) = web_stat_utuh(jalur)
+                yen asil_stat != 0 utawa (muat(mlebu, 24) != 0 lan inode != 0 lan muat(mlebu, 24) != inode):
+                    lay_pool_lalekake(mlebu)
+                    lay_pool_tutup_db(db)
+                    mbalekake 0
+            lay_pool_lalekake(mlebu)
+            iki blok = lay_sqlite_simbol()
+            yen blok == 0:
+                lay_pool_tutup_db(db)
+                mbalekake 0
+            iki s_busy = muat(blok, 32 + 160)
+            yen s_busy == 0:
+                lay_pool_tutup_db(db)
+                mbalekake 0
+            yen mlebu_tandha != 0 lan __asli_lan(muat(mlebu_tandha, 8), 2) != 0:
+                iki s_exec = muat(blok, 32 + 168)
+                yen s_exec == 0:
+                    lay_pool_tutup_db(db)
+                    mbalekake 0
+                iki pragma = "PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA locking_mode=NORMAL; PRAGMA query_only=OFF"
+                iki pragma_c = lay_cstr(pragma)
+                iki asil_exec = lay_i32(__asli_timbali_c(s_exec, db, pragma_c, 0, 0, 0))
+                lay_bebas_cstr(pragma_c, pragma)
+                yen asil_exec != 0:
+                    lay_pool_tutup_db(db)
+                    mbalekake 0
+                simpen(mlebu_tandha, 8, __asli_lan(muat(mlebu_tandha, 8), __asli_xor(0 - 1, 2)))
+                # busy_timeout mung direset yen pragma tau
+                # diowahi (kalebu PRAGMA busy_timeout dhewe);
+                # yen ora, nilai 5000 saka bukak isih ajeg.
+                __asli_timbali_c(s_busy, db, 5000)
+            mbalekake db
+    mbalekake 0
+
+# Resiki obyek temp lan priksa ora ana tempelan; salah tegese
+# sambungan ora oleh diparkir (ditutup kaya lawas).
+upomo lay_pool_resik(db: utuh) -> bolean:
+    iki kosong: dhaptar<tulisan> = []
+    iki (galat, baris) = lay_sqlite_takon_njero(db, "SELECT (SELECT count(*) FROM sqlite_temp_schema), (SELECT count(*) FROM pragma_database_list())", kosong)
+    yen dawa(galat) > 0 utawa dawa(baris) != 1 utawa dawa(baris[0]) != 2:
+        mbalekake salah
+    yen baris[0][1] != "2":
+        mbalekake salah
+    yen baris[0][0] == "0":
+        mbalekake bener
+    iki (galat2, obyek) = lay_sqlite_takon_njero(db, "SELECT type, name FROM sqlite_temp_schema WHERE type IN ('trigger', 'view', 'table', 'index')", kosong)
+    yen dawa(galat2) > 0:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(obyek) - 1:
+        yen dawa(obyek[i]) == 2:
+            iki jinis = "TABLE"
+            yen obyek[i][0] == "trigger":
+                jinis = "TRIGGER"
+            yen obyek[i][0] == "view":
+                jinis = "VIEW"
+            yen obyek[i][0] == "index":
+                jinis = "INDEX"
+            iki jeneng_aman = web_gabung(web_pecah(obyek[i][1], "\""), "\"\"")
+            iki (_kena, galat3) = lay_sqlite_lakokake_njero(db, "DROP " + jinis + " IF EXISTS \"" + jeneng_aman + "\"", kosong)
+            yen dawa(galat3) > 0:
+                mbalekake salah
+    mbalekake bener
+
+upomo lay_pool_simpen(jalur: tulisan, db: utuh, pid: utuh) -> bolean:
+    yen jalur == ":memory:" utawa dawa(jalur) == 0 utawa db == 0 utawa lay_cfg(384) != 0:
+        mbalekake salah
+    iki blok = lay_sqlite_simbol()
+    yen blok == 0:
+        mbalekake salah
+    iki s_autocommit = muat(blok, 32 + 176)
+    yen s_autocommit == 0 utawa lay_i32(__asli_timbali_c(s_autocommit, db)) == 0:
+        mbalekake salah
+    iki cache = lay_pool_cache()
+    iki panggon = 0
+    kanggo i ing 0 nganti 15:
+        iki mlebu = __asli_tambah_bungkus(cache, 32 + i * 48)
+        yen muat(mlebu, 0) != 0 lan muat(mlebu, 16) != pid:
+            lay_stmt_buwang_db(muat(mlebu, 0), salah)
+            lay_pool_lalekake(mlebu)
+        yen panggon == 0 lan muat(mlebu, 0) == 0:
+            panggon = mlebu
+    yen panggon == 0:
+        mbalekake salah
+    # Siji probe mlebu tandha kanggo bit CREATE lan inode
+    # (v0.32.0; sadurunge telu probe ing parkir iki). Mlebu
+    # tetep sah sajrone lay_pool_resik: tabel ukurane ajeg
+    # lan query resik ora ngowahi mlebu iki (DROP tandha
+    # awale 0).
+    iki mlebu_tandha = lay_db_tandha_mlebu(db, salah)
+    iki tandha = 0
+    iki inode = 0
+    yen mlebu_tandha != 0:
+        tandha = muat(mlebu_tandha, 8)
+        inode = muat(mlebu_tandha, 16)
+    yen __asli_lan(tandha, 1) != 0:
+        yen ora lay_pool_resik(db):
+            mbalekake salah
+        simpen(mlebu_tandha, 8, __asli_lan(muat(mlebu_tandha, 8), __asli_xor(0 - 1, 1)))
+    iki asil_stat = 0
+    yen inode == 0:
+        iki (asil_stat2, _mode, _ukuran, _mtime, _ns, inode2) = web_stat_utuh(jalur)
+        asil_stat = asil_stat2
+        inode = inode2
+    yen muat(panggon, 8) == 0:
+        simpen(panggon, 8, __asli_incref(__asli_kata("")))
+    web_simpen_teks_mlebu(panggon, 8, jalur)
+    simpen(panggon, 0, db)
+    simpen(panggon, 16, pid)
+    yen asil_stat == 0:
+        simpen(panggon, 24, inode)
+    liyane:
+        simpen(panggon, 24, 0)
+    mbalekake bener
+
+# Siapkan TEPAT SATU prentah lan ikat isian minangka parameter
+# teks (pola __layanan_siapake native). Balene (stmt, galat,
+# mlebu_cache); stmt dirampungake mawa lay_sqlite_rampung_stmt
+# (mlebu_cache 0 tegese statement sauntara di-finalize).
+upomo lay_sqlite_iket(db: utuh, stmt: utuh, isian: dhaptar<tulisan>, s_bind: utuh) -> tulisan:
+    kanggo i ing 0 nganti dawa(isian) - 1:
+        iki nilai = isian[i]
+        yen dawa(nilai) > 2147483647:
+            mbalekake "isian SQL kedawan"
+        # SQLITE_TRANSIENT = -1: SQLite nyalin teks-e dhewe.
+        iki asil_bind = lay_i32(__asli_timbali_c(s_bind, stmt, i + 1, __asli_tambah_bungkus(__asli_kata(nilai), 32), dawa(nilai), 0 - 1))
+        yen asil_bind != 0:
+            mbalekake lay_sqlite_pesen(db, "ora bisa ngiket isian SQL")
+    mbalekake ""
+
+# ===== Bind/kolom bertipe (v0.29.0) =====
+# Isian json skalar diiket miturut jinise (utuh bind_int64,
+# pecahan bind_double, tulisan bind_text TRANSIENT, bolean
+# bind_int64 1/0, nul bind_null); kolom diwaca miturut
+# sqlite3_column_type saben sel (INTEGER utuh, FLOAT pecahan,
+# TEXT/BLOB tulisan lossy kaya dalan teks lawas, NULL nul).
+# Pecahan NaN/tanpa wates ditolak cetha sadurunge prentah
+# mlaku: SQLite dhewe ngowahi NaN dadi NULL kanthi meneng,
+# lan json ora bisa ngemot NaN/tanpa wates. Json dhaptar/
+# objek uga ditolak cetha, ora diserialake meneng-meneng.
+# Cache statement, pool, pragma, busy timeout, lan wates
+# baris persis dalan teks lawas (lay_sqlite_siapake_dhasar
+# siji-sijine dalan prepare).
+
+# Pecahan berhingga: kolom eksponen bit f64 dudu 2047.
+upomo lay_pecahan_wates(x: pecahan) -> bolean:
+    mbalekake __asli_lan(__asli_geser_tengen_logis(__asli_pecahan_bita(x), 52), 2047) != 2047
+
+# Format pecahan persis (bolak-balik f64 sing padha) kanggo
+# parameter teks PostgreSQL. Pola web_ts_pecahan_teks:
+# dadi_tulisan siji argumen ora aman ing konteks runtime.
+# Sing nimbali kudu mriksa lay_pecahan_wates dhisik.
+upomo lay_pecahan_teks(x: pecahan) -> tulisan:
+    yen x == 0.0 lan __asli_pecahan_bita(x) < 0:
+        mbalekake "-0"
+    mbalekake dadi_tulisan(__asli_pecahan_bita(x), __asli_wadah(7), 0)
+
+# Galat yen isian json ora bisa diiket menyang kolom, "" yen sah.
+upomo lay_json_iket_sah(isian: dhaptar<__Json>) -> tulisan:
+    kanggo i ing 0 nganti dawa(isian) - 1:
+        cocogake isian[i]:
+            Pecahan(x):
+                yen ora lay_pecahan_wates(x):
+                    mbalekake "isian SQL pecahan NaN utawa tanpa wates ora bisa diiket; json lan kolom angka mung nampa pecahan berhingga"
+            Dhaptar(_d):
+                mbalekake "isian SQL json dhaptar ora bisa diiket menyang kolom; serialake dhewe dadi tulisan yen pancen arep disimpen minangka teks"
+            Objek(_o):
+                mbalekake "isian SQL json objek ora bisa diiket menyang kolom; serialake dhewe dadi tulisan yen pancen arep disimpen minangka teks"
+            Tulisan(t):
+                yen dawa(t) > 2147483647:
+                    mbalekake "isian SQL kedawan"
+            _:
+                iki _sah = bener
+    mbalekake ""
+
+upomo lay_sqlite_iket_typed(db: utuh, stmt: utuh, isian: dhaptar<__Json>, blok: utuh) -> tulisan:
+    yen blok == 0:
+        mbalekake lay_sqlite_galat_lib()
+    iki s_int64 = muat(blok, 32 + 72)
+    iki s_double = muat(blok, 32 + 80)
+    iki s_text = muat(blok, 32 + 64)
+    iki s_null = muat(blok, 32 + 88)
+    yen s_int64 == 0 utawa s_double == 0 utawa s_text == 0 utawa s_null == 0:
+        mbalekake lay_sqlite_galat_lib()
+    kanggo i ing 0 nganti dawa(isian) - 1:
+        iki asil_bind = 0
+        cocogake isian[i]:
+            Nul:
+                asil_bind = lay_i32(__asli_timbali_c(s_null, stmt, i + 1))
+            Kabeneran(b):
+                iki angka_b = 0
+                yen b:
+                    angka_b = 1
+                asil_bind = lay_i32(__asli_timbali_c(s_int64, stmt, i + 1, angka_b))
+            Utuh(n):
+                asil_bind = lay_i32(__asli_timbali_c(s_int64, stmt, i + 1, n))
+            Pecahan(x):
+                # Bit 2 ing topeng __asli_timbali_c_d: argumen
+                # katelu pecahan (pola gui cairo_rectangle).
+                asil_bind = lay_i32(__asli_timbali_c_d(4, s_double, stmt, i + 1, x))
+            Tulisan(t):
+                asil_bind = lay_i32(__asli_timbali_c(s_text, stmt, i + 1, __asli_tambah_bungkus(__asli_kata(t), 32), dawa(t), 0 - 1))
+            _:
+                mbalekake "isian SQL json dhaptar/objek ora bisa diiket menyang kolom"
+        yen asil_bind != 0:
+            mbalekake lay_sqlite_pesen(db, "ora bisa ngiket isian SQL")
+    mbalekake ""
+
+# Siapkan TEPAT SATU prentah tanpa ngiket isian (pola
+# __layanan_siapake native). Balene (stmt, galat, mlebu_cache);
+# stmt dirampungake mawa lay_sqlite_rampung_stmt (mlebu_cache
+# 0 tegese statement sauntara di-finalize). Sing nimbali
+# ngiket isian (teks utawa typed) sawise iki; galat iket
+# dirampungake nganggo lay_sqlite_rampung_stmt sing padha,
+# mula statement cache tetep resik (reset + clear_bindings).
+upomo lay_sqlite_siapake_dhasar(db: utuh, prentah: tulisan, cacah_isian: utuh, blok: utuh) -> (utuh, tulisan, utuh):
+    yen blok == 0:
+        mbalekake (0, lay_sqlite_galat_lib(), 0)
+    # Dalan cepet identitas (v0.31.0): obyek SQL sing padha
+    # wis tau kabukten sah kanggo db iki, mula pindai NUL,
+    # tandha awal, hash, lan banding isi diliwati. Cacah
+    # isian tetep dipriksa persis dalan hash ing ngisor.
+    iki mlebu_id = lay_stmt_identitas_jupuk(db, prentah)
+    yen mlebu_id != 0:
+        yen muat(mlebu_id, 32) == cacah_isian:
+            simpen(mlebu_id, 24, 1)
+            mbalekake (muat(mlebu_id, 16), "", mlebu_id)
+        lay_stmt_buwang_mlebu(mlebu_id)
+    yen lay_ana_nul(prentah):
+        mbalekake (0, "prentah SQL ora bener (ana byte NUL)", 0)
+    iki tandha_awal = lay_sql_tandha_awal(prentah)
+    yen tandha_awal != 0:
+        lay_db_tandha_tambah(db, tandha_awal)
+    # Dalan cepet: statement wis ana ing cache kanggo db+SQL iki.
+    iki mlebu_cache = lay_stmt_mlebu(db, prentah)
+    yen muat(mlebu_cache, 0) == db lan muat(mlebu_cache, 16) != 0 lan muat(mlebu_cache, 24) == 0 lan muat(mlebu_cache, 8) != 0 lan (muat(mlebu_cache, 8) == __asli_kata(prentah) utawa web_teks_mlebu(mlebu_cache, 8) == prentah):
+        yen muat(mlebu_cache, 32) != cacah_isian:
+            # Skema bisa wae owah wiwit statement di-cache;
+            # buwang lan prepare maneh supaya cacah isian lan
+            # pesen galate persis kaya prepare anyar.
+            lay_stmt_buwang_mlebu(mlebu_cache)
+        liyane:
+            lay_stmt_identitas_simpen(db, prentah, mlebu_cache, tandha_awal)
+            simpen(mlebu_cache, 24, 1)
+            mbalekake (muat(mlebu_cache, 16), "", mlebu_cache)
+    iki s_prepare = muat(blok, 32 + 120)
+    iki s_finalize = muat(blok, 32 + 112)
+    iki s_cacah = muat(blok, 32 + 128)
+    yen s_prepare == 0 utawa s_finalize == 0 utawa s_cacah == 0:
+        mbalekake (0, lay_sqlite_galat_lib(), 0)
+    iki sql_c = lay_cstr(prentah)
+    iki wadhah = lay_buf(16)
+    iki asil = lay_i32(__asli_timbali_c(s_prepare, db, sql_c, 0 - 1, wadhah, __asli_tambah_bungkus(wadhah, 8)))
+    iki stmt = muat(wadhah, 0)
+    iki buntut = muat(wadhah, 8)
+    lay_bebas_buf(wadhah, 16)
+    lay_bebas_cstr(sql_c, prentah)
+    yen asil != 0:
+        yen stmt != 0:
+            __asli_timbali_c(s_finalize, stmt)
+        mbalekake (0, lay_sqlite_pesen(db, "prentah SQL ditolak SQLite"), 0)
+    yen stmt == 0:
+        mbalekake (0, "prentah SQL kosong", 0)
+    iki sisa = lay_cstr_teks(buntut)
+    iki resik = bener
+    kanggo i ing 0 nganti dawa(sisa) - 1:
+        iki b = aksara(sisa, i)
+        yen b != 32 lan b != 9 lan b != 10 lan b != 13 lan b != 59:
+            resik = salah
+    yen ora resik:
+        __asli_timbali_c(s_finalize, stmt)
+        mbalekake (0, "mung siji prentah SQL saben panggilan; prentah keloro ditolak", 0)
+    iki butuh = lay_i32(__asli_timbali_c(s_cacah, stmt))
+    yen butuh < 0 utawa butuh != cacah_isian:
+        __asli_timbali_c(s_finalize, stmt)
+        mbalekake (0, "prentah SQL butuh " + wektu_angka_teks(butuh) + " isian (?), nanging diwenehi " + wektu_angka_teks(cacah_isian), 0)
+    # Simpen menyang cache yen panggone ora sibuk; mlebu lawas
+    # sing tabrakan di-finalize. Sibuk tegese statement sing
+    # padha lagi dienggo (nested), sing iki sauntara wae.
+    yen muat(mlebu_cache, 24) != 0:
+        mbalekake (stmt, "", 0)
+    yen muat(mlebu_cache, 16) != 0:
+        __asli_timbali_c(s_finalize, muat(mlebu_cache, 16))
+    yen muat(mlebu_cache, 8) == 0:
+        simpen(mlebu_cache, 8, __asli_incref(__asli_kata("")))
+    web_simpen_teks_mlebu(mlebu_cache, 8, prentah)
+    simpen(mlebu_cache, 0, db)
+    simpen(mlebu_cache, 16, stmt)
+    simpen(mlebu_cache, 32, butuh)
+    lay_stmt_generasi_anyar(mlebu_cache)
+    lay_stmt_identitas_simpen(db, prentah, mlebu_cache, tandha_awal)
+    simpen(mlebu_cache, 24, 1)
+    mbalekake (stmt, "", mlebu_cache)
+
+upomo lay_sqlite_siapake(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>, blok: utuh) -> (utuh, tulisan, utuh):
+    yen blok == 0:
+        mbalekake (0, lay_sqlite_galat_lib(), 0)
+    iki s_bind = muat(blok, 32 + 64)
+    yen s_bind == 0:
+        mbalekake (0, lay_sqlite_galat_lib(), 0)
+    iki (stmt, galat, mlebu_cache) = lay_sqlite_siapake_dhasar(db, prentah, dawa(isian), blok)
+    yen dawa(galat) > 0:
+        mbalekake (0, galat, 0)
+    iki galat_iket = lay_sqlite_iket(db, stmt, isian, s_bind)
+    yen dawa(galat_iket) > 0:
+        lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+        mbalekake (0, galat_iket, 0)
+    mbalekake (stmt, "", mlebu_cache)
+
+upomo lay_sqlite_siapake_typed(db: utuh, prentah: tulisan, isian: dhaptar<__Json>, blok: utuh) -> (utuh, tulisan, utuh):
+    iki galat_sah = lay_json_iket_sah(isian)
+    yen dawa(galat_sah) > 0:
+        mbalekake (0, galat_sah, 0)
+    iki (stmt, galat, mlebu_cache) = lay_sqlite_siapake_dhasar(db, prentah, dawa(isian), blok)
+    yen dawa(galat) > 0:
+        mbalekake (0, galat, 0)
+    iki galat_iket = lay_sqlite_iket_typed(db, stmt, isian, blok)
+    yen dawa(galat_iket) > 0:
+        lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+        mbalekake (0, galat_iket, 0)
+    mbalekake (stmt, "", mlebu_cache)
+
+# Lakokake siji prentah; balene (baris kena sqlite3_changes,
+# galat). Baris asil (RETURNING/SELECT) dikonsumsi lan
+# dibuwang kaya lakokake lawas; sing butuh barise nganggo
+# takon. typed milih iket json bertipe utawa teks lawas.
+upomo lay_sqlite_lakokake_mode(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>, isian_typed: dhaptar<__Json>, typed: bolean) -> (utuh, tulisan):
+    iki blok = lay_sqlite_simbol()
+    yen blok == 0:
+        mbalekake (0, lay_sqlite_galat_lib())
+    iki s_step = muat(blok, 32 + 8)
+    iki s_changes = muat(blok, 32 + 136)
+    yen s_step == 0 utawa s_changes == 0:
+        mbalekake (0, lay_sqlite_galat_lib())
+    iki nyoba = 0
+    nalika nyoba < 2:
+        nyoba = nyoba + 1
+        iki stmt = 0
+        iki galat = ""
+        iki mlebu_cache = 0
+        yen typed:
+            iki (stmt_t, galat_t, cache_t) = lay_sqlite_siapake_typed(db, prentah, isian_typed, blok)
+            stmt = stmt_t
+            galat = galat_t
+            mlebu_cache = cache_t
+        liyane:
+            iki (stmt_s, galat_s, cache_s) = lay_sqlite_siapake(db, prentah, isian, blok)
+            stmt = stmt_s
+            galat = galat_s
+            mlebu_cache = cache_s
+        yen dawa(galat) > 0:
+            mbalekake (0, galat)
+        iki ana_baris = salah
+        iki rampung = salah
+        nalika ora rampung:
+            iki asil = lay_i32(__asli_timbali_c(s_step, stmt))
+            yen asil == 101:
+                iki kena = lay_i32(__asli_timbali_c(s_changes, db))
+                lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                mbalekake (kena, "")
+            yen asil == 100:
+                ana_baris = bener
+            liyane:
+                # 17 = SQLITE_SCHEMA: skema owah wiwit statement
+                # di-cache; buwang lan prepare maneh sepisan,
+                # mung yen durung ana baris sing diolah.
+                yen asil == 17 lan mlebu_cache != 0 lan nyoba < 2 lan ora ana_baris:
+                    lay_stmt_buwang_mlebu(mlebu_cache)
+                    rampung = bener
+                liyane:
+                    iki pesen = lay_sqlite_pesen(db, "prentah SQL gagal")
+                    lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                    mbalekake (0, pesen)
+    mbalekake (0, "prentah SQL gagal")
+
+upomo lay_sqlite_lakokake_njero(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>) -> (utuh, tulisan):
+    iki kosong_typed: dhaptar<__Json> = []
+    mbalekake lay_sqlite_lakokake_mode(db, prentah, isian, kosong_typed, salah)
+
+upomo lay_sqlite_lakokake_typed_njero(db: utuh, prentah: tulisan, isian: dhaptar<__Json>) -> (utuh, tulisan):
+    iki kosong_teks: dhaptar<tulisan> = []
+    mbalekake lay_sqlite_lakokake_mode(db, prentah, kosong_teks, isian, bener)
+
+# Bukak mentah siji sambungan SQLite. Bali (db, galat).
+# WAL, foreign_keys, synchronous=NORMAL, busy_timeout 5 detik,
+# padha karo native. ":memory:" kanggo sauntara.
+upomo lay_sqlite_bukak_mentah(jalur: tulisan, pid: utuh) -> (utuh, tulisan):
+    yen dawa(jalur) == 0:
+        mbalekake (0, "jalur panyimpen kosong")
+    yen lay_ana_nul(jalur):
+        mbalekake (0, "jalur panyimpen ora bener (ana byte NUL)")
+    iki blok = lay_sqlite_simbol()
+    yen blok == 0:
+        mbalekake (0, lay_sqlite_galat_lib())
+    iki db_pool = lay_pool_jupuk(jalur, pid)
+    yen db_pool != 0:
+        mbalekake (db_pool, "")
+    iki s_open = muat(blok, 32 + 144)
+    iki s_close = muat(blok, 32 + 152)
+    iki s_busy = muat(blok, 32 + 160)
+    yen s_open == 0 utawa s_close == 0 utawa s_busy == 0:
+        mbalekake (0, lay_sqlite_galat_lib())
+    iki jalur_c = lay_cstr(jalur)
+    iki wadhah = lay_buf(8)
+    iki asil = lay_i32(__asli_timbali_c(s_open, jalur_c, wadhah))
+    iki db = muat(wadhah, 0)
+    lay_bebas_buf(wadhah, 8)
+    lay_bebas_cstr(jalur_c, jalur)
+    yen asil != 0 utawa db == 0:
+        iki pesen = lay_sqlite_pesen(db, "ora bisa mbukak panyimpen " + jalur)
+        yen db != 0:
+            __asli_timbali_c(s_close, db)
+        mbalekake (0, pesen)
+    __asli_timbali_c(s_busy, db, 5000)
+    yen jalur != ":memory:":
+        iki (asil_stat, _mode, _ukuran, _mtime, _ns, inode) = web_stat_utuh(jalur)
+        yen asil_stat == 0:
+            lay_db_simpen_inode(db, inode)
+    iki kosong: dhaptar<tulisan> = []
+    iki pragma = ["PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=ON", "PRAGMA synchronous=NORMAL"]
+    kanggo i ing 0 nganti 2:
+        iki (_nilai, galat) = lay_sqlite_lakokake_njero(db, pragma[i], kosong)
+        yen dawa(galat) > 0:
+            lay_db_lalekake_tandha(db)
+            lay_stmt_buwang_db(db, bener)
+            __asli_timbali_c(s_close, db)
+            mbalekake (0, galat)
+    mbalekake (db, "")
+
+# Bukak panyimpen lan daftarake pegangane. Bali (pegangan, galat).
+# Pegangan nyimpen pid lan jalur: sawise cabang worker sambungan
+# dibukak maneh dhewe ing anak (deleng lay_db_mlebu).
+upomo lay_bukak_panyimpen_njero(jalur: tulisan) -> (utuh, tulisan):
+    iki pid = pros_os_pid()
+    iki (db, galat) = lay_sqlite_bukak_mentah(jalur, pid)
+    yen dawa(galat) > 0:
+        mbalekake (0, galat)
+    # Petunjuk slot bebas (lay_cfg 968, v0.31.0): pindai
+    # diwiwiti saka slot sing pungkasan dibebasake/dijupuk
+    # banjur muter 256 slot. Mung petunjuk wiwit, saben slot
+    # tetep dipriksa kosong, mula petunjuk basi (tuladha
+    # warisan cabang) ora bisa ngrusak apa-apa; tanpa iki
+    # bukak mindai ngliwati kabeh pegangan sing lagi dicekel.
+    iki wiwit = lay_cfg(968)
+    yen wiwit < 0 utawa wiwit > 255:
+        wiwit = 0
+    kanggo langkah ing 0 nganti 255:
+        iki i = wiwit + langkah
+        yen i >= 256:
+            i = i - 256
+        iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 787432 + i * 32)
+        yen muat(mlebu, 0) <= 0:
+            simpen(mlebu, 0, db)
+            simpen(mlebu, 8, muat(mlebu, 8) + 1)
+            simpen(mlebu, 16, 0)
+            simpen(mlebu, 24, pid)
+            web_simpen_teks_mlebu(__asli_tambah_bungkus(lay_st(), 32 + 1660648 + i * 8), 0, jalur)
+            lay_atur_cfg(968, i + 1)
+            mbalekake ((i + 1) * 1048576 + muat(mlebu, 8), "")
+    lay_db_lalekake_tandha(db)
+    lay_stmt_buwang_db(db, bener)
+    iki blok = lay_sqlite_simbol()
+    yen blok != 0:
+        iki s_close = muat(blok, 32 + 152)
+        yen s_close != 0:
+            __asli_timbali_c(s_close, db)
+    mbalekake (0, "panyimpen kebak (256 sambungan SQLite wis mbukak)")
+
+upomo lay_bukak_panyimpen(jalur: tulisan, desk: utuh) -> utuh:
+    iki (pegangan, galat) = lay_bukak_panyimpen_njero(jalur)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(pegangan, desk)
+
+# Tutup panyimpen: sambungan ditutup, pegangan ora sah maneh.
+# Rerembugan sing isih mbukak kudu dirampungake/dibatalake
+# dhisik. Pegangan warisan cabang (pid beda) ora ditutup saka
+# proses iki amarga fd-ne duweke induke; ing anak pegangan iku
+# mbukak sambungane dhewe nalika dienggo (lay_db_mlebu).
+upomo lay_tutup_panyimpen_njero(db: utuh) -> tulisan:
+    iki mlebu = lay_db_mlebu_mentah(db)
+    yen mlebu == 0:
+        mbalekake "tandha panyimpen ora ana (wis ditutup?)"
+    iki pid = pros_os_pid()
+    yen muat(mlebu, 24) != pid:
+        mbalekake "panyimpen iki dibukak proses induk sadurunge cabang; ora bisa ditutup saka worker iki"
+    yen muat(mlebu, 16) != 0:
+        mbalekake "rerembugan panyimpen isih mbukak; rampungake utawa batalana dhisik"
+    iki jalur = web_teks_mlebu(lay_db_jalur_mlebu(db), 0)
+    yen lay_pool_simpen(jalur, muat(mlebu, 0), pid):
+        simpen(mlebu, 0, 0 - 1)
+        simpen(mlebu, 16, 0)
+        simpen(mlebu, 24, 0)
+        lay_atur_cfg(968, db / 1048576 - 1)
+        web_simpen_teks_mlebu(lay_db_jalur_mlebu(db), 0, "")
+        mbalekake ""
+    iki blok = lay_sqlite_simbol()
+    yen blok == 0:
+        mbalekake lay_sqlite_galat_lib()
+    iki s_close = muat(blok, 32 + 152)
+    yen s_close == 0:
+        mbalekake lay_sqlite_galat_lib()
+    lay_db_lalekake_tandha(muat(mlebu, 0))
+    lay_stmt_buwang_db(muat(mlebu, 0), bener)
+    iki asil = lay_i32(__asli_timbali_c(s_close, muat(mlebu, 0)))
+    yen asil != 0:
+        mbalekake lay_sqlite_pesen(muat(mlebu, 0), "ora bisa nutup panyimpen")
+    simpen(mlebu, 0, 0 - 1)
+    simpen(mlebu, 16, 0)
+    simpen(mlebu, 24, 0)
+    lay_atur_cfg(968, db / 1048576 - 1)
+    web_simpen_teks_mlebu(lay_db_jalur_mlebu(db), 0, "")
+    mbalekake ""
+
+upomo lay_tutup_panyimpen(db: utuh, desk: utuh) -> utuh:
+    iki galat = lay_tutup_panyimpen_njero(db)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(1, desk)
+
+upomo lay_lakokake(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu(db)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha panyimpen ora ana", desk)
+    iki (nilai, galat) = lay_sqlite_lakokake_njero(muat(mlebu, 0), prentah, isian)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(nilai, desk)
+
+# Takon berparameter: baris-baris teks. NULL dadi teks kosong,
+# angka/blob dadi teks SQLite-ne (blob lossy). Luwih saka
+# 100.000 baris iku galat cetha; nganggo LIMIT.
+upomo lay_takon_panyimpen(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu(db)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha panyimpen ora ana", desk)
+    iki (galat, baris_kabeh) = lay_sqlite_takon_njero(muat(mlebu, 0), prentah, isian)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(baris_kabeh)))
+
+# Takon bertipe ing pegangan panyimpen sing wis mbukak
+# (kanggo rerembugan lan sing wis nyekel pegangan, tuladhane
+# framework): isian json diiket bertipe, kolom bali json
+# bertipe, NULL dadi nul. Wates 100000 baris padha takon lawas.
+# Varian mlebu sing wis kabukten pid-e ing operasi iki
+# (v0.31.0): dalan jalur ing ngisor lagi wae mbukak pegangan
+# ing proses iki, mula priksa pid kaping pindho ing
+# lay_db_mlebu mung mbayar syscall getpid maneh. Sing nimbali
+# kudu njamin mlebu saka pegangan sing lagi wae digawe ing
+# panggilan sing padha, dudu pegangan saka pangguna.
+upomo lay_takon_typed_mlebu(mlebu: utuh, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    iki (galat, baris_kabeh) = lay_sqlite_takon_typed_njero(muat(mlebu, 0), prentah, isian)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(baris_kabeh)))
+
+upomo lay_takon_panyimpen_typed_ing(db: utuh, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu(db)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha panyimpen ora ana", desk)
+    mbalekake lay_takon_typed_mlebu(mlebu, prentah, isian, desk)
+
+# Lakokake bertipe ing pegangan: balene baris kena
+# (sqlite3_changes) kanggo INSERT/UPDATE/DELETE tanpa
+# RETURNING; RETURNING diwaca nganggo takon typed.
+upomo lay_lakokake_typed_mlebu(mlebu: utuh, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    iki (nilai, galat) = lay_sqlite_lakokake_typed_njero(muat(mlebu, 0), prentah, isian)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(nilai, desk)
+
+upomo lay_lakokake_panyimpen_typed_ing(db: utuh, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu(db)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha panyimpen ora ana", desk)
+    mbalekake lay_lakokake_typed_mlebu(mlebu, prentah, isian, desk)
+
+# Takon bertipe langsung saka jalur berkas: sambungan dijupuk
+# saka pool saben jalur (pragma WAL/foreign_keys/busy timeout
+# padha bukak_panyimpen) lan dibalekake menyang pool sawise
+# rampung, mula murah kanggo siji prentah saben panggilan lan
+# bisa tanpa nyekel pegangan. Rerembugan ora bisa nyebrang
+# panggilan iki (saben panggilan sambungan dhewe saka pool);
+# sing butuh rerembugan nganggo bukak_panyimpen +
+# takon_panyimpen_typed_ing. ":memory:" saben panggilan
+# basis data kosong anyar, ora nyimpen antar panggilan.
+upomo lay_takon_panyimpen_typed(jalur: tulisan, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    # Isian dipriksa sepisan ing lay_sqlite_siapake_typed;
+    # priksa kaping pindho ing kene dibuwang v0.31.0 (pesen
+    # galat padha, mung sawise checkout pool).
+    iki (pegangan, galat) = lay_bukak_panyimpen_njero(jalur)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    iki asil = lay_takon_typed_mlebu(lay_db_mlebu_mentah(pegangan), prentah, isian, desk)
+    iki _galat_tutup = lay_tutup_panyimpen_njero(pegangan)
+    mbalekake asil
+
+upomo lay_lakokake_panyimpen_typed(jalur: tulisan, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    iki (pegangan, galat) = lay_bukak_panyimpen_njero(jalur)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    iki asil = lay_lakokake_typed_mlebu(lay_db_mlebu_mentah(pegangan), prentah, isian, desk)
+    iki _galat_tutup = lay_tutup_panyimpen_njero(pegangan)
+    mbalekake asil
+
+# Takon njero kanggo penyimpanan bersama: (galat, baris-baris
+# teks; NULL dadi ""). Wates 100000 baris padha API publik.
+# Takon njero: (galat, baris teks, baris json). typed milih
+# sing diisi: salah = baris teks (NULL dadi "", pola lawas
+# kanggo penyimpanan bersama), bener = baris json bertipe
+# (NULL dadi nul, INTEGER utuh, FLOAT pecahan, TEXT/BLOB
+# tulisan lossy). Wates 100000 baris padha API publik.
+# FLOAT tanpa wates ing kolom (tuladha 9e999) iku galat
+# cetha, amarga json ora bisa ngemot tanpa wates.
+# Sel teks SQLite dadi tulisan lossy siji pindai (v0.32.0):
+# bita dipindai ing panggonane (SWAR 8 bita) sadurunge
+# disalin, dudu salin dhisik banjur web_lossy mindai salinan
+# iku maneh saben sel. Keputusan persis web_lossy lawas:
+# ASCII murni utawa UTF-8 sah bali apa anane (siji salinan
+# tulisan_saka_rodata), bita ora sah liwat tulisan_lossy.
+# Sing nimbali njamin jarum != 0 lan dawa_bita > 0.
+upomo lay_sqlite_sel_teks(jarum: utuh, dawa_bita: utuh) -> tulisan:
+    iki ana_dhuwur = salah
+    iki i = 0
+    nalika i + 8 <= dawa_bita lan ora ana_dhuwur:
+        yen __asli_lan(muat(jarum, i), -9187201950435737472) != 0:
+            ana_dhuwur = bener
+        i = i + 8
+    nalika i < dawa_bita lan ora ana_dhuwur:
+        yen __asli_muat_bita(jarum, i) >= 128:
+            ana_dhuwur = bener
+        i = i + 1
+    yen ora ana_dhuwur utawa utf8_sah(jarum, dawa_bita):
+        mbalekake tulisan_saka_rodata(jarum, dawa_bita)
+    mbalekake tulisan_lossy(jarum, dawa_bita)
+
+upomo lay_sqlite_takon_mode(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>, isian_typed: dhaptar<__Json>, typed: bolean) -> (tulisan, dhaptar<dhaptar<tulisan>>, dhaptar<dhaptar<__Json>>):
+    iki kosong_teks: dhaptar<dhaptar<tulisan>> = []
+    iki kosong_json: dhaptar<dhaptar<__Json>> = []
+    iki blok = lay_sqlite_simbol()
+    yen blok == 0:
+        mbalekake (lay_sqlite_galat_lib(), kosong_teks, kosong_json)
+    iki s_step = muat(blok, 32 + 8)
+    iki s_cacah_kolom = muat(blok, 32 + 16)
+    iki s_teks = muat(blok, 32 + 24)
+    iki s_bita = muat(blok, 32 + 32)
+    iki s_jinis = muat(blok, 32 + 40)
+    iki s_int64 = muat(blok, 32 + 48)
+    iki s_double = muat(blok, 32 + 56)
+    yen s_step == 0 utawa s_cacah_kolom == 0 utawa s_teks == 0 utawa s_bita == 0 utawa (typed lan (s_jinis == 0 utawa s_int64 == 0 utawa s_double == 0)):
+        mbalekake (lay_sqlite_galat_lib(), kosong_teks, kosong_json)
+    iki nyoba = 0
+    nalika nyoba < 2:
+        nyoba = nyoba + 1
+        iki stmt = 0
+        iki galat = ""
+        iki mlebu_cache = 0
+        yen typed:
+            iki (stmt_t, galat_t, cache_t) = lay_sqlite_siapake_typed(db, prentah, isian_typed, blok)
+            stmt = stmt_t
+            galat = galat_t
+            mlebu_cache = cache_t
+        liyane:
+            iki (stmt_s, galat_s, cache_s) = lay_sqlite_siapake(db, prentah, isian, blok)
+            stmt = stmt_s
+            galat = galat_s
+            mlebu_cache = cache_s
+        yen dawa(galat) > 0:
+            mbalekake (galat, kosong_teks, kosong_json)
+        # Cacah kolom diwaca sepisan sawise step kapisan
+        # (v0.31.0), dudu saben baris lan dudu sadurunge step:
+        # sadurunge step statement cache isih nyekel skema
+        # lawas yen skema owah wiwit prepare (tuladha ALTER
+        # TABLE ADD COLUMN banjur SELECT * sing padha).
+        iki cacah = 0 - 1
+        iki baris_teks: dhaptar<dhaptar<tulisan>> = []
+        iki baris_json: dhaptar<dhaptar<__Json>> = []
+        iki rampung = salah
+        nalika ora rampung:
+            iki asil = lay_i32(__asli_timbali_c(s_step, stmt))
+            yen asil == 101:
+                lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                mbalekake ("", baris_teks, baris_json)
+            yen asil != 100:
+                yen asil == 17 lan mlebu_cache != 0 lan nyoba < 2 lan dawa(baris_teks) == 0 lan dawa(baris_json) == 0:
+                    lay_stmt_buwang_mlebu(mlebu_cache)
+                    rampung = bener
+                liyane:
+                    iki pesen = lay_sqlite_pesen(db, "takon SQL gagal")
+                    lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                    mbalekake (pesen, kosong_teks, kosong_json)
+            liyane:
+                yen dawa(baris_teks) >= 100000 utawa dawa(baris_json) >= 100000:
+                    lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                    mbalekake ("asil takon luwih saka 100000 baris; nganggo LIMIT", kosong_teks, kosong_json)
+                yen cacah < 0:
+                    cacah = lay_i32(__asli_timbali_c(s_cacah_kolom, stmt))
+                    yen cacah < 0:
+                        cacah = 0
+                yen typed:
+                    iki baris: dhaptar<__Json> = []
+                    kanggo kolom ing 0 nganti cacah - 1:
+                        # column_type kudu diwaca sadurunge
+                        # column_text/int64/double ngowahi
+                        # jinise sel.
+                        iki jinis_sel = lay_i32(__asli_timbali_c(s_jinis, stmt, kolom))
+                        yen jinis_sel == 5:
+                            tambah(baris, __Json.Nul)
+                        liyane:
+                            yen jinis_sel == 1:
+                                tambah(baris, __Json.Utuh(__asli_timbali_c(s_int64, stmt, kolom)))
+                            liyane:
+                                yen jinis_sel == 2:
+                                    iki x = __asli_timbali_c_d_balik(0, s_double, stmt, kolom)
+                                    yen ora lay_pecahan_wates(x):
+                                        lay_sqlite_rampung_stmt(stmt, mlebu_cache, blok)
+                                        mbalekake ("kolom pecahan SQLite NaN utawa tanpa wates ora bisa dadi json", kosong_teks, kosong_json)
+                                    tambah(baris, __Json.Pecahan(x))
+                                liyane:
+                                    iki jarum_t = __asli_timbali_c(s_teks, stmt, kolom)
+                                    yen jarum_t == 0:
+                                        tambah(baris, __Json.Tulisan(""))
+                                    liyane:
+                                        iki dawa_bita_t = lay_i32(__asli_timbali_c(s_bita, stmt, kolom))
+                                        yen dawa_bita_t <= 0:
+                                            tambah(baris, __Json.Tulisan(""))
+                                        liyane:
+                                            tambah(baris, __Json.Tulisan(lay_sqlite_sel_teks(jarum_t, dawa_bita_t)))
+                    tambah(baris_json, baris)
+                liyane:
+                    iki baris2: dhaptar<tulisan> = []
+                    kanggo kolom2 ing 0 nganti cacah - 1:
+                        # column_text bali NULL kanggo SQL NULL lan
+                        # teks kanggo jinis liya (angka/blob lossy),
+                        # mula column_type saben sel ora perlu.
+                        iki jarum = __asli_timbali_c(s_teks, stmt, kolom2)
+                        yen jarum == 0:
+                            tambah(baris2, "")
+                        liyane:
+                            iki dawa_bita = lay_i32(__asli_timbali_c(s_bita, stmt, kolom2))
+                            yen dawa_bita <= 0:
+                                tambah(baris2, "")
+                            liyane:
+                                tambah(baris2, lay_sqlite_sel_teks(jarum, dawa_bita))
+                    tambah(baris_teks, baris2)
+    mbalekake ("takon SQL gagal", kosong_teks, kosong_json)
+
+upomo lay_sqlite_takon_njero(db: utuh, prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>):
+    iki kosong_typed: dhaptar<__Json> = []
+    iki (galat, baris_teks, _baris_json) = lay_sqlite_takon_mode(db, prentah, isian, kosong_typed, salah)
+    mbalekake (galat, baris_teks)
+
+upomo lay_sqlite_takon_typed_njero(db: utuh, prentah: tulisan, isian: dhaptar<__Json>) -> (tulisan, dhaptar<dhaptar<__Json>>):
+    iki kosong_teks: dhaptar<tulisan> = []
+    iki (galat, _baris_teks, baris_json) = lay_sqlite_takon_mode(db, prentah, kosong_teks, isian, bener)
+    mbalekake (galat, baris_json)
+
+upomo lay_rerembugan_sqlite(db: utuh, prentah: tulisan, desk: utuh) -> utuh:
+    iki mlebu = lay_db_mlebu(db)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha panyimpen ora ana", desk)
+    iki kosong: dhaptar<tulisan> = []
+    iki (_nilai, galat) = lay_sqlite_lakokake_njero(muat(mlebu, 0), prentah, kosong)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    yen prentah == "BEGIN IMMEDIATE":
+        simpen(mlebu, 16, 1)
+    liyane:
+        simpen(mlebu, 16, 0)
+    mbalekake lay_kasil_utuh(0, desk)
+
+# BEGIN IMMEDIATE / COMMIT / ROLLBACK. Mbukak rerembugan keloro
+# utawa nutup sing ora ana iku galat SQLite sing diterusake.
+upomo lay_wiwit_rerembugan(db: utuh, desk: utuh) -> utuh:
+    mbalekake lay_rerembugan_sqlite(db, "BEGIN IMMEDIATE", desk)
+
+upomo lay_rampungake_rerembugan(db: utuh, desk: utuh) -> utuh:
+    mbalekake lay_rerembugan_sqlite(db, "COMMIT", desk)
+
+upomo lay_batalake_rerembugan(db: utuh, desk: utuh) -> utuh:
+    mbalekake lay_rerembugan_sqlite(db, "ROLLBACK", desk)
+
+# ===== Sandi Argon2id =====
+
+upomo lay_argon2_lib() -> utuh:
+    yen lay_windows():
+        mbalekake 0
+    mbalekake lay_bukak_lib(104, "libargon2.so.1", "")
+
+upomo lay_argon2_galat_lib() -> tulisan:
+    yen lay_windows():
+        mbalekake "Argon2id butuh libargon2 (Linux) lan durung kasedhiya ing backend asli Windows; ora diganti algoritma liya"
+    mbalekake "ora bisa momot libargon2.so.1; pasangen runtime-ne, tuladhane sudo apt install libargon2-1"
+
+upomo lay_sandi_digawe(sandi: tulisan, desk: utuh) -> utuh:
+    yen dawa(sandi) == 0 utawa dawa(sandi) > 1024:
+        mbalekake lay_galat("sandi kudu 1..1024 byte", desk)
+    iki lib = lay_argon2_lib()
+    yen lib == 0:
+        mbalekake lay_galat(lay_argon2_galat_lib(), desk)
+    iki simbol = lay_simbol(lib, "argon2id_hash_encoded")
+    yen simbol == 0:
+        mbalekake lay_galat(lay_argon2_galat_lib(), desk)
+    iki uyah = lay_acak_mentah(16)
+    yen dawa(uyah) != 16:
+        mbalekake lay_galat("acak aman OpenSSL gagal", desk)
+    iki metu = lay_buf(256)
+    iki asil = lay_i32(__asli_timbali_c(simbol, 2, 19456, 1, lay_bita_ptr(sandi), dawa(sandi), lay_bita_ptr(uyah), 16, 32, metu, 256))
+    iki cithakan = lay_cstr_teks(metu)
+    lay_bebas_buf(metu, 256)
+    yen asil != 0:
+        mbalekake lay_galat("Argon2id gagal (kode " + wektu_angka_teks(asil) + ")", desk)
+    yen web_wiwitan(cithakan, "$argon2id$"):
+        mbalekake lay_kasil_teks(cithakan, desk)
+    mbalekake lay_galat("Argon2id ngasilake cithakan sing ora dikenal", desk)
+
+# Bener mung yen sandi cocog karo cithakan Argon2id. Cithakan
+# rusak, dudu Argon2id, sandi kegedhen, utawa Windows (ora ana
+# libargon2) kabeh salah, ora tau panic.
+upomo lay_sandi_cocog(sandi: tulisan, cithakan: tulisan) -> bolean:
+    yen dawa(sandi) == 0 utawa dawa(sandi) > 1024 utawa ora web_wiwitan(cithakan, "$argon2id$"):
+        mbalekake salah
+    yen lay_ana_nul(cithakan):
+        mbalekake salah
+    iki lib = lay_argon2_lib()
+    yen lib == 0:
+        mbalekake salah
+    iki simbol = lay_simbol(lib, "argon2id_verify")
+    yen simbol == 0:
+        mbalekake salah
+    iki cithakan_c = lay_cstr(cithakan)
+    iki asil = lay_i32(__asli_timbali_c(simbol, cithakan_c, lay_bita_ptr(sandi), dawa(sandi)))
+    lay_bebas_cstr(cithakan_c, cithakan)
+    mbalekake asil == 0
+
+upomo lay_kripto_kunci_saka_sandi(sandi: tulisan, uyah: tulisan, desk: utuh) -> utuh:
+    yen dawa(sandi) == 0 utawa dawa(sandi) > 1024:
+        mbalekake lay_galat("sandi kudu 1..1024 byte", desk)
+    iki (sah, uyah_bita) = lay_saka_base64url(uyah)
+    yen ora sah:
+        mbalekake lay_galat("base64url rusak", desk)
+    yen dawa(uyah_bita) < 16 utawa dawa(uyah_bita) > 64:
+        mbalekake lay_galat("uyah kudu 16..64 bita base64url (gawe nganggo acak_bita(16))", desk)
+    iki lib = lay_argon2_lib()
+    yen lib == 0:
+        mbalekake lay_galat(lay_argon2_galat_lib(), desk)
+    iki simbol = lay_simbol(lib, "argon2id_hash_raw")
+    yen simbol == 0:
+        mbalekake lay_galat(lay_argon2_galat_lib(), desk)
+    iki metu = lay_buf(32)
+    iki asil = lay_i32(__asli_timbali_c(simbol, 2, 19456, 1, lay_bita_ptr(sandi), dawa(sandi), lay_bita_ptr(uyah_bita), dawa(uyah_bita), metu, 32))
+    iki kunci = lay_teks_buf(metu, 0, 32)
+    lay_bebas_buf(metu, 32)
+    yen asil != 0:
+        mbalekake lay_galat("Argon2id gagal (kode " + wektu_angka_teks(asil) + ")", desk)
+    mbalekake lay_kasil_teks(lay_base64url(kunci), desk)
+
+# ===== PostgreSQL: rahasia lan pesen resik =====
+
+# Nilai sawise tandha ing tulisan tembung-kunci libpq: sing
+# dikutip '...' (\\ lan \' ing njerone) utawa nganti spasi.
+# Balene (wiwit_nilai, pungkasan_nilai) ing bita.
+upomo lay_pg_nilai_sawise(teks: tulisan, wiwit: utuh) -> (utuh, utuh):
+    iki i = wiwit
+    nalika i < dawa(teks) lan (aksara(teks, i) == 32 utawa aksara(teks, i) == 9):
+        i = i + 1
+    yen i < dawa(teks) lan aksara(teks, i) == 39:
+        iki j = i + 1
+        nalika j < dawa(teks):
+            yen aksara(teks, j) == 92:
+                j = j + 2
+            liyane:
+                yen aksara(teks, j) == 39:
+                    yen j + 1 > dawa(teks):
+                        mbalekake (i, dawa(teks))
+                    mbalekake (i, j + 1)
+                j = j + 1
+        mbalekake (i, dawa(teks))
+    iki j = i
+    nalika j < dawa(teks) lan aksara(teks, j) != 32 lan aksara(teks, j) != 9 lan aksara(teks, j) != 10 lan aksara(teks, j) != 13:
+        j = j + 1
+    mbalekake (i, j)
+
+upomo lay_pg_bukak_persen(teks: tulisan) -> tulisan:
+    iki metu = ""
+    iki i = 0
+    nalika i < dawa(teks):
+        yen aksara(teks, i) == 37 lan i + 2 < dawa(teks):
+            iki dhuwur = web_hex_nilai(aksara(teks, i + 1))
+            iki cendhek = web_hex_nilai(aksara(teks, i + 2))
+            yen dhuwur >= 0 lan cendhek >= 0:
+                metu = metu + tulisan_saka_bita([dhuwur * 16 + cendhek])
+                i = i + 3
+            liyane:
+                metu = metu + tulisan_saka_bita([aksara(teks, i)])
+                i = i + 1
+        liyane:
+            metu = metu + tulisan_saka_bita([aksara(teks, i)])
+            i = i + 1
+    mbalekake web_lossy(metu)
+
+# Sandi sing bisa dijupuk saka DSN, mung kanggo dibusak saka
+# pesen galat: bageyan sandi URI (mentah lan sing wis dibukak
+# persen-e) lan nilai password= tembung kunci.
+upomo lay_pg_rahasia(dsn: tulisan) -> dhaptar<tulisan>:
+    iki metu: dhaptar<tulisan> = []
+    iki wiwit = web_golek(dsn, "://", 0)
+    yen wiwit >= 0:
+        iki sisa = web_potong(dsn, wiwit + 3, dawa(dsn))
+        iki pungkasan = dawa(sisa)
+        kanggo i ing 0 nganti dawa(sisa) - 1:
+            yen pungkasan == dawa(sisa) lan (aksara(sisa, i) == 47 utawa aksara(sisa, i) == 63):
+                pungkasan = i
+        iki sirah = web_potong(sisa, 0, pungkasan)
+        iki at = 0 - 1
+        kanggo i ing 0 nganti dawa(sirah) - 1:
+            yen aksara(sirah, i) == 64:
+                at = i
+        yen at >= 0:
+            iki titik = web_golek(web_potong(sirah, 0, at), ":", 0)
+            yen titik >= 0:
+                iki sandi = web_potong(sirah, titik + 1, at)
+                yen dawa(sandi) > 0:
+                    tambah(metu, sandi)
+                    iki dibukak = lay_pg_bukak_persen(sandi)
+                    yen dibukak != sandi lan dawa(dibukak) > 0:
+                        tambah(metu, dibukak)
+    iki cilik = web_cilik(dsn)
+    iki saka = 0
+    nalika saka < dawa(dsn):
+        iki ketemu = web_golek(cilik, "password=", saka)
+        yen ketemu < 0:
+            mbalekake metu
+        iki (a, b) = lay_pg_nilai_sawise(dsn, ketemu + 9)
+        iki nilai = web_potong(dsn, a, b)
+        nalika dawa(nilai) > 0 lan aksara(nilai, 0) == 39:
+            nilai = web_potong(nilai, 1, dawa(nilai))
+        nalika dawa(nilai) > 0 lan aksara(nilai, dawa(nilai) - 1) == 39:
+            nilai = web_potong(nilai, 0, dawa(nilai) - 1)
+        yen dawa(nilai) > 0:
+            tambah(metu, nilai)
+        saka = b
+        yen saka < ketemu + 1:
+            saka = ketemu + 1
+    mbalekake metu
+
+# Resiki pesen libpq/server sadurunge metu saka runtime: DSN lan
+# sandine, URI postgres:// apa wae, lan nilai password= apa wae.
+upomo lay_pg_resiki_pesen(pesen: tulisan, dsn: tulisan) -> tulisan:
+    iki metu = lay_trim_spasi(pesen)
+    yen dawa(dsn) > 0:
+        metu = lay_ganti_rahasia(metu, dsn)
+    iki rahasia = lay_pg_rahasia(dsn)
+    kanggo i ing 0 nganti dawa(rahasia) - 1:
+        metu = lay_ganti_rahasia(metu, rahasia[i])
+    nalika bener:
+        iki wiwit1 = web_golek(metu, "postgresql://", 0)
+        iki wiwit2 = web_golek(metu, "postgres://", 0)
+        iki wiwit = wiwit1
+        yen wiwit < 0 utawa (wiwit2 >= 0 lan wiwit2 < wiwit):
+            wiwit = wiwit2
+        yen wiwit < 0:
+            wiwit = 0 - 1
+            # metu saka putaran URI
+            iki rampung_uri = bener
+            yen rampung_uri:
+                # ora ana URI maneh; lanjut menyang password=
+                iki saka_password = 0
+                nalika saka_password < dawa(metu):
+                    iki cilik = web_cilik(metu)
+                    iki ketemu = web_golek(cilik, "password=", saka_password)
+                    yen ketemu < 0:
+                        saka_password = dawa(metu)
+                    liyane:
+                        iki (a, b) = lay_pg_nilai_sawise(metu, ketemu + 9)
+                        yen b > a:
+                            metu = web_potong(metu, 0, a) + "***" + web_potong(metu, b, dawa(metu))
+                            saka_password = a + 3
+                        liyane:
+                            saka_password = ketemu + 1
+                yen dawa(metu) == 0:
+                    mbalekake "galat PostgreSQL tanpa katerangan"
+                mbalekake metu
+        iki pungkasan = dawa(metu)
+        iki i = wiwit
+        nalika i < dawa(metu) lan pungkasan == dawa(metu):
+            iki b = aksara(metu, i)
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13 utawa b == 39 utawa b == 34:
+                pungkasan = i
+            i = i + 1
+        metu = web_potong(metu, 0, wiwit) + "***" + web_potong(metu, pungkasan, dawa(metu))
+    mbalekake metu
+
+# ===== PostgreSQL: pustaka lan sambungan mentah =====
+
+upomo lay_pg_env(jeneng: tulisan) -> tulisan:
+    iki (ana, nilai, sah) = pros_os_sakubeng_nilai(jeneng)
+    yen ana lan sah:
+        mbalekake nilai
+    mbalekake ""
+
+# JOWO_LIBPQ (yen ora ana WOJO_LIBPQ) iku dalan libpq persis;
+# yen disetel nanging gagal dimuat, galat cetha tanpa fallback.
+upomo lay_pg_dalan_lib() -> tulisan:
+    iki saka_env = lay_pg_env("JOWO_LIBPQ")
+    yen dawa(lay_trim_spasi(saka_env)) == 0:
+        saka_env = lay_pg_env("WOJO_LIBPQ")
+    yen dawa(lay_trim_spasi(saka_env)) == 0:
+        mbalekake "libpq.so.5"
+    mbalekake saka_env
+
+upomo lay_pg_lib() -> utuh:
+    yen lay_windows():
+        mbalekake 0
+    mbalekake lay_bukak_lib(112, lay_pg_dalan_lib(), "")
+
+upomo lay_pg_galat_lib() -> tulisan:
+    yen lay_windows():
+        mbalekake "PostgreSQL durung kasedhiya ing backend asli Windows (libpq.dll ora ana); nganggo PostgreSQL ing Linux utawa SQLite"
+    mbalekake "ora bisa momot libpq saka " + lay_pg_dalan_lib() + "; pasangen runtime-ne, tuladhane sudo apt install libpq5"
+
+# Alamat mung saka sakubeng, urutan persis native.
+upomo lay_pg_dsn() -> tulisan:
+    iki jeneng = ["JOWO_DATABASE_URL", "WOJO_DATABASE_URL", "DATABASE_URL"]
+    kanggo i ing 0 nganti 2:
+        iki nilai = lay_pg_env(jeneng[i])
+        yen dawa(lay_trim_spasi(nilai)) > 0:
+            mbalekake nilai
+    mbalekake ""
+
+# Nyambung nganggo PQconnectStart+PQconnectPoll supaya wates
+# sambung (ms) tenan dipatuhi; wates 0 = tanpa wates tambahan
+# (connect_timeout DSN/libpq tetep mlaku). Ora ngowahi DSN.
+upomo lay_pg_nyambung(dsn: tulisan, wates_ms: utuh) -> (utuh, tulisan):
+    iki lib = lay_pg_lib()
+    yen lib == 0:
+        mbalekake (0, lay_pg_galat_lib())
+    yen lay_ana_nul(dsn):
+        mbalekake (0, "alamat PostgreSQL ing sakubeng ora bener (ana byte NUL)")
+    iki s_start = lay_simbol(lib, "PQconnectStart")
+    iki s_poll = lay_simbol(lib, "PQconnectPoll")
+    iki s_status = lay_simbol(lib, "PQstatus")
+    iki s_finish = lay_simbol(lib, "PQfinish")
+    iki s_galat = lay_simbol(lib, "PQerrorMessage")
+    iki s_soket = lay_simbol(lib, "PQsocket")
+    yen s_start == 0 utawa s_poll == 0 utawa s_status == 0 utawa s_finish == 0 utawa s_galat == 0 utawa s_soket == 0:
+        mbalekake (0, lay_pg_galat_lib())
+    iki dsn_c = lay_cstr(dsn)
+    iki conn = __asli_timbali_c(s_start, dsn_c)
+    lay_bebas_cstr(dsn_c, dsn)
+    yen conn == 0:
+        mbalekake (0, "libpq ora bisa nggawe sambungan (memori entek)")
+    iki tenggat = 0
+    yen wates_ms > 0:
+        tenggat = pros_os_saiki_ms() + wates_ms
+    iki rampung = salah
+    iki gagal = salah
+    nalika ora rampung:
+        # PGRES_POLLING_FAILED 0, READING 1, WRITING 2, OK 3.
+        iki kahanan = lay_i32(__asli_timbali_c(s_poll, conn))
+        yen kahanan == 3:
+            rampung = bener
+        liyane:
+            yen kahanan == 0:
+                gagal = bener
+                rampung = bener
+            liyane:
+                iki fd = lay_i32(__asli_timbali_c(s_soket, conn))
+                iki sisa = 1000
+                yen wates_ms > 0:
+                    sisa = tenggat - pros_os_saiki_ms()
+                    yen sisa <= 0:
+                        __asli_timbali_c(s_finish, conn)
+                        mbalekake (0, "ora bisa nyambung PostgreSQL: wates sambung " + wektu_angka_teks(wates_ms) + " ms kliwat")
+                yen fd >= 0:
+                    iki arep_nulis = 0
+                    yen kahanan == 2:
+                        arep_nulis = 1
+                    iki _tandha = web_os_poll([fd], [arep_nulis], sisa)
+                liyane:
+                    turu(0.01)
+    yen gagal utawa lay_i32(__asli_timbali_c(s_status, conn)) != 0:
+        iki sebab = lay_cstr_teks(__asli_timbali_c(s_galat, conn))
+        __asli_timbali_c(s_finish, conn)
+        mbalekake (0, "ora bisa nyambung PostgreSQL: " + lay_pg_resiki_pesen(sebab, dsn))
+    # NOTICE server (tuladha CREATE TABLE IF NOT EXISTS) ora
+    # oleh bocor menyang stderr aplikasi.
+    iki s_exec = lay_simbol(lib, "PQexec")
+    iki s_clear = lay_simbol(lib, "PQclear")
+    yen s_exec != 0 lan s_clear != 0:
+        iki prentah_c = lay_cstr("SET client_min_messages TO WARNING")
+        iki asil_set = __asli_timbali_c(s_exec, conn, prentah_c)
+        lay_bebas_cstr(prentah_c, "SET client_min_messages TO WARNING")
+        yen asil_set != 0:
+            __asli_timbali_c(s_clear, asil_set)
+    mbalekake (conn, "")
+
+upomo lay_pg_pateni(conn: utuh) -> kosong:
+    yen conn == 0:
+        mbalekake
+    lay_pg_siyap_lalekake_conn(conn)
+    iki lib = lay_pg_lib()
+    yen lib != 0:
+        iki s_finish = lay_simbol(lib, "PQfinish")
+        yen s_finish != 0:
+            __asli_timbali_c(s_finish, conn)
+
+# ===== PostgreSQL: kodeke asil =====
+
+upomo lay_pg_kodeke(nilai: tulisan) -> tulisan:
+    mbalekake wektu_angka_teks(dawa(nilai)) + ":" + nilai
+
+# Nilai kaping-indeks ing gabungan "dawa:nilai".
+upomo lay_pg_urai_ke(teks: tulisan, indeks: utuh) -> tulisan:
+    iki pos = 0
+    iki saiki = 0
+    nalika pos < dawa(teks):
+        iki dawa_nilai = 0
+        nalika pos < dawa(teks) lan aksara(teks, pos) >= 48 lan aksara(teks, pos) <= 57:
+            dawa_nilai = dawa_nilai * 10 + aksara(teks, pos) - 48
+            pos = pos + 1
+        yen pos >= dawa(teks) utawa aksara(teks, pos) != 58:
+            mbalekake ""
+        pos = pos + 1
+        yen saiki == indeks:
+            mbalekake web_potong(teks, pos, pos + dawa_nilai)
+        pos = pos + dawa_nilai
+        saiki = saiki + 1
+    mbalekake ""
+
+upomo lay_pg_utuh_saka_teks(t: tulisan) -> utuh:
+    iki teks = lay_trim_spasi(t)
+    yen dawa(teks) == 0:
+        mbalekake 0
+    iki negatif = salah
+    iki i = 0
+    yen aksara(teks, 0) == 45:
+        negatif = bener
+        i = 1
+    yen i >= dawa(teks):
+        mbalekake 0
+    iki nilai = 0
+    nalika i < dawa(teks):
+        iki b = aksara(teks, i)
+        yen b < 48 utawa b > 57:
+            mbalekake 0
+        nilai = nilai * 10 + b - 48
+        i = i + 1
+    yen negatif:
+        mbalekake 0 - nilai
+    mbalekake nilai
+
+# PGresult dadi data sing wis disalin (PGresult-e tansah
+# di-PQclear), utawa galat resik nganggo SQLSTATE yen server
+# menehi. Balene (galat, baris, kolom, jeneng, isi, nul, kena).
+upomo lay_pg_data_saka_asil(conn: utuh, asil: utuh, dsn: tulisan) -> (tulisan, utuh, utuh, tulisan, tulisan, tulisan, utuh):
+    iki lib = lay_pg_lib()
+    yen lib == 0:
+        mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+    iki s_galat = lay_simbol(lib, "PQerrorMessage")
+    yen asil == 0:
+        lay_simpen_teks_st(344, "")
+        iki sebab = ""
+        yen s_galat != 0:
+            sebab = lay_cstr_teks(__asli_timbali_c(s_galat, conn))
+        mbalekake ("PostgreSQL: " + lay_pg_resiki_pesen(sebab, dsn), 0, 0, "", "", "", 0)
+    iki s_kahanan = lay_simbol(lib, "PQresultStatus")
+    iki s_clear = lay_simbol(lib, "PQclear")
+    iki s_baris = lay_simbol(lib, "PQntuples")
+    iki s_kolom = lay_simbol(lib, "PQnfields")
+    iki s_jeneng = lay_simbol(lib, "PQfname")
+    iki s_nilai = lay_simbol(lib, "PQgetvalue")
+    iki s_nul = lay_simbol(lib, "PQgetisnull")
+    iki s_dawa = lay_simbol(lib, "PQgetlength")
+    iki s_kena = lay_simbol(lib, "PQcmdTuples")
+    yen s_kahanan == 0 utawa s_clear == 0 utawa s_baris == 0 utawa s_kolom == 0 utawa s_jeneng == 0 utawa s_nilai == 0 utawa s_nul == 0 utawa s_dawa == 0 utawa s_kena == 0:
+        mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+    iki kahanan = lay_i32(__asli_timbali_c(s_kahanan, asil))
+    yen kahanan == 2 utawa kahanan == 1:
+        lay_simpen_teks_st(344, "")
+    yen kahanan != 2 lan kahanan != 1:
+        # PG_DIAG_SQLSTATE = 'C'. COPY lan kahanan liyane uga
+        # mlebu kene: ditolak cetha, dudu baris kosong.
+        iki kode = ""
+        iki s_bidang = lay_simbol(lib, "PQresultErrorField")
+        yen s_bidang != 0:
+            kode = lay_cstr_teks(__asli_timbali_c(s_bidang, asil, 67))
+        iki sebab2 = ""
+        iki s_pesen = lay_simbol(lib, "PQresultErrorMessage")
+        yen s_pesen != 0:
+            sebab2 = lay_cstr_teks(__asli_timbali_c(s_pesen, asil))
+        __asli_timbali_c(s_clear, asil)
+        lay_simpen_teks_st(344, kode)
+        iki resik = lay_pg_resiki_pesen(sebab2, dsn)
+        yen dawa(kode) == 0:
+            mbalekake ("PostgreSQL: " + resik, 0, 0, "", "", "", 0)
+        mbalekake ("PostgreSQL [" + kode + "]: " + resik, 0, 0, "", "", "", 0)
+    iki cacah_baris = lay_i32(__asli_timbali_c(s_baris, asil))
+    yen cacah_baris < 0:
+        cacah_baris = 0
+    yen cacah_baris > 100000:
+        __asli_timbali_c(s_clear, asil)
+        mbalekake ("asil takon PostgreSQL luwih saka 100000 baris; nganggo LIMIT", 0, 0, "", "", "", 0)
+    iki cacah_kolom = lay_i32(__asli_timbali_c(s_kolom, asil))
+    yen cacah_kolom < 0:
+        cacah_kolom = 0
+    iki jeneng = ""
+    kanggo k ing 0 nganti cacah_kolom - 1:
+        jeneng = jeneng + lay_pg_kodeke(lay_cstr_teks(__asli_timbali_c(s_jeneng, asil, k)))
+    iki isi = ""
+    iki nul = ""
+    kanggo b ing 0 nganti cacah_baris - 1:
+        kanggo k ing 0 nganti cacah_kolom - 1:
+            yen lay_i32(__asli_timbali_c(s_nul, asil, b, k)) != 0:
+                nul = nul + "1"
+                isi = isi + lay_pg_kodeke("")
+            liyane:
+                nul = nul + "0"
+                iki jarum = __asli_timbali_c(s_nilai, asil, b, k)
+                iki dawa_nilai = lay_i32(__asli_timbali_c(s_dawa, asil, b, k))
+                yen jarum == 0 utawa dawa_nilai <= 0:
+                    isi = isi + lay_pg_kodeke("")
+                liyane:
+                    isi = isi + lay_pg_kodeke(web_lossy(lay_teks_buf(jarum, 0, dawa_nilai)))
+    iki kena = lay_pg_utuh_saka_teks(lay_cstr_teks(__asli_timbali_c(s_kena, asil)))
+    __asli_timbali_c(s_clear, asil)
+    mbalekake ("", cacah_baris, cacah_kolom, jeneng, isi, nul, kena)
+
+# Siyapake buffer parameter libpq saka isian (OraAna = NULL).
+# Bali (galat, jarum, dawa, wujud, isian_c, isian_teks); sing
+# nimbali mbebasake nganggo lay_pg_param_bebas sawise prentah
+# dikirim. Nilai pangguna ora tau ditempel menyang SQL.
+upomo lay_pg_param_siyapake(isian: dhaptar<mbokmenawa<tulisan>>) -> (tulisan, utuh, utuh, utuh, dhaptar<utuh>, dhaptar<tulisan>):
+    iki kosong_c: dhaptar<utuh> = []
+    iki kosong_t: dhaptar<tulisan> = []
+    yen dawa(isian) > 65535:
+        mbalekake ("isian SQL PostgreSQL kakehan (paling akeh 65535)", 0, 0, 0, kosong_c, kosong_t)
+    iki n = dawa(isian)
+    iki jarum_buf = lay_buf(8)
+    iki dawa_buf = lay_buf(4)
+    iki wujud_buf = lay_buf(4)
+    yen n > 0:
+        lay_bebas_buf(jarum_buf, 8)
+        lay_bebas_buf(dawa_buf, 4)
+        lay_bebas_buf(wujud_buf, 4)
+        jarum_buf = lay_buf(n * 8)
+        dawa_buf = lay_buf(n * 4)
+        wujud_buf = lay_buf(n * 4)
+    iki isian_c: dhaptar<utuh> = []
+    iki isian_teks: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti n - 1:
+        cocogake isian[i]:
+            Ana(nilai):
+                yen lay_ana_nul(nilai):
+                    kanggo j ing 0 nganti dawa(isian_c) - 1:
+                        yen isian_c[j] != 0:
+                            lay_bebas_cstr(isian_c[j], isian_teks[j])
+                    lay_bebas_buf(jarum_buf, n * 8)
+                    lay_bebas_buf(dawa_buf, n * 4)
+                    lay_bebas_buf(wujud_buf, n * 4)
+                    mbalekake ("isian SQL ora bener (ana byte NUL; teks PostgreSQL ora bisa ngemot NUL)", 0, 0, 0, kosong_c, kosong_t)
+                iki c = lay_cstr(nilai)
+                tambah(isian_c, c)
+                tambah(isian_teks, nilai)
+                simpen(jarum_buf, i * 8, c)
+                lay_simpan32(dawa_buf, i * 4, dawa(nilai))
+            OraAna:
+                tambah(isian_c, 0)
+                tambah(isian_teks, "")
+                simpen(jarum_buf, i * 8, 0)
+                lay_simpan32(dawa_buf, i * 4, 0)
+        lay_simpan32(wujud_buf, i * 4, 0)
+    mbalekake ("", jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+
+upomo lay_pg_param_bebas(n: utuh, jarum_buf: utuh, dawa_buf: utuh, wujud_buf: utuh, isian_c: dhaptar<utuh>, isian_teks: dhaptar<tulisan>) -> kosong:
+    kanggo j ing 0 nganti dawa(isian_c) - 1:
+        yen isian_c[j] != 0:
+            lay_bebas_cstr(isian_c[j], isian_teks[j])
+    yen n > 0:
+        lay_bebas_buf(jarum_buf, n * 8)
+        lay_bebas_buf(dawa_buf, n * 4)
+        lay_bebas_buf(wujud_buf, n * 4)
+    liyane:
+        lay_bebas_buf(jarum_buf, 8)
+        lay_bebas_buf(dawa_buf, 4)
+        lay_bebas_buf(wujud_buf, 4)
+
+# Siji prentah, isian $1..$n mung liwat PQexecParams (OraAna =
+# NULL tenan). Nilai pangguna ora tau ditempel menyang SQL.
+
+# ===== PostgreSQL bebarengan (v0.26.0) =====
+# Ing njero tugas bebarengan prentah dikirim nganggo
+# PQsend* ing sambungan nonblocking lan ngenteni asil iku
+# parkir fiber ing soket libpq (PQsocket), dudu mblokir
+# executor. Tenggat epoch ms (0 = tanpa tenggat klien;
+# statement_timeout pool tetep urip ing server). Batal
+# tugas utawa tenggat entek: PQcancel + kuras asil +
+# nonblocking dipateni, sambungan bali resik menyang pool.
+# Nyambung wiwitan pool (PQconnectdb) lan DNS ing DSN tetep
+# sinkron.
+
+upomo lay_pg_samb_saka_conn(conn: utuh) -> utuh:
+    kanggo i ing 0 nganti 255:
+        iki samb = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+        yen muat(samb, 16) == conn lan conn != 0:
+            mbalekake samb
+    mbalekake 0
+
+upomo lay_pg_batal_kuras(conn: utuh) -> kosong:
+    iki lib = lay_pg_lib()
+    yen lib == 0 utawa conn == 0:
+        mbalekake
+    iki s_jupuk_batal = lay_simbol(lib, "PQgetCancel")
+    iki s_batal = lay_simbol(lib, "PQcancel")
+    iki s_bebas_batal = lay_simbol(lib, "PQfreeCancel")
+    yen s_jupuk_batal != 0 lan s_batal != 0:
+        iki batal = __asli_timbali_c(s_jupuk_batal, conn)
+        yen batal != 0:
+            iki buf = lay_buf(256)
+            iki _asil_batal = __asli_timbali_c(s_batal, batal, buf, 256)
+            lay_bebas_buf(buf, 256)
+            yen s_bebas_batal != 0:
+                iki _bebas = __asli_timbali_c(s_bebas_batal, batal)
+    iki s_konsumsi = lay_simbol(lib, "PQconsumeInput")
+    iki s_sibuk = lay_simbol(lib, "PQisBusy")
+    iki s_asil = lay_simbol(lib, "PQgetResult")
+    iki s_soket = lay_simbol(lib, "PQsocket")
+    iki s_clear = lay_simbol(lib, "PQclear")
+    iki tenggat_kuras = pros_os_saiki_ms() + 2000
+    iki rampung = salah
+    nalika ora rampung lan pros_os_saiki_ms() < tenggat_kuras:
+        yen s_konsumsi != 0:
+            iki _konsumsi = __asli_timbali_c(s_konsumsi, conn)
+        yen s_sibuk != 0 lan lay_i32(__asli_timbali_c(s_sibuk, conn)) != 0:
+            iki fd = 0 - 1
+            yen s_soket != 0:
+                fd = lay_i32(__asli_timbali_c(s_soket, conn))
+            yen fd >= 0:
+                iki _tandha = web_os_poll([fd], [0], 100)
+            liyane:
+                turu(0.01)
+        liyane:
+            iki mentah = 0
+            yen s_asil != 0:
+                mentah = __asli_timbali_c(s_asil, conn)
+            yen mentah == 0:
+                rampung = bener
+            liyane:
+                yen s_clear != 0:
+                    iki _clear = __asli_timbali_c(s_clear, mentah)
+    iki s_nonblok = lay_simbol(lib, "PQsetnonblocking")
+    yen s_nonblok != 0:
+        iki _nonblok = __asli_timbali_c(s_nonblok, conn, 0)
+    iki samb = lay_pg_samb_saka_conn(conn)
+    yen samb != 0:
+        simpen(samb, 56, 0)
+
+upomo lay_pg_resik_batal(data: utuh) -> kosong:
+    yen data == 0:
+        mbalekake
+    iki conn = muat(data, 32)
+    bebas_blok(data, 48)
+    lay_pg_batal_kuras(conn)
+
+# Wiwiti kirim nonblocking: setel nonblocking, tandhani
+# async mlaku, dhaptarake resik batal. Bali simpul resik
+# (0 ing njaba tugas).
+upomo lay_pg_miwiti_kirim(conn: utuh) -> utuh:
+    iki lib = lay_pg_lib()
+    iki s_nonblok = lay_simbol(lib, "PQsetnonblocking")
+    yen s_nonblok != 0:
+        iki _nonblok = __asli_timbali_c(s_nonblok, conn, 1)
+    iki samb = lay_pg_samb_saka_conn(conn)
+    yen samb != 0:
+        simpen(samb, 56, 1)
+    yen ora intine_tugas_saiki_ana():
+        mbalekake 0
+    iki data = intine_blok_data(2)
+    simpen(data, 32, conn)
+    iki simpul = intine_daftar_resik(__asli_alamat_rt("lay_pg_resik_batal"), data)
+    yen simpul == 0:
+        bebas_blok(data, 48)
+    mbalekake simpul
+
+upomo lay_pg_rampung_kirim(conn: utuh, simpul: utuh) -> kosong:
+    lay_klien_copot_resik(simpul)
+    iki lib = lay_pg_lib()
+    iki s_nonblok = lay_simbol(lib, "PQsetnonblocking")
+    yen s_nonblok != 0:
+        iki _nonblok = __asli_timbali_c(s_nonblok, conn, 0)
+    iki samb = lay_pg_samb_saka_conn(conn)
+    yen samb != 0:
+        simpen(samb, 56, 0)
+
+# Tampa asil prentah sing wis dikirim (PQsend*): siram
+# kiriman (PQflush) banjur konsumsi nganti ora sibuk,
+# parkir fiber ing soket saben ngenteni. Bali (asil_ptr,
+# galat): asil_ptr asil pungkasan (sing nimbali PQclear
+# liwat lay_pg_data_saka_asil), galat kosong yen ana asil.
+# Tenggat entek mbatalake lan nguras prentah.
+upomo lay_pg_tampa_asil(conn: utuh, tenggat: utuh) -> (utuh, tulisan):
+    iki lib = lay_pg_lib()
+    iki s_siram = lay_simbol(lib, "PQflush")
+    iki s_konsumsi = lay_simbol(lib, "PQconsumeInput")
+    iki s_sibuk = lay_simbol(lib, "PQisBusy")
+    iki s_asil = lay_simbol(lib, "PQgetResult")
+    iki s_soket = lay_simbol(lib, "PQsocket")
+    iki s_clear = lay_simbol(lib, "PQclear")
+    yen s_siram == 0 utawa s_konsumsi == 0 utawa s_sibuk == 0 utawa s_asil == 0 utawa s_soket == 0:
+        mbalekake (0, lay_pg_galat_lib())
+    iki fd = lay_i32(__asli_timbali_c(s_soket, conn))
+    iki siram_rampung = salah
+    nalika ora siram_rampung:
+        iki asil_siram = lay_i32(__asli_timbali_c(s_siram, conn))
+        yen asil_siram == 0:
+            siram_rampung = bener
+        liyane:
+            yen asil_siram < 0:
+                iki s_galat_siram = lay_simbol(lib, "PQerrorMessage")
+                iki sebab_siram = ""
+                yen s_galat_siram != 0:
+                    sebab_siram = lay_cstr_teks(__asli_timbali_c(s_galat_siram, conn))
+                mbalekake (0, "PostgreSQL: ora bisa ngirim prentah: " + lay_pg_resiki_pesen(sebab_siram, lay_pg_dsn()))
+            iki sisa_siram = 1000
+            yen tenggat > 0:
+                sisa_siram = tenggat - pros_os_saiki_ms()
+                yen sisa_siram <= 0:
+                    lay_pg_batal_kuras(conn)
+                    mbalekake (0, "wates wektu takon PostgreSQL entek; prentah dibatalake")
+            yen fd >= 0:
+                yen ora intine_enteni_fd(fd, bener, sisa_siram):
+                    iki _tandha_siram = web_os_poll([fd], [1], sisa_siram)
+    iki siyap = salah
+    nalika ora siyap:
+        yen lay_i32(__asli_timbali_c(s_konsumsi, conn)) == 0:
+            siyap = bener
+        liyane:
+            yen lay_i32(__asli_timbali_c(s_sibuk, conn)) == 0:
+                siyap = bener
+            liyane:
+                iki sisa = 1000
+                yen tenggat > 0:
+                    sisa = tenggat - pros_os_saiki_ms()
+                    yen sisa <= 0:
+                        lay_pg_batal_kuras(conn)
+                        mbalekake (0, "wates wektu takon PostgreSQL entek; prentah dibatalake")
+                yen fd >= 0:
+                    yen ora intine_enteni_fd(fd, salah, sisa):
+                        iki _tandha = web_os_poll([fd], [0], sisa)
+                liyane:
+                    yen ora intine_turu_ms(10):
+                        turu(0.01)
+    iki pungkasan = 0
+    iki rampung = salah
+    nalika ora rampung:
+        iki mentah = __asli_timbali_c(s_asil, conn)
+        yen mentah == 0:
+            rampung = bener
+        liyane:
+            yen pungkasan != 0 lan s_clear != 0:
+                iki _clear = __asli_timbali_c(s_clear, pungkasan)
+            pungkasan = mentah
+    yen pungkasan == 0:
+        iki s_galat_tampa = lay_simbol(lib, "PQerrorMessage")
+        iki sebab_tampa = ""
+        yen s_galat_tampa != 0:
+            sebab_tampa = lay_cstr_teks(__asli_timbali_c(s_galat_tampa, conn))
+        mbalekake (0, "PostgreSQL: ora ana asil prentah: " + lay_pg_resiki_pesen(sebab_tampa, lay_pg_dsn()))
+    mbalekake (pungkasan, "")
+
+upomo lay_pg_lakokake_njero(conn: utuh, dsn: tulisan, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, tenggat: utuh) -> (tulisan, utuh, utuh, tulisan, tulisan, tulisan, utuh):
+    iki lib = lay_pg_lib()
+    yen lib == 0:
+        mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+    yen dawa(lay_trim_spasi(prentah)) == 0:
+        mbalekake ("prentah SQL PostgreSQL kosong", 0, 0, "", "", "", 0)
+    yen lay_ana_nul(prentah):
+        mbalekake ("prentah SQL ora bener (ana byte NUL)", 0, 0, "", "", "", 0)
+    iki s_exec = lay_simbol(lib, "PQexecParams")
+    yen s_exec == 0:
+        mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+    iki (galat_param, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks) = lay_pg_param_siyapake(isian)
+    yen dawa(galat_param) > 0:
+        mbalekake (galat_param, 0, 0, "", "", "", 0)
+    iki n = dawa(isian)
+    iki sql_c = lay_cstr(prentah)
+    iki jarum_arg = jarum_buf
+    iki dawa_arg = dawa_buf
+    iki wujud_arg = wujud_buf
+    yen n == 0:
+        jarum_arg = 0
+        dawa_arg = 0
+        wujud_arg = 0
+    yen intine_tugas_saiki_ana():
+        iki s_send = lay_simbol(lib, "PQsendQueryParams")
+        yen s_send == 0:
+            lay_bebas_cstr(sql_c, prentah)
+            lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+            mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+        iki simpul = lay_pg_miwiti_kirim(conn)
+        iki kekirim = lay_i32(__asli_timbali_c(s_send, conn, sql_c, n, 0, jarum_arg, dawa_arg, wujud_arg, 0))
+        lay_bebas_cstr(sql_c, prentah)
+        lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+        yen kekirim != 1:
+            lay_pg_rampung_kirim(conn, simpul)
+            mbalekake lay_pg_data_saka_asil(conn, 0, dsn)
+        iki (asil_tampa, galat_tampa) = lay_pg_tampa_asil(conn, tenggat)
+        lay_pg_rampung_kirim(conn, simpul)
+        yen dawa(galat_tampa) > 0:
+            lay_simpen_teks_st(344, "")
+            mbalekake (galat_tampa, 0, 0, "", "", "", 0)
+        mbalekake lay_pg_data_saka_asil(conn, asil_tampa, dsn)
+    iki asil = __asli_timbali_c(s_exec, conn, sql_c, n, 0, jarum_arg, dawa_arg, wujud_arg, 0)
+    lay_bebas_cstr(sql_c, prentah)
+    lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+    mbalekake lay_pg_data_saka_asil(conn, asil, dsn)
+
+# Kahanan sambungan mentah tanpa query: PQstatus CONNECTION_OK
+# lan ora ing rerembugan. Slot 72 mlebu pg_samb nyimpen
+# wektu ms prentah pungkasan sing kasil ing sambungan iki
+# (sehat_ms, v0.25.0; slot 72 kosong ing kontrak lawas).
+upomo lay_pg_conn_nganggur(conn: utuh) -> bolean:
+    iki lib = lay_pg_lib()
+    yen lib == 0 utawa conn == 0:
+        mbalekake salah
+    iki s_status = lay_simbol(lib, "PQstatus")
+    yen s_status == 0 utawa lay_i32(__asli_timbali_c(s_status, conn)) != 0:
+        mbalekake salah
+    mbalekake lay_pg_trans_kahanan(conn) == 0
+
+upomo lay_pg_catet_sehat(tandha: utuh) -> kosong:
+    iki samb = lay_pg_samb_mlebu(tandha)
+    yen samb != 0:
+        simpen(samb, 72, pros_os_saiki_ms())
+
+# Sambungan isih sehat lan nganggur tenan? Rerembugan sing isih
+# gumantung di-ROLLBACK, banjur SELECT 1.
+upomo lay_pg_sehat(conn: utuh, dsn: tulisan) -> bolean:
+    iki lib = lay_pg_lib()
+    yen lib == 0 utawa conn == 0:
+        mbalekake salah
+    iki s_status = lay_simbol(lib, "PQstatus")
+    iki s_trans = lay_simbol(lib, "PQtransactionStatus")
+    yen s_status == 0 utawa s_trans == 0:
+        mbalekake salah
+    yen lay_i32(__asli_timbali_c(s_status, conn)) != 0:
+        mbalekake salah
+    iki kosong: dhaptar<mbokmenawa<tulisan>> = []
+    yen lay_i32(__asli_timbali_c(s_trans, conn)) != 0:
+        iki (galat, _b, _k, _j, _i, _n, _kena) = lay_pg_lakokake_njero(conn, dsn, "ROLLBACK", kosong, 0)
+        yen dawa(galat) > 0:
+            mbalekake salah
+    iki (galat2, _b2, _k2, _j2, _i2, _n2, _kena2) = lay_pg_lakokake_njero(conn, dsn, "SELECT 1", kosong, 0)
+    mbalekake dawa(galat2) == 0 lan lay_i32(__asli_timbali_c(s_status, conn)) == 0
+
+upomo lay_pg_trans_kahanan(conn: utuh) -> utuh:
+    iki lib = lay_pg_lib()
+    yen lib == 0:
+        mbalekake 0 - 1
+    iki s_trans = lay_simbol(lib, "PQtransactionStatus")
+    yen s_trans == 0:
+        mbalekake 0 - 1
+    mbalekake lay_i32(__asli_timbali_c(s_trans, conn))
+
+# ===== PostgreSQL: tabel pool/sambungan/asil =====
+
+upomo lay_pg_pool_mlebu(tandha: utuh) -> utuh:
+    yen tandha < 4294967296:
+        mbalekake 0
+    iki indeks = tandha / 4294967296 - 1
+    yen indeks < 0 utawa indeks > 63:
+        mbalekake 0
+    iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 1275624 + indeks * 64)
+    yen muat(mlebu, 0) != tandha:
+        mbalekake 0
+    mbalekake mlebu
+
+upomo lay_pg_samb_mlebu(tandha: utuh) -> utuh:
+    yen tandha < 4294967296:
+        mbalekake 0
+    iki indeks = tandha / 4294967296 - 1
+    yen indeks < 0 utawa indeks > 255:
+        mbalekake 0
+    iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + indeks * 80)
+    yen muat(mlebu, 0) != tandha utawa muat(mlebu, 16) == 0:
+        mbalekake 0
+    mbalekake mlebu
+
+upomo lay_pg_asil_mlebu(tandha: utuh) -> utuh:
+    yen tandha < 4294967296:
+        mbalekake 0
+    iki indeks = tandha / 4294967296 - 1
+    yen indeks < 0 utawa indeks > 4095:
+        mbalekake 0
+    iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 1300200 + indeks * 64)
+    yen muat(mlebu, 0) != tandha:
+        mbalekake 0
+    mbalekake mlebu
+
+upomo lay_pg_tandha_anyar(indeks: utuh) -> utuh:
+    iki urutan = lay_cfg(56) + 1
+    lay_atur_cfg(56, urutan)
+    mbalekake (indeks + 1) * 4294967296 + urutan
+
+# Sambungan mentah kanggo tandha sambungan, utawa 0.
+upomo lay_pg_conn_saka(tandha: utuh) -> utuh:
+    iki mlebu = lay_pg_samb_mlebu(tandha)
+    yen mlebu == 0:
+        mbalekake 0
+    # Soket PostgreSQL ora oleh dienggo induk lan anak cabang
+    # bebarengan; tandha warisan ditolak, jupuk sambungan anyar
+    # ing worker iki.
+    yen muat(mlebu, 64) != pros_os_pid():
+        mbalekake 0
+    mbalekake muat(mlebu, 16)
+
+# Terapake statement_timeout pool menyang sambungan (ms; -1 =
+# durung diatur, warisan server; 0 = dipateni). Bali galat utawa "".
+upomo lay_pg_atur_wates_prentah(conn: utuh, wates_ms: utuh) -> tulisan:
+    yen wates_ms < 0:
+        mbalekake ""
+    iki isian: dhaptar<mbokmenawa<tulisan>> = [Ana(wektu_angka_teks(wates_ms))]
+    iki (galat, _b, _k, _j, _i, _n, _kena) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "SELECT set_config('statement_timeout', $1, false)", isian, 0)
+    mbalekake galat
+
+# Sambungan nganggur iki isih oleh dienggo maneh? Pid kudu padha
+# lan umure durung ngluwihi umur_maks pool (0 = tanpa wates).
+upomo lay_pg_samb_isih_oleh(samb: utuh, pool: utuh) -> bolean:
+    yen muat(samb, 64) != pros_os_pid():
+        mbalekake salah
+    iki umur_maks = muat(pool, 56)
+    yen umur_maks > 0 lan pros_os_saiki_ms() - muat(samb, 32) > umur_maks * 1000:
+        mbalekake salah
+    mbalekake bener
+
+# Buwang mlebu sambungan TANPA ndemek sokete (warisan cabang:
+# soket duweke induk; nutup saka anak ngrusak induk).
+upomo lay_pg_samb_lalekake(samb: utuh, pool: utuh) -> kosong:
+    simpen(samb, 0, 0)
+    simpen(samb, 8, 0)
+    simpen(samb, 16, 0)
+    simpen(samb, 24, 0)
+    simpen(samb, 56, 0)
+    web_simpen_teks_mlebu(samb, 40, "")
+    web_simpen_teks_mlebu(samb, 48, "")
+    yen pool != 0:
+        simpen(pool, 24, muat(pool, 24) - 1)
+
+# Bukak pool PostgreSQL saka JOWO_DATABASE_URL (yen ora ana
+# WOJO_DATABASE_URL, banjur DATABASE_URL). Maksimum 1-64
+# sambungan, wates entuk 0-600.000 ms (0 = ora ngenteni). Siji
+# sambungan digawe langsung supaya sakubeng, libpq, utawa
+# server sing kliru dadi Kliru ing kene.
+upomo lay_pg_bukak_pool(maks: utuh, wates_entuk_ms: utuh, desk: utuh) -> utuh:
+    yen maks < 1 utawa maks > 64:
+        mbalekake lay_galat("maksimum sambungan pool PostgreSQL kudu 1-64", desk)
+    yen wates_entuk_ms < 0 utawa wates_entuk_ms > 600000:
+        mbalekake lay_galat("wates entuk pool PostgreSQL kudu 0-600000 ms", desk)
+    yen lay_windows():
+        mbalekake lay_galat(lay_pg_galat_lib(), desk)
+    iki dsn = lay_pg_dsn()
+    yen dawa(dsn) == 0:
+        mbalekake lay_galat("JOWO_DATABASE_URL (utawa DATABASE_URL) durung diisi; alamat PostgreSQL mung saka sakubeng, dudu saka kode", desk)
+    iki (conn, galat) = lay_pg_nyambung(dsn, 0)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    iki pool_indeks = 0 - 1
+    kanggo i ing 0 nganti 63:
+        iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 1275624 + i * 64)
+        yen pool_indeks < 0 lan muat(mlebu, 0) == 0:
+            pool_indeks = i
+    iki samb_indeks = 0 - 1
+    kanggo i ing 0 nganti 255:
+        iki mlebu2 = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+        yen samb_indeks < 0 lan muat(mlebu2, 16) == 0:
+            samb_indeks = i
+    yen pool_indeks < 0 utawa samb_indeks < 0:
+        lay_pg_pateni(conn)
+        mbalekake lay_galat("pool PostgreSQL kebak (64 pool utawa 256 sambungan wis mbukak)", desk)
+    iki pool = __asli_tambah_bungkus(lay_st(), 32 + 1275624 + pool_indeks * 64)
+    iki tandha = lay_pg_tandha_anyar(pool_indeks)
+    simpen(pool, 0, tandha)
+    simpen(pool, 8, maks)
+    simpen(pool, 16, wates_entuk_ms)
+    simpen(pool, 24, 1)
+    simpen(pool, 32, 0)
+    simpen(pool, 40, 0 - 1)
+    simpen(pool, 48, 0)
+    simpen(pool, 56, 0)
+    iki samb = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + samb_indeks * 80)
+    simpen(samb, 0, 0)
+    simpen(samb, 8, tandha)
+    simpen(samb, 16, conn)
+    simpen(samb, 24, 0)
+    simpen(samb, 32, pros_os_saiki_ms())
+    web_simpen_teks_mlebu(samb, 40, "")
+    web_simpen_teks_mlebu(samb, 48, "")
+    simpen(samb, 56, 0)
+    simpen(samb, 64, pros_os_pid())
+    mbalekake lay_kasil_utuh(tandha, desk)
+
+# Tutup pool: sing nganggur di-PQfinish saiki, sing lagi dienggo
+# dibuwang nalika dibalekake.
+upomo lay_pg_tutup_pool(pool_tandha: utuh, desk: utuh) -> utuh:
+    iki pool = lay_pg_pool_mlebu(pool_tandha)
+    yen pool == 0 utawa muat(pool, 32) != 0:
+        mbalekake lay_galat("tandha pool PostgreSQL ora ana (wis ditutup?)", desk)
+    simpen(pool, 32, 1)
+    kanggo i ing 0 nganti 255:
+        iki samb = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+        yen muat(samb, 16) != 0 lan muat(samb, 8) == pool_tandha lan muat(samb, 24) == 0:
+            yen muat(samb, 64) == pros_os_pid():
+                lay_pg_pateni(muat(samb, 16))
+            lay_pg_samb_lalekake(samb, pool)
+    yen muat(pool, 24) <= 0:
+        simpen(pool, 0, 0)
+    mbalekake lay_kasil_utuh(1, desk)
+
+# Jupuk siji sambungan saka pool, ngenteni paling suwe wates
+# pool-e (polling turu; backend asli siji ulir).
+upomo lay_pg_jupuk_njero(pool_tandha: utuh, wates_ms: utuh) -> (utuh, tulisan):
+    iki pool = lay_pg_pool_mlebu(pool_tandha)
+    yen pool == 0 utawa muat(pool, 32) != 0:
+        mbalekake (0, "tandha pool PostgreSQL ora ana (wis ditutup?)")
+    iki maks = muat(pool, 8)
+    iki wates = muat(pool, 16)
+    yen wates_ms > 0:
+        wates = wates_ms
+    iki wiwit = pros_os_saiki_ms()
+    nalika bener:
+        yen muat(pool, 32) != 0:
+            mbalekake (0, "pool PostgreSQL wis ditutup")
+        # Sambungan nganggur warisan cabang utawa kliwat umur
+        # dilalekake/dibuwang dhisik; soket warisan ora didemek.
+        kanggo i ing 0 nganti 255:
+            iki samb0 = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+            yen muat(samb0, 16) != 0 lan muat(samb0, 8) == pool_tandha lan muat(samb0, 24) == 0 lan ora lay_pg_samb_isih_oleh(samb0, pool):
+                yen muat(samb0, 64) == pros_os_pid():
+                    lay_pg_pateni(muat(samb0, 16))
+                lay_pg_samb_lalekake(samb0, pool)
+        iki ketemu = 0 - 1
+        kanggo i ing 0 nganti 255:
+            iki samb = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+            yen ketemu < 0 lan muat(samb, 16) != 0 lan muat(samb, 8) == pool_tandha lan muat(samb, 24) == 0:
+                ketemu = i
+        yen ketemu >= 0:
+            iki samb2 = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + ketemu * 80)
+            # Tandhani dienggo SADURUNGE priksa sehat: ing
+            # njero tugas priksa iku parkir fiber, lan
+            # checkout liya ora oleh njupuk sambungan sing
+            # padha ing tengah priksa.
+            simpen(samb2, 24, 1)
+            # v0.25.0: sambungan sing prentah pungkasan kasil
+            # kurang saka 2 detik kepungkur lan isih nganggur
+            # ora dibayar SELECT 1 maneh; sing luwih lawas
+            # tetep dipriksa tenan. Sambungan sing mati ing
+            # jendela 2 detik iku bakal katon minangka galat
+            # ing prentah sabanjure, dudu diganti meneng.
+            iki sehat_wae = muat(samb2, 72) > 0 lan pros_os_saiki_ms() - muat(samb2, 72) < 2000 lan lay_pg_conn_nganggur(muat(samb2, 16))
+            yen sehat_wae utawa lay_pg_sehat(muat(samb2, 16), lay_pg_dsn()):
+                iki galat_wates = lay_pg_atur_wates_prentah(muat(samb2, 16), muat(pool, 40))
+                yen dawa(galat_wates) == 0:
+                    iki tandha = lay_pg_tandha_anyar(ketemu)
+                    simpen(samb2, 0, tandha)
+                    simpen(samb2, 24, 1)
+                    mbalekake (tandha, "")
+            lay_pg_pateni(muat(samb2, 16))
+            lay_pg_samb_lalekake(samb2, pool)
+        yen muat(pool, 24) < maks:
+            iki (conn, galat) = lay_pg_nyambung(lay_pg_dsn(), muat(pool, 48))
+            yen dawa(galat) > 0:
+                mbalekake (0, galat)
+            iki samb_indeks = 0 - 1
+            kanggo i ing 0 nganti 255:
+                iki samb3 = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + i * 80)
+                yen samb_indeks < 0 lan muat(samb3, 16) == 0:
+                    samb_indeks = i
+            yen samb_indeks < 0:
+                lay_pg_pateni(conn)
+                mbalekake (0, "pool PostgreSQL kebak (256 sambungan wis mbukak)")
+            iki samb4 = __asli_tambah_bungkus(lay_st(), 32 + 1279720 + samb_indeks * 80)
+            iki tandha2 = lay_pg_tandha_anyar(samb_indeks)
+            simpen(samb4, 0, tandha2)
+            simpen(samb4, 8, pool_tandha)
+            simpen(samb4, 16, conn)
+            simpen(samb4, 24, 1)
+            simpen(samb4, 32, pros_os_saiki_ms())
+            web_simpen_teks_mlebu(samb4, 40, "")
+            web_simpen_teks_mlebu(samb4, 48, "")
+            simpen(samb4, 56, 0)
+            simpen(samb4, 64, pros_os_pid())
+            iki _atur_wates = lay_pg_atur_wates_prentah(conn, muat(pool, 40))
+            simpen(pool, 24, muat(pool, 24) + 1)
+            mbalekake (tandha2, "")
+        yen pros_os_saiki_ms() - wiwit >= wates:
+            mbalekake (0, "pool PostgreSQL kebak (" + wektu_angka_teks(maks) + " sambungan lagi dienggo) lan wates entuk " + wektu_angka_teks(wates) + " ms kliwat")
+        # Ing njero tugas bebarengan ngenteni giliran pool
+        # parkir fiber timer; ing njaba turu sinkron lawas.
+        yen ora intine_turu_ms(5):
+            turu(0.005)
+    mbalekake (0, "pool PostgreSQL wis ditutup")
+
+upomo lay_pg_jupuk_sambungan(pool_tandha: utuh, desk: utuh) -> utuh:
+    iki (tandha, galat) = lay_pg_jupuk_njero(pool_tandha, 0)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(tandha, desk)
+
+# Balekake sambungan: rerembugan sing gumantung di-ROLLBACK,
+# sing sehat bali menyang pool (1), sing rusak utawa pool-e wis
+# tutup dibuwang (0). Tandha iki ora bisa dienggo maneh.
+upomo lay_pg_balekake_sambungan(tandha: utuh, desk: utuh) -> utuh:
+    iki samb = lay_pg_samb_mlebu(tandha)
+    yen samb == 0 utawa muat(samb, 64) != pros_os_pid():
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen muat(samb, 56) != 0:
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki pool_tandha = muat(samb, 8)
+    iki conn = muat(samb, 16)
+    simpen(samb, 0, 0)
+    # dienggo tetep 1 sajrone priksa sehat (parkir fiber ing
+    # njero tugas) supaya checkout liya ora njupuk
+    # sambungan iki ing tengah rollback/priksa.
+    iki pool = lay_pg_pool_mlebu(pool_tandha)
+    # v0.25.0: sing nganggur lan statuse ok diparkir tanpa
+    # SELECT 1 (priksa tenan dilakokake nalika dijupuk maneh
+    # yen wis lawas); sing isih ing rerembugan tetep
+    # di-ROLLBACK + SELECT 1 liwat lay_pg_sehat.
+    yen pool != 0 lan muat(pool, 32) == 0 lan lay_pg_samb_isih_oleh(samb, pool) lan (lay_pg_conn_nganggur(conn) utawa lay_pg_sehat(conn, lay_pg_dsn())):
+        simpen(samb, 24, 0)
+        mbalekake lay_kasil_utuh(1, desk)
+    lay_pg_pateni(conn)
+    simpen(samb, 8, 0)
+    simpen(samb, 16, 0)
+    simpen(samb, 24, 0)
+    web_simpen_teks_mlebu(samb, 40, "")
+    web_simpen_teks_mlebu(samb, 48, "")
+    yen pool != 0:
+        simpen(pool, 24, muat(pool, 24) - 1)
+        yen muat(pool, 32) != 0 lan muat(pool, 24) <= 0:
+            simpen(pool, 0, 0)
+    mbalekake lay_kasil_utuh(0, desk)
+
+# Nomer versi server saka libpq, kosong yen tandhane ora ana.
+upomo lay_pg_versi_server(tandha: utuh) -> tulisan:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake ""
+    iki lib = lay_pg_lib()
+    yen lib == 0:
+        mbalekake ""
+    iki simbol = lay_simbol(lib, "PQparameterStatus")
+    yen simbol == 0:
+        mbalekake ""
+    iki jeneng_c = lay_cstr("server_version")
+    iki asil = lay_cstr_teks(__asli_timbali_c(simbol, conn, jeneng_c))
+    lay_bebas_cstr(jeneng_c, "server_version")
+    mbalekake asil
+
+upomo lay_pg_simpen_asil(baris: utuh, kolom: utuh, jeneng: tulisan, isi: tulisan, nul: tulisan, kena: utuh, desk: utuh) -> utuh:
+    kanggo i ing 0 nganti 4095:
+        iki mlebu = __asli_tambah_bungkus(lay_st(), 32 + 1300200 + i * 64)
+        yen muat(mlebu, 0) == 0:
+            iki tandha = lay_pg_tandha_anyar(i)
+            simpen(mlebu, 0, tandha)
+            simpen(mlebu, 8, baris)
+            simpen(mlebu, 16, kolom)
+            web_simpen_teks_mlebu(mlebu, 24, jeneng)
+            web_simpen_teks_mlebu(mlebu, 32, isi)
+            web_simpen_teks_mlebu(mlebu, 40, nul)
+            simpen(mlebu, 48, kena)
+            lay_pg_kothak_kursor_resik(tandha)
+            mbalekake lay_kasil_utuh(tandha, desk)
+    mbalekake lay_galat("asil takon PostgreSQL sing durung ditutup wis 4096; tutupen nganggo pg_tutup_asil", desk)
+
+# Salin SQLSTATE pungkasan proses menyang sambungan iki.
+upomo lay_pg_catet_kode(tandha: utuh) -> kosong:
+    iki samb = lay_pg_samb_mlebu(tandha)
+    yen samb != 0:
+        web_simpen_teks_mlebu(samb, 40, lay_teks_st(344))
+
+upomo lay_pg_async_mlaku(tandha: utuh) -> bolean:
+    iki samb = lay_pg_samb_mlebu(tandha)
+    yen samb == 0:
+        mbalekake salah
+    mbalekake muat(samb, 56) != 0
+
+# ===== PostgreSQL: prepared statement transparan (v0.25.0) =====
+# pg_takon/pg_lakokake (lan SQL bersama liwat
+# lay_pg_lakokake_tandha) nganggo PQprepare+PQexecPrepared
+# kanggo SELECT/INSERT/UPDATE/DELETE/WITH ing njaba
+# rerembugan: parse/plan server ora dibayar saben prentah.
+# Ing njero rerembugan tetep PQexecParams biasa, amarga
+# galat prepared ing rerembugan mbatalake rerembugane lan
+# ora oleh dibaleni meneng. Registry per proses (ptr
+# lay_cfg 408; 392 dienggo cache metadata bersama_asli,
+# 400 kosong kanggo pool, 416 penghitung jeneng, 424
+# kursor kothak asil): 512 mlebu x 48 (0 conn, 8 kata SQL,
+# 16 kata jeneng, 24 cacah isian, 32 pid, 40 kosong), hash
+# (conn, SQL) lan SQL-e diverifikasi persis sadurunge
+# dienggo, dadi tabrakan hash ora tau nglakokake SQL liya.
+# Jeneng prepared "jowo_siyap_<n>" unik saben gawe; mlebu
+# registry sing diganti panggone di-DEALLOCATE yen isih ing
+# sambungan+pid sing padha. Skema owah (0A000) utawa
+# prepared ilang (26000, tuladhane sambungan diganti pool)
+# dibuwang saka registry lan prentahe dibaleni sepisan
+# nganggo PQexecParams; kalorone tegese prentah durung
+# mlaku, dadi balenan iku aman. Galat liyane bali apa
+# anane mawa SQLSTATE persis kaya dalan biasa.
+
+upomo lay_pg_siyap_registry() -> utuh:
+    iki registry = lay_cfg(408)
+    yen registry == 0:
+        registry = alokasi(32 + 512 * 48, 0)
+        kanggo i ing 0 nganti 511:
+            iki mlebu = __asli_tambah_bungkus(registry, 32 + i * 48)
+            simpen(mlebu, 8, __asli_incref(__asli_kata("")))
+            simpen(mlebu, 16, __asli_incref(__asli_kata("")))
+        lay_atur_cfg(408, registry)
+    mbalekake registry
+
+upomo lay_pg_siyap_mlebu(conn: utuh, prentah: tulisan) -> utuh:
+    iki h = 2166136261
+    kanggo i ing 0 nganti dawa(prentah) - 1:
+        h = __asli_utawa(__asli_lan(h, 0 - 256), aksara(prentah, i))
+        h = h * 16777619
+        h = __asli_lan(h, 4294967295)
+    h = __asli_xor(h, __asli_lan(conn, 4294967295))
+    iki indeks = h - h / 512 * 512
+    mbalekake __asli_tambah_bungkus(lay_pg_siyap_registry(), 32 + indeks * 48)
+
+upomo lay_pg_siyap_jeneng_saka(conn: utuh, prentah: tulisan, cacah_isian: utuh) -> tulisan:
+    yen lay_cfg(408) == 0:
+        mbalekake ""
+    iki mlebu = lay_pg_siyap_mlebu(conn, prentah)
+    yen muat(mlebu, 0) == conn lan muat(mlebu, 32) == pros_os_pid() lan muat(mlebu, 24) == cacah_isian lan web_teks_mlebu(mlebu, 8) == prentah:
+        mbalekake web_teks_mlebu(mlebu, 16)
+    mbalekake ""
+
+upomo lay_pg_deallocate(conn: utuh, jeneng: tulisan) -> kosong:
+    iki kosong: dhaptar<mbokmenawa<tulisan>> = []
+    iki (_galat, _b, _k, _j, _i, _n, _kena) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "DEALLOCATE " + jeneng, kosong, 0)
+
+upomo lay_pg_siyap_registry_simpen(conn: utuh, prentah: tulisan, jeneng: tulisan, cacah_isian: utuh) -> kosong:
+    iki mlebu = lay_pg_siyap_mlebu(conn, prentah)
+    yen muat(mlebu, 0) == conn lan muat(mlebu, 32) == pros_os_pid() lan dawa(web_teks_mlebu(mlebu, 16)) > 0 lan web_teks_mlebu(mlebu, 16) != jeneng:
+        lay_pg_deallocate(conn, web_teks_mlebu(mlebu, 16))
+    simpen(mlebu, 0, conn)
+    web_simpen_teks_mlebu(mlebu, 8, prentah)
+    web_simpen_teks_mlebu(mlebu, 16, jeneng)
+    simpen(mlebu, 24, cacah_isian)
+    simpen(mlebu, 32, pros_os_pid())
+
+upomo lay_pg_siyap_registry_busak(conn: utuh, prentah: tulisan) -> kosong:
+    yen lay_cfg(408) == 0:
+        mbalekake
+    iki mlebu = lay_pg_siyap_mlebu(conn, prentah)
+    yen muat(mlebu, 0) == conn lan web_teks_mlebu(mlebu, 8) == prentah:
+        simpen(mlebu, 0, 0)
+        web_simpen_teks_mlebu(mlebu, 8, "")
+        web_simpen_teks_mlebu(mlebu, 16, "")
+        simpen(mlebu, 24, 0)
+        simpen(mlebu, 32, 0)
+
+# Sambungan dipateni: registry-ne dilalekake supaya conn
+# jarum sing dienggo maneh sambungan anyar ora dianggep
+# nduwe prepared lawas (pid+SQL tetep diverifikasi lan
+# 26000 tetep dibaleni, iki mung resik-resik).
+upomo lay_pg_siyap_lalekake_conn(conn: utuh) -> kosong:
+    yen lay_cfg(408) == 0 utawa conn == 0:
+        mbalekake
+    kanggo i ing 0 nganti 511:
+        iki mlebu = __asli_tambah_bungkus(lay_cfg(408), 32 + i * 48)
+        yen muat(mlebu, 0) == conn:
+            simpen(mlebu, 0, 0)
+            web_simpen_teks_mlebu(mlebu, 8, "")
+            web_simpen_teks_mlebu(mlebu, 16, "")
+            simpen(mlebu, 24, 0)
+            simpen(mlebu, 32, 0)
+
+upomo lay_pg_prepare_njero(conn: utuh, jeneng: tulisan, prentah: tulisan, tenggat: utuh) -> tulisan:
+    iki lib = lay_pg_lib()
+    iki s_prepare = lay_simbol(lib, "PQprepare")
+    yen s_prepare == 0:
+        mbalekake lay_pg_galat_lib()
+    iki jeneng_c = lay_cstr(jeneng)
+    iki sql_c = lay_cstr(prentah)
+    yen intine_tugas_saiki_ana():
+        iki s_send_prepare = lay_simbol(lib, "PQsendPrepare")
+        yen s_send_prepare == 0:
+            lay_bebas_cstr(jeneng_c, jeneng)
+            lay_bebas_cstr(sql_c, prentah)
+            mbalekake lay_pg_galat_lib()
+        iki simpul = lay_pg_miwiti_kirim(conn)
+        iki kekirim = lay_i32(__asli_timbali_c(s_send_prepare, conn, jeneng_c, sql_c, 0, 0))
+        lay_bebas_cstr(jeneng_c, jeneng)
+        lay_bebas_cstr(sql_c, prentah)
+        yen kekirim != 1:
+            lay_pg_rampung_kirim(conn, simpul)
+            iki (galat_kirim, _bk, _kk, _jk, _ik, _nk, _kenak) = lay_pg_data_saka_asil(conn, 0, lay_pg_dsn())
+            mbalekake galat_kirim
+        iki (asil_tampa, galat_tampa) = lay_pg_tampa_asil(conn, tenggat)
+        lay_pg_rampung_kirim(conn, simpul)
+        yen dawa(galat_tampa) > 0:
+            lay_simpen_teks_st(344, "")
+            mbalekake galat_tampa
+        iki (galat2, _b2, _k2, _j2, _i2, _n2, _kena2) = lay_pg_data_saka_asil(conn, asil_tampa, lay_pg_dsn())
+        mbalekake galat2
+    iki asil = __asli_timbali_c(s_prepare, conn, jeneng_c, sql_c, 0, 0)
+    lay_bebas_cstr(jeneng_c, jeneng)
+    lay_bebas_cstr(sql_c, prentah)
+    iki (galat, _b, _k, _j, _i, _n, _kena) = lay_pg_data_saka_asil(conn, asil, lay_pg_dsn())
+    mbalekake galat
+
+upomo lay_pg_exec_siyap_njero(conn: utuh, jeneng: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, tenggat: utuh) -> (tulisan, utuh, utuh, tulisan, tulisan, tulisan, utuh):
+    iki lib = lay_pg_lib()
+    iki s_exec = lay_simbol(lib, "PQexecPrepared")
+    yen s_exec == 0:
+        mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+    iki (galat_param, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks) = lay_pg_param_siyapake(isian)
+    yen dawa(galat_param) > 0:
+        mbalekake (galat_param, 0, 0, "", "", "", 0)
+    iki n = dawa(isian)
+    iki jeneng_c = lay_cstr(jeneng)
+    iki jarum_arg = jarum_buf
+    iki dawa_arg = dawa_buf
+    iki wujud_arg = wujud_buf
+    yen n == 0:
+        jarum_arg = 0
+        dawa_arg = 0
+        wujud_arg = 0
+    yen intine_tugas_saiki_ana():
+        iki s_send_siyap = lay_simbol(lib, "PQsendQueryPrepared")
+        yen s_send_siyap == 0:
+            lay_bebas_cstr(jeneng_c, jeneng)
+            lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+            mbalekake (lay_pg_galat_lib(), 0, 0, "", "", "", 0)
+        iki simpul = lay_pg_miwiti_kirim(conn)
+        iki kekirim = lay_i32(__asli_timbali_c(s_send_siyap, conn, jeneng_c, n, jarum_arg, dawa_arg, wujud_arg, 0))
+        lay_bebas_cstr(jeneng_c, jeneng)
+        lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+        yen kekirim != 1:
+            lay_pg_rampung_kirim(conn, simpul)
+            mbalekake lay_pg_data_saka_asil(conn, 0, lay_pg_dsn())
+        iki (asil_tampa, galat_tampa) = lay_pg_tampa_asil(conn, tenggat)
+        lay_pg_rampung_kirim(conn, simpul)
+        yen dawa(galat_tampa) > 0:
+            lay_simpen_teks_st(344, "")
+            mbalekake (galat_tampa, 0, 0, "", "", "", 0)
+        mbalekake lay_pg_data_saka_asil(conn, asil_tampa, lay_pg_dsn())
+    iki asil = __asli_timbali_c(s_exec, conn, jeneng_c, n, jarum_arg, dawa_arg, wujud_arg, 0)
+    lay_bebas_cstr(jeneng_c, jeneng)
+    lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+    mbalekake lay_pg_data_saka_asil(conn, asil, lay_pg_dsn())
+
+upomo lay_pg_oleh_siyap(conn: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>) -> bolean:
+    yen dawa(prentah) > 8192 utawa dawa(isian) > 1000:
+        mbalekake salah
+    yen lay_pg_trans_kahanan(conn) != 0:
+        mbalekake salah
+    mbalekake lay_sql_wiwitan_kata(prentah, "select") utawa lay_sql_wiwitan_kata(prentah, "insert") utawa lay_sql_wiwitan_kata(prentah, "update") utawa lay_sql_wiwitan_kata(prentah, "delete") utawa lay_sql_wiwitan_kata(prentah, "with")
+
+# Lakokake prentah ing tandha sambungan: prepared transparan
+# yen oleh, PQexecParams yen ora. Bali tuple data persis
+# lay_pg_lakokake_njero; SQLSTATE lan sehat_ms dicathet ing
+# kene kanggo sing nimbali (pg_takon/pg_lakokake/bersama).
+upomo lay_pg_lakokake_tandha(tandha: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, tenggat: utuh) -> (tulisan, utuh, utuh, tulisan, tulisan, tulisan, utuh):
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake ("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", 0, 0, "", "", "", 0)
+    yen ora lay_pg_oleh_siyap(conn, prentah, isian):
+        iki asil_biasa = lay_pg_lakokake_njero(conn, lay_pg_dsn(), prentah, isian, tenggat)
+        lay_pg_catet_kode(tandha)
+        yen dawa(asil_biasa.0) == 0:
+            lay_pg_catet_sehat(tandha)
+        mbalekake asil_biasa
+    iki jeneng = lay_pg_siyap_jeneng_saka(conn, prentah, dawa(isian))
+    yen dawa(jeneng) == 0:
+        iki urutan = lay_cfg(416) + 1
+        lay_atur_cfg(416, urutan)
+        jeneng = "jowo_siyap_" + wektu_angka_teks(urutan)
+        iki galat_prepare = lay_pg_prepare_njero(conn, jeneng, prentah, tenggat)
+        lay_pg_catet_kode(tandha)
+        yen dawa(galat_prepare) > 0:
+            mbalekake (galat_prepare, 0, 0, "", "", "", 0)
+        lay_pg_siyap_registry_simpen(conn, prentah, jeneng, dawa(isian))
+    iki asil_siyap = lay_pg_exec_siyap_njero(conn, jeneng, isian, tenggat)
+    lay_pg_catet_kode(tandha)
+    yen dawa(asil_siyap.0) == 0:
+        lay_pg_catet_sehat(tandha)
+        mbalekake asil_siyap
+    iki kode = lay_teks_st(344)
+    yen kode == "26000" utawa kode == "0A000":
+        lay_pg_siyap_registry_busak(conn, prentah)
+        lay_pg_deallocate(conn, jeneng)
+        iki asil_balen = lay_pg_lakokake_njero(conn, lay_pg_dsn(), prentah, isian, tenggat)
+        lay_pg_catet_kode(tandha)
+        yen dawa(asil_balen.0) == 0:
+            lay_pg_catet_sehat(tandha)
+        mbalekake asil_balen
+    mbalekake asil_siyap
+
+upomo lay_pg_takon_njero(tandha: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki (galat, baris, kolom, jeneng, isi, nul, kena) = lay_pg_lakokake_tandha(tandha, prentah, isian, 0)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_pg_simpen_asil(baris, kolom, jeneng, isi, nul, kena, desk)
+
+upomo lay_pg_dadi_nul(isian: dhaptar<tulisan>) -> dhaptar<mbokmenawa<tulisan>>:
+    iki metu: dhaptar<mbokmenawa<tulisan>> = []
+    kanggo i ing 0 nganti dawa(isian) - 1:
+        tambah(metu, Ana(isian[i]))
+    mbalekake metu
+
+# Takon berparameter $1..$n; balene tandha asil sing diwaca
+# liwat pg_cacah_baris/pg_cacah_kolom/pg_jeneng_kolom/pg_kothak
+# lan ditutup pg_tutup_asil.
+upomo lay_pg_takon(tandha: utuh, prentah: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    mbalekake lay_pg_takon_njero(tandha, prentah, lay_pg_dadi_nul(isian), desk)
+
+# Kaya pg_takon, nanging isian OraAna dadi NULL tenan.
+upomo lay_pg_takon_nul(tandha: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, desk: utuh) -> utuh:
+    mbalekake lay_pg_takon_njero(tandha, prentah, isian, desk)
+
+upomo lay_pg_lakokake_njero_api(tandha: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki (galat, _b, _k, _j, _i, _n, kena) = lay_pg_lakokake_tandha(tandha, prentah, isian, 0)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+# Lakokake siji prentah berparameter; balene cacah baris kena.
+upomo lay_pg_lakokake(tandha: utuh, prentah: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    mbalekake lay_pg_lakokake_njero_api(tandha, prentah, lay_pg_dadi_nul(isian), desk)
+
+upomo lay_pg_lakokake_nul(tandha: utuh, prentah: tulisan, isian: dhaptar<mbokmenawa<tulisan>>, desk: utuh) -> utuh:
+    mbalekake lay_pg_lakokake_njero_api(tandha, prentah, isian, desk)
+
+# ===== PostgreSQL bertipe (v0.29.0) =====
+# Parameter json skalar diformat dadi teks parameter libpq
+# ($1..$n, ora tau ditempel menyang SQL): utuh desimal,
+# pecahan format persis bolak-balik f64, bolean
+# true/false, tulisan apa anane, nul NULL tenan. Pecahan
+# NaN/tanpa wates lan json dhaptar/objek ditolak cetha
+# sadurunge prentah mlaku. Asil teks diurai miturut
+# jinis_kolom saben kolom ("utuh"/"pecahan"/"teks" utawa
+# "tulisan"/"bolean"; kosong utawa kolom ngluwihi dhaptar
+# tegese teks), NULL dadi nul. Pool lan prepared registry
+# transparan persis pg_takon/pg_lakokake liwat
+# lay_pg_lakokake_tandha; ing njero tugas bebarengan soket
+# parkir fd kaya pg_takon_bebarengan, tenggat saka varian
+# *_bebarengan_njero ing ngisor.
+
+# Isian json dadi isian teks parameter. Bali (galat, isian).
+upomo lay_pg_isian_typed(isian: dhaptar<__Json>) -> (tulisan, dhaptar<mbokmenawa<tulisan>>):
+    iki metu: dhaptar<mbokmenawa<tulisan>> = []
+    iki galat_sah = lay_json_iket_sah(isian)
+    yen dawa(galat_sah) > 0:
+        mbalekake (galat_sah, metu)
+    kanggo i ing 0 nganti dawa(isian) - 1:
+        cocogake isian[i]:
+            Nul:
+                tambah(metu, OraAna)
+            Kabeneran(b):
+                yen b:
+                    tambah(metu, Ana("true"))
+                liyane:
+                    tambah(metu, Ana("false"))
+            Utuh(n):
+                tambah(metu, Ana(wektu_angka_teks(n)))
+            Pecahan(x):
+                tambah(metu, Ana(lay_pecahan_teks(x)))
+            Tulisan(t):
+                tambah(metu, Ana(t))
+            _:
+                mbalekake ("isian SQL json dhaptar/objek ora bisa diiket menyang kolom", metu)
+    mbalekake ("", metu)
+
+# Galat yen ana jinis_kolom sing ora dikenal, "" yen sah.
+upomo lay_pg_jinis_kolom_sah(jinis_kolom: dhaptar<tulisan>) -> tulisan:
+    kanggo i ing 0 nganti dawa(jinis_kolom) - 1:
+        iki j = jinis_kolom[i]
+        yen j != "" lan j != "teks" lan j != "tulisan" lan j != "utuh" lan j != "pecahan" lan j != "bolean":
+            mbalekake "jinis_kolom PostgreSQL ora dikenal: " + j + " (sing oleh utuh/pecahan/teks/bolean, kosong tegese teks)"
+    mbalekake ""
+
+# Urai utuh ketat i64. Bali (sah, nilai).
+upomo lay_utuh_urai_ketat(t: tulisan) -> (bolean, utuh):
+    iki teks = lay_trim_spasi(t)
+    yen dawa(teks) == 0:
+        mbalekake (salah, 0)
+    iki negatif = salah
+    iki i = 0
+    yen aksara(teks, 0) == 45 utawa aksara(teks, 0) == 43:
+        negatif = aksara(teks, 0) == 45
+        i = 1
+    yen i >= dawa(teks):
+        mbalekake (salah, 0)
+    iki asil = 0
+    nalika i < dawa(teks):
+        iki b = aksara(teks, i)
+        yen b < 48 utawa b > 57:
+            mbalekake (salah, 0)
+        iki digit = b - 48
+        yen asil < -922337203685477580 utawa (asil == -922337203685477580 lan digit > 8):
+            mbalekake (salah, 0)
+        asil = asil * 10 - digit
+        i = i + 1
+    yen negatif:
+        mbalekake (bener, asil)
+    yen asil == -9223372036854775807 - 1:
+        mbalekake (salah, 0)
+    mbalekake (bener, 0 - asil)
+
+# Urai pecahan ketat (tata basa desimal/eksponen PostgreSQL
+# float/numeric). Bali (sah, nilai); NaN/Infinity ora sah
+# amarga json ora bisa ngemote.
+upomo lay_pecahan_urai_ketat(t: tulisan) -> (bolean, pecahan):
+    iki teks = lay_trim_spasi(t)
+    iki n = dawa(teks)
+    yen n == 0:
+        mbalekake (salah, 0.0)
+    iki i = 0
+    yen aksara(teks, i) == 43 utawa aksara(teks, i) == 45:
+        i = i + 1
+    iki digit_ngarep = 0
+    nalika i < n lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+        digit_ngarep = digit_ngarep + 1
+        i = i + 1
+    iki digit_mburi = 0
+    yen i < n lan aksara(teks, i) == 46:
+        i = i + 1
+        nalika i < n lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+            digit_mburi = digit_mburi + 1
+            i = i + 1
+    yen digit_ngarep == 0 lan digit_mburi == 0:
+        mbalekake (salah, 0.0)
+    yen i < n lan (aksara(teks, i) == 101 utawa aksara(teks, i) == 69):
+        i = i + 1
+        yen i < n lan (aksara(teks, i) == 43 utawa aksara(teks, i) == 45):
+            i = i + 1
+        iki digit_exp = 0
+        nalika i < n lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+            digit_exp = digit_exp + 1
+            i = i + 1
+        yen digit_exp == 0:
+            mbalekake (salah, 0.0)
+    yen i != n:
+        mbalekake (salah, 0.0)
+    iki x = dat_urai_persis(teks)
+    yen ora lay_pecahan_wates(x):
+        mbalekake (salah, 0.0)
+    mbalekake (bener, x)
+
+# Siji sel teks PostgreSQL dadi json miturut jinise.
+# Bali (galat, nilai).
+upomo lay_pg_sel_typed(teks: tulisan, jinis: tulisan) -> (tulisan, __Json):
+    yen jinis == "" utawa jinis == "teks" utawa jinis == "tulisan":
+        mbalekake ("", __Json.Tulisan(teks))
+    yen jinis == "utuh":
+        iki (sah, nilai) = lay_utuh_urai_ketat(teks)
+        yen ora sah:
+            mbalekake ("kolom utuh PostgreSQL ora bisa diurai dadi utuh i64: " + teks, __Json.Nul)
+        mbalekake ("", __Json.Utuh(nilai))
+    yen jinis == "pecahan":
+        iki (sah2, nilai2) = lay_pecahan_urai_ketat(teks)
+        yen ora sah2:
+            mbalekake ("kolom pecahan PostgreSQL ora bisa diurai dadi pecahan berhingga: " + teks, __Json.Nul)
+        mbalekake ("", __Json.Pecahan(nilai2))
+    yen jinis == "bolean":
+        iki resik = lay_trim_spasi(teks)
+        yen resik == "t" utawa resik == "true" utawa resik == "1" utawa resik == "y" utawa resik == "yes" utawa resik == "on":
+            mbalekake ("", __Json.Kabeneran(bener))
+        yen resik == "f" utawa resik == "false" utawa resik == "0" utawa resik == "n" utawa resik == "no" utawa resik == "off":
+            mbalekake ("", __Json.Kabeneran(salah))
+        mbalekake ("kolom bolean PostgreSQL ora bisa diurai: " + teks, __Json.Nul)
+    mbalekake ("jinis_kolom PostgreSQL ora dikenal: " + jinis, __Json.Nul)
+
+# Takon bertipe: baris json langsung, tanpa tandha asil
+# pg_kothak. tenggat epoch ms (0 = tanpa tenggat klien).
+upomo lay_pg_takon_typed_mode(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, jinis_kolom: dhaptar<tulisan>, tenggat: utuh, desk: utuh) -> utuh:
+    iki galat_jinis = lay_pg_jinis_kolom_sah(jinis_kolom)
+    yen dawa(galat_jinis) > 0:
+        mbalekake lay_galat(galat_jinis, desk)
+    iki (galat_isian, isian_teks) = lay_pg_isian_typed(isian)
+    yen dawa(galat_isian) > 0:
+        mbalekake lay_galat(galat_isian, desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki (galat, cacah_baris, cacah_kolom, _jeneng, isi, nul, _kena) = lay_pg_lakokake_tandha(tandha, prentah, isian_teks, tenggat)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    # Urai gabungan "dawa:nilai" siji lintasan urut baris-kolom
+    # (ora ngurai maneh saka awal saben sel kaya pg_kothak).
+    iki baris_kabeh: dhaptar<dhaptar<__Json>> = []
+    iki pos = 0
+    kanggo b ing 0 nganti cacah_baris - 1:
+        iki baris: dhaptar<__Json> = []
+        kanggo k ing 0 nganti cacah_kolom - 1:
+            iki dawa_nilai = 0
+            iki ana_digit = salah
+            nalika pos < dawa(isi) lan aksara(isi, pos) >= 48 lan aksara(isi, pos) <= 57:
+                dawa_nilai = dawa_nilai * 10 + aksara(isi, pos) - 48
+                pos = pos + 1
+                ana_digit = bener
+            yen ora ana_digit utawa pos >= dawa(isi) utawa aksara(isi, pos) != 58:
+                mbalekake lay_galat("asil PostgreSQL rusak ing njero (gabungan sel ora sah)", desk)
+            pos = pos + 1
+            iki indeks = b * cacah_kolom + k
+            yen indeks < dawa(nul) lan aksara(nul, indeks) == 49:
+                tambah(baris, __Json.Nul)
+            liyane:
+                iki jinis = ""
+                yen k < dawa(jinis_kolom):
+                    jinis = jinis_kolom[k]
+                iki (galat_sel, nilai_sel) = lay_pg_sel_typed(web_potong(isi, pos, pos + dawa_nilai), jinis)
+                yen dawa(galat_sel) > 0:
+                    mbalekake lay_galat(galat_sel, desk)
+                tambah(baris, nilai_sel)
+            pos = pos + dawa_nilai
+        tambah(baris_kabeh, baris)
+    mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(baris_kabeh)))
+
+upomo lay_pg_takon_typed(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, jinis_kolom: dhaptar<tulisan>, desk: utuh) -> utuh:
+    mbalekake lay_pg_takon_typed_mode(tandha, prentah, isian, jinis_kolom, 0, desk)
+
+# Lakokake bertipe: balene baris kena (PQcmdTuples) kanggo
+# INSERT/UPDATE/DELETE tanpa RETURNING; RETURNING diwaca
+# nganggo pg_takon_typed.
+upomo lay_pg_lakokake_typed_mode(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, tenggat: utuh, desk: utuh) -> utuh:
+    iki (galat_isian, isian_teks) = lay_pg_isian_typed(isian)
+    yen dawa(galat_isian) > 0:
+        mbalekake lay_galat(galat_isian, desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki (galat, _b, _k, _j, _i, _n, kena) = lay_pg_lakokake_tandha(tandha, prentah, isian_teks, tenggat)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+upomo lay_pg_lakokake_typed(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, desk: utuh) -> utuh:
+    mbalekake lay_pg_lakokake_typed_mode(tandha, prentah, isian, 0, desk)
+
+upomo lay_pg_cacah_baris(tandha: utuh) -> utuh:
+    iki mlebu = lay_pg_asil_mlebu(tandha)
+    yen mlebu == 0:
+        mbalekake 0 - 1
+    mbalekake muat(mlebu, 8)
+
+upomo lay_pg_cacah_kolom(tandha: utuh) -> utuh:
+    iki mlebu = lay_pg_asil_mlebu(tandha)
+    yen mlebu == 0:
+        mbalekake 0 - 1
+    mbalekake muat(mlebu, 16)
+
+upomo lay_pg_jeneng_kolom(tandha: utuh, kolom: utuh) -> tulisan:
+    iki mlebu = lay_pg_asil_mlebu(tandha)
+    yen mlebu == 0 utawa kolom < 0 utawa kolom >= muat(mlebu, 16):
+        mbalekake ""
+    mbalekake lay_pg_urai_ke(web_teks_mlebu(mlebu, 24), kolom)
+
+# Kursor urai kothak asil (v0.25.0): isi asil gabungan
+# "dawa:nilai" saben kothak, lan pg_kothak biasane ditimbali
+# urut baris-kolom; tanpa kursor saben kothak ngurai maneh
+# saka awal (kuadratik kanggo dhaptar akeh). Blok dhewe
+# (ptr lay_cfg 424), 4096 mlebu x 16 (0 posisi bita kothak
+# sabanjure, 8 indeks kothak sabanjure), siji saben mlebu
+# pg_asil, direset nalika asil disimpen/ditutup. Akses ora
+# urut tetep bener: urai diwiwiti saka awal maneh.
+upomo lay_pg_kothak_kursor(indeks_asil: utuh) -> utuh:
+    iki blok = lay_cfg(424)
+    yen blok == 0:
+        blok = alokasi(32 + 4096 * 16, 0)
+        kanggo i ing 0 nganti 4095:
+            simpen(__asli_tambah_bungkus(blok, 32 + i * 16), 8, 0 - 1)
+        lay_atur_cfg(424, blok)
+    mbalekake __asli_tambah_bungkus(blok, 32 + indeks_asil * 16)
+
+upomo lay_pg_kothak_kursor_resik(tandha: utuh) -> kosong:
+    yen lay_cfg(424) == 0 utawa tandha < 4294967296:
+        mbalekake
+    iki indeks_asil = tandha / 4294967296 - 1
+    yen indeks_asil < 0 utawa indeks_asil > 4095:
+        mbalekake
+    iki kursor = lay_pg_kothak_kursor(indeks_asil)
+    simpen(kursor, 0, 0)
+    simpen(kursor, 8, 0 - 1)
+
+# Kothak ing njero wates: Ana(tulisan) utawa OraAna kanggo
+# NULL. Njobo wates lan tandha ora ana uga OraAna.
+upomo lay_pg_kothak(tandha: utuh, baris: utuh, kolom: utuh) -> mbokmenawa<tulisan>:
+    iki mlebu = lay_pg_asil_mlebu(tandha)
+    yen mlebu == 0:
+        mbalekake OraAna
+    iki cacah_baris = muat(mlebu, 8)
+    iki cacah_kolom = muat(mlebu, 16)
+    yen baris < 0 utawa baris >= cacah_baris utawa kolom < 0 utawa kolom >= cacah_kolom:
+        mbalekake OraAna
+    iki indeks = baris * cacah_kolom + kolom
+    iki nul = web_teks_mlebu(mlebu, 40)
+    yen indeks < dawa(nul) lan aksara(nul, indeks) == 49:
+        mbalekake OraAna
+    iki teks = web_teks_mlebu(mlebu, 32)
+    iki indeks_asil = tandha / 4294967296 - 1
+    iki kursor = lay_pg_kothak_kursor(indeks_asil)
+    iki pos = 0
+    iki saiki = 0
+    yen muat(kursor, 8) >= 0 lan muat(kursor, 8) <= indeks:
+        pos = muat(kursor, 0)
+        saiki = muat(kursor, 8)
+    nalika pos < dawa(teks):
+        iki dawa_nilai = 0
+        nalika pos < dawa(teks) lan aksara(teks, pos) >= 48 lan aksara(teks, pos) <= 57:
+            dawa_nilai = dawa_nilai * 10 + aksara(teks, pos) - 48
+            pos = pos + 1
+        yen pos >= dawa(teks) utawa aksara(teks, pos) != 58:
+            mbalekake OraAna
+        pos = pos + 1
+        yen saiki == indeks:
+            simpen(kursor, 0, pos + dawa_nilai)
+            simpen(kursor, 8, indeks + 1)
+            mbalekake Ana(web_potong(teks, pos, pos + dawa_nilai))
+        pos = pos + dawa_nilai
+        saiki = saiki + 1
+    mbalekake OraAna
+
+upomo lay_pg_tutup_asil(tandha: utuh, desk: utuh) -> utuh:
+    iki mlebu = lay_pg_asil_mlebu(tandha)
+    yen mlebu == 0:
+        mbalekake lay_galat("tandha asil PostgreSQL ora ana (wis ditutup?)", desk)
+    lay_pg_kothak_kursor_resik(tandha)
+    simpen(mlebu, 0, 0)
+    simpen(mlebu, 8, 0)
+    simpen(mlebu, 16, 0)
+    web_simpen_teks_mlebu(mlebu, 24, "")
+    web_simpen_teks_mlebu(mlebu, 32, "")
+    web_simpen_teks_mlebu(mlebu, 40, "")
+    simpen(mlebu, 48, 0)
+    mbalekake lay_kasil_utuh(1, desk)
+
+upomo lay_pg_rerembugan(tandha: utuh, prentah: tulisan, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    iki kahanan = lay_pg_trans_kahanan(conn)
+    # PostgreSQL dhewe mung menehi WARNING kanggo BEGIN pindho
+    # utawa COMMIT tanpa rerembugan; ing kene iku Kliru cetha,
+    # kaya SQLite. Sing rusak (INERROR=3) mung bisa dibatalake.
+    yen prentah == "BEGIN" lan kahanan != 0:
+        mbalekake lay_galat("rerembugan PostgreSQL wis mbukak ing sambungan iki", desk)
+    yen prentah == "COMMIT" lan kahanan == 3:
+        mbalekake lay_galat("rerembugan PostgreSQL rusak amarga galat; batalana dhisik nganggo pg_batalake_rerembugan", desk)
+    yen prentah == "COMMIT" lan kahanan != 2:
+        mbalekake lay_galat("ora ana rerembugan PostgreSQL sing mbukak ing sambungan iki", desk)
+    yen prentah == "ROLLBACK" lan kahanan != 2 lan kahanan != 3:
+        mbalekake lay_galat("ora ana rerembugan PostgreSQL sing mbukak ing sambungan iki", desk)
+    iki kosong: dhaptar<mbokmenawa<tulisan>> = []
+    iki (galat, _b, _k, _j, _i, _n, _kena) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), prentah, kosong, 0)
+    lay_pg_catet_kode(tandha)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(0, desk)
+
+upomo lay_pg_wiwit_rerembugan(tandha: utuh, desk: utuh) -> utuh:
+    mbalekake lay_pg_rerembugan(tandha, "BEGIN", desk)
+
+upomo lay_pg_rampungake_rerembugan(tandha: utuh, desk: utuh) -> utuh:
+    mbalekake lay_pg_rerembugan(tandha, "COMMIT", desk)
+
+upomo lay_pg_batalake_rerembugan(tandha: utuh, desk: utuh) -> utuh:
+    mbalekake lay_pg_rerembugan(tandha, "ROLLBACK", desk)
+
+# ===== PostgreSQL: migrasi =====
+
+upomo lay_pg_cithakan_migrasi(jeneng: tulisan, prentah: tulisan) -> tulisan:
+    mbalekake lay_heksa(lay_sha256_mentah(jeneng + "\n" + prentah))
+
+# Kothak (baris, kolom) saka data njero, "" yen NULL/njobo.
+upomo lay_pg_sel(isi: tulisan, nul: tulisan, cacah_kolom: utuh, baris: utuh, kolom: utuh) -> tulisan:
+    iki indeks = baris * cacah_kolom + kolom
+    yen indeks < dawa(nul) lan aksara(nul, indeks) == 49:
+        mbalekake ""
+    mbalekake lay_pg_urai_ke(isi, indeks)
+
+upomo lay_pg_migrasi_njero(conn: utuh, dsn: tulisan, nomer: utuh, jeneng: tulisan, prentah: tulisan) -> (utuh, tulisan):
+    iki kosong: dhaptar<mbokmenawa<tulisan>> = []
+    # Tabel cathetan lawas wojo_migrasi diganti jenenge yen mung
+    # iku sing ana; yen kalorone ana mandheg cetha (pola native).
+    iki (galat, baris, kolom, _j, isi, nul, _kena) = lay_pg_lakokake_njero(conn, dsn, "SELECT to_regclass('jowo_migrasi') IS NOT NULL, to_regclass('wojo_migrasi') IS NOT NULL", kosong, 0)
+    yen dawa(galat) > 0:
+        mbalekake (0, galat)
+    iki jowo_ana = salah
+    iki wojo_ana = salah
+    yen baris > 0:
+        iki v0 = lay_pg_sel(isi, nul, kolom, 0, 0)
+        iki v1 = lay_pg_sel(isi, nul, kolom, 0, 1)
+        jowo_ana = v0 == "t" utawa v0 == "true"
+        wojo_ana = v1 == "t" utawa v1 == "true"
+    yen jowo_ana lan wojo_ana:
+        mbalekake (0, "tabel jowo_migrasi lan wojo_migrasi kalorone ana; priksa lan gabungake riwayat migrasi dhisik, Jowo ora nimpa salah sijine")
+    yen ora jowo_ana lan wojo_ana:
+        iki (galat2, _b2, _k2, _j2, _i2, _n2, _kena2) = lay_pg_lakokake_njero(conn, dsn, "ALTER TABLE wojo_migrasi RENAME TO jowo_migrasi", kosong, 0)
+        yen dawa(galat2) > 0:
+            mbalekake (0, galat2)
+    iki (galat3, _b3, _k3, _j3, _i3, _n3, _kena3) = lay_pg_lakokake_njero(conn, dsn, "CREATE TABLE IF NOT EXISTS jowo_migrasi (nomer bigint PRIMARY KEY, jeneng text NOT NULL, cithakan text NOT NULL, dilakokake timestamptz NOT NULL DEFAULT now())", kosong, 0)
+    yen dawa(galat3) > 0:
+        mbalekake (0, galat3)
+    iki cithakan = lay_pg_cithakan_migrasi(jeneng, prentah)
+    iki isian1: dhaptar<mbokmenawa<tulisan>> = [Ana(wektu_angka_teks(nomer))]
+    iki (galat4, baris4, kolom4, _j4, isi4, nul4, _kena4) = lay_pg_lakokake_njero(conn, dsn, "SELECT jeneng, cithakan FROM jowo_migrasi WHERE nomer = $1", isian1, 0)
+    yen dawa(galat4) > 0:
+        mbalekake (0, galat4)
+    yen baris4 > 0:
+        iki jeneng_lawas = lay_pg_sel(isi4, nul4, kolom4, 0, 0)
+        iki cithakan_lawas = lay_pg_sel(isi4, nul4, kolom4, 0, 1)
+        yen jeneng_lawas != jeneng utawa cithakan_lawas != cithakan:
+            mbalekake (0, "migrasi PostgreSQL " + wektu_angka_teks(nomer) + " wis kacathet minangka '" + jeneng_lawas + "' kanthi isi liya; migrasi sing wis mlaku ora oleh diowahi, gawea nomer anyar")
+        mbalekake (0, "")
+    iki (galat5, baris5, kolom5, _j5, isi5, nul5, _kena5) = lay_pg_lakokake_njero(conn, dsn, "SELECT COALESCE(max(nomer), 0) FROM jowo_migrasi", kosong, 0)
+    yen dawa(galat5) > 0:
+        mbalekake (0, galat5)
+    iki paling_dhuwur = 0
+    yen baris5 > 0:
+        paling_dhuwur = lay_pg_utuh_saka_teks(lay_pg_sel(isi5, nul5, kolom5, 0, 0))
+    yen nomer < paling_dhuwur:
+        mbalekake (0, "migrasi PostgreSQL " + wektu_angka_teks(nomer) + " keri: nomer " + wektu_angka_teks(paling_dhuwur) + " wis mlaku lan urutan ora oleh mundur")
+    # SQL migrasi lan cathetane siji rerembugan, kajaba
+    # pg_migrasi_atur(tanpa_rerembugan) kanggo prentah sing ora
+    # oleh ing rerembugan (CREATE INDEX CONCURRENTLY): banjur
+    # ora atomik lan cathetan ditulis sawise SQL-e mlaku.
+    iki tanpa_rerembugan = lay_cfg(312) != 0
+    iki wates_kunci = lay_cfg(304)
+    yen wates_kunci > 0:
+        iki isian_kunci: dhaptar<mbokmenawa<tulisan>> = [Ana(wektu_angka_teks(wates_kunci))]
+        iki (galat_kunci, _bk, _kk, _jk, _ik, _nk, _kenak) = lay_pg_lakokake_njero(conn, dsn, "SELECT set_config('lock_timeout', $1, false)", isian_kunci, 0)
+        yen dawa(galat_kunci) > 0:
+            mbalekake (0, galat_kunci)
+    yen ora tanpa_rerembugan:
+        iki (galat6, _b6, _k6, _j6, _i6, _n6, _kena6) = lay_pg_lakokake_njero(conn, dsn, "BEGIN", kosong, 0)
+        yen dawa(galat6) > 0:
+            mbalekake (0, galat6)
+    iki galat_isi = ""
+    yen lay_ana_nul(prentah):
+        galat_isi = "SQL migrasi ora bener (ana byte NUL)"
+    liyane:
+        iki lib = lay_pg_lib()
+        iki s_exec = 0
+        yen lib != 0:
+            s_exec = lay_simbol(lib, "PQexec")
+        yen s_exec == 0:
+            galat_isi = lay_pg_galat_lib()
+        liyane:
+            # PQexec, dudu PQexecParams: migrasi oleh akeh
+            # prentah lan ora nduwe isian. Kode tepercaya.
+            iki sql_c = lay_cstr(prentah)
+            iki mentah = __asli_timbali_c(s_exec, conn, sql_c)
+            lay_bebas_cstr(sql_c, prentah)
+            iki (galat7, _b7, _k7, _j7, _i7, _n7, _kena7) = lay_pg_data_saka_asil(conn, mentah, dsn)
+            galat_isi = galat7
+    yen dawa(galat_isi) == 0:
+        iki isian2: dhaptar<mbokmenawa<tulisan>> = [Ana(wektu_angka_teks(nomer)), Ana(jeneng), Ana(cithakan)]
+        iki (galat8, _b8, _k8, _j8, _i8, _n8, _kena8) = lay_pg_lakokake_njero(conn, dsn, "INSERT INTO jowo_migrasi (nomer, jeneng, cithakan) VALUES ($1, $2, $3)", isian2, 0)
+        galat_isi = galat8
+    yen dawa(galat_isi) > 0:
+        yen ora tanpa_rerembugan:
+            iki (_galat9, _b9, _k9, _j9, _i9, _n9, _kena9) = lay_pg_lakokake_njero(conn, dsn, "ROLLBACK", kosong, 0)
+        mbalekake (0, galat_isi)
+    yen ora tanpa_rerembugan:
+        iki (galat10, _b10, _k10, _j10, _i10, _n10, _kena10) = lay_pg_lakokake_njero(conn, dsn, "COMMIT", kosong, 0)
+        yen dawa(galat10) > 0:
+            mbalekake (0, galat10)
+    mbalekake (1, "")
+
+# Siji migrasi skema: nomer munggah urut, jeneng, SQL tepercaya
+# (oleh akeh prentah). Balene 1 yen lagi dilakokake, 0 yen wis
+# kacathet padha persis. Proses bebarengan diserialake
+# pg_advisory_lock kunci 2026121501. Sambungan kudu nganggur.
+upomo lay_pg_migrasi(tandha: utuh, nomer: utuh, jeneng: tulisan, prentah: tulisan, desk: utuh) -> utuh:
+    yen nomer <= 0:
+        mbalekake lay_galat("nomer migrasi PostgreSQL kudu luwih saka 0", desk)
+    yen dawa(lay_trim_spasi(jeneng)) == 0 utawa dawa(jeneng) > 200:
+        mbalekake lay_galat("jeneng migrasi PostgreSQL kudu diisi, paling dawa 200 byte", desk)
+    yen dawa(lay_trim_spasi(prentah)) == 0:
+        mbalekake lay_galat("SQL migrasi PostgreSQL kosong", desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_trans_kahanan(conn) != 0:
+        mbalekake lay_galat("migrasi PostgreSQL butuh sambungan sing nganggur, dudu ing rerembugan", desk)
+    iki dsn = lay_pg_dsn()
+    iki kunci: dhaptar<mbokmenawa<tulisan>> = [Ana("2026121501")]
+    iki wates_kunci = lay_cfg(304)
+    yen wates_kunci > 0:
+        iki tenggat = pros_os_saiki_ms() + wates_kunci
+        iki entuk_kunci = salah
+        nalika ora entuk_kunci:
+            iki (galat_coba, baris_coba, kolom_coba, _jc, isi_coba, nul_coba, _kenac) = lay_pg_lakokake_njero(conn, dsn, "SELECT pg_try_advisory_lock($1::bigint)", kunci, 0)
+            yen dawa(galat_coba) > 0:
+                mbalekake lay_galat(galat_coba, desk)
+            iki v_coba = ""
+            yen baris_coba > 0:
+                v_coba = lay_pg_sel(isi_coba, nul_coba, kolom_coba, 0, 0)
+            yen v_coba == "t" utawa v_coba == "true":
+                entuk_kunci = bener
+            liyane:
+                yen pros_os_saiki_ms() >= tenggat:
+                    mbalekake lay_galat("migrasi PostgreSQL ora entuk kunci sajrone " + wektu_angka_teks(wates_kunci) + " ms (proses liya lagi migrasi?)", desk)
+                turu(0.05)
+    liyane:
+        iki (galat, _b, _k, _j, _i, _n, _kena) = lay_pg_lakokake_njero(conn, dsn, "SELECT pg_advisory_lock($1::bigint)", kunci, 0)
+        yen dawa(galat) > 0:
+            mbalekake lay_galat(galat, desk)
+    iki (nilai, galat_isi) = lay_pg_migrasi_njero(conn, dsn, nomer, jeneng, prentah)
+    lay_pg_catet_kode(tandha)
+    yen lay_cfg(304) > 0:
+        iki kosong_nul: dhaptar<mbokmenawa<tulisan>> = []
+        iki (_galat_reset, _br, _kr, _jr, _ir, _nr, _kenar) = lay_pg_lakokake_njero(conn, dsn, "SELECT set_config('lock_timeout', '0', false)", kosong_nul, 0)
+    iki (galat_bukak, _b2, _k2, _j2, _i2, _n2, _kena2) = lay_pg_lakokake_njero(conn, dsn, "SELECT pg_advisory_unlock($1::bigint)", kunci, 0)
+    yen dawa(galat_isi) > 0:
+        mbalekake lay_galat(galat_isi, desk)
+    yen dawa(galat_bukak) > 0:
+        mbalekake lay_galat(galat_bukak, desk)
+    mbalekake lay_kasil_utuh(nilai, desk)
+
+# ===== PostgreSQL: pangaturan pool, prepared, nonblocking =====
+# v0.22.0. Wates prentah = statement_timeout server saben
+# sambungan sing dijupuk sawise diatur; wates sambung mung
+# kanggo sambungan anyar; umur maks mbuwang sambungan lawas
+# nalika dijupuk/dibalekake. Kabeh 0 tegese dipateni (wates
+# prentah 0 = statement_timeout 0; sadurunge pg_atur_pool
+# diarani durung diatur lan warisan server ora didemek).
+
+upomo lay_pg_atur_pool(pool_tandha: utuh, wates_prentah_ms: utuh, wates_sambung_ms: utuh, umur_maks_detik: utuh, desk: utuh) -> utuh:
+    iki pool = lay_pg_pool_mlebu(pool_tandha)
+    yen pool == 0 utawa muat(pool, 32) != 0:
+        mbalekake lay_galat("tandha pool PostgreSQL ora ana (wis ditutup?)", desk)
+    yen wates_prentah_ms < 0 utawa wates_prentah_ms > 3600000:
+        mbalekake lay_galat("wates prentah PostgreSQL kudu 0-3600000 ms", desk)
+    yen wates_sambung_ms < 0 utawa wates_sambung_ms > 600000:
+        mbalekake lay_galat("wates sambung PostgreSQL kudu 0-600000 ms", desk)
+    yen umur_maks_detik < 0 utawa umur_maks_detik > 2592000:
+        mbalekake lay_galat("umur maksimum sambungan PostgreSQL kudu 0-2592000 detik", desk)
+    simpen(pool, 40, wates_prentah_ms)
+    simpen(pool, 48, wates_sambung_ms)
+    simpen(pool, 56, umur_maks_detik)
+    mbalekake lay_kasil_utuh(1, desk)
+
+# SQLSTATE galat pungkasan ing sambungan iki ("40001", "23505",
+# lsp), utawa "" yen pungkasan sukses / galate dudu saka server /
+# tandhane ora ana.
+upomo lay_pg_kode_galat_pungkasan(tandha: utuh) -> tulisan:
+    iki samb = lay_pg_samb_mlebu(tandha)
+    yen samb == 0 utawa muat(samb, 64) != pros_os_pid():
+        mbalekake ""
+    mbalekake web_teks_mlebu(samb, 40)
+
+upomo lay_pg_jeneng_siyap_sah(jeneng: tulisan) -> bolean:
+    yen dawa(jeneng) == 0 utawa dawa(jeneng) > 63:
+        mbalekake salah
+    iki b0 = aksara(jeneng, 0)
+    yen ora ((b0 >= 65 lan b0 <= 90) utawa (b0 >= 97 lan b0 <= 122) utawa b0 == 95):
+        mbalekake salah
+    kanggo i ing 1 nganti dawa(jeneng) - 1:
+        iki b = aksara(jeneng, i)
+        yen ora ((b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 95):
+            mbalekake salah
+    mbalekake bener
+
+# Prentah siyap (prepared) saben sambungan: PQprepare tenan ing
+# server. Jeneng sing padha ing sambungan sing padha diganti
+# (DEALLOCATE dhisik). Prepared ilang nalika sambungan dibuwang
+# pool (umur/rusak/tutup); sambungan sing dibalekake sehat
+# nyimpen prepared-e, mula siyapake maneh yen ora yakin.
+upomo lay_pg_siapake(tandha: utuh, jeneng: tulisan, prentah: tulisan, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    yen ora lay_pg_jeneng_siyap_sah(jeneng):
+        mbalekake lay_galat("jeneng prentah siyap PostgreSQL kudu aksara/underscore + aksara/angka/underscore, paling dawa 63", desk)
+    yen dawa(lay_trim_spasi(prentah)) == 0 utawa lay_ana_nul(prentah):
+        mbalekake lay_galat("prentah SQL PostgreSQL kosong utawa ora bener", desk)
+    iki samb = lay_pg_samb_mlebu(tandha)
+    iki dhaptar_jeneng = web_teks_mlebu(samb, 48)
+    iki wis_ana = salah
+    iki perangan = web_pecah(dhaptar_jeneng, ",")
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        yen perangan[i] == jeneng:
+            wis_ana = bener
+    yen wis_ana:
+        iki kosong: dhaptar<mbokmenawa<tulisan>> = []
+        iki (_galat_bukak, _b0, _k0, _j0, _i0, _n0, _kena0) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "DEALLOCATE " + jeneng, kosong, 0)
+    # PQprepare liwat dalan sing padha karo prepared
+    # transparan: ing njero tugas parkir fd, ing njaba
+    # sinkron lawas.
+    iki galat = lay_pg_prepare_njero(conn, jeneng, prentah, 0)
+    lay_pg_catet_kode(tandha)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    yen ora wis_ana:
+        yen dawa(dhaptar_jeneng) > 0:
+            dhaptar_jeneng = dhaptar_jeneng + ","
+        web_simpen_teks_mlebu(samb, 48, dhaptar_jeneng + jeneng)
+    mbalekake lay_kasil_utuh(1, desk)
+
+upomo lay_pg_siyap_njero(tandha: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, desk: utuh, arep_asil: bolean, tenggat: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    yen ora lay_pg_jeneng_siyap_sah(jeneng):
+        mbalekake lay_galat("jeneng prentah siyap PostgreSQL ora sah", desk)
+    iki (galat, baris, kolom, jeneng_kolom, isi, nul, kena) = lay_pg_exec_siyap_njero(conn, jeneng, lay_pg_dadi_nul(isian), tenggat)
+    lay_pg_catet_kode(tandha)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    lay_pg_catet_sehat(tandha)
+    yen arep_asil:
+        mbalekake lay_pg_simpen_asil(baris, kolom, jeneng_kolom, isi, nul, kena, desk)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+upomo lay_pg_takon_siyap(tandha: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    mbalekake lay_pg_siyap_njero(tandha, jeneng, isian, desk, bener, 0)
+
+upomo lay_pg_lakokake_siyap(tandha: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    mbalekake lay_pg_siyap_njero(tandha, jeneng, isian, desk, salah, 0)
+
+# Pangaturan migrasi sabanjure: wates kunci = lock_timeout DDL
+# lan wates ngenteni advisory lock migrasi (ms, 0 = tanpa
+# wates); tanpa_rerembugan = SQL migrasi mlaku ing njaba
+# rerembugan (kanggo CREATE INDEX CONCURRENTLY lsp) lan
+# cathetane ditulis sawise: ora atomik, yen cathetan gagal
+# skema wis owah lan migrasi kudu dipriksa tangan.
+upomo lay_pg_migrasi_atur(wates_kunci_ms: utuh, tanpa_rerembugan: bolean) -> bolean:
+    yen wates_kunci_ms < 0 utawa wates_kunci_ms > 3600000:
+        mbalekake salah
+    lay_atur_cfg(304, wates_kunci_ms)
+    yen tanpa_rerembugan:
+        lay_atur_cfg(312, 1)
+    liyane:
+        lay_atur_cfg(312, 0)
+    mbalekake bener
+
+# Takon nonblocking libpq: kirim saiki, asile dijupuk nganggo
+# pg_takon_siyap_asil. Balene tandha sambungan dhewe (siji
+# takon mlaku saben sambungan). Sajrone mlaku prentah liya ing
+# sambungan iki ditolak cetha. Iki polling handle, dudu
+# callback epoll: sing nimbali sing mutusake kapan mriksa.
+upomo lay_pg_takon_miwiti(tandha: utuh, prentah: tulisan, isian: dhaptar<tulisan>, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    yen dawa(lay_trim_spasi(prentah)) == 0 utawa lay_ana_nul(prentah):
+        mbalekake lay_galat("prentah SQL PostgreSQL kosong utawa ora bener", desk)
+    iki lib = lay_pg_lib()
+    iki s_send = lay_simbol(lib, "PQsendQueryParams")
+    iki s_nonblok = lay_simbol(lib, "PQsetnonblocking")
+    yen s_send == 0 utawa s_nonblok == 0:
+        mbalekake lay_galat(lay_pg_galat_lib(), desk)
+    iki isian_nul = lay_pg_dadi_nul(isian)
+    iki (galat_param, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks) = lay_pg_param_siyapake(isian_nul)
+    yen dawa(galat_param) > 0:
+        mbalekake lay_galat(galat_param, desk)
+    iki n = dawa(isian)
+    iki sql_c = lay_cstr(prentah)
+    iki jarum_arg = jarum_buf
+    iki dawa_arg = dawa_buf
+    iki wujud_arg = wujud_buf
+    yen n == 0:
+        jarum_arg = 0
+        dawa_arg = 0
+        wujud_arg = 0
+    __asli_timbali_c(s_nonblok, conn, 1)
+    iki asil = lay_i32(__asli_timbali_c(s_send, conn, sql_c, n, 0, jarum_arg, dawa_arg, wujud_arg, 0))
+    lay_bebas_cstr(sql_c, prentah)
+    lay_pg_param_bebas(n, jarum_buf, dawa_buf, wujud_buf, isian_c, isian_teks)
+    yen asil != 1:
+        __asli_timbali_c(s_nonblok, conn, 0)
+        iki s_galat = lay_simbol(lib, "PQerrorMessage")
+        iki sebab = ""
+        yen s_galat != 0:
+            sebab = lay_cstr_teks(__asli_timbali_c(s_galat, conn))
+        lay_simpen_teks_st(344, "")
+        lay_pg_catet_kode(tandha)
+        mbalekake lay_galat("PostgreSQL: " + lay_pg_resiki_pesen(sebab, lay_pg_dsn()), desk)
+    iki samb = lay_pg_samb_mlebu(tandha)
+    simpen(samb, 56, 1)
+    mbalekake lay_kasil_utuh(tandha, desk)
+
+# Jupuk asil takon nonblocking, ngenteni paling suwe wates_ms
+# (0 = priksa sapisan). Durung siyap iku Kliru sing diwiwiti
+# "durung siyap:" lan takone tetep mlaku; galat server Kliru
+# biasa mawa SQLSTATE ing pg_kode_galat_pungkasan. Asil sing
+# siyap tandha asil kaya pg_takon (tutup nganggo pg_tutup_asil).
+upomo lay_pg_takon_siyap_asil(tandha: utuh, wates_ms: utuh, desk: utuh) -> utuh:
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen ora lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("ora ana takon PostgreSQL nonblocking sing mlaku ing sambungan iki", desk)
+    yen wates_ms < 0 utawa wates_ms > 3600000:
+        mbalekake lay_galat("wates ngenteni asil PostgreSQL kudu 0-3600000 ms", desk)
+    iki lib = lay_pg_lib()
+    iki s_konsumsi = lay_simbol(lib, "PQconsumeInput")
+    iki s_sibuk = lay_simbol(lib, "PQisBusy")
+    iki s_asil = lay_simbol(lib, "PQgetResult")
+    iki s_soket = lay_simbol(lib, "PQsocket")
+    iki s_nonblok = lay_simbol(lib, "PQsetnonblocking")
+    yen s_konsumsi == 0 utawa s_sibuk == 0 utawa s_asil == 0 utawa s_soket == 0 utawa s_nonblok == 0:
+        mbalekake lay_galat(lay_pg_galat_lib(), desk)
+    iki tenggat = pros_os_saiki_ms() + wates_ms
+    iki siyap = salah
+    nalika ora siyap:
+        yen lay_i32(__asli_timbali_c(s_konsumsi, conn)) == 0:
+            siyap = bener
+        liyane:
+            yen lay_i32(__asli_timbali_c(s_sibuk, conn)) == 0:
+                siyap = bener
+            liyane:
+                iki sisa = tenggat - pros_os_saiki_ms()
+                yen sisa <= 0:
+                    mbalekake lay_galat("durung siyap: asil takon PostgreSQL durung teka; takone isih mlaku, coba pg_takon_siyap_asil maneh", desk)
+                iki fd = lay_i32(__asli_timbali_c(s_soket, conn))
+                yen fd >= 0:
+                    yen ora intine_enteni_fd(fd, salah, sisa):
+                        iki _tandha = web_os_poll([fd], [0], sisa)
+                liyane:
+                    yen ora intine_turu_ms(10):
+                        turu(0.01)
+    # Kuras kabeh asil; sing pungkasan sing disimpen (kaya
+    # PQexec). Galat ing tengah tetep galat.
+    iki galat_pungkasan = ""
+    iki baris = 0
+    iki kolom = 0
+    iki jeneng = ""
+    iki isi = ""
+    iki nul = ""
+    iki kena = 0
+    iki ana_asil = salah
+    iki rampung = salah
+    nalika ora rampung:
+        iki mentah = __asli_timbali_c(s_asil, conn)
+        yen mentah == 0:
+            rampung = bener
+        liyane:
+            ana_asil = bener
+            iki (galat, b2, k2, j2, i2, n2, kena2) = lay_pg_data_saka_asil(conn, mentah, lay_pg_dsn())
+            yen dawa(galat) > 0:
+                galat_pungkasan = galat
+            liyane:
+                baris = b2
+                kolom = k2
+                jeneng = j2
+                isi = i2
+                nul = n2
+                kena = kena2
+    iki samb = lay_pg_samb_mlebu(tandha)
+    simpen(samb, 56, 0)
+    __asli_timbali_c(s_nonblok, conn, 0)
+    lay_pg_catet_kode(tandha)
+    yen dawa(galat_pungkasan) > 0:
+        mbalekake lay_galat(galat_pungkasan, desk)
+    yen ora ana_asil:
+        iki s_galat = lay_simbol(lib, "PQerrorMessage")
+        iki sebab = ""
+        yen s_galat != 0:
+            sebab = lay_cstr_teks(__asli_timbali_c(s_galat, conn))
+        mbalekake lay_galat("PostgreSQL: " + lay_pg_resiki_pesen(sebab, lay_pg_dsn()), desk)
+    mbalekake lay_pg_simpen_asil(baris, kolom, jeneng, isi, nul, kena, desk)
+
+# Rerembugan idempoten eksplisit: gawean ditimbali ing njero
+# BEGIN..COMMIT lan oleh dibaleni mung yen gagal amarga
+# serialization failure (40001) utawa deadlock (40P01), paling
+# akeh nyoba_maks kaping. Gawean mbalekake bener = commit,
+# salah = rollback tanpa dibaleni (kajaba kode galat pungkasan
+# 40001/40P01). Gawean kudu idempoten tenan: ora ana efek njaba
+# rerembugan (kirim email, berkas) ing njerone. Balene cacah
+# nyoba sing kasil (1..nyoba_maks), utawa 0 yen gawean nolak
+# tanpa galat serialization, utawa Kliru.
+upomo lay_pg_rerembugan_idempoten(tandha: utuh, nyoba_maks: utuh, gawean: upomo(utuh) -> bolean, desk: utuh) -> utuh:
+    yen nyoba_maks < 1 utawa nyoba_maks > 20:
+        mbalekake lay_galat("nyoba maksimum rerembugan idempoten kudu 1-20", desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_trans_kahanan(conn) != 0:
+        mbalekake lay_galat("rerembugan idempoten butuh sambungan sing nganggur, dudu ing rerembugan", desk)
+    iki kosong_nul: dhaptar<mbokmenawa<tulisan>> = []
+    kanggo nyoba ing 1 nganti nyoba_maks:
+        iki (galat_wiwit, _b0, _k0, _j0, _i0, _n0, _kena0) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "BEGIN", kosong_nul, 0)
+        lay_pg_catet_kode(tandha)
+        yen dawa(galat_wiwit) > 0:
+            mbalekake lay_galat(galat_wiwit, desk)
+        iki sukses = gawean(tandha)
+        iki kode = lay_pg_kode_galat_pungkasan(tandha)
+        iki bisa_dibaleni = kode == "40001" utawa kode == "40P01"
+        yen sukses lan ora bisa_dibaleni:
+            iki (galat_commit, _b1, _k1, _j1, _i1, _n1, _kena1) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "COMMIT", kosong_nul, 0)
+            lay_pg_catet_kode(tandha)
+            yen dawa(galat_commit) == 0:
+                mbalekake lay_kasil_utuh(nyoba, desk)
+            kode = lay_pg_kode_galat_pungkasan(tandha)
+            bisa_dibaleni = kode == "40001" utawa kode == "40P01"
+            yen ora bisa_dibaleni:
+                mbalekake lay_galat(galat_commit, desk)
+        liyane:
+            iki (_galat_batal, _b2, _k2, _j2, _i2, _n2, _kena2) = lay_pg_lakokake_njero(conn, lay_pg_dsn(), "ROLLBACK", kosong_nul, 0)
+            yen ora bisa_dibaleni:
+                yen sukses:
+                    mbalekake lay_galat("rerembugan idempoten gagal tanpa sebab sing bisa dibaleni", desk)
+                mbalekake lay_kasil_utuh(0, desk)
+        yen nyoba < nyoba_maks:
+            iki tundha = 0.05 * nyoba
+            yen tundha > 1.0:
+                tundha = 1.0
+            turu(tundha)
+    mbalekake lay_galat("rerembugan idempoten gagal sawise " + wektu_angka_teks(nyoba_maks) + " nyoba (serialization/deadlock terus)", desk)
+
+# ===== API njero bebarengan PostgreSQL (v0.26.0) =====
+# Dienggo pustaka/layanan/async.jowo. wates_ms 0 kanggo
+# jupuk sambungan = wates pool; kanggo takon/lakokake
+# wates_ms 100..600000 iku tenggat klien (prentah
+# dibatalake + dikuras yen entek).
+
+upomo lay_pg_jupuk_sambungan_bebarengan_njero(pool_tandha: utuh, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 0 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu njupuk sambungan PostgreSQL kudu 0..600000 milidhetik", desk)
+    iki (tandha, galat) = lay_pg_jupuk_njero(pool_tandha, wates_ms)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(tandha, desk)
+
+upomo lay_pg_takon_bebarengan_njero(tandha: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu takon PostgreSQL kudu 100..600000 milidhetik", desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki tenggat = pros_os_saiki_ms() + wates_ms
+    iki (galat, baris, kolom, jeneng, isi, nul, kena) = lay_pg_lakokake_tandha(tandha, prentah, lay_pg_dadi_nul(isian), tenggat)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_pg_simpen_asil(baris, kolom, jeneng, isi, nul, kena, desk)
+
+upomo lay_pg_lakokake_bebarengan_njero(tandha: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu prentah PostgreSQL kudu 100..600000 milidhetik", desk)
+    iki conn = lay_pg_conn_saka(tandha)
+    yen conn == 0:
+        mbalekake lay_galat("tandha sambungan PostgreSQL ora ana (wis dibalekake?)", desk)
+    yen lay_pg_async_mlaku(tandha):
+        mbalekake lay_galat("takon PostgreSQL nonblocking isih mlaku ing sambungan iki; rampungake nganggo pg_takon_siyap_asil dhisik", desk)
+    iki tenggat = pros_os_saiki_ms() + wates_ms
+    iki (galat, _b, _k, _j, _i, _n, kena) = lay_pg_lakokake_tandha(tandha, prentah, lay_pg_dadi_nul(isian), tenggat)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    mbalekake lay_kasil_utuh(kena, desk)
+
+upomo lay_pg_takon_siyap_bebarengan_njero(tandha: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu takon siyap PostgreSQL kudu 100..600000 milidhetik", desk)
+    mbalekake lay_pg_siyap_njero(tandha, jeneng, isian, desk, bener, pros_os_saiki_ms() + wates_ms)
+
+upomo lay_pg_lakokake_siyap_bebarengan_njero(tandha: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu prentah siyap PostgreSQL kudu 100..600000 milidhetik", desk)
+    mbalekake lay_pg_siyap_njero(tandha, jeneng, isian, desk, salah, pros_os_saiki_ms() + wates_ms)
+
+# Takon/lakokake bertipe bebarengan (v0.29.0): parkir fd
+# ing soket libpq persis pg_takon_bebarengan_njero, tenggat
+# klien wates_ms 100..600000 mbatalake prentah yen entek.
+upomo lay_pg_takon_typed_bebarengan_njero(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, jinis_kolom: dhaptar<tulisan>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu takon PostgreSQL kudu 100..600000 milidhetik", desk)
+    mbalekake lay_pg_takon_typed_mode(tandha, prentah, isian, jinis_kolom, pros_os_saiki_ms() + wates_ms, desk)
+
+upomo lay_pg_lakokake_typed_bebarengan_njero(tandha: utuh, prentah: tulisan, isian: dhaptar<__Json>, wates_ms: utuh, desk: utuh) -> utuh:
+    yen wates_ms < 100 utawa wates_ms > 600000:
+        mbalekake lay_galat("wates wektu prentah PostgreSQL kudu 100..600000 milidhetik", desk)
+    mbalekake lay_pg_lakokake_typed_mode(tandha, prentah, isian, pros_os_saiki_ms() + wates_ms, desk)

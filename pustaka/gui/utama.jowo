@@ -1,0 +1,277 @@
+# gui — modul utama GUI desktop native: GTK3 ing Linux, Win32 ing Windows, tanpa WebKit; nautake GTK3 yen diimpor.
+# gui — GUI desktop native (jendela, tombol, tabel, tab, gambar,
+# grafik, dialog, papan kode; wiwit v0.23.0 warnani_jowo,
+# panggonan_kursor_bita, pilih_tulisan, atur_ukuran_aksara kanggo
+# editor; v0.18.1 gaya() nampa "kaca-perak" (Kaca Perak) saliyane
+# "peteng"/"padhang"; editor modern v0.23.0 nambah gaya_css, atur_kelas,
+# atur_katon, atur_jarak, atur_pinggir, atur_ngembang_arah,
+# tombol_ikon (ikon digambar runtime dhewe), pintasan,
+# atur_judhul_tabel, cendhakake_tandha — gunggung 85; v0.24.0 GUI
+# lengkap 71 API anyar, gunggung 156 (perluasan GUI umum kanggo
+# Kasir Windows v1.1.0 ing source durung rilis bahasa nambah
+# busak_kelas lan tombol_kapencet, gunggung 158): wit berkas malas, tab dinamis
+# kanthi tombol tutup lan penanda reged, grid, paned seret, edit
+# kothak tabel, seret-culake berkas, clipboard, menu konteks,
+# tooltip, popover, slider, saklar, kalender, pilihan warna,
+# saringan ekstensi dialog, timer saben, animasi luntur, lan kanvas
+# Cairo kanthi mouse. Notifikasi desktop lan tray ora ana: ora
+# kabukten ing proot HP utawa Xvfb), tanpa WebKit. Gawan lawas ora
+# owah, lan kode pangguna tetep persis: nganggo gui banjur
+# gui.jendela(...), gui.tombol(...), gui.mlaku(). Ing Windows kode
+# sing padha dadi Win32 asli; API sing durung ana ing kana gagal
+# cetha, dhaptar persis ana ing WINDOWS.md. Wiwit v0.19.0 gui +
+# trapan oleh ing Windows mung berurutan (siji putaran pesen ing
+# siji wektu, siji thread UI): trapan gagal/ditutup banjur
+# gui.mlaku(), utawa gui ditutup banjur trapan.mlaku(); mlaku()
+# bersarang saka handler tampilan liya ditolak cetha, lan miwiti
+# putaran siji tampilan nutup jendela tampilan liya sing isih
+# urip. Timer gui tetep muni ing putaran trapan/dialog modal.
+#
+# Tahap 1 v0.1.4, susunane cetha lan saben bageyan siji sumber
+# kebenaran:
+# - Berkas iki: API publik. Blok `njero _gui:` ing ngisor iku tandha
+#   tangan 158 upomo native sing katon tenan — kompiler maca
+#   blok iki, ora ana tabel salinan ing Rust. Jeneng baku ing ngarep;
+#   `lawas <jeneng>` ing pungkasan tegese jeneng lawas isih mlaku lan
+#   kuwi simbol runtime-e (gui.tandha lan gui.label kalorone
+#   __gui_label). Callback `aksi: upomo()` kudu jeneng upomo
+#   tanpa isian, dudu cekelan.
+# - komponen.jowo ing wadhah iki: logika sing bisa ditulis Jowo
+#   (panyurung, isian_katandha, bilah_kahanan), diterusake ing ngisor.
+# - native/gui_linux.rs (GTK3) lan native/gui_windows.rs (Win32):
+#   awake upomo njero, dipilih miturut target. Dudu modul Cargo.
+#
+# Jujur bab penautan: komponen .jowo nimbali _gui, mula `nganggo gui`
+# saiki tansah nyisipake runtime GUI lan ing Linux nautake GTK3 yen
+# diimpor, sanajan mung maca gui.JEMBAR_BAKU: GTK3 kudu ana nalika
+# kompile, sanajan linker bisa mbuwang gumantunge saka binari sing
+# ora nimbali GUI babar blas. Sadurunge ana komponen, impor tanpa
+# panggilan ora nautake apa-apa. Mbuwang upomo modul
+# sing ora dienggo (DCE) iku gaweyan mbesuk, durung ana; program sing
+# ora nganggo GUI tetep ora nautake GTK babar blas.
+nganggo _gui
+nganggo "komponen.jowo" dadi _
+
+iki JEMBAR_BAKU = 800
+iki DHUWUR_BAKU = 600
+
+njero _gui:
+    upomo jendela(id: &tulisan, judhul: &tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean
+    upomo tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
+    upomo isian(jendela: &tulisan, id: &tulisan, awal: &tulisan) -> bolean lawas input
+    upomo centhang(jendela: &tulisan, id: &tulisan, label: &tulisan, awal: bolean) -> bolean
+    upomo tombol(jendela: &tulisan, id: &tulisan, label: &tulisan, aksi: upomo()) -> bolean
+    upomo isine(id: &tulisan) -> tulisan lawas nilai
+    upomo atur_isi(id: &tulisan, teks: &tulisan) -> bolean lawas atur_nilai
+    upomo dicenthang(id: &tulisan) -> bolean
+    upomo nutul(id: &tulisan) -> bolean lawas klik
+    upomo katon(id: &tulisan) -> bolean
+    upomo sawise(milidetik: pecahan, aksi: upomo()) -> bolean
+    upomo mlaku() -> bolean lawas jalan
+    upomo tutup() -> bolean
+    upomo gaya(nama: &tulisan) -> bolean lawas tema
+    upomo judhul(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean
+    upomo pituduh(id: &tulisan, teks: &tulisan) -> bolean lawas petunjuk
+    # v0.17.0 GUI native lengkap (GTK3, tanpa WebKit). Jeneng baku
+    # langsung, ora ana alias lawas: baris/kolom/gulung (wadah),
+    # tabel serapan modern, papan_tulisan, pilihan (dropdown),
+    # isian_angka, tandha_maju, bilah_menu/menu serapan, dialog
+    # serapan. Induk widget saiki jendela UTAWA wadah; indeks tabel
+    # utuh asli (dudu f64 lawas), ukuran/angka/maju tetep pecahan
+    # kaya API lawas supaya literal utuh diadaptasi ing wates.
+    upomo baris(induk: &tulisan, id: &tulisan) -> bolean
+    upomo kolom(induk: &tulisan, id: &tulisan) -> bolean
+    upomo gulung(induk: &tulisan, id: &tulisan) -> bolean
+    upomo atur_ngembang(id: &tulisan, ngembang: bolean) -> bolean
+    upomo atur_ukuran(id: &tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean
+    upomo tabel(induk: &tulisan, id: &tulisan, kolom: &dhaptar<tulisan>) -> bolean
+    upomo nambah_baris_tabel(id: &tulisan, baris: &dhaptar<tulisan>) -> bolean
+    upomo busak_baris_tabel(id: &tulisan, baris: utuh) -> bolean
+    upomo kosongake_tabel(id: &tulisan) -> bolean
+    upomo cacah_baris_tabel(id: &tulisan) -> utuh
+    upomo kothak_tabel(id: &tulisan, baris: utuh, kolom: utuh) -> tulisan
+    upomo baris_kapilih(id: &tulisan) -> utuh
+    upomo pilih_baris(id: &tulisan, baris: utuh) -> bolean
+    upomo papan_tulisan(induk: &tulisan, id: &tulisan, awal: &tulisan) -> bolean
+    upomo pilihan(induk: &tulisan, id: &tulisan, item: &dhaptar<tulisan>) -> bolean
+    upomo isian_angka(induk: &tulisan, id: &tulisan, sithik: pecahan, akeh: pecahan, awal: pecahan) -> bolean
+    upomo isine_angka(id: &tulisan) -> pecahan
+    upomo atur_angka(id: &tulisan, nilai: pecahan) -> bolean
+    upomo tandha_maju(induk: &tulisan, id: &tulisan) -> bolean
+    upomo atur_maju(id: &tulisan, bageyan: pecahan) -> bolean
+    upomo majune(id: &tulisan) -> pecahan
+    upomo nalika_owah(id: &tulisan, aksi: upomo()) -> bolean
+    upomo bilah_menu(induk: &tulisan, id: &tulisan) -> bolean
+    upomo menu(bilah: &tulisan, id: &tulisan, label: &tulisan) -> bolean
+    upomo menu_tumindak(menu: &tulisan, id: &tulisan, label: &tulisan, aksi: upomo()) -> bolean
+    upomo pamisah_menu(menu: &tulisan) -> bolean
+    upomo dialog_bukak_berkas(jendela: &tulisan, judhul: &tulisan) -> tulisan
+    upomo dialog_simpen_berkas(jendela: &tulisan, judhul: &tulisan, jeneng_awal: &tulisan) -> tulisan
+    upomo dialog_pesen(jendela: &tulisan, judhul: &tulisan, pesen: &tulisan) -> bolean
+    upomo dialog_takon(jendela: &tulisan, judhul: &tulisan, pesen: &tulisan) -> bolean
+    # v0.18.0: tab (GtkNotebook), gambar lokal (GdkPixbuf PNG/JPG),
+    # grafik Cairo (GtkDrawingArea). `tab` lan `grafik` serapan teknis
+    # modern sing diakoni kaya tabel/menu/dialog; kaca/gambar/batang/
+    # garis/bunder Jawa umum. Indeks tab utuh asli; ukuran gambar
+    # pecahan kaya ukuran lawas (-1 = alami); nilai grafik
+    # dhaptar<pecahan> (dhaptar<utuh> diadaptasi ing wates iki wae).
+    upomo tab(induk: &tulisan, id: &tulisan) -> bolean
+    upomo kaca_tab(tab: &tulisan, id: &tulisan, tandha: &tulisan) -> bolean
+    upomo cacah_tab(id: &tulisan) -> utuh
+    upomo tab_aktif(id: &tulisan) -> utuh
+    upomo pilih_tab(id: &tulisan, nomer: utuh) -> bolean
+    upomo gambar(induk: &tulisan, id: &tulisan, dalan: &tulisan) -> bolean
+    upomo atur_gambar(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo kosongake_gambar(id: &tulisan) -> bolean
+    upomo atur_ukuran_gambar(id: &tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean
+    upomo jembar_gambar(id: &tulisan) -> utuh
+    upomo dhuwur_gambar(id: &tulisan) -> utuh
+    upomo grafik(induk: &tulisan, id: &tulisan, rupa: &tulisan) -> bolean
+    upomo atur_rupa_grafik(id: &tulisan, rupa: &tulisan) -> bolean
+    upomo atur_dhata_grafik(id: &tulisan, tandha: &dhaptar<tulisan>, nilai: &dhaptar<pecahan>) -> bolean
+    # v0.19.0: papan kode kanggo editor (GtkTextView sing padha karo
+    # papan_tulisan, nanging aksara ajeg/monospasi, ora mbungkus
+    # baris, lan nomer baris sing digambar dhewe ing jendela pinggir
+    # GtkTextView — dudu GtkSourceView, sing ora mesthi ana ing HP),
+    # kursor, cegat nutup jendela, judhul jendela, fokus. `kode`,
+    # `kursor`, lan `fokus` serapan teknis modern sing diakoni kaya
+    # tabel/menu/dialog; nomer/baris/kolom/tutup Jawa umum. Baris lan
+    # kolom kursor wiwit 1, utuh asli; kolom dietung aksara, dudu bita.
+    upomo papan_kode(induk: &tulisan, id: &tulisan, awal: &tulisan) -> bolean
+    upomo atur_nomer_baris(id: &tulisan, urip: bolean) -> bolean
+    upomo atur_bisa_diowahi(id: &tulisan, bisa: bolean) -> bolean
+    upomo baris_kursor(id: &tulisan) -> utuh
+    upomo kolom_kursor(id: &tulisan) -> utuh
+    upomo atur_kursor(id: &tulisan, baris: utuh, kolom: utuh) -> bolean
+    upomo nalika_kursor_owah(id: &tulisan, aksi: upomo()) -> bolean
+    upomo nalika_arep_tutup(id: &tulisan, aksi: upomo()) -> bolean
+    upomo atur_judhul_jendela(id: &tulisan, judhul: &tulisan) -> bolean
+    upomo fokus(id: &tulisan) -> bolean
+    upomo anyarake_layar() -> bolean
+    # v0.23.0: editor — pewarnaan sintaks Jowo nganggo
+    # GtkTextTag GTK3 dhewe (dudu GtkSourceView; paugerane niru
+    # lexer), pilihan tulisan lan panggonan kursor ing bita kanggo
+    # golek-ganti sing ditulis Jowo (bita supaya cocog karo
+    # dawa/aksara/potong_tulisan), lan ukuran aksara saben papan.
+    # `sintaks` ora dienggo jeneng: warnani Jawa umum.
+    upomo warnani_jowo(id: &tulisan) -> bolean
+    upomo panggonan_kursor_bita(id: &tulisan) -> utuh
+    upomo pilih_tulisan(id: &tulisan, wiwit: utuh, pungkasan: utuh) -> bolean
+    upomo atur_ukuran_aksara(id: &tulisan, ukuran: utuh) -> bolean
+    # v0.23.0 editor modern: tata letak editor profesional tanpa
+    # ngganti gawan lawas (form tetep pinggir 22/jarak 10/tombol
+    # gedhe). CSS GTK pangguna + kelas, katon/ndhelik sing tetep
+    # ndhelik sawise show_all mlaku(), jarak/pinggir wadah, ngembang
+    # siji sumbu, tombol ikon saka tema sistem (tulisan yen ikon ora
+    # ana; ora ana aset sing ditanam), pintasan papan ketik, judhul
+    # tabel, tandha dicendhakake. `css`, `kelas`, `ikon`, lan
+    # `pintasan` serapan teknis modern sing diakoni; jarak/pinggir/
+    # katon/cendhak Jawa umum.
+    upomo gaya_css(css: &tulisan) -> bolean
+    upomo atur_kelas(id: &tulisan, kelas: &tulisan) -> bolean
+    upomo atur_katon(id: &tulisan, katon: bolean) -> bolean
+    upomo atur_jarak(id: &tulisan, piksel: utuh) -> bolean
+    upomo atur_pinggir(id: &tulisan, piksel: utuh) -> bolean
+    upomo atur_ngembang_arah(id: &tulisan, mendatar: bolean, ngadeg: bolean) -> bolean
+    upomo tombol_ikon(induk: &tulisan, id: &tulisan, ikon: &tulisan, tulisan: &tulisan, aksi: upomo()) -> bolean
+    upomo pintasan(jendela: &tulisan, gabungan: &tulisan, aksi: upomo()) -> bolean
+    upomo atur_judhul_tabel(id: &tulisan, katon: bolean) -> bolean
+    upomo cendhakake_tandha(id: &tulisan) -> bolean
+    # v0.24.0 GUI lengkap, kabeh GTK3/GDK3/Cairo asli sing wis
+    # ketaaut (ora ana pustaka anyar, ora ana WebKit). `grid`,
+    # `paned`, `slider`, `popover`, `tooltip`, `clipboard`,
+    # `kalender`, `kanvas`, `saklar`, lan `mouse` serapan teknis
+    # modern sing diakoni kaya tabel/menu/dialog; wit/oyod/simpul/
+    # reged/seret/salin/saringan/saben/luntur (animasi_katon)/
+    # garis/kothak/bunder/jejari Jawa umum utawa ciptaan proyek.
+    # Indeks lan piksel utuh asli; koordinat kanvas lan nilai slider
+    # pecahan kaya ukuran lawas supaya literal utuh diadaptasi ing
+    # wates. Callback tetep upomo tanpa isian: kahanan sing
+    # dibutuhake diwaca getter (dalan_wit_kapilih, kaca_arep_tutup,
+    # baris_kothak_owah, berkas_diseret, mouse_kanvas_*).
+    # Notifikasi desktop lan tray SENGAJA ora ana: ora kabukten ing
+    # proot HP utawa Xvfb (delengen native/gui_linux.rs).
+    upomo wit_berkas(induk: &tulisan, id: &tulisan, dalan: &tulisan) -> bolean
+    upomo dalan_wit_kapilih(id: &tulisan) -> tulisan
+    upomo anyarake_wit(id: &tulisan) -> bolean
+    upomo atur_oyod_wit(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo bukak_simpul_wit(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo tutup_simpul_wit(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo simpul_wit_kabukak(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo pilih_wit(id: &tulisan, dalan: &tulisan) -> bolean
+    upomo nalika_aktif_wit(id: &tulisan, aksi: upomo()) -> bolean
+    upomo kaca_tab_bisa_tutup(tab: &tulisan, id: &tulisan, tandha: &tulisan, aksi: upomo()) -> bolean
+    upomo kaca_arep_tutup() -> tulisan
+    upomo tutup_kaca_tab(id: &tulisan) -> bolean
+    upomo atur_tandha_tab(id: &tulisan, tandha: &tulisan) -> bolean
+    upomo tandha_tab(id: &tulisan) -> tulisan
+    upomo atur_reged_tab(id: &tulisan, reged: bolean) -> bolean
+    upomo reged_tab(id: &tulisan) -> bolean
+    upomo nomer_kaca_tab(id: &tulisan) -> utuh
+    upomo pilih_kaca_tab(id: &tulisan) -> bolean
+    upomo kaca_tab_aktif(id: &tulisan) -> tulisan
+    upomo grid(induk: &tulisan, id: &tulisan) -> bolean
+    upomo kothak_grid(grid: &tulisan, id: &tulisan, kolom: utuh, baris: utuh, jembar: utuh, dhuwur: utuh) -> bolean
+    upomo atur_grid_ajeg(id: &tulisan, ajeg: bolean) -> bolean
+    upomo paned(induk: &tulisan, id: &tulisan, arah: &tulisan) -> bolean
+    upomo bageyan_paned(paned: &tulisan, id: &tulisan, nomer: utuh) -> bolean
+    upomo atur_panggonan_paned(id: &tulisan, piksel: utuh) -> bolean
+    upomo panggonan_paned(id: &tulisan) -> utuh
+    upomo atur_tabel_bisa_diowahi(id: &tulisan, bisa: bolean) -> bolean
+    upomo nalika_kothak_tabel_owah(id: &tulisan, aksi: upomo()) -> bolean
+    upomo baris_kothak_owah(id: &tulisan) -> utuh
+    upomo kolom_kothak_owah(id: &tulisan) -> utuh
+    upomo atur_kothak_tabel(id: &tulisan, baris: utuh, kolom: utuh, isi: &tulisan) -> bolean
+    upomo nalika_berkas_diseret(id: &tulisan, aksi: upomo()) -> bolean
+    upomo berkas_diseret() -> dhaptar<tulisan>
+    upomo salin_clipboard(teks: &tulisan) -> bolean
+    upomo isi_clipboard() -> tulisan
+    upomo menu_konteks(sasaran: &tulisan, id: &tulisan) -> bolean
+    upomo atur_tooltip(id: &tulisan, teks: &tulisan) -> bolean
+    upomo tooltip(id: &tulisan) -> tulisan
+    upomo popover(sasaran: &tulisan, id: &tulisan) -> bolean
+    upomo tampilake_popover(id: &tulisan) -> bolean
+    upomo tutup_popover(id: &tulisan) -> bolean
+    upomo slider(induk: &tulisan, id: &tulisan, sithik: pecahan, akeh: pecahan, awal: pecahan) -> bolean
+    upomo saklar(induk: &tulisan, id: &tulisan, awal: bolean) -> bolean
+    upomo saklar_urip(id: &tulisan) -> bolean
+    upomo atur_saklar(id: &tulisan, urip: bolean) -> bolean
+    upomo kalender(induk: &tulisan, id: &tulisan) -> bolean
+    upomo tanggal_kalender(id: &tulisan) -> tulisan
+    upomo atur_kalender(id: &tulisan, taun: utuh, sasi: utuh, dina: utuh) -> bolean
+    upomo pilihan_warna(induk: &tulisan, id: &tulisan, awal: &tulisan) -> bolean
+    upomo warna_kapilih(id: &tulisan) -> tulisan
+    upomo atur_warna(id: &tulisan, warna: &tulisan) -> bolean
+    upomo dialog_bukak_berkas_saringan(jendela: &tulisan, judhul: &tulisan, saringan: &dhaptar<tulisan>) -> tulisan
+    upomo dialog_simpen_berkas_saringan(jendela: &tulisan, judhul: &tulisan, jeneng_awal: &tulisan, saringan: &dhaptar<tulisan>) -> tulisan
+    upomo saben(id: &tulisan, milidetik: utuh, aksi: upomo()) -> bolean
+    upomo mandheg_saben(id: &tulisan) -> bolean
+    upomo animasi_katon(id: &tulisan, katon: bolean, milidetik: utuh) -> bolean
+    upomo kabeningan(id: &tulisan) -> pecahan
+    upomo kanvas(induk: &tulisan, id: &tulisan) -> bolean
+    upomo atur_warna_kanvas(id: &tulisan, warna: &tulisan) -> bolean
+    upomo atur_kandel_kanvas(id: &tulisan, piksel: pecahan) -> bolean
+    upomo latar_kanvas(id: &tulisan, warna: &tulisan) -> bolean
+    upomo garis_kanvas(id: &tulisan, x1: pecahan, y1: pecahan, x2: pecahan, y2: pecahan) -> bolean
+    upomo kothak_kanvas(id: &tulisan, x: pecahan, y: pecahan, jembar: pecahan, dhuwur: pecahan, kebak: bolean) -> bolean
+    upomo bunder_kanvas(id: &tulisan, x: pecahan, y: pecahan, jejari: pecahan, kebak: bolean) -> bolean
+    upomo tulisan_kanvas(id: &tulisan, x: pecahan, y: pecahan, teks: &tulisan, ukuran: pecahan) -> bolean
+    upomo kosongake_kanvas(id: &tulisan) -> bolean
+    upomo nalika_mouse_kanvas(id: &tulisan, aksi: upomo()) -> bolean
+    upomo mouse_kanvas_x(id: &tulisan) -> pecahan
+    upomo mouse_kanvas_y(id: &tulisan) -> pecahan
+    upomo mouse_kanvas_kapencet(id: &tulisan) -> bolean
+    upomo kadadeyan_mouse_kanvas(id: &tulisan) -> tulisan
+    # Perluasan GUI umum kanggo Kasir Windows v1.1.0 (source, durung
+    # rilis bahasa; gunggung 158): busak_kelas mbusak kelas sing
+    # dipasang atur_kelas (kelas jowo-* sak alias lawas-e) lan
+    # nggambar maneh; id ora ana utawa jeneng kelas ora sah false,
+    # kelas sah sing ora ana tetep true (idempoten, persis
+    # atur_kelas dobel). tombol_kapencet maca id tombol pungkasan
+    # sing diklik — kalebu nutul(), tombol_ikon, lan papan ketik —
+    # supaya siji callback bareng bisa mbedakake slot; "" sadurunge
+    # ana klik, item menu ora ngowahi, lan nutul() nested ing njero
+    # callback ngowahi id pungkasan (ora dibalekake menyang tombol
+    # njaba sakwise bali: simpen dhisik yen isih dibutuhake).
+    upomo busak_kelas(id: &tulisan, kelas: &tulisan) -> bolean
+    upomo tombol_kapencet() -> tulisan
