@@ -268,6 +268,16 @@ Skrip itu memeriksa sidik jari paketnya lalu memasangnya
 dengan dnf (atau rpm bila dnf tidak ada); karena ini
 pemasangan sistem, kata sandi administrator bisa diminta.
 
+Paket RPM Jowo ditandatangani kunci GPG proyek **Rilis Jowo**
+(sidik jari `026E 8993 8E09 DBF8 5387 B43A D365 70F7 D2B1 C2AA`).
+Kunci publiknya ada di berkas `kunci-publik-jowo.asc` di repo
+ini. Impor sekali di Fedora supaya dnf/rpm bisa memverifikasi
+tanda tangan paketnya:
+
+```bash
+sudo rpm --import kunci-publik-jowo.asc
+```
+
 Rilis v0.45.2 tidak menyediakan paket platform lain selain
 aarch64, source, dan RPM Fedora aarch64 di atas. Kompilernya sendiri
 tetap bisa membuat binari untuk target lain dari HP;
