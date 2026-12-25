@@ -140,6 +140,14 @@ upomo folder_model() -> tulisan:
 # ---------- daftar putar dan lirik ----------
 
 upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
+    # Penjaga reentransi: memilih baris dan mengisi papan
+    # lirik di bawah memicu callback GTK secara sinkron.
+    # Selama lagi_nganyari menyala, callback pilihan daftar
+    # dan penggeser langsung kembali, jadi pekerjaan yang
+    # sama tidak berjalan bersarang; pemanggil yang
+    # menampilkan lagu dan lirik sesudah fungsi ini selesai.
+    iki nganyari_sadurunge = lagi_nganyari
+    lagi_nganyari = bener
     folder_saiki = salinan(*folder)
     daftar = logika.saring_daftar_putar(sistem.isi_wadhah(*folder), folder)
     kapilih = -1
@@ -163,6 +171,7 @@ upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
         status("Ora ana berkas lagu ing folder iki. Pilih folder sing ana MP3-ne.")
     liyane:
         status(dadi_tulisan(dawa(daftar)) + " lagu ing folder iki. Pilih lagu banjur pencet Putar.")
+    lagi_nganyari = nganyari_sadurunge
 
 upomo muat_lirik(indeks: utuh):
     lirik_teks = ""
@@ -239,7 +248,13 @@ upomo putar_indeks(indeks: utuh):
         mbalekake
     indeks_saiki = indeks
     kapilih = indeks
+    # Memilih baris memicu callback pilihan secara sinkron;
+    # jaga supaya callback itu tidak menampilkan lagu yang
+    # sama bersarang di tengah fungsi ini.
+    iki nganyari_sadurunge = lagi_nganyari
+    lagi_nganyari = bener
     gui.pilih_baris("tabel_daftar", indeks)
+    lagi_nganyari = nganyari_sadurunge
     tampil_lagu(indeks)
     muat_lirik(indeks)
     durasi_ms = 0

@@ -62,8 +62,14 @@ dipasang atau diunduh tanpa persetujuanmu.
 Sesudah terpasang, jalankan dari menu aplikasi atau terminal:
 
 ```bash
-~/pemutar-mp3-jowo/pemutar-mp3-jowo ~/Musik
+~/pemutar-mp3-jowo/pemutar-mp3-jowo-luncur ~/Musik
 ```
+
+Klik menu memakai peluncur `pemutar-mp3-jowo-luncur`. Setiap
+peluncuran dicatat ke `~/.cache/pemutar-mp3-jowo/launcher.log`,
+dan bila aplikasi gagal dibuka, dialog galat bahasa Indonesia
+menyebut sebabnya dan jalur log itu. Aplikasi tidak hilang
+diam-diam.
 
 Argumen boleh folder lagu atau satu berkas lagu. Tanpa argumen,
 folder dipilih dari dalam aplikasi.
@@ -132,7 +138,8 @@ Source ada di `inti.jowo` (antarmuka) dan `src/logika.jowo`
 (logika daftar putar, tag ID3, dan lirik). Komentar kode memakai
 bahasa Indonesia; tampilan dan keluaran memakai bahasa Jawa.
 
-Dengan kompiler Jowo v0.45.2:
+Dengan kompiler Jowo v0.45.2 yang sudah memuat perbaikan
+trampolin callback aarch64 di bawah:
 
 ```bash
 jowo hansip inti.jowo
@@ -150,3 +157,16 @@ jowo --target x86_64-pc-windows-gnu inti.jowo -o pemutar-mp3-jowo.exe
 - Sampul album dari tag ID3 belum ditampilkan.
 - Daftar putar hanya membaca satu folder, tidak masuk ke
   subfolder.
+
+## Perbaikan v0.45.2-1
+
+Paket v0.45.2-1 memperbaiki aplikasi yang langsung berhenti
+dengan kode keluar 101 di Linux aarch64 (termasuk Ubuntu di
+HP), dengan pesan galat batas tumpukan, padahal di amd64
+berjalan normal. Akarnya ada di trampolin callback kompiler:
+register cadangan batas tumpukan aarch64 tidak selalu diisi
+sebelum callback GTK masuk ke kode Jowo, sehingga nilainya
+bisa berisi sisa rangka pemanggil dan memicu trap palsu.
+Perbaikannya ada di kompiler (`kompiler/mesin.jowo`), jadi
+binari paket ini dikompile ulang dengan kompiler yang sudah
+diperbaiki. Paket v0.45.2 lama jangan dipakai lagi di aarch64.

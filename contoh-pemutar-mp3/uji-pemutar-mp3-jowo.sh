@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Uji pemasangan Pemutar MP3 Jowo tanpa membuka jendela:
+# Uji pemasangan Pemutar MP3 Jowo v0.45.2-1 tanpa membuka jendela:
 # uji diri logika, daftar contoh musik, dan prasyarat.
 set -u
 
@@ -19,6 +19,11 @@ if [ ! -x "${BINARI}" ]; then
     exit 1
 fi
 echo "Binari: ${BINARI}"
+if [ -x "${TUJUAN}/pemutar-mp3-jowo-luncur" ]; then
+    echo "Peluncur menu: ada (${TUJUAN}/pemutar-mp3-jowo-luncur, log di ~/.cache/pemutar-mp3-jowo/launcher.log)"
+else
+    echo "Peluncur menu: TIDAK ADA. Pasang ulang paket v0.45.2-1 supaya klik menu tidak hilang diam-diam."
+fi
 
 FOLDER_UJI="$(mktemp -d)"
 trap 'rm -rf "${FOLDER_UJI}"' EXIT

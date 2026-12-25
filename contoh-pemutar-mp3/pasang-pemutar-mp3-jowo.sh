@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Pasang Pemutar MP3 Jowo v0.45.2.
+# Pasang Pemutar MP3 Jowo v0.45.2-1 (perbaikan crash aarch64).
 # Skrip ini mencari berkas paketnya sendiri. Tidak ada yang
 # dipasang atau diunduh tanpa persetujuan: ffmpeg/GTK3 lewat
 # pengelola paket distro, model suara tiny sekitar 75 MB, dan
 # pembangunan whisper.cpp semuanya ditanyakan dulu.
 set -u
 
-VERSI="0.45.2"
+VERSI="0.45.2-1"
 NAMA_PAKET="pemutar-mp3-jowo-v${VERSI}.tar.gz"
 TUJUAN="${HOME}/pemutar-mp3-jowo"
 
@@ -68,6 +68,19 @@ if [ ! -f "${SUMBER}/bin/${BINARI}" ]; then
     exit 1
 fi
 
+# Uji binari hasil ekstrak dulu sebelum menukar pemasangan
+# lama: uji diri logika dan daftar contoh musik tanpa
+# membuka jendela. Bila gagal, pemasangan lama tidak disentuh.
+FOLDER_UJI_PASANG="$(mktemp -d)"
+if ! "${SUMBER}/bin/${BINARI}" --uji-diri "${FOLDER_UJI_PASANG}" >/dev/null 2>&1; then
+    echo "Galat: binari ${BINARI} dari paket gagal uji diri, jadi pemasangan lama tidak diubah."
+    echo "Paketnya mungkin rusak atau belum terunduh penuh; unduh lagi lalu jalankan skrip ini lagi."
+    rm -rf "${FOLDER_UJI_PASANG}"
+    exit 1
+fi
+rm -rf "${FOLDER_UJI_PASANG}"
+echo "Binari paket lulus uji diri sebelum dipasang."
+
 # Model dan whisper yang sudah ada dipertahankan saat memasang
 # ulang, supaya unduhan 75 MB tidak terulang.
 mkdir -p "${TUJUAN}/model" "${TUJUAN}/contoh-musik" "${TUJUAN}/src"
@@ -77,6 +90,8 @@ cp "${SUMBER}/README.md" "${SUMBER}/inti.jowo" "${TUJUAN}/"
 cp "${SUMBER}/src/logika.jowo" "${TUJUAN}/src/"
 cp "${SUMBER}/contoh-musik/"* "${TUJUAN}/contoh-musik/" 2>/dev/null || true
 cp "${SUMBER}/pasang-pemutar-mp3-jowo.sh" "${SUMBER}/uji-pemutar-mp3-jowo.sh" "${TUJUAN}/" 2>/dev/null || true
+cp "${SUMBER}/pemutar-mp3-jowo-luncur.sh" "${TUJUAN}/pemutar-mp3-jowo-luncur"
+chmod +x "${TUJUAN}/pemutar-mp3-jowo-luncur" 2>/dev/null || true
 echo "Aplikasi terpasang di ${TUJUAN}"
 
 # Pintasan menu aplikasi.
@@ -86,7 +101,7 @@ cat > "${HOME}/.local/share/applications/pemutar-mp3-jowo.desktop" <<EOF
 Type=Application
 Name=Pemutar MP3 Jowo
 Comment=Pemutar lagu dan lirik .lrc
-Exec=${TUJUAN}/pemutar-mp3-jowo
+Exec=${TUJUAN}/pemutar-mp3-jowo-luncur
 Icon=audio-x-generic
 Terminal=false
 Categories=AudioVideo;Audio;Player;
@@ -166,6 +181,7 @@ fi
 
 echo ""
 echo "Selesai. Jalankan dari menu aplikasi (Pemutar MP3 Jowo) atau:"
-echo "  ${TUJUAN}/pemutar-mp3-jowo ${TUJUAN}/contoh-musik"
+echo "  ${TUJUAN}/pemutar-mp3-jowo-luncur ${TUJUAN}/contoh-musik"
+echo "Bila dari menu gagal dibuka, catatannya ada di ~/.cache/pemutar-mp3-jowo/launcher.log"
 echo "Uji pemasangan:"
 echo "  bash ${TUJUAN}/uji-pemutar-mp3-jowo.sh"

@@ -111,6 +111,24 @@ def main():
     cathet("encoding-wates-bali-arm-x26",
            "2853766138" in bali_arm and "2831230969" in bali_arm
            and "2831248377" not in bali_arm)
+    # Regresi Pemutar MP3 Jowo aarch64/HP 25 Des 2026:
+    # ms_wates_callback_arm hanya mengisi x26 pada jalur
+    # sp di luar jendela konteks; jalur di dalam jendela
+    # melompat melewatinya, jadi x26 berisi nilai rangka C
+    # pemanggil (GTK) dan prolog upomo pertama trap keluar
+    # 101 bila nilai itu di atas sp. Perbaikan: mov x26,x25
+    # (2853766138) selalu, sebelum cmp sp terhadap jendela
+    # (3943367007 = cmp x10,x11), persis x86 selalu memuat
+    # rbx dari wadah 33. Dibuktikan qemu-aarch64 dengan
+    # pustaka C yang memegang x26=-1 saat memanggil
+    # callback: sebelum perbaikan keluar 101 dengan pesan
+    # yang sama seperti di HP, sesudahnya callback jalan.
+    callback_arm = mesin.split("upomo ms_wates_callback_arm", 1)[1] \
+        .split("\nupomo ", 1)[0]
+    cathet("encoding-wates-callback-arm-x26",
+           "2853766138" in callback_arm
+           and callback_arm.index("2853766138")
+           < callback_arm.index("3943367007"))
 
     if not JOWO.exists():
         cathet_lewati("kompile/qemu", f"jowo ora ana ing {JOWO}")
