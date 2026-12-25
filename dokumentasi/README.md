@@ -72,9 +72,9 @@ status di bawah dan di [README utama](../README.md).
   dipakai, sintaksnya, contoh nyata, keluarannya, dan kode
   keluarnya.
 - [referensi-modul.md](referensi-modul.md) — API penting
-  sebelas modul utama `web`, `gui`, `data`, `sistem`, `media`,
-  `layanan`, `webkit`, `webview2`, `trapan`, `skrip`, dan
-  `laras` satu per satu:
+  dua belas modul utama `web`, `gui`, `data`, `sistem`, `media`,
+  `layanan`, `webkit`, `webview2`, `trapan`, `skrip`, `laras`,
+  dan `gpu` satu per satu:
   kegunaan, bentuk panggilan, contoh, serta batas
   platform/backend.
 
@@ -105,6 +105,7 @@ status di bawah dan di [README utama](../README.md).
 | [29 — Raster Jowo](29-raster-jowo.md) | HTML/CSS subset dirender Jowo sendiri ke framebuffer, tanpa JavaScript |
 | [30 — Kata kunci Jowo](30-kata-kunci.md) | 57 kata aktif/kontekstual satu per satu: arti, contoh, fungsi, kegunaan, bedanya dengan kata terkait; termasuk `wadah` dan `wadah umom` berpengaman |
 | [31 — Kompile inkremental, LSP, dan registry paket](31-inkremental-lsp-registry.md) | Cache kompile yang aman, server `jowo lsp` + autocomplete IDE, dependensi dari registry direktori/HTTP statis dengan kunci hash |
+| [32 — GPU Vulkan](32-gpu-vulkan.md) | Modul `gpu` v0.46.0: kubus 3D berputar dengan kartu grafis lewat Vulkan, API Jawa sederhana, syarat driver, batas jujur |
 
 Rujukan teknis pendampingnya adalah dokumen akar repo: `SPESIFIKASI.md` (spesifikasi bahasa),
 `KAMUS.md` (kamus kata kunci dan API), `WINDOWS.md`,

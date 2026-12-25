@@ -1,0 +1,857 @@
+# gpu — modul GPU Vulkan untuk Jowo.
+#
+# API pengguna berbahasa Jawa sederhana. Di dalamnya modul ini
+# memanggil pustaka Vulkan sistem lewat FFI di dalam bebaya yang
+# diaudit: libvulkan.so.1 di Linux, vulkan-1.dll di Windows.
+# Jendela dibuat platform_linux.jowo (Xlib) atau
+# platform_windows.jowo (Win32). Shader kubus adalah SPIR-V yang
+# ditanam sebagai daftar kata; tidak ada alat shader yang harus
+# dipasang pengguna.
+#
+# Contoh terkecil:
+#   nganggo gpu
+#   yen gpu.bukak("Kubus Jowo", 800, 600) != "":
+#       nulis_galat(gpu.galat())
+#       metu(1)
+#   iki sudut = 0.0
+#   nalika ora gpu.kudu_tutup():
+#       gpu.gambar_kubus(sudut)
+#       sudut = sudut + 0.01
+#   gpu.tutup()
+nganggo "platform_linux.jowo" dadi platform
+
+gabungan _GpuBit32:
+    pecahan: pecahan32
+    angka: utuh32
+
+wadah _gpu_galat: tulisan = ""
+wadah _gpu_instansi_vk: utuh = 0
+wadah _gpu_permukaan: utuh = 0
+wadah _gpu_piranti_fisik: utuh = 0
+wadah _gpu_piranti: utuh = 0
+wadah _gpu_antre: utuh = 0
+wadah _gpu_kulawarga: utuh = 0
+wadah _gpu_rante: utuh = 0
+wadah _gpu_format: utuh = 44
+wadah _gpu_jembar: utuh = 800
+wadah _gpu_dhuwur: utuh = 600
+wadah _gpu_gambar: dhaptar<utuh> = []
+wadah _gpu_pandeleng: dhaptar<utuh> = []
+wadah _gpu_pigura: dhaptar<utuh> = []
+wadah _gpu_lintasan: utuh = 0
+wadah _gpu_tata_pipa: utuh = 0
+wadah _gpu_pipa: utuh = 0
+wadah _gpu_blumbang: utuh = 0
+wadah _gpu_prentah: utuh = 0
+wadah _gpu_panyangga: utuh = 0
+wadah _gpu_memori: utuh = 0
+wadah _gpu_semafor_ana: utuh = 0
+wadah _gpu_semafor_rampung: utuh = 0
+wadah _gpu_pager: utuh = 0
+wadah _gpu_jeneng_piranti: tulisan = ""
+wadah _gpu_kebukak: bolean = salah
+
+# Pegangan Vulkan disimpan sebagai utuh karena wadah tidak
+# menerima penunjuk; diubah kembali hanya di dalam bebaya.
+upomo _gpu_p(nilai: utuh) -> penunjuk:
+    bebaya:
+        mbalekake penunjuk_saka_utuh(nilai)
+
+# --- Pembantu memori struct Vulkan ---
+# Struct Vulkan ditulis sebagai bita little-endian di memori
+# mentah hasil alokasi platform. Semua akses penunjuk mentah
+# berada di dalam bebaya.
+
+# Bita 0..255 menjadi utuh8 bertanda yang diterima FFI.
+upomo _gpu_bita(nilai: utuh) -> utuh8:
+    yen nilai > 127:
+        mbalekake dadi_utuh8(nilai - 256)
+    mbalekake dadi_utuh8(nilai)
+
+upomo _gpu_tulis32(p: penunjuk, geser: utuh, nilai_awal: utuh):
+    iki nilai = nilai_awal
+    yen nilai < 0:
+        nilai = nilai + 4294967296
+    bebaya:
+        kanggo i ing 0 nganti 3:
+            penunjuk_tulis_bita(penunjuk_geser(p, geser + i), _gpu_bita(nilai / platform.gpu_platform_pangkat256(i) % 256))
+
+upomo _gpu_tulis64(p: penunjuk, geser: utuh, nilai: utuh):
+    bebaya:
+        penunjuk_tulis_utuh(penunjuk_geser(p, geser), nilai)
+
+upomo _gpu_tulis_penunjuk(p: penunjuk, geser: utuh, nilai: penunjuk):
+    bebaya:
+        penunjuk_tulis_utuh(penunjuk_geser(p, geser), utuh_saka_penunjuk(nilai))
+
+upomo _gpu_waca64(p: penunjuk, geser: utuh) -> utuh:
+    bebaya:
+        mbalekake penunjuk_maca_utuh(penunjuk_geser(p, geser))
+
+upomo _gpu_tulis_f32(p: penunjuk, geser: utuh, nilai: pecahan):
+    bebaya:
+        iki bit = _GpuBit32 { pecahan: dadi_pecahan32(nilai) }
+        _gpu_tulis32(p, geser, utuh32_dadi_utuh(bit.angka))
+
+# Membuat struct nol dengan sType terisi.
+upomo _gpu_struct(ukuran: utuh, jinis: utuh) -> penunjuk:
+    iki p = platform.gpu_platform_alokasi(ukuran)
+    _gpu_tulis32(p, 0, jinis)
+    mbalekake p
+
+# Daftar penunjuk ke teks C, untuk nama ekstensi Vulkan.
+upomo _gpu_daftar_teks(jeneng: &dhaptar<tulisan>) -> penunjuk:
+    bebaya:
+        iki p = platform.gpu_platform_alokasi(dawa(*jeneng) * 8)
+        kanggo i ing 0 nganti dawa(*jeneng) - 1:
+            iki teks = platform.gpu_platform_salin_teks(&(*jeneng)[i])
+            penunjuk_tulis_utuh(penunjuk_geser(p, i * 8), utuh_saka_penunjuk(teks))
+        mbalekake p
+
+upomo _gpu_bebas_daftar_teks(p: penunjuk, cacah: utuh):
+    bebaya:
+        kanggo i ing 0 nganti cacah - 1:
+            platform.gpu_platform_bebas(penunjuk_saka_utuh(penunjuk_maca_utuh(penunjuk_geser(p, i * 8))))
+        platform.gpu_platform_bebas(p)
+
+# Daftar satu pegangan Vulkan.
+upomo _gpu_daftar_siji(pegangan: penunjuk) -> penunjuk:
+    bebaya:
+        iki p = platform.gpu_platform_alokasi(8)
+        penunjuk_tulis_utuh(p, utuh_saka_penunjuk(pegangan))
+        mbalekake p
+
+upomo _gpu_gagal(pesen: tulisan) -> tulisan:
+    _gpu_galat = salinan(pesen)
+    mbalekake pesen
+
+upomo _gpu_asil_teks(asil: utuh, konteks: tulisan) -> tulisan:
+    yen asil == 0 - 9:
+        mbalekake konteks + ": driver Vulkan ora ketemu ing mesin iki (VkResult -9)"
+    mbalekake konteks + ": VkResult " + dadi_tulisan(asil)
+
+# --- API pengguna ---
+
+# Versi loader Vulkan, misalnya "1.3.275". Bila pustaka Vulkan
+# tidak ada sama sekali, FFI dinamis menghentikan program dengan
+# galat jelas; itu batas yang dinyatakan di dokumentasi.
+upomo versi() -> tulisan:
+    bebaya:
+        iki v: utuh32 = 0
+        iki asil = platform.gpu_vkEnumerateInstanceVersion(&owah v)
+        yen utuh32_dadi_utuh(asil) != 0:
+            mbalekake ""
+        iki angka = utuh32_dadi_utuh(v)
+        mbalekake dadi_tulisan(angka / 4194304) + "." + dadi_tulisan(angka / 4096 % 1024) + "." + dadi_tulisan(angka % 4096)
+
+upomo kasedhiya() -> bolean:
+    mbalekake versi() != ""
+
+upomo galat() -> tulisan:
+    mbalekake _gpu_galat
+
+upomo jeneng_piranti() -> tulisan:
+    mbalekake _gpu_jeneng_piranti
+
+upomo kudu_tutup() -> bolean:
+    mbalekake platform.gpu_platform_kudu_tutup()
+
+# Membuka jendela, memilih perangkat GPU, dan menyiapkan rantai
+# tukar serta pipa gambar kubus. Mengembalikan teks kosong bila
+# berhasil, atau sebab kegagalan berbahasa Jawa.
+upomo bukak(judul: &tulisan, jembar: utuh, dhuwur: utuh) -> tulisan:
+    yen _gpu_kebukak:
+        mbalekake _gpu_gagal("gpu wis kebukak; tutup dhisik sadurunge mbukak maneh")
+    yen jembar < 64 utawa dhuwur < 64 utawa jembar > 8192 utawa dhuwur > 8192:
+        mbalekake _gpu_gagal("ukuran jendela kudu antarane 64 lan 8192")
+    _gpu_jembar = jembar
+    _gpu_dhuwur = dhuwur
+    iki galat_jendela = platform.gpu_platform_bukak(judul, jembar, dhuwur)
+    yen galat_jendela != "":
+        mbalekake _gpu_gagal(galat_jendela)
+    bebaya:
+        # Instansi Vulkan dengan ekstensi permukaan platform.
+        iki ekstensi: dhaptar<tulisan> = ["VK_KHR_surface", platform.gpu_platform_ekstensi_permukaan()]
+        iki daftar_ekstensi = _gpu_daftar_teks(&ekstensi)
+        iki info_instansi = _gpu_struct(64, 1)
+        _gpu_tulis32(info_instansi, 48, 2)
+        _gpu_tulis_penunjuk(info_instansi, 56, daftar_ekstensi)
+        iki _sementara_gpu_instansi_vk: utuh = 0
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkCreateInstance(info_instansi, penunjuk_kosong(), &owah _sementara_gpu_instansi_vk))
+        _gpu_instansi_vk = _sementara_gpu_instansi_vk
+        platform.gpu_platform_bebas(info_instansi)
+        _gpu_bebas_daftar_teks(daftar_ekstensi, 2)
+        yen asil != 0:
+            platform.gpu_platform_tutup()
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa gawe instansi Vulkan"))
+        # Permukaan jendela.
+        iki info_permukaan = platform.gpu_platform_alokasi(40)
+        yen platform.gpu_platform_ekstensi_permukaan() == "VK_KHR_xlib_surface":
+            _gpu_tulis32(info_permukaan, 0, 1000004000)
+        liyane:
+            _gpu_tulis32(info_permukaan, 0, 1000009000)
+        _gpu_tulis_penunjuk(info_permukaan, 24, platform.gpu_platform_tampil())
+        _gpu_tulis64(info_permukaan, 32, platform.gpu_platform_jendela())
+        iki _sementara_gpu_permukaan: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vk_gawe_permukaan(_gpu_p(_gpu_instansi_vk), info_permukaan, penunjuk_kosong(), &owah _sementara_gpu_permukaan))
+        _gpu_permukaan = _sementara_gpu_permukaan
+        platform.gpu_platform_bebas(info_permukaan)
+        yen asil != 0:
+            tutup()
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa gawe permukaan jendela Vulkan"))
+        # Pilih perangkat fisik pertama yang punya antre grafis
+        # dan bisa menampilkan ke permukaan ini.
+        iki cacah_piranti: utuh32 = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkEnumeratePhysicalDevices(_gpu_p(_gpu_instansi_vk), &owah cacah_piranti, penunjuk_kosong()))
+        yen asil != 0 utawa utuh32_dadi_utuh(cacah_piranti) == 0:
+            tutup()
+            mbalekake _gpu_gagal("ora ana piranti GPU Vulkan ing mesin iki")
+        iki daftar_piranti = platform.gpu_platform_alokasi(utuh32_dadi_utuh(cacah_piranti) * 8)
+        asil = utuh32_dadi_utuh(platform.gpu_vkEnumeratePhysicalDevices(_gpu_p(_gpu_instansi_vk), &owah cacah_piranti, daftar_piranti))
+        yen asil != 0:
+            platform.gpu_platform_bebas(daftar_piranti)
+            tutup()
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa ndhaftar piranti GPU"))
+        iki ketemu = salah
+        kanggo d ing 0 nganti utuh32_dadi_utuh(cacah_piranti) - 1:
+            yen ora ketemu:
+                iki calon = penunjuk_saka_utuh(_gpu_waca64(daftar_piranti, d * 8))
+                iki cacah_kulawarga: utuh32 = 0
+                platform.gpu_vkGetPhysicalDeviceQueueFamilyProperties(calon, &owah cacah_kulawarga, penunjuk_kosong())
+                iki kulawarga = platform.gpu_platform_alokasi(utuh32_dadi_utuh(cacah_kulawarga) * 24)
+                platform.gpu_vkGetPhysicalDeviceQueueFamilyProperties(calon, &owah cacah_kulawarga, kulawarga)
+                kanggo k ing 0 nganti utuh32_dadi_utuh(cacah_kulawarga) - 1:
+                    yen ora ketemu:
+                        iki tandha = platform.gpu_platform_waca32(kulawarga, k * 24)
+                        iki dhukung: utuh32 = 0
+                        iki asil_dhukung = utuh32_dadi_utuh(platform.gpu_vkGetPhysicalDeviceSurfaceSupportKHR(calon, dadi_utuh32(k), _gpu_p(_gpu_permukaan), &owah dhukung))
+                        yen tandha % 2 == 1 lan asil_dhukung == 0 lan utuh32_dadi_utuh(dhukung) != 0:
+                            _gpu_piranti_fisik = utuh_saka_penunjuk(calon)
+                            _gpu_kulawarga = k
+                            ketemu = bener
+                platform.gpu_platform_bebas(kulawarga)
+        platform.gpu_platform_bebas(daftar_piranti)
+        yen ora ketemu:
+            tutup()
+            mbalekake _gpu_gagal("ora ana piranti GPU sing bisa nggambar lan nampilake ing jendela iki")
+        # Nama perangkat untuk dilaporkan ke pengguna.
+        iki props = platform.gpu_platform_alokasi(1024)
+        platform.gpu_vkGetPhysicalDeviceProperties(_gpu_p(_gpu_piranti_fisik), props)
+        iki jeneng = ""
+        kanggo i ing 0 nganti 255:
+            iki b = utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(props, 20 + i)))
+            yen b != 0:
+                jeneng = jeneng + potong_tulisan(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", b - 32, b - 31)
+        _gpu_jeneng_piranti = jeneng
+        platform.gpu_platform_bebas(props)
+        # Perangkat logis dengan ekstensi rantai tukar.
+        iki prioritas = platform.gpu_platform_alokasi(4)
+        _gpu_tulis_f32(prioritas, 0, 1.0)
+        iki info_antre = _gpu_struct(40, 2)
+        _gpu_tulis32(info_antre, 20, _gpu_kulawarga)
+        _gpu_tulis32(info_antre, 24, 1)
+        _gpu_tulis_penunjuk(info_antre, 32, prioritas)
+        iki ekstensi_piranti: dhaptar<tulisan> = ["VK_KHR_swapchain"]
+        iki daftar_ekstensi_piranti = _gpu_daftar_teks(&ekstensi_piranti)
+        iki info_piranti = _gpu_struct(72, 3)
+        _gpu_tulis32(info_piranti, 20, 1)
+        _gpu_tulis_penunjuk(info_piranti, 24, info_antre)
+        _gpu_tulis32(info_piranti, 48, 1)
+        _gpu_tulis_penunjuk(info_piranti, 56, daftar_ekstensi_piranti)
+        iki _sementara_gpu_piranti: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateDevice(_gpu_p(_gpu_piranti_fisik), info_piranti, penunjuk_kosong(), &owah _sementara_gpu_piranti))
+        _gpu_piranti = _sementara_gpu_piranti
+        platform.gpu_platform_bebas(info_piranti)
+        platform.gpu_platform_bebas(info_antre)
+        platform.gpu_platform_bebas(prioritas)
+        _gpu_bebas_daftar_teks(daftar_ekstensi_piranti, 1)
+        yen asil != 0:
+            tutup()
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa gawe piranti logis Vulkan"))
+        iki _sementara_gpu_antre: utuh = 0
+        platform.gpu_vkGetDeviceQueue(_gpu_p(_gpu_piranti), dadi_utuh32(_gpu_kulawarga), 0, &owah _sementara_gpu_antre)
+        _gpu_antre = _sementara_gpu_antre
+        iki sebab = _gpu_siapake_rante()
+        yen sebab != "":
+            tutup()
+            mbalekake _gpu_gagal(sebab)
+        sebab = _gpu_siapake_pipa()
+        yen sebab != "":
+            tutup()
+            mbalekake _gpu_gagal(sebab)
+        sebab = _gpu_siapake_kubus()
+        yen sebab != "":
+            tutup()
+            mbalekake _gpu_gagal(sebab)
+        _gpu_kebukak = bener
+        _gpu_galat = ""
+        mbalekake ""
+
+# Rantai tukar, pandeleng gambar, lintasan render, dan pigura.
+upomo _gpu_siapake_rante() -> tulisan:
+    bebaya:
+        iki kabisan = platform.gpu_platform_alokasi(52)
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(_gpu_p(_gpu_piranti_fisik), _gpu_p(_gpu_permukaan), kabisan))
+        yen asil != 0:
+            platform.gpu_platform_bebas(kabisan)
+            mbalekake _gpu_asil_teks(asil, "ora bisa maca kabisan permukaan")
+        iki cacah_gambar = platform.gpu_platform_waca32(kabisan, 0) + 1
+        iki cacah_paling = platform.gpu_platform_waca32(kabisan, 4)
+        yen cacah_paling > 0 lan cacah_gambar > cacah_paling:
+            cacah_gambar = cacah_paling
+        iki jembar_saiki = platform.gpu_platform_waca32(kabisan, 8)
+        yen jembar_saiki != 4294967295:
+            _gpu_jembar = jembar_saiki
+            _gpu_dhuwur = platform.gpu_platform_waca32(kabisan, 12)
+        iki owah_transform = platform.gpu_platform_waca32(kabisan, 40)
+        platform.gpu_platform_bebas(kabisan)
+        iki cacah_format: utuh32 = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkGetPhysicalDeviceSurfaceFormatsKHR(_gpu_p(_gpu_piranti_fisik), _gpu_p(_gpu_permukaan), &owah cacah_format, penunjuk_kosong()))
+        yen asil != 0 utawa utuh32_dadi_utuh(cacah_format) == 0:
+            mbalekake "ora ana format permukaan Vulkan"
+        iki format = platform.gpu_platform_alokasi(utuh32_dadi_utuh(cacah_format) * 8)
+        asil = utuh32_dadi_utuh(platform.gpu_vkGetPhysicalDeviceSurfaceFormatsKHR(_gpu_p(_gpu_piranti_fisik), _gpu_p(_gpu_permukaan), &owah cacah_format, format))
+        _gpu_format = platform.gpu_platform_waca32(format, 0)
+        yen _gpu_format == 0:
+            _gpu_format = 44
+        platform.gpu_platform_bebas(format)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa maca format permukaan")
+        iki info = _gpu_struct(104, 1000001000)
+        _gpu_tulis_penunjuk(info, 24, _gpu_p(_gpu_permukaan))
+        _gpu_tulis32(info, 32, cacah_gambar)
+        _gpu_tulis32(info, 36, _gpu_format)
+        _gpu_tulis32(info, 44, _gpu_jembar)
+        _gpu_tulis32(info, 48, _gpu_dhuwur)
+        _gpu_tulis32(info, 52, 1)
+        _gpu_tulis32(info, 56, 16)
+        _gpu_tulis32(info, 80, owah_transform)
+        _gpu_tulis32(info, 84, 1)
+        _gpu_tulis32(info, 92, 1)
+        iki _sementara_gpu_rante: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateSwapchainKHR(_gpu_p(_gpu_piranti), info, penunjuk_kosong(), &owah _sementara_gpu_rante))
+        _gpu_rante = _sementara_gpu_rante
+        platform.gpu_platform_bebas(info)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe rantai tukar Vulkan")
+        iki cacah: utuh32 = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkGetSwapchainImagesKHR(_gpu_p(_gpu_piranti), _gpu_p(_gpu_rante), &owah cacah, penunjuk_kosong()))
+        yen asil != 0 utawa utuh32_dadi_utuh(cacah) == 0:
+            mbalekake "ora ana gambar rantai tukar"
+        iki gambar = platform.gpu_platform_alokasi(utuh32_dadi_utuh(cacah) * 8)
+        asil = utuh32_dadi_utuh(platform.gpu_vkGetSwapchainImagesKHR(_gpu_p(_gpu_piranti), _gpu_p(_gpu_rante), &owah cacah, gambar))
+        yen asil != 0:
+            platform.gpu_platform_bebas(gambar)
+            mbalekake _gpu_asil_teks(asil, "ora bisa njupuk gambar rantai tukar")
+        kanggo i ing 0 nganti utuh32_dadi_utuh(cacah) - 1:
+            tambah(_gpu_gambar, _gpu_waca64(gambar, i * 8))
+        platform.gpu_platform_bebas(gambar)
+        # Lintasan render: siji lampiran warna, resik saben pigura.
+        iki lampiran = platform.gpu_platform_alokasi(36)
+        _gpu_tulis32(lampiran, 4, _gpu_format)
+        _gpu_tulis32(lampiran, 8, 1)
+        _gpu_tulis32(lampiran, 12, 1)
+        _gpu_tulis32(lampiran, 16, 0)
+        _gpu_tulis32(lampiran, 20, 2)
+        _gpu_tulis32(lampiran, 24, 1)
+        _gpu_tulis32(lampiran, 32, 1000001002)
+        iki rujukan = platform.gpu_platform_alokasi(8)
+        _gpu_tulis32(rujukan, 4, 2)
+        iki sublintasan = platform.gpu_platform_alokasi(72)
+        _gpu_tulis32(sublintasan, 24, 1)
+        _gpu_tulis_penunjuk(sublintasan, 32, rujukan)
+        iki gumantung = platform.gpu_platform_alokasi(28)
+        _gpu_tulis32(gumantung, 0, 4294967295)
+        _gpu_tulis32(gumantung, 8, 1024)
+        _gpu_tulis32(gumantung, 12, 1024)
+        _gpu_tulis32(gumantung, 20, 256)
+        iki info_lintasan = _gpu_struct(64, 38)
+        _gpu_tulis32(info_lintasan, 20, 1)
+        _gpu_tulis_penunjuk(info_lintasan, 24, lampiran)
+        _gpu_tulis32(info_lintasan, 32, 1)
+        _gpu_tulis_penunjuk(info_lintasan, 40, sublintasan)
+        _gpu_tulis32(info_lintasan, 48, 1)
+        _gpu_tulis_penunjuk(info_lintasan, 56, gumantung)
+        iki _sementara_gpu_lintasan: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateRenderPass(_gpu_p(_gpu_piranti), info_lintasan, penunjuk_kosong(), &owah _sementara_gpu_lintasan))
+        _gpu_lintasan = _sementara_gpu_lintasan
+        platform.gpu_platform_bebas(info_lintasan)
+        platform.gpu_platform_bebas(gumantung)
+        platform.gpu_platform_bebas(sublintasan)
+        platform.gpu_platform_bebas(rujukan)
+        platform.gpu_platform_bebas(lampiran)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe lintasan render")
+        # Pandeleng lan pigura saben gambar rantai tukar.
+        kanggo i ing 0 nganti dawa(_gpu_gambar) - 1:
+            iki info_pandeleng = _gpu_struct(80, 15)
+            _gpu_tulis64(info_pandeleng, 24, _gpu_gambar[i])
+            _gpu_tulis32(info_pandeleng, 32, 1)
+            _gpu_tulis32(info_pandeleng, 36, _gpu_format)
+            _gpu_tulis32(info_pandeleng, 56, 1)
+            _gpu_tulis32(info_pandeleng, 64, 1)
+            _gpu_tulis32(info_pandeleng, 72, 1)
+            iki pandeleng: utuh = 0
+            asil = utuh32_dadi_utuh(platform.gpu_vkCreateImageView(_gpu_p(_gpu_piranti), info_pandeleng, penunjuk_kosong(), &owah pandeleng))
+            platform.gpu_platform_bebas(info_pandeleng)
+            yen asil != 0:
+                mbalekake _gpu_asil_teks(asil, "ora bisa gawe pandeleng gambar")
+            tambah(_gpu_pandeleng, pandeleng)
+            iki daftar_pandeleng = _gpu_daftar_siji(_gpu_p(pandeleng))
+            iki info_pigura = _gpu_struct(64, 37)
+            _gpu_tulis_penunjuk(info_pigura, 24, _gpu_p(_gpu_lintasan))
+            _gpu_tulis32(info_pigura, 32, 1)
+            _gpu_tulis_penunjuk(info_pigura, 40, daftar_pandeleng)
+            _gpu_tulis32(info_pigura, 48, _gpu_jembar)
+            _gpu_tulis32(info_pigura, 52, _gpu_dhuwur)
+            _gpu_tulis32(info_pigura, 56, 1)
+            iki pigura: utuh = 0
+            asil = utuh32_dadi_utuh(platform.gpu_vkCreateFramebuffer(_gpu_p(_gpu_piranti), info_pigura, penunjuk_kosong(), &owah pigura))
+            platform.gpu_platform_bebas(info_pigura)
+            platform.gpu_platform_bebas(daftar_pandeleng)
+            yen asil != 0:
+                mbalekake _gpu_asil_teks(asil, "ora bisa gawe pigura gambar")
+            tambah(_gpu_pigura, pigura)
+        mbalekake ""
+
+# Modul shader saka daftar kata SPIR-V sing ditandur.
+upomo _gpu_gawe_shader(kata: &dhaptar<utuh>) -> penunjuk:
+    bebaya:
+        iki kode = platform.gpu_platform_alokasi(dawa(*kata) * 4)
+        kanggo i ing 0 nganti dawa(*kata) - 1:
+            _gpu_tulis32(kode, i * 4, (*kata)[i])
+        iki info = _gpu_struct(40, 16)
+        _gpu_tulis64(info, 24, dawa(*kata) * 4)
+        _gpu_tulis_penunjuk(info, 32, kode)
+        iki modul: utuh = 0
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkCreateShaderModule(_gpu_p(_gpu_piranti), info, penunjuk_kosong(), &owah modul))
+        platform.gpu_platform_bebas(info)
+        platform.gpu_platform_bebas(kode)
+        yen asil != 0:
+            _gpu_galat = _gpu_asil_teks(asil, "ora bisa gawe modul shader")
+            mbalekake penunjuk_kosong()
+        mbalekake _gpu_p(modul)
+
+# Pipa grafis kubus: vertex posisi+warna, matriks liwat push
+# constant, tanpa tekstur lan tanpa lampiran kedalaman.
+upomo _gpu_siapake_pipa() -> tulisan:
+    bebaya:
+        iki shader_vertex = _gpu_gawe_shader(&_gpu_shader_vertex())
+        yen ora penunjuk_ana(shader_vertex):
+            mbalekake _gpu_galat
+        iki shader_fragment = _gpu_gawe_shader(&_gpu_shader_fragment())
+        yen ora penunjuk_ana(shader_fragment):
+            platform.gpu_vkDestroyShaderModule(_gpu_p(_gpu_piranti), shader_vertex, penunjuk_kosong())
+            mbalekake _gpu_galat
+        iki jeneng_utama = platform.gpu_platform_salin_teks(&"main")
+        iki tahap = platform.gpu_platform_alokasi(96)
+        _gpu_tulis32(tahap, 0, 18)
+        _gpu_tulis32(tahap, 20, 1)
+        _gpu_tulis_penunjuk(tahap, 24, shader_vertex)
+        _gpu_tulis_penunjuk(tahap, 32, jeneng_utama)
+        _gpu_tulis32(tahap, 48, 18)
+        _gpu_tulis32(tahap, 68, 16)
+        _gpu_tulis_penunjuk(tahap, 72, shader_fragment)
+        _gpu_tulis_penunjuk(tahap, 80, jeneng_utama)
+        iki wates_push = platform.gpu_platform_alokasi(12)
+        _gpu_tulis32(wates_push, 0, 1)
+        _gpu_tulis32(wates_push, 8, 64)
+        iki info_tata = _gpu_struct(48, 30)
+        _gpu_tulis32(info_tata, 32, 1)
+        _gpu_tulis_penunjuk(info_tata, 40, wates_push)
+        iki _sementara_gpu_tata_pipa: utuh = 0
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkCreatePipelineLayout(_gpu_p(_gpu_piranti), info_tata, penunjuk_kosong(), &owah _sementara_gpu_tata_pipa))
+        _gpu_tata_pipa = _sementara_gpu_tata_pipa
+        platform.gpu_platform_bebas(info_tata)
+        platform.gpu_platform_bebas(wates_push)
+        yen asil != 0:
+            platform.gpu_platform_bebas(tahap)
+            platform.gpu_platform_bebas(jeneng_utama)
+            platform.gpu_vkDestroyShaderModule(_gpu_p(_gpu_piranti), shader_vertex, penunjuk_kosong())
+            platform.gpu_vkDestroyShaderModule(_gpu_p(_gpu_piranti), shader_fragment, penunjuk_kosong())
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe tata pipa")
+        iki iketan = platform.gpu_platform_alokasi(12)
+        _gpu_tulis32(iketan, 4, 24)
+        iki sipat = platform.gpu_platform_alokasi(32)
+        _gpu_tulis32(sipat, 8, 106)
+        _gpu_tulis32(sipat, 16, 1)
+        _gpu_tulis32(sipat, 24, 106)
+        _gpu_tulis32(sipat, 28, 12)
+        iki info_vertex = _gpu_struct(48, 19)
+        _gpu_tulis32(info_vertex, 20, 1)
+        _gpu_tulis_penunjuk(info_vertex, 24, iketan)
+        _gpu_tulis32(info_vertex, 32, 2)
+        _gpu_tulis_penunjuk(info_vertex, 40, sipat)
+        iki info_rakitan = _gpu_struct(32, 20)
+        _gpu_tulis32(info_rakitan, 20, 3)
+        iki pandeleng = platform.gpu_platform_alokasi(24)
+        _gpu_tulis_f32(pandeleng, 8, dadi_pecahan(_gpu_jembar))
+        _gpu_tulis_f32(pandeleng, 12, dadi_pecahan(_gpu_dhuwur))
+        _gpu_tulis_f32(pandeleng, 20, 1.0)
+        iki gunting = platform.gpu_platform_alokasi(16)
+        _gpu_tulis32(gunting, 8, _gpu_jembar)
+        _gpu_tulis32(gunting, 12, _gpu_dhuwur)
+        iki info_pandeleng = _gpu_struct(48, 22)
+        _gpu_tulis32(info_pandeleng, 20, 1)
+        _gpu_tulis_penunjuk(info_pandeleng, 24, pandeleng)
+        _gpu_tulis32(info_pandeleng, 32, 1)
+        _gpu_tulis_penunjuk(info_pandeleng, 40, gunting)
+        iki info_raster = _gpu_struct(64, 23)
+        _gpu_tulis32(info_raster, 32, 2)
+        _gpu_tulis32(info_raster, 36, 1)
+        _gpu_tulis_f32(info_raster, 56, 1.0)
+        iki info_multisampel = _gpu_struct(48, 24)
+        _gpu_tulis32(info_multisampel, 20, 1)
+        iki lampiran_campur = platform.gpu_platform_alokasi(32)
+        _gpu_tulis32(lampiran_campur, 28, 15)
+        iki info_campur = _gpu_struct(56, 26)
+        _gpu_tulis32(info_campur, 28, 1)
+        _gpu_tulis_penunjuk(info_campur, 32, lampiran_campur)
+        iki info_pipa = _gpu_struct(144, 28)
+        _gpu_tulis32(info_pipa, 20, 2)
+        _gpu_tulis_penunjuk(info_pipa, 24, tahap)
+        _gpu_tulis_penunjuk(info_pipa, 32, info_vertex)
+        _gpu_tulis_penunjuk(info_pipa, 40, info_rakitan)
+        _gpu_tulis_penunjuk(info_pipa, 56, info_pandeleng)
+        _gpu_tulis_penunjuk(info_pipa, 64, info_raster)
+        _gpu_tulis_penunjuk(info_pipa, 72, info_multisampel)
+        _gpu_tulis_penunjuk(info_pipa, 88, info_campur)
+        _gpu_tulis_penunjuk(info_pipa, 104, _gpu_p(_gpu_tata_pipa))
+        _gpu_tulis_penunjuk(info_pipa, 112, _gpu_p(_gpu_lintasan))
+        _gpu_tulis32(info_pipa, 136, 4294967295)
+        iki daftar_pipa = platform.gpu_platform_alokasi(8)
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateGraphicsPipelines(_gpu_p(_gpu_piranti), penunjuk_kosong(), 1, info_pipa, penunjuk_kosong(), daftar_pipa))
+        yen asil == 0:
+            _gpu_pipa = _gpu_waca64(daftar_pipa, 0)
+        platform.gpu_platform_bebas(daftar_pipa)
+        platform.gpu_platform_bebas(info_pipa)
+        platform.gpu_platform_bebas(info_campur)
+        platform.gpu_platform_bebas(lampiran_campur)
+        platform.gpu_platform_bebas(info_multisampel)
+        platform.gpu_platform_bebas(info_raster)
+        platform.gpu_platform_bebas(info_pandeleng)
+        platform.gpu_platform_bebas(gunting)
+        platform.gpu_platform_bebas(pandeleng)
+        platform.gpu_platform_bebas(info_rakitan)
+        platform.gpu_platform_bebas(info_vertex)
+        platform.gpu_platform_bebas(sipat)
+        platform.gpu_platform_bebas(iketan)
+        platform.gpu_platform_bebas(tahap)
+        platform.gpu_platform_bebas(jeneng_utama)
+        platform.gpu_vkDestroyShaderModule(_gpu_p(_gpu_piranti), shader_vertex, penunjuk_kosong())
+        platform.gpu_vkDestroyShaderModule(_gpu_p(_gpu_piranti), shader_fragment, penunjuk_kosong())
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe pipa grafis")
+        mbalekake ""
+
+# Vertex kubus: 36 vertex, saben vertex posisi xyz lan warna rgb.
+upomo _gpu_vertex_kubus() -> dhaptar<pecahan>:
+    mbalekake [-0.5, -0.5, 0.5, 0.9, 0.7, 0.2, 0.5, -0.5, 0.5, 0.9, 0.7, 0.2, 0.5, 0.5, 0.5, 0.9, 0.7, 0.2, -0.5, -0.5, 0.5, 0.9, 0.7, 0.2, 0.5, 0.5, 0.5, 0.9, 0.7, 0.2, -0.5, 0.5, 0.5, 0.9, 0.7, 0.2, 0.5, -0.5, -0.5, 0.2, 0.6, 0.9, -0.5, -0.5, -0.5, 0.2, 0.6, 0.9, -0.5, 0.5, -0.5, 0.2, 0.6, 0.9, 0.5, -0.5, -0.5, 0.2, 0.6, 0.9, -0.5, 0.5, -0.5, 0.2, 0.6, 0.9, 0.5, 0.5, -0.5, 0.2, 0.6, 0.9, -0.5, -0.5, -0.5, 0.8, 0.3, 0.3, -0.5, -0.5, 0.5, 0.8, 0.3, 0.3, -0.5, 0.5, 0.5, 0.8, 0.3, 0.3, -0.5, -0.5, -0.5, 0.8, 0.3, 0.3, -0.5, 0.5, 0.5, 0.8, 0.3, 0.3, -0.5, 0.5, -0.5, 0.8, 0.3, 0.3, 0.5, -0.5, 0.5, 0.3, 0.8, 0.4, 0.5, -0.5, -0.5, 0.3, 0.8, 0.4, 0.5, 0.5, -0.5, 0.3, 0.8, 0.4, 0.5, -0.5, 0.5, 0.3, 0.8, 0.4, 0.5, 0.5, -0.5, 0.3, 0.8, 0.4, 0.5, 0.5, 0.5, 0.3, 0.8, 0.4, -0.5, 0.5, 0.5, 0.9, 0.9, 0.9, 0.5, 0.5, 0.5, 0.9, 0.9, 0.9, 0.5, 0.5, -0.5, 0.9, 0.9, 0.9, -0.5, 0.5, 0.5, 0.9, 0.9, 0.9, 0.5, 0.5, -0.5, 0.9, 0.9, 0.9, -0.5, 0.5, -0.5, 0.9, 0.9, 0.9, -0.5, -0.5, -0.5, 0.4, 0.4, 0.7, 0.5, -0.5, -0.5, 0.4, 0.4, 0.7, 0.5, -0.5, 0.5, 0.4, 0.4, 0.7, -0.5, -0.5, -0.5, 0.4, 0.4, 0.7, 0.5, -0.5, 0.5, 0.4, 0.4, 0.7, -0.5, -0.5, 0.5, 0.4, 0.4, 0.7]
+
+# Panyangga vertex, blumbang prentah, semafor, lan pager pigura.
+upomo _gpu_siapake_kubus() -> tulisan:
+    bebaya:
+        iki ukuran = dawa(_gpu_vertex_kubus()) * 4
+        iki info_panyangga = _gpu_struct(56, 12)
+        _gpu_tulis64(info_panyangga, 24, ukuran)
+        _gpu_tulis32(info_panyangga, 32, 128)
+        iki _sementara_gpu_panyangga: utuh = 0
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkCreateBuffer(_gpu_p(_gpu_piranti), info_panyangga, penunjuk_kosong(), &owah _sementara_gpu_panyangga))
+        _gpu_panyangga = _sementara_gpu_panyangga
+        platform.gpu_platform_bebas(info_panyangga)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe panyangga vertex")
+        iki butuh = platform.gpu_platform_alokasi(24)
+        platform.gpu_vkGetBufferMemoryRequirements(_gpu_p(_gpu_piranti), _gpu_p(_gpu_panyangga), butuh)
+        iki ukuran_memori = _gpu_waca64(butuh, 0)
+        iki bit_jinis = platform.gpu_platform_waca32(butuh, 16)
+        platform.gpu_platform_bebas(butuh)
+        iki props_memori = platform.gpu_platform_alokasi(520)
+        platform.gpu_vkGetPhysicalDeviceMemoryProperties(_gpu_p(_gpu_piranti_fisik), props_memori)
+        iki cacah_jinis = platform.gpu_platform_waca32(props_memori, 0)
+        iki jinis_memori = 4294967295
+        kanggo i ing 0 nganti cacah_jinis - 1:
+            yen jinis_memori == 4294967295:
+                iki tandha = platform.gpu_platform_waca32(props_memori, 4 + i * 8)
+                yen bit_jinis / _gpu_pangkat2(i) % 2 == 1 lan tandha / 2 % 2 == 1:
+                    jinis_memori = i
+        platform.gpu_platform_bebas(props_memori)
+        yen jinis_memori == 4294967295:
+            mbalekake "ora ana memori GPU sing bisa ditulis CPU"
+        iki info_memori = _gpu_struct(32, 5)
+        _gpu_tulis64(info_memori, 16, ukuran_memori)
+        _gpu_tulis32(info_memori, 24, jinis_memori)
+        iki _sementara_gpu_memori: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkAllocateMemory(_gpu_p(_gpu_piranti), info_memori, penunjuk_kosong(), &owah _sementara_gpu_memori))
+        _gpu_memori = _sementara_gpu_memori
+        platform.gpu_platform_bebas(info_memori)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa alokasi memori GPU")
+        asil = utuh32_dadi_utuh(platform.gpu_vkBindBufferMemory(_gpu_p(_gpu_piranti), _gpu_p(_gpu_panyangga), _gpu_p(_gpu_memori), 0))
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa ngiket memori panyangga")
+        iki data: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkMapMemory(_gpu_p(_gpu_piranti), _gpu_p(_gpu_memori), 0, ukuran, 0, &owah data))
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa mbukak memori panyangga")
+        kanggo i ing 0 nganti dawa(_gpu_vertex_kubus()) - 1:
+            _gpu_tulis_f32(_gpu_p(data), i * 4, _gpu_vertex_kubus()[i])
+        platform.gpu_vkUnmapMemory(_gpu_p(_gpu_piranti), _gpu_p(_gpu_memori))
+        iki info_blumbang = _gpu_struct(24, 39)
+        _gpu_tulis32(info_blumbang, 16, 2)
+        _gpu_tulis32(info_blumbang, 20, _gpu_kulawarga)
+        iki _sementara_gpu_blumbang: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateCommandPool(_gpu_p(_gpu_piranti), info_blumbang, penunjuk_kosong(), &owah _sementara_gpu_blumbang))
+        _gpu_blumbang = _sementara_gpu_blumbang
+        platform.gpu_platform_bebas(info_blumbang)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe blumbang prentah")
+        iki info_prentah = _gpu_struct(32, 40)
+        _gpu_tulis_penunjuk(info_prentah, 16, _gpu_p(_gpu_blumbang))
+        _gpu_tulis32(info_prentah, 28, 1)
+        iki daftar_prentah = platform.gpu_platform_alokasi(8)
+        asil = utuh32_dadi_utuh(platform.gpu_vkAllocateCommandBuffers(_gpu_p(_gpu_piranti), info_prentah, daftar_prentah))
+        yen asil == 0:
+            _gpu_prentah = _gpu_waca64(daftar_prentah, 0)
+        platform.gpu_platform_bebas(daftar_prentah)
+        platform.gpu_platform_bebas(info_prentah)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa alokasi panyangga prentah")
+        iki info_semafor = _gpu_struct(24, 9)
+        iki _sementara_gpu_semafor_ana: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateSemaphore(_gpu_p(_gpu_piranti), info_semafor, penunjuk_kosong(), &owah _sementara_gpu_semafor_ana))
+        _gpu_semafor_ana = _sementara_gpu_semafor_ana
+        yen asil == 0:
+            iki _sementara_gpu_semafor_rampung: utuh = 0
+            asil = utuh32_dadi_utuh(platform.gpu_vkCreateSemaphore(_gpu_p(_gpu_piranti), info_semafor, penunjuk_kosong(), &owah _sementara_gpu_semafor_rampung))
+            _gpu_semafor_rampung = _sementara_gpu_semafor_rampung
+        platform.gpu_platform_bebas(info_semafor)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe semafor")
+        iki info_pager = _gpu_struct(24, 8)
+        _gpu_tulis32(info_pager, 16, 1)
+        iki _sementara_gpu_pager: utuh = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkCreateFence(_gpu_p(_gpu_piranti), info_pager, penunjuk_kosong(), &owah _sementara_gpu_pager))
+        _gpu_pager = _sementara_gpu_pager
+        platform.gpu_platform_bebas(info_pager)
+        yen asil != 0:
+            mbalekake _gpu_asil_teks(asil, "ora bisa gawe pager pigura")
+        mbalekake ""
+
+upomo _gpu_pangkat2(pangkat: utuh) -> utuh:
+    iki asil = 1
+    kanggo i ing 1 nganti pangkat:
+        asil = asil * 2
+    mbalekake asil
+
+# Sinus lan kosinus deret Taylor kanthi pangurangan jangkauan.
+upomo _gpu_sin(x: pecahan) -> pecahan:
+    iki y = x
+    nalika y > 3.14159265:
+        y = y - 6.28318531
+    nalika y < 0.0 - 3.14159265:
+        y = y + 6.28318531
+    iki y2 = y * y
+    mbalekake y * (1.0 - y2 / 6.0 + y2 * y2 / 120.0 - y2 * y2 * y2 / 5040.0)
+
+upomo _gpu_cos(x: pecahan) -> pecahan:
+    mbalekake _gpu_sin(x + 1.57079633)
+
+# Matriks MVP column-major: perspektif, kamera ing z=3, putaran
+# sumbu Y banjur X. Ditulis langsung menyang memori push constant.
+upomo _gpu_tulis_mvp(p: penunjuk, sudut: pecahan):
+    iki rasio = dadi_pecahan(_gpu_jembar) / dadi_pecahan(_gpu_dhuwur)
+    iki f = 2.41421356
+    iki cy = _gpu_cos(sudut)
+    iki sy = _gpu_sin(sudut)
+    iki cx = _gpu_cos(sudut * 0.6)
+    iki sx = _gpu_sin(sudut * 0.6)
+    # Putaran R = Rx * Ry, banjur proyeksi perspektif Vulkan.
+    iki r00 = cy
+    iki r01 = 0.0
+    iki r02 = sy
+    iki r10 = sx * sy
+    iki r11 = cx
+    iki r12 = 0.0 - sx * cy
+    iki r20 = 0.0 - cx * sy
+    iki r21 = sx
+    iki r22 = cx * cy
+    iki a = 100.0 / (0.1 - 100.0)
+    iki b = a * 0.1
+    iki m: dhaptar<pecahan> = []
+    kanggo i ing 0 nganti 15:
+        tambah(m, 0.0)
+    m[0] = f / rasio * r00
+    m[1] = 0.0 - f * r10
+    m[2] = a * r20
+    m[3] = 0.0 - r20
+    m[4] = f / rasio * r01
+    m[5] = 0.0 - f * r11
+    m[6] = a * r21
+    m[7] = 0.0 - r21
+    m[8] = f / rasio * r02
+    m[9] = 0.0 - f * r12
+    m[10] = a * r22
+    m[11] = 0.0 - r22
+    m[14] = b - a * 4.0
+    m[15] = 4.0
+    kanggo i ing 0 nganti 15:
+        _gpu_tulis_f32(p, i * 4, m[i])
+
+# Menggambar satu pigura kubus berputar lalu menampilkannya.
+# Mengembalikan teks kosong bila berhasil.
+upomo gambar_kubus(sudut: pecahan) -> tulisan:
+    yen ora _gpu_kebukak:
+        mbalekake _gpu_gagal("gpu durung kebukak; timbali gpu.bukak dhisik")
+    bebaya:
+        iki daftar_pager = _gpu_daftar_siji(_gpu_p(_gpu_pager))
+        iki asil = utuh32_dadi_utuh(platform.gpu_vkWaitForFences(_gpu_p(_gpu_piranti), 1, daftar_pager, 1, 0 - 1))
+        yen asil == 0:
+            asil = utuh32_dadi_utuh(platform.gpu_vkResetFences(_gpu_p(_gpu_piranti), 1, daftar_pager))
+        platform.gpu_platform_bebas(daftar_pager)
+        yen asil != 0:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa ngenteni pigura sadurunge"))
+        iki indeks: utuh32 = 0
+        asil = utuh32_dadi_utuh(platform.gpu_vkAcquireNextImageKHR(_gpu_p(_gpu_piranti), _gpu_p(_gpu_rante), 0 - 1, _gpu_p(_gpu_semafor_ana), penunjuk_kosong(), &owah indeks))
+        yen asil != 0 lan asil != 1000001003:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa njupuk gambar rantai tukar"))
+        asil = utuh32_dadi_utuh(platform.gpu_vkResetCommandBuffer(_gpu_p(_gpu_prentah), 0))
+        yen asil != 0:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa ngreset panyangga prentah"))
+        iki info_miwiti = _gpu_struct(32, 42)
+        asil = utuh32_dadi_utuh(platform.gpu_vkBeginCommandBuffer(_gpu_p(_gpu_prentah), info_miwiti))
+        platform.gpu_platform_bebas(info_miwiti)
+        yen asil != 0:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa miwiti panyangga prentah"))
+        iki resik = platform.gpu_platform_alokasi(16)
+        _gpu_tulis_f32(resik, 0, 0.05)
+        _gpu_tulis_f32(resik, 4, 0.05)
+        _gpu_tulis_f32(resik, 8, 0.08)
+        _gpu_tulis_f32(resik, 12, 1.0)
+        iki info_miwiti_lintasan = _gpu_struct(64, 43)
+        _gpu_tulis_penunjuk(info_miwiti_lintasan, 16, _gpu_p(_gpu_lintasan))
+        _gpu_tulis64(info_miwiti_lintasan, 24, _gpu_pigura[utuh32_dadi_utuh(indeks)])
+        _gpu_tulis32(info_miwiti_lintasan, 40, _gpu_jembar)
+        _gpu_tulis32(info_miwiti_lintasan, 44, _gpu_dhuwur)
+        _gpu_tulis32(info_miwiti_lintasan, 48, 1)
+        _gpu_tulis_penunjuk(info_miwiti_lintasan, 56, resik)
+        platform.gpu_vkCmdBeginRenderPass(_gpu_p(_gpu_prentah), info_miwiti_lintasan, 0)
+        platform.gpu_platform_bebas(info_miwiti_lintasan)
+        platform.gpu_platform_bebas(resik)
+        platform.gpu_vkCmdBindPipeline(_gpu_p(_gpu_prentah), 0, _gpu_p(_gpu_pipa))
+        iki daftar_panyangga = _gpu_daftar_siji(_gpu_p(_gpu_panyangga))
+        iki geser = platform.gpu_platform_alokasi(8)
+        platform.gpu_vkCmdBindVertexBuffers(_gpu_p(_gpu_prentah), 0, 1, daftar_panyangga, geser)
+        platform.gpu_platform_bebas(geser)
+        platform.gpu_platform_bebas(daftar_panyangga)
+        iki mvp = platform.gpu_platform_alokasi(64)
+        _gpu_tulis_mvp(mvp, sudut)
+        platform.gpu_vkCmdPushConstants(_gpu_p(_gpu_prentah), _gpu_p(_gpu_tata_pipa), 1, 0, 64, mvp)
+        platform.gpu_platform_bebas(mvp)
+        platform.gpu_vkCmdDraw(_gpu_p(_gpu_prentah), 36, 1, 0, 0)
+        platform.gpu_vkCmdEndRenderPass(_gpu_p(_gpu_prentah))
+        asil = utuh32_dadi_utuh(platform.gpu_vkEndCommandBuffer(_gpu_p(_gpu_prentah)))
+        yen asil != 0:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa mungkasi panyangga prentah"))
+        iki daftar_ana = _gpu_daftar_siji(_gpu_p(_gpu_semafor_ana))
+        iki daftar_rampung = _gpu_daftar_siji(_gpu_p(_gpu_semafor_rampung))
+        iki daftar_prentah = _gpu_daftar_siji(_gpu_p(_gpu_prentah))
+        iki tahap = platform.gpu_platform_alokasi(4)
+        _gpu_tulis32(tahap, 0, 1024)
+        iki info_kirim = _gpu_struct(72, 4)
+        _gpu_tulis32(info_kirim, 16, 1)
+        _gpu_tulis_penunjuk(info_kirim, 24, daftar_ana)
+        _gpu_tulis_penunjuk(info_kirim, 32, tahap)
+        _gpu_tulis32(info_kirim, 40, 1)
+        _gpu_tulis_penunjuk(info_kirim, 48, daftar_prentah)
+        _gpu_tulis32(info_kirim, 56, 1)
+        _gpu_tulis_penunjuk(info_kirim, 64, daftar_rampung)
+        asil = utuh32_dadi_utuh(platform.gpu_vkQueueSubmit(_gpu_p(_gpu_antre), 1, info_kirim, _gpu_p(_gpu_pager)))
+        platform.gpu_platform_bebas(info_kirim)
+        platform.gpu_platform_bebas(tahap)
+        platform.gpu_platform_bebas(daftar_prentah)
+        platform.gpu_platform_bebas(daftar_ana)
+        yen asil != 0:
+            platform.gpu_platform_bebas(daftar_rampung)
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa ngirim prentah gambar"))
+        iki daftar_rante = _gpu_daftar_siji(_gpu_p(_gpu_rante))
+        iki daftar_indeks = platform.gpu_platform_alokasi(4)
+        _gpu_tulis32(daftar_indeks, 0, utuh32_dadi_utuh(indeks))
+        iki info_tampil = _gpu_struct(64, 1000001001)
+        _gpu_tulis32(info_tampil, 16, 1)
+        _gpu_tulis_penunjuk(info_tampil, 24, daftar_rampung)
+        _gpu_tulis32(info_tampil, 32, 1)
+        _gpu_tulis_penunjuk(info_tampil, 40, daftar_rante)
+        _gpu_tulis_penunjuk(info_tampil, 48, daftar_indeks)
+        asil = utuh32_dadi_utuh(platform.gpu_vkQueuePresentKHR(_gpu_p(_gpu_antre), info_tampil))
+        platform.gpu_platform_bebas(info_tampil)
+        platform.gpu_platform_bebas(daftar_indeks)
+        platform.gpu_platform_bebas(daftar_rante)
+        platform.gpu_platform_bebas(daftar_rampung)
+        yen asil != 0 lan asil != 1000001003:
+            mbalekake _gpu_gagal(_gpu_asil_teks(asil, "ora bisa nampilake pigura"))
+        mbalekake ""
+
+# Menutup semua sumber daya GPU dan jendela. Aman ditimbali
+# sesudah bukak gagal sebagian.
+upomo tutup():
+    bebaya:
+        yen _gpu_piranti != 0:
+            iki _nganggur = platform.gpu_vkDeviceWaitIdle(_gpu_p(_gpu_piranti))
+            yen _gpu_pager != 0:
+                platform.gpu_vkDestroyFence(_gpu_p(_gpu_piranti), _gpu_p(_gpu_pager), penunjuk_kosong())
+                _gpu_pager = 0
+            yen _gpu_semafor_ana != 0:
+                platform.gpu_vkDestroySemaphore(_gpu_p(_gpu_piranti), _gpu_p(_gpu_semafor_ana), penunjuk_kosong())
+                _gpu_semafor_ana = 0
+            yen _gpu_semafor_rampung != 0:
+                platform.gpu_vkDestroySemaphore(_gpu_p(_gpu_piranti), _gpu_p(_gpu_semafor_rampung), penunjuk_kosong())
+                _gpu_semafor_rampung = 0
+            yen _gpu_blumbang != 0:
+                platform.gpu_vkDestroyCommandPool(_gpu_p(_gpu_piranti), _gpu_p(_gpu_blumbang), penunjuk_kosong())
+                _gpu_blumbang = 0
+                _gpu_prentah = 0
+            yen _gpu_panyangga != 0:
+                platform.gpu_vkDestroyBuffer(_gpu_p(_gpu_piranti), _gpu_p(_gpu_panyangga), penunjuk_kosong())
+                _gpu_panyangga = 0
+            yen _gpu_memori != 0:
+                platform.gpu_vkFreeMemory(_gpu_p(_gpu_piranti), _gpu_p(_gpu_memori), penunjuk_kosong())
+                _gpu_memori = 0
+            yen _gpu_pipa != 0:
+                platform.gpu_vkDestroyPipeline(_gpu_p(_gpu_piranti), _gpu_p(_gpu_pipa), penunjuk_kosong())
+                _gpu_pipa = 0
+            yen _gpu_tata_pipa != 0:
+                platform.gpu_vkDestroyPipelineLayout(_gpu_p(_gpu_piranti), _gpu_p(_gpu_tata_pipa), penunjuk_kosong())
+                _gpu_tata_pipa = 0
+            kanggo i ing 0 nganti dawa(_gpu_pigura) - 1:
+                platform.gpu_vkDestroyFramebuffer(_gpu_p(_gpu_piranti), penunjuk_saka_utuh(_gpu_pigura[i]), penunjuk_kosong())
+            kanggo i ing 0 nganti dawa(_gpu_pandeleng) - 1:
+                platform.gpu_vkDestroyImageView(_gpu_p(_gpu_piranti), penunjuk_saka_utuh(_gpu_pandeleng[i]), penunjuk_kosong())
+            yen _gpu_lintasan != 0:
+                platform.gpu_vkDestroyRenderPass(_gpu_p(_gpu_piranti), _gpu_p(_gpu_lintasan), penunjuk_kosong())
+                _gpu_lintasan = 0
+            yen _gpu_rante != 0:
+                platform.gpu_vkDestroySwapchainKHR(_gpu_p(_gpu_piranti), _gpu_p(_gpu_rante), penunjuk_kosong())
+                _gpu_rante = 0
+            platform.gpu_vkDestroyDevice(_gpu_p(_gpu_piranti), penunjuk_kosong())
+            _gpu_piranti = 0
+        yen _gpu_permukaan != 0 lan _gpu_instansi_vk != 0:
+            platform.gpu_vkDestroySurfaceKHR(_gpu_p(_gpu_instansi_vk), _gpu_p(_gpu_permukaan), penunjuk_kosong())
+            _gpu_permukaan = 0
+        yen _gpu_instansi_vk != 0:
+            platform.gpu_vkDestroyInstance(_gpu_p(_gpu_instansi_vk), penunjuk_kosong())
+            _gpu_instansi_vk = 0
+        _gpu_gambar = []
+        _gpu_pandeleng = []
+        _gpu_pigura = []
+        _gpu_kebukak = salah
+        platform.gpu_platform_tutup()
+
+# Shader SPIR-V kubus yang ditanam. Kata-kata ini dihasilkan
+# perakit shader proyek dan diperiksa strukturnya; codeSize
+# Vulkan adalah jumlah kata dikali empat.
+upomo _gpu_shader_vertex() -> dhaptar<utuh>:
+    mbalekake [119734787, 65536, 0, 32, 0, 131089, 1, 196622, 0, 1, 589839, 0, 1, 1852399981, 0, 16, 17, 19, 21, 262215, 16, 30, 0, 262215, 17, 30, 1, 262215, 19, 30, 0, 262215, 21, 11, 0, 196679, 11, 2, 262216, 11, 0, 5, 327752, 11, 0, 7, 16, 327752, 11, 0, 35, 0, 131091, 2, 196641, 3, 2, 196630, 4, 32, 262167, 5, 4, 3, 262167, 6, 4, 4, 262168, 7, 6, 4, 262165, 8, 32, 1, 262187, 8, 9, 0, 262187, 4, 10, 1065353216, 196638, 11, 7, 262176, 12, 9, 11, 262203, 12, 13, 9, 262176, 14, 9, 7, 262176, 15, 1, 5, 262203, 15, 16, 1, 262203, 15, 17, 1, 262176, 18, 3, 5, 262203, 18, 19, 3, 262176, 20, 3, 6, 262203, 20, 21, 3, 327734, 2, 1, 0, 3, 131320, 22, 262205, 5, 23, 16, 327761, 4, 24, 23, 0, 327761, 4, 25, 23, 1, 327761, 4, 26, 23, 2, 458832, 6, 27, 24, 25, 26, 10, 327745, 14, 28, 13, 9, 262205, 7, 29, 28, 327825, 6, 30, 29, 27, 196670, 21, 30, 262205, 5, 31, 17, 196670, 19, 31, 65789, 65592]
+
+upomo _gpu_shader_fragment() -> dhaptar<utuh>:
+    mbalekake [119734787, 65536, 0, 18, 0, 131089, 1, 196622, 0, 1, 458767, 4, 1, 1852399981, 0, 9, 11, 196624, 1, 7, 262215, 9, 30, 0, 262215, 11, 30, 0, 131091, 2, 196641, 3, 2, 196630, 4, 32, 262167, 5, 4, 3, 262167, 6, 4, 4, 262187, 4, 7, 1065353216, 262176, 8, 1, 5, 262203, 8, 9, 1, 262176, 10, 3, 6, 262203, 10, 11, 3, 327734, 2, 1, 0, 3, 131320, 12, 262205, 5, 13, 9, 327761, 4, 14, 13, 0, 327761, 4, 15, 13, 1, 327761, 4, 16, 13, 2, 458832, 6, 17, 14, 15, 16, 7, 196670, 11, 17, 65789, 65592]

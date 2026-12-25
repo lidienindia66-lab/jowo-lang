@@ -487,6 +487,39 @@ Di JavaScript halaman lokalnya:
 `jowo.rungokake("kasimpen", (c) => { ... })` untuk kejadian
 dari `trapan.kirim_kadadeyan`.
 
+## `gpu` — gambar 3D dengan kartu grafis Vulkan (v0.46.0)
+
+Kegunaan: menggambar kubus 3D berputar memakai GPU lewat
+Vulkan, dengan API Jawa sederhana. Di dalamnya modul ini
+memanggil pustaka Vulkan sistem lewat FFI di dalam `bebaya`;
+jendela Xlib di Linux, Win32 di Windows; shader SPIR-V ditanam.
+
+```jowo
+nganggo gpu
+
+iki galat = gpu.bukak(&"Kubus Jowo", 800, 600)
+yen galat != "":
+    nulis_galat("Galat: " + galat)
+    metu(1)
+iki sudut = 0.0
+nalika ora gpu.kudu_tutup():
+    gpu.gambar_kubus(sudut)
+    sudut = sudut + 0.01
+gpu.tutup()
+```
+
+Fungsi: `versi()`, `kasedhiya()`, `bukak(judul, jembar,
+dhuwur)`, `jeneng_piranti()`, `kudu_tutup()`,
+`gambar_kubus(sudut)`, `galat()`, `tutup()`. `bukak` dan
+`gambar_kubus` mengembalikan teks kosong bila berhasil atau
+sebab kegagalan berbahasa Jawa.
+
+Batas: butuh driver Vulkan; baru kubus berputar tanpa tekstur,
+cahaya, model berkas, atau lampiran kedalaman; satu jendela per
+proses; ubah ukuran jendela belum ditangani; Windows baru bukti
+kompile. Penjelasan lengkap di
+[32 — GPU Vulkan](32-gpu-vulkan.md).
+
 ## `laras` — framework aplikasi web (v0.24.0, bertipe v0.29.0–v0.30.0)
 
 Impor: `nganggo laras` (biasanya bersama `nganggo web` untuk

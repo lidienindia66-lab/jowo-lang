@@ -1,0 +1,451 @@
+# platform_linux.jowo — jendela Xlib untuk modul gpu di Linux.
+#
+# Berkas ini bukan API pengguna. Modul gpu mengimpor tepat satu
+# berkas platform; pemuat modul memetakannya ke
+# platform_windows.jowo bila target kompile Windows. Semua
+# panggilan Xlib berada di dalam bebaya karena FFI adalah janji
+# tanda tangan penulis, bukan sandbox.
+
+njero dinamis "libX11.so.6":
+    upomo _gpu_x_bukak(nama: penunjuk) -> penunjuk simbol "XOpenDisplay"
+    upomo _gpu_x_layar_gawan(tampil: penunjuk) -> utuh32 simbol "XDefaultScreen"
+    upomo _gpu_x_oyod(tampil: penunjuk, layar: utuh32) -> utuh simbol "XRootWindow"
+    upomo _gpu_x_gawe_jendela(tampil: penunjuk, induk: utuh, x: utuh32, y: utuh32, jembar: utuh32, dhuwur: utuh32, wates: utuh32, warna_wates: utuh, warna_latar: utuh) -> utuh simbol "XCreateSimpleWindow"
+    upomo _gpu_x_jeneng(tampil: penunjuk, jendela: utuh, jeneng: &tulisan) -> utuh32 simbol "XStoreName"
+    upomo _gpu_x_tampilake(tampil: penunjuk, jendela: utuh) -> utuh32 simbol "XMapWindow"
+    upomo _gpu_x_siram(tampil: penunjuk) -> utuh32 simbol "XFlush"
+    upomo _gpu_x_ana_kadadeyan(tampil: penunjuk) -> utuh32 simbol "XPending"
+    upomo _gpu_x_jupuk_kadadeyan(tampil: penunjuk, kadadeyan: penunjuk) -> utuh32 simbol "XNextEvent"
+    upomo _gpu_x_atom(tampil: penunjuk, jeneng: &tulisan, mung_ana: utuh32) -> utuh simbol "XInternAtom"
+    upomo _gpu_x_protokol(tampil: penunjuk, jendela: utuh, protokol: penunjuk, cacah: utuh32) -> utuh32 simbol "XSetWMProtocols"
+    upomo _gpu_x_rusak_jendela(tampil: penunjuk, jendela: utuh) -> utuh32 simbol "XDestroyWindow"
+    upomo _gpu_x_tutup(tampil: penunjuk) -> utuh32 simbol "XCloseDisplay"
+
+wadah _gpu_tampil: utuh = 0
+wadah _gpu_jendela: utuh = 0
+wadah _gpu_atom_tutup: utuh = 0
+wadah _gpu_kudu_tutup: bolean = salah
+
+# Membuka jendela Xlib. Mengembalikan teks galat, atau teks
+# kosong bila berhasil.
+upomo gpu_platform_bukak(judul: &tulisan, jembar: utuh, dhuwur: utuh) -> tulisan:
+    bebaya:
+        _gpu_tampil = utuh_saka_penunjuk(_gpu_x_bukak(penunjuk_kosong()))
+        yen _gpu_tampil == 0:
+            mbalekake "ora bisa mbukak layar X11; priksa DISPLAY lan server X"
+        iki layar = _gpu_x_layar_gawan(_gpu_platform_p(_gpu_tampil))
+        iki oyod = _gpu_x_oyod(_gpu_platform_p(_gpu_tampil), layar)
+        _gpu_jendela = _gpu_x_gawe_jendela(_gpu_platform_p(_gpu_tampil), oyod, 0, 0, dadi_utuh32(jembar), dadi_utuh32(dhuwur), 0, 0, 0)
+        yen _gpu_jendela == 0:
+            iki _ = _gpu_x_tutup(_gpu_platform_p(_gpu_tampil))
+            _gpu_tampil = 0
+            mbalekake "ora bisa gawe jendela X11"
+        iki _jeneng = _gpu_x_jeneng(_gpu_platform_p(_gpu_tampil), _gpu_jendela, judul)
+        _gpu_atom_tutup = _gpu_x_atom(_gpu_platform_p(_gpu_tampil), &"WM_DELETE_WINDOW", 0)
+        yen _gpu_atom_tutup != 0:
+            # Daftar protokol berisi satu atom 64-bit; daftar bita
+            # FFI Jowo memadatkan tiap unsur menjadi satu bita,
+            # jadi atom ditulis sebagai delapan bita little-endian.
+            iki protokol = gpu_platform_alokasi(8)
+            penunjuk_tulis_utuh(protokol, _gpu_atom_tutup)
+            iki _protokol = _gpu_x_protokol(_gpu_platform_p(_gpu_tampil), _gpu_jendela, protokol, 1)
+            gpu_platform_bebas(protokol)
+        iki _tampil = _gpu_x_tampilake(_gpu_platform_p(_gpu_tampil), _gpu_jendela)
+        iki _siram = _gpu_x_siram(_gpu_platform_p(_gpu_tampil))
+        _gpu_kudu_tutup = salah
+        mbalekake ""
+
+upomo gpu_platform_pangkat256(pangkat: utuh) -> utuh:
+    iki asil = 1
+    kanggo i ing 1 nganti pangkat:
+        asil = asil * 256
+    mbalekake asil
+
+# Nama pustaka Vulkan dan ekstensi permukaan platform ini.
+upomo gpu_platform_pustaka_vulkan() -> tulisan:
+    mbalekake "libvulkan.so.1"
+
+upomo gpu_platform_ekstensi_permukaan() -> tulisan:
+    mbalekake "VK_KHR_xlib_surface"
+
+# Pegangan tampilan dan jendela untuk membuat permukaan Vulkan.
+upomo gpu_platform_tampil() -> penunjuk:
+    bebaya:
+        mbalekake penunjuk_saka_utuh(_gpu_tampil)
+
+upomo gpu_platform_jendela() -> utuh:
+    mbalekake _gpu_jendela
+
+# Memompa kejadian jendela tanpa memblokir. Benar bila pengguna
+# meminta jendela ditutup.
+upomo gpu_platform_kudu_tutup() -> bolean:
+    bebaya:
+        yen _gpu_tampil == 0:
+            mbalekake bener
+        nalika utuh32_dadi_utuh(_gpu_x_ana_kadadeyan(_gpu_platform_p(_gpu_tampil))) > 0:
+            # XEvent ukurannya 192 bita; jenis kejadian ada di
+            # empat bita pertama, atom pesan klien di geser 56.
+            iki kadadeyan = gpu_platform_alokasi(192)
+            iki _jupuk = _gpu_x_jupuk_kadadeyan(_gpu_platform_p(_gpu_tampil), kadadeyan)
+            iki jinis = gpu_platform_waca32(kadadeyan, 0)
+            yen jinis == 33:
+                iki atom = penunjuk_maca_utuh(penunjuk_geser(kadadeyan, 56))
+                yen atom == _gpu_atom_tutup:
+                    _gpu_kudu_tutup = bener
+            gpu_platform_bebas(kadadeyan)
+        mbalekake _gpu_kudu_tutup
+
+upomo gpu_platform_tutup():
+    bebaya:
+        yen _gpu_tampil != 0:
+            yen _gpu_jendela != 0:
+                iki _rusak = _gpu_x_rusak_jendela(_gpu_platform_p(_gpu_tampil), _gpu_jendela)
+                _gpu_jendela = 0
+            iki _tutup = _gpu_x_tutup(_gpu_platform_p(_gpu_tampil))
+            _gpu_tampil = 0
+
+# Deklarasi FFI Vulkan. Semua panggilan hanya dari modul gpu
+# di dalam bebaya; berkas platform memilih nama pustakanya.
+njero dinamis "libvulkan.so.1":
+    upomo _vkEnumerateInstanceVersion(versi: &owah utuh32) -> utuh32 simbol "vkEnumerateInstanceVersion"
+    upomo _vkCreateInstance(info: penunjuk, alloc: penunjuk, inst: &owah utuh) -> utuh32 simbol "vkCreateInstance"
+    upomo _vkDestroyInstance(inst: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyInstance"
+    upomo _vkEnumeratePhysicalDevices(inst: penunjuk, cacah: &owah utuh32, piranti: penunjuk) -> utuh32 simbol "vkEnumeratePhysicalDevices"
+    upomo _vkGetPhysicalDeviceProperties(piranti: penunjuk, props: penunjuk) -> kosong simbol "vkGetPhysicalDeviceProperties"
+    upomo _vkGetPhysicalDeviceQueueFamilyProperties(piranti: penunjuk, cacah: &owah utuh32, props: penunjuk) -> kosong simbol "vkGetPhysicalDeviceQueueFamilyProperties"
+    upomo _vkGetPhysicalDeviceSurfaceSupportKHR(piranti: penunjuk, kulawarga: utuh32, permukaan: penunjuk, dhukung: &owah utuh32) -> utuh32 simbol "vkGetPhysicalDeviceSurfaceSupportKHR"
+    upomo _vkCreateDevice(piranti: penunjuk, info: penunjuk, alloc: penunjuk, piranti_logis: &owah utuh) -> utuh32 simbol "vkCreateDevice"
+    upomo _vkDestroyDevice(piranti: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyDevice"
+    upomo _vkGetDeviceQueue(piranti: penunjuk, kulawarga: utuh32, indeks: utuh32, antre: &owah utuh) -> kosong simbol "vkGetDeviceQueue"
+    upomo _vkDestroySurfaceKHR(inst: penunjuk, permukaan: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroySurfaceKHR"
+    upomo _vkGetPhysicalDeviceSurfaceCapabilitiesKHR(piranti: penunjuk, permukaan: penunjuk, kabisan: penunjuk) -> utuh32 simbol "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"
+    upomo _vkGetPhysicalDeviceSurfaceFormatsKHR(piranti: penunjuk, permukaan: penunjuk, cacah: &owah utuh32, format: penunjuk) -> utuh32 simbol "vkGetPhysicalDeviceSurfaceFormatsKHR"
+    upomo _vkGetPhysicalDeviceSurfacePresentModesKHR(piranti: penunjuk, permukaan: penunjuk, cacah: &owah utuh32, cara: penunjuk) -> utuh32 simbol "vkGetPhysicalDeviceSurfacePresentModesKHR"
+    upomo _vkCreateSwapchainKHR(piranti: penunjuk, info: penunjuk, alloc: penunjuk, rante: &owah utuh) -> utuh32 simbol "vkCreateSwapchainKHR"
+    upomo _vkDestroySwapchainKHR(piranti: penunjuk, rante: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroySwapchainKHR"
+    upomo _vkGetSwapchainImagesKHR(piranti: penunjuk, rante: penunjuk, cacah: &owah utuh32, gambar: penunjuk) -> utuh32 simbol "vkGetSwapchainImagesKHR"
+    upomo _vkCreateImageView(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pandeleng: &owah utuh) -> utuh32 simbol "vkCreateImageView"
+    upomo _vkDestroyImageView(piranti: penunjuk, pandeleng: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyImageView"
+    upomo _vkCreateRenderPass(piranti: penunjuk, info: penunjuk, alloc: penunjuk, lintasan: &owah utuh) -> utuh32 simbol "vkCreateRenderPass"
+    upomo _vkDestroyRenderPass(piranti: penunjuk, lintasan: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyRenderPass"
+    upomo _vkCreateShaderModule(piranti: penunjuk, info: penunjuk, alloc: penunjuk, modul: &owah utuh) -> utuh32 simbol "vkCreateShaderModule"
+    upomo _vkDestroyShaderModule(piranti: penunjuk, modul: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyShaderModule"
+    upomo _vkCreatePipelineLayout(piranti: penunjuk, info: penunjuk, alloc: penunjuk, tata: &owah utuh) -> utuh32 simbol "vkCreatePipelineLayout"
+    upomo _vkDestroyPipelineLayout(piranti: penunjuk, tata: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyPipelineLayout"
+    upomo _vkCreateGraphicsPipelines(piranti: penunjuk, cache: penunjuk, cacah: utuh32, info: penunjuk, alloc: penunjuk, pipa: penunjuk) -> utuh32 simbol "vkCreateGraphicsPipelines"
+    upomo _vkDestroyPipeline(piranti: penunjuk, pipa: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyPipeline"
+    upomo _vkCreateFramebuffer(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pigura: &owah utuh) -> utuh32 simbol "vkCreateFramebuffer"
+    upomo _vkDestroyFramebuffer(piranti: penunjuk, pigura: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyFramebuffer"
+    upomo _vkCreateCommandPool(piranti: penunjuk, info: penunjuk, alloc: penunjuk, blumbang: &owah utuh) -> utuh32 simbol "vkCreateCommandPool"
+    upomo _vkDestroyCommandPool(piranti: penunjuk, blumbang: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyCommandPool"
+    upomo _vkAllocateCommandBuffers(piranti: penunjuk, info: penunjuk, prentah: penunjuk) -> utuh32 simbol "vkAllocateCommandBuffers"
+    upomo _vkCreateBuffer(piranti: penunjuk, info: penunjuk, alloc: penunjuk, panyangga: &owah utuh) -> utuh32 simbol "vkCreateBuffer"
+    upomo _vkDestroyBuffer(piranti: penunjuk, panyangga: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyBuffer"
+    upomo _vkGetBufferMemoryRequirements(piranti: penunjuk, panyangga: penunjuk, butuh: penunjuk) -> kosong simbol "vkGetBufferMemoryRequirements"
+    upomo _vkGetPhysicalDeviceMemoryProperties(piranti: penunjuk, props: penunjuk) -> kosong simbol "vkGetPhysicalDeviceMemoryProperties"
+    upomo _vkAllocateMemory(piranti: penunjuk, info: penunjuk, alloc: penunjuk, memori: &owah utuh) -> utuh32 simbol "vkAllocateMemory"
+    upomo _vkFreeMemory(piranti: penunjuk, memori: penunjuk, alloc: penunjuk) -> kosong simbol "vkFreeMemory"
+    upomo _vkBindBufferMemory(piranti: penunjuk, panyangga: penunjuk, memori: penunjuk, geser: utuh) -> utuh32 simbol "vkBindBufferMemory"
+    upomo _vkMapMemory(piranti: penunjuk, memori: penunjuk, geser: utuh, ukuran: utuh, tandha: utuh32, data: &owah utuh) -> utuh32 simbol "vkMapMemory"
+    upomo _vkUnmapMemory(piranti: penunjuk, memori: penunjuk) -> kosong simbol "vkUnmapMemory"
+    upomo _vkCreateSemaphore(piranti: penunjuk, info: penunjuk, alloc: penunjuk, semafor: &owah utuh) -> utuh32 simbol "vkCreateSemaphore"
+    upomo _vkDestroySemaphore(piranti: penunjuk, semafor: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroySemaphore"
+    upomo _vkCreateFence(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pager: &owah utuh) -> utuh32 simbol "vkCreateFence"
+    upomo _vkDestroyFence(piranti: penunjuk, pager: penunjuk, alloc: penunjuk) -> kosong simbol "vkDestroyFence"
+    upomo _vkWaitForFences(piranti: penunjuk, cacah: utuh32, pager: penunjuk, kabeh: utuh32, wates: utuh) -> utuh32 simbol "vkWaitForFences"
+    upomo _vkResetFences(piranti: penunjuk, cacah: utuh32, pager: penunjuk) -> utuh32 simbol "vkResetFences"
+    upomo _vkAcquireNextImageKHR(piranti: penunjuk, rante: penunjuk, wates: utuh, semafor: penunjuk, pager: penunjuk, indeks: &owah utuh32) -> utuh32 simbol "vkAcquireNextImageKHR"
+    upomo _vkResetCommandBuffer(prentah: penunjuk, tandha: utuh32) -> utuh32 simbol "vkResetCommandBuffer"
+    upomo _vkBeginCommandBuffer(prentah: penunjuk, info: penunjuk) -> utuh32 simbol "vkBeginCommandBuffer"
+    upomo _vkCmdBeginRenderPass(prentah: penunjuk, info: penunjuk, isi: utuh32) -> kosong simbol "vkCmdBeginRenderPass"
+    upomo _vkCmdBindPipeline(prentah: penunjuk, titik: utuh32, pipa: penunjuk) -> kosong simbol "vkCmdBindPipeline"
+    upomo _vkCmdBindVertexBuffers(prentah: penunjuk, wiwit: utuh32, cacah: utuh32, panyangga: penunjuk, geser: penunjuk) -> kosong simbol "vkCmdBindVertexBuffers"
+    upomo _vkCmdPushConstants(prentah: penunjuk, tata: penunjuk, tahap: utuh32, geser: utuh32, ukuran: utuh32, nilai: penunjuk) -> kosong simbol "vkCmdPushConstants"
+    upomo _vkCmdDraw(prentah: penunjuk, vertex: utuh32, instansi: utuh32, vertex_wiwit: utuh32, instansi_wiwit: utuh32) -> kosong simbol "vkCmdDraw"
+    upomo _vkCmdEndRenderPass(prentah: penunjuk) -> kosong simbol "vkCmdEndRenderPass"
+    upomo _vkEndCommandBuffer(prentah: penunjuk) -> utuh32 simbol "vkEndCommandBuffer"
+    upomo _vkQueueSubmit(antre: penunjuk, cacah: utuh32, kirim: penunjuk, pager: penunjuk) -> utuh32 simbol "vkQueueSubmit"
+    upomo _vkQueuePresentKHR(antre: penunjuk, info: penunjuk) -> utuh32 simbol "vkQueuePresentKHR"
+    upomo _vkDeviceWaitIdle(piranti: penunjuk) -> utuh32 simbol "vkDeviceWaitIdle"
+    upomo _vk_gawe_permukaan(inst: penunjuk, info: penunjuk, alloc: penunjuk, permukaan: &owah utuh) -> utuh32 simbol "vkCreateXlibSurfaceKHR"
+
+njero dinamis "libglib-2.0.so.0":
+    upomo _gpu_g_alokasi(ukuran: utuh) -> penunjuk simbol "g_malloc0"
+    upomo _gpu_g_bebas(p: penunjuk) -> kosong simbol "g_free"
+
+# Alokasi memori mentah nol untuk struct Vulkan. Pemanggil wajib
+# membebaskannya dengan gpu_platform_bebas.
+upomo gpu_platform_alokasi(ukuran: utuh) -> penunjuk:
+    bebaya:
+        mbalekake _gpu_g_alokasi(ukuran)
+
+upomo gpu_platform_bebas(p: penunjuk):
+    bebaya:
+        yen penunjuk_ana(p):
+            _gpu_g_bebas(p)
+
+upomo gpu_platform_waca32(p: penunjuk, geser: utuh) -> utuh:
+    bebaya:
+        iki asil = 0
+        kanggo i ing 0 nganti 3:
+            asil = asil + utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(p, geser + i))) * gpu_platform_pangkat256(i)
+        mbalekake asil
+
+# Menyalin teks menjadi tulisan C yang dimiliki pemanggil.
+upomo gpu_platform_salin_teks(teks: &tulisan) -> penunjuk:
+    bebaya:
+        iki p = gpu_platform_alokasi(dawa(*teks) + 1)
+        kanggo i ing 0 nganti dawa(*teks) - 1:
+            penunjuk_tulis_bita(penunjuk_geser(p, i), dadi_utuh8(aksara(*teks, i)))
+        mbalekake p
+
+upomo _gpu_platform_p(nilai: utuh) -> penunjuk:
+    bebaya:
+        mbalekake penunjuk_saka_utuh(nilai)
+
+# Pembungkus publik FFI Vulkan untuk modul gpu. Panggilan
+# mentahnya tetap di dalam bebaya di berkas platform ini.
+
+upomo gpu_vkEnumerateInstanceVersion(versi: &owah utuh32) -> utuh32:
+    bebaya:
+        mbalekake _vkEnumerateInstanceVersion(versi)
+
+upomo gpu_vkCreateInstance(info: penunjuk, alloc: penunjuk, inst: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateInstance(info, alloc, inst)
+
+upomo gpu_vkDestroyInstance(inst: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyInstance(inst, alloc)
+
+upomo gpu_vkEnumeratePhysicalDevices(inst: penunjuk, cacah: &owah utuh32, piranti: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkEnumeratePhysicalDevices(inst, cacah, piranti)
+
+upomo gpu_vkGetPhysicalDeviceProperties(piranti: penunjuk, props: penunjuk) -> kosong:
+    bebaya:
+        _vkGetPhysicalDeviceProperties(piranti, props)
+
+upomo gpu_vkGetPhysicalDeviceQueueFamilyProperties(piranti: penunjuk, cacah: &owah utuh32, props: penunjuk) -> kosong:
+    bebaya:
+        _vkGetPhysicalDeviceQueueFamilyProperties(piranti, cacah, props)
+
+upomo gpu_vkGetPhysicalDeviceSurfaceSupportKHR(piranti: penunjuk, kulawarga: utuh32, permukaan: penunjuk, dhukung: &owah utuh32) -> utuh32:
+    bebaya:
+        mbalekake _vkGetPhysicalDeviceSurfaceSupportKHR(piranti, kulawarga, permukaan, dhukung)
+
+upomo gpu_vkCreateDevice(piranti: penunjuk, info: penunjuk, alloc: penunjuk, piranti_logis: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateDevice(piranti, info, alloc, piranti_logis)
+
+upomo gpu_vkDestroyDevice(piranti: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyDevice(piranti, alloc)
+
+upomo gpu_vkGetDeviceQueue(piranti: penunjuk, kulawarga: utuh32, indeks: utuh32, antre: &owah utuh) -> kosong:
+    bebaya:
+        _vkGetDeviceQueue(piranti, kulawarga, indeks, antre)
+
+upomo gpu_vkDestroySurfaceKHR(inst: penunjuk, permukaan: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroySurfaceKHR(inst, permukaan, alloc)
+
+upomo gpu_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(piranti: penunjuk, permukaan: penunjuk, kabisan: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkGetPhysicalDeviceSurfaceCapabilitiesKHR(piranti, permukaan, kabisan)
+
+upomo gpu_vkGetPhysicalDeviceSurfaceFormatsKHR(piranti: penunjuk, permukaan: penunjuk, cacah: &owah utuh32, format: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkGetPhysicalDeviceSurfaceFormatsKHR(piranti, permukaan, cacah, format)
+
+upomo gpu_vkGetPhysicalDeviceSurfacePresentModesKHR(piranti: penunjuk, permukaan: penunjuk, cacah: &owah utuh32, cara: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkGetPhysicalDeviceSurfacePresentModesKHR(piranti, permukaan, cacah, cara)
+
+upomo gpu_vkCreateSwapchainKHR(piranti: penunjuk, info: penunjuk, alloc: penunjuk, rante: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateSwapchainKHR(piranti, info, alloc, rante)
+
+upomo gpu_vkDestroySwapchainKHR(piranti: penunjuk, rante: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroySwapchainKHR(piranti, rante, alloc)
+
+upomo gpu_vkGetSwapchainImagesKHR(piranti: penunjuk, rante: penunjuk, cacah: &owah utuh32, gambar: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkGetSwapchainImagesKHR(piranti, rante, cacah, gambar)
+
+upomo gpu_vkCreateImageView(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pandeleng: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateImageView(piranti, info, alloc, pandeleng)
+
+upomo gpu_vkDestroyImageView(piranti: penunjuk, pandeleng: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyImageView(piranti, pandeleng, alloc)
+
+upomo gpu_vkCreateRenderPass(piranti: penunjuk, info: penunjuk, alloc: penunjuk, lintasan: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateRenderPass(piranti, info, alloc, lintasan)
+
+upomo gpu_vkDestroyRenderPass(piranti: penunjuk, lintasan: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyRenderPass(piranti, lintasan, alloc)
+
+upomo gpu_vkCreateShaderModule(piranti: penunjuk, info: penunjuk, alloc: penunjuk, modul: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateShaderModule(piranti, info, alloc, modul)
+
+upomo gpu_vkDestroyShaderModule(piranti: penunjuk, modul: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyShaderModule(piranti, modul, alloc)
+
+upomo gpu_vkCreatePipelineLayout(piranti: penunjuk, info: penunjuk, alloc: penunjuk, tata: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreatePipelineLayout(piranti, info, alloc, tata)
+
+upomo gpu_vkDestroyPipelineLayout(piranti: penunjuk, tata: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyPipelineLayout(piranti, tata, alloc)
+
+upomo gpu_vkCreateGraphicsPipelines(piranti: penunjuk, cache: penunjuk, cacah: utuh32, info: penunjuk, alloc: penunjuk, pipa: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateGraphicsPipelines(piranti, cache, cacah, info, alloc, pipa)
+
+upomo gpu_vkDestroyPipeline(piranti: penunjuk, pipa: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyPipeline(piranti, pipa, alloc)
+
+upomo gpu_vkCreateFramebuffer(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pigura: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateFramebuffer(piranti, info, alloc, pigura)
+
+upomo gpu_vkDestroyFramebuffer(piranti: penunjuk, pigura: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyFramebuffer(piranti, pigura, alloc)
+
+upomo gpu_vkCreateCommandPool(piranti: penunjuk, info: penunjuk, alloc: penunjuk, blumbang: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateCommandPool(piranti, info, alloc, blumbang)
+
+upomo gpu_vkDestroyCommandPool(piranti: penunjuk, blumbang: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyCommandPool(piranti, blumbang, alloc)
+
+upomo gpu_vkAllocateCommandBuffers(piranti: penunjuk, info: penunjuk, prentah: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkAllocateCommandBuffers(piranti, info, prentah)
+
+upomo gpu_vkCreateBuffer(piranti: penunjuk, info: penunjuk, alloc: penunjuk, panyangga: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateBuffer(piranti, info, alloc, panyangga)
+
+upomo gpu_vkDestroyBuffer(piranti: penunjuk, panyangga: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyBuffer(piranti, panyangga, alloc)
+
+upomo gpu_vkGetBufferMemoryRequirements(piranti: penunjuk, panyangga: penunjuk, butuh: penunjuk) -> kosong:
+    bebaya:
+        _vkGetBufferMemoryRequirements(piranti, panyangga, butuh)
+
+upomo gpu_vkGetPhysicalDeviceMemoryProperties(piranti: penunjuk, props: penunjuk) -> kosong:
+    bebaya:
+        _vkGetPhysicalDeviceMemoryProperties(piranti, props)
+
+upomo gpu_vkAllocateMemory(piranti: penunjuk, info: penunjuk, alloc: penunjuk, memori: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkAllocateMemory(piranti, info, alloc, memori)
+
+upomo gpu_vkFreeMemory(piranti: penunjuk, memori: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkFreeMemory(piranti, memori, alloc)
+
+upomo gpu_vkBindBufferMemory(piranti: penunjuk, panyangga: penunjuk, memori: penunjuk, geser: utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkBindBufferMemory(piranti, panyangga, memori, geser)
+
+upomo gpu_vkMapMemory(piranti: penunjuk, memori: penunjuk, geser: utuh, ukuran: utuh, tandha: utuh32, data: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkMapMemory(piranti, memori, geser, ukuran, tandha, data)
+
+upomo gpu_vkUnmapMemory(piranti: penunjuk, memori: penunjuk) -> kosong:
+    bebaya:
+        _vkUnmapMemory(piranti, memori)
+
+upomo gpu_vkCreateSemaphore(piranti: penunjuk, info: penunjuk, alloc: penunjuk, semafor: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateSemaphore(piranti, info, alloc, semafor)
+
+upomo gpu_vkDestroySemaphore(piranti: penunjuk, semafor: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroySemaphore(piranti, semafor, alloc)
+
+upomo gpu_vkCreateFence(piranti: penunjuk, info: penunjuk, alloc: penunjuk, pager: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkCreateFence(piranti, info, alloc, pager)
+
+upomo gpu_vkDestroyFence(piranti: penunjuk, pager: penunjuk, alloc: penunjuk) -> kosong:
+    bebaya:
+        _vkDestroyFence(piranti, pager, alloc)
+
+upomo gpu_vkWaitForFences(piranti: penunjuk, cacah: utuh32, pager: penunjuk, kabeh: utuh32, wates: utuh) -> utuh32:
+    bebaya:
+        mbalekake _vkWaitForFences(piranti, cacah, pager, kabeh, wates)
+
+upomo gpu_vkResetFences(piranti: penunjuk, cacah: utuh32, pager: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkResetFences(piranti, cacah, pager)
+
+upomo gpu_vkAcquireNextImageKHR(piranti: penunjuk, rante: penunjuk, wates: utuh, semafor: penunjuk, pager: penunjuk, indeks: &owah utuh32) -> utuh32:
+    bebaya:
+        mbalekake _vkAcquireNextImageKHR(piranti, rante, wates, semafor, pager, indeks)
+
+upomo gpu_vkResetCommandBuffer(prentah: penunjuk, tandha: utuh32) -> utuh32:
+    bebaya:
+        mbalekake _vkResetCommandBuffer(prentah, tandha)
+
+upomo gpu_vkBeginCommandBuffer(prentah: penunjuk, info: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkBeginCommandBuffer(prentah, info)
+
+upomo gpu_vkCmdBeginRenderPass(prentah: penunjuk, info: penunjuk, isi: utuh32) -> kosong:
+    bebaya:
+        _vkCmdBeginRenderPass(prentah, info, isi)
+
+upomo gpu_vkCmdBindPipeline(prentah: penunjuk, titik: utuh32, pipa: penunjuk) -> kosong:
+    bebaya:
+        _vkCmdBindPipeline(prentah, titik, pipa)
+
+upomo gpu_vkCmdBindVertexBuffers(prentah: penunjuk, wiwit: utuh32, cacah: utuh32, panyangga: penunjuk, geser: penunjuk) -> kosong:
+    bebaya:
+        _vkCmdBindVertexBuffers(prentah, wiwit, cacah, panyangga, geser)
+
+upomo gpu_vkCmdPushConstants(prentah: penunjuk, tata: penunjuk, tahap: utuh32, geser: utuh32, ukuran: utuh32, nilai: penunjuk) -> kosong:
+    bebaya:
+        _vkCmdPushConstants(prentah, tata, tahap, geser, ukuran, nilai)
+
+upomo gpu_vkCmdDraw(prentah: penunjuk, vertex: utuh32, instansi: utuh32, vertex_wiwit: utuh32, instansi_wiwit: utuh32) -> kosong:
+    bebaya:
+        _vkCmdDraw(prentah, vertex, instansi, vertex_wiwit, instansi_wiwit)
+
+upomo gpu_vkCmdEndRenderPass(prentah: penunjuk) -> kosong:
+    bebaya:
+        _vkCmdEndRenderPass(prentah)
+
+upomo gpu_vkEndCommandBuffer(prentah: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkEndCommandBuffer(prentah)
+
+upomo gpu_vkQueueSubmit(antre: penunjuk, cacah: utuh32, kirim: penunjuk, pager: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkQueueSubmit(antre, cacah, kirim, pager)
+
+upomo gpu_vkQueuePresentKHR(antre: penunjuk, info: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkQueuePresentKHR(antre, info)
+
+upomo gpu_vkDeviceWaitIdle(piranti: penunjuk) -> utuh32:
+    bebaya:
+        mbalekake _vkDeviceWaitIdle(piranti)
+
+upomo gpu_vk_gawe_permukaan(inst: penunjuk, info: penunjuk, alloc: penunjuk, permukaan: &owah utuh) -> utuh32:
+    bebaya:
+        mbalekake _vk_gawe_permukaan(inst, info, alloc, permukaan)
