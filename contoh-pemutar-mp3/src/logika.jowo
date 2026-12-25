@@ -1,0 +1,759 @@
+# logika — inti Pemutar MP3 Jowo (tanpa jendela).
+#
+# Semua logika yang bisa diuji tanpa GUI ada di berkas ini:
+# daftar putar dari isi folder, judul/artis dari tag ID3v2 dan
+# ID3v1 (dibaca sendiri dari byte berkas) atau dari nama berkas,
+# lirik .lrc (urai cap waktu, baris aktif, tulis kembali), dan
+# susunan argumen program luar (ffplay/mpv/ffmpeg/whisper-cli).
+# Antarmuka ada di inti.jowo dan hanya menampilkan serta
+# meneruskan perintah ke sini.
+#
+# Pemutaran memakai program luar yang sudah umum dipasang:
+# ffplay (satu paket dengan ffmpeg) sebagai pilihan utama dan
+# mpv sebagai cadangan. Berkas suara tidak didekode sendiri dan
+# tidak ada binari besar yang dibundel.
+#
+# Pembuatan lirik memakai whisper.cpp yang berjalan luring di
+# perangkat sendiri. Modelnya tidak dibundel karena besar
+# (tiny sekitar 75 MB); pengguna mengunduhnya sendiri sesudah
+# melihat ukurannya, atau memasang paket whisper dari distro.
+nganggo data
+nganggo sistem
+
+wangun Tag:
+    judhul: tulisan
+    artis: tulisan
+
+wangun BarisLirik:
+    wektu_ms: utuh
+    teks: tulisan
+
+# ---------- teks dasar ----------
+
+upomo rapikan(s: &tulisan) -> tulisan:
+    iki a = 0
+    iki b = dawa(s)
+    nalika a < b lan (aksara(s, a) == 32 utawa aksara(s, a) == 9 utawa aksara(s, a) == 10 utawa aksara(s, a) == 13):
+        a = a + 1
+    nalika b > a lan (aksara(s, b - 1) == 32 utawa aksara(s, b - 1) == 9 utawa aksara(s, b - 1) == 10 utawa aksara(s, b - 1) == 13):
+        b = b - 1
+    mbalekake potong_tulisan(s, a, b)
+
+upomo cilik(s: &tulisan) -> tulisan:
+    mbalekake data.aksara_cilik(salinan(*s))
+
+upomo iku_digit(b: utuh) -> bolean:
+    mbalekake b >= 48 lan b <= 57
+
+# Urai bilangan utuh dari potongan teks; -1 bila bukan angka.
+# Tanda minus di depan diterima untuk nilai offset lirik.
+upomo urai_utuh(s: &tulisan) -> utuh:
+    iki t = rapikan(s)
+    yen t == "":
+        mbalekake -1
+    iki i = 0
+    iki tandha = 1
+    yen aksara(t, 0) == 45:
+        tandha = -1
+        i = 1
+    yen aksara(t, 0) == 43:
+        i = 1
+    yen i >= dawa(t):
+        mbalekake -1
+    iki n = 0
+    nalika i < dawa(t):
+        iki b = aksara(t, i)
+        yen ora iku_digit(b):
+            mbalekake -1
+        n = n * 10 + (b - 48)
+        i = i + 1
+    mbalekake tandha * n
+
+# ---------- jalur berkas ----------
+
+# Nama berkas dari jalur lengkap, menerima garis miring dan
+# garis miring terbalik supaya jalur Windows tetap terbaca.
+upomo jeneng_berkas(dalan: &tulisan) -> tulisan:
+    iki pungkasan = -1
+    iki i = 0
+    nalika i < dawa(dalan):
+        iki b = aksara(dalan, i)
+        yen b == 47 utawa b == 92:
+            pungkasan = i
+        i = i + 1
+    yen pungkasan < 0:
+        mbalekake salinan(*dalan)
+    mbalekake potong_tulisan(dalan, pungkasan + 1, dawa(dalan))
+
+upomo folder_saka(dalan: &tulisan) -> tulisan:
+    iki pungkasan = -1
+    iki i = 0
+    nalika i < dawa(dalan):
+        iki b = aksara(dalan, i)
+        yen b == 47 utawa b == 92:
+            pungkasan = i
+        i = i + 1
+    yen pungkasan < 0:
+        mbalekake ""
+    yen pungkasan == 0:
+        mbalekake "/"
+    mbalekake potong_tulisan(dalan, 0, pungkasan)
+
+upomo tanpa_ekstensi(jeneng: &tulisan) -> tulisan:
+    iki titik = -1
+    iki i = 0
+    nalika i < dawa(jeneng):
+        yen aksara(jeneng, i) == 46:
+            titik = i
+        i = i + 1
+    yen titik <= 0:
+        mbalekake salinan(*jeneng)
+    mbalekake potong_tulisan(jeneng, 0, titik)
+
+upomo ekstensi_cilik(jeneng: &tulisan) -> tulisan:
+    iki titik = -1
+    iki i = 0
+    nalika i < dawa(jeneng):
+        yen aksara(jeneng, i) == 46:
+            titik = i
+        i = i + 1
+    yen titik < 0 utawa titik + 1 >= dawa(jeneng):
+        mbalekake ""
+    mbalekake cilik(potong_tulisan(jeneng, titik + 1, dawa(jeneng)))
+
+upomo iku_audio(jeneng: &tulisan) -> bolean:
+    iki e = ekstensi_cilik(jeneng)
+    mbalekake e == "mp3" utawa e == "wav" utawa e == "ogg" utawa e == "oga" utawa e == "flac" utawa e == "m4a" utawa e == "aac" utawa e == "opus" utawa e == "wma"
+
+# Gabungkan folder dan nama dengan satu garis miring.
+upomo gabung_dalan(folder: &tulisan, jeneng: &tulisan) -> tulisan:
+    yen *folder == "":
+        mbalekake salinan(*jeneng)
+    iki pungkasan = aksara(folder, dawa(folder) - 1)
+    yen pungkasan == 47 utawa pungkasan == 92:
+        mbalekake *folder + *jeneng
+    mbalekake *folder + "/" + *jeneng
+
+# Daftar putar dari isi folder (hasil sistem.isi_wadhah: folder
+# berakhiri garis miring dan sudah urut nama). Hanya berkas
+# audio yang diambil, urutannya dipertahankan.
+upomo saring_daftar_putar(isi: &dhaptar<tulisan>, folder: &tulisan) -> dhaptar<tulisan>:
+    iki weton: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < dawa(isi):
+        iki jeneng = isi[i]
+        yen dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) != 47 lan iku_audio(jeneng):
+            tambah(weton, gabung_dalan(folder, jeneng))
+        i = i + 1
+    mbalekake weton
+
+# Jalur lirik di samping berkas lagu: lagu.mp3 -> lagu.lrc.
+upomo dalan_lrc(dalan_lagu: &tulisan) -> tulisan:
+    iki folder = folder_saka(dalan_lagu)
+    iki jeneng = tanpa_ekstensi(jeneng_berkas(dalan_lagu)) + ".lrc"
+    mbalekake gabung_dalan(folder, jeneng)
+
+# ---------- waktu ----------
+
+upomo loro_digit(n: utuh) -> tulisan:
+    yen n < 10:
+        mbalekake "0" + dadi_tulisan(n)
+    mbalekake dadi_tulisan(n)
+
+# Milidetik menjadi "menit:detik", misalnya 75400 -> "1:15".
+upomo format_wektu(ms: utuh) -> tulisan:
+    iki total = ms / 1000
+    yen total < 0:
+        total = 0
+    iki menit = total / 60
+    iki detik = total - menit * 60
+    mbalekake dadi_tulisan(menit) + ":" + loro_digit(detik)
+
+# Milidetik menjadi detik desimal untuk argumen program luar,
+# misalnya 75400 -> "75.400". Selalu tiga angka di belakang titik
+# supaya tidak bergantung pada format pecahan bawaan.
+upomo detik_teks(ms: utuh) -> tulisan:
+    iki x = ms
+    yen x < 0:
+        x = 0
+    iki detik = x / 1000
+    iki sisa = x - detik * 1000
+    iki sisa_teks = dadi_tulisan(sisa)
+    nalika dawa(sisa_teks) < 3:
+        sisa_teks = "0" + sisa_teks
+    mbalekake dadi_tulisan(detik) + "." + sisa_teks
+
+# Cap waktu lirik "[menit:detik.seperseratus]".
+upomo cap_wektu(ms: utuh) -> tulisan:
+    iki x = ms
+    yen x < 0:
+        x = 0
+    iki menit = x / 60000
+    iki sisa = x - menit * 60000
+    iki detik = sisa / 1000
+    iki perseratus = (sisa - detik * 1000) / 10
+    mbalekake "[" + loro_digit(menit) + ":" + loro_digit(detik) + "." + loro_digit(perseratus) + "]"
+
+# ---------- lirik .lrc ----------
+
+# Urai satu cap waktu di dalam kurung siku, misalnya "01:15.40"
+# atau "1:15". Mengembalikan milidetik, atau -1 bila bukan cap
+# waktu (misalnya metadata "ti:Judul").
+upomo urai_cap(isi: &tulisan) -> utuh:
+    iki titik_dua = -1
+    iki i = 0
+    nalika i < dawa(isi):
+        yen aksara(isi, i) == 58:
+            titik_dua = i
+        i = i + 1
+    yen titik_dua <= 0:
+        mbalekake -1
+    iki menit = urai_utuh(potong_tulisan(isi, 0, titik_dua))
+    yen menit < 0:
+        mbalekake -1
+    iki sisa = potong_tulisan(isi, titik_dua + 1, dawa(isi))
+    iki titik = -1
+    i = 0
+    nalika i < dawa(sisa):
+        yen aksara(sisa, i) == 46:
+            titik = i
+        i = i + 1
+    iki detik = 0
+    iki pecahan_ms = 0
+    yen titik < 0:
+        detik = urai_utuh(sisa)
+    liyane:
+        detik = urai_utuh(potong_tulisan(sisa, 0, titik))
+        iki pecahan = potong_tulisan(sisa, titik + 1, dawa(sisa))
+        yen dawa(pecahan) == 1:
+            pecahan = pecahan + "00"
+        yen dawa(pecahan) == 2:
+            pecahan = pecahan + "0"
+        yen dawa(pecahan) > 3:
+            pecahan = potong_tulisan(pecahan, 0, 3)
+        pecahan_ms = urai_utuh(pecahan)
+        yen pecahan_ms < 0:
+            mbalekake -1
+    yen detik < 0 utawa detik >= 60:
+        mbalekake -1
+    mbalekake menit * 60000 + detik * 1000 + pecahan_ms
+
+# Urai seluruh isi berkas .lrc. Satu baris boleh punya beberapa
+# cap waktu (lirik berulang). Metadata seperti [ti:...] dan
+# [ar:...] dilewati, [offset:+500] diterapkan ke semua baris.
+# Hasil urut menurut waktu.
+upomo urai_lrc(teks: &tulisan) -> dhaptar<BarisLirik>:
+    iki weton: dhaptar<BarisLirik> = []
+    iki offset = 0
+    iki baris_mentah: dhaptar<tulisan> = []
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(teks):
+        yen i == dawa(teks) utawa aksara(teks, i) == 10:
+            tambah(baris_mentah, potong_tulisan(teks, wiwit, i))
+            wiwit = i + 1
+        i = i + 1
+    # Lewatan pertama: cari offset supaya urutan baris tidak
+    # memengaruhi hasil.
+    iki b = 0
+    nalika b < dawa(baris_mentah):
+        iki baris = rapikan(baris_mentah[b])
+        yen dawa(baris) > 9 lan potong_tulisan(baris, 0, 8) == "[offset:":
+            iki tutup = 8
+            nalika tutup < dawa(baris) lan aksara(baris, tutup) != 93:
+                tutup = tutup + 1
+            iki nilai = urai_utuh(potong_tulisan(baris, 8, tutup))
+            yen nilai != -1 utawa potong_tulisan(baris, 8, tutup) == "-1":
+                offset = nilai
+        b = b + 1
+    b = 0
+    nalika b < dawa(baris_mentah):
+        iki baris = rapikan(baris_mentah[b])
+        iki cap: dhaptar<utuh> = []
+        iki posisi = 0
+        nalika posisi < dawa(baris) lan aksara(baris, posisi) == 91:
+            iki tutup = posisi + 1
+            nalika tutup < dawa(baris) lan aksara(baris, tutup) != 93:
+                tutup = tutup + 1
+            yen tutup >= dawa(baris):
+                posisi = dawa(baris)
+            liyane:
+                iki ms = urai_cap(potong_tulisan(baris, posisi + 1, tutup))
+                yen ms >= 0:
+                    tambah(cap, ms)
+                posisi = tutup + 1
+        yen dawa(cap) > 0:
+            iki isi = rapikan(potong_tulisan(baris, posisi, dawa(baris)))
+            iki c = 0
+            nalika c < dawa(cap):
+                iki wektu = cap[c] + offset
+                yen wektu < 0:
+                    wektu = 0
+                tambah(weton, BarisLirik { wektu_ms: wektu, teks: salinan(isi) })
+                c = c + 1
+        b = b + 1
+    # Urut sisip sederhana; jumlah baris lirik biasanya ratusan.
+    iki x = 1
+    nalika x < dawa(weton):
+        iki sauntara = weton[x]
+        iki y = x - 1
+        nalika y >= 0 lan weton[y].wektu_ms > sauntara.wektu_ms:
+            weton[y + 1] = weton[y]
+            y = y - 1
+        weton[y + 1] = sauntara
+        x = x + 1
+    mbalekake weton
+
+# Indeks baris lirik yang sedang dinyanyikan pada posisi ini,
+# atau -1 bila lagu belum sampai baris pertama.
+upomo lirik_aktif(baris: &dhaptar<BarisLirik>, posisi_ms: utuh) -> utuh:
+    iki aktif = -1
+    iki i = 0
+    nalika i < dawa(baris):
+        yen baris[i].wektu_ms <= posisi_ms:
+            aktif = i
+        i = i + 1
+    mbalekake aktif
+
+# Tulis kembali lirik menjadi isi berkas .lrc yang rapi.
+upomo format_lrc(baris: &dhaptar<BarisLirik>, judhul: &tulisan, artis: &tulisan) -> tulisan:
+    iki weton = ""
+    yen *judhul != "":
+        weton = weton + "[ti:" + *judhul + "]\n"
+    yen *artis != "":
+        weton = weton + "[ar:" + *artis + "]\n"
+    weton = weton + "[by:Pemutar MP3 Jowo]\n"
+    iki i = 0
+    nalika i < dawa(baris):
+        weton = weton + cap_wektu(baris[i].wektu_ms) + baris[i].teks + "\n"
+        i = i + 1
+    mbalekake weton
+
+# Tampilan lirik untuk papan sunting: satu baris per baris lirik
+# lengkap dengan cap waktunya, supaya bisa disunting apa adanya
+# lalu disimpan kembali sebagai .lrc.
+upomo lirik_dadi_teks(baris: &dhaptar<BarisLirik>) -> tulisan:
+    iki weton = ""
+    iki i = 0
+    nalika i < dawa(baris):
+        weton = weton + cap_wektu(baris[i].wektu_ms) + " " + baris[i].teks + "\n"
+        i = i + 1
+    mbalekake weton
+
+# ---------- tag ID3 ----------
+
+# Satu aksara dari titik kode; kosong bila kode tidak sah.
+upomo aksara_saka(kode: utuh) -> tulisan:
+    cocogake data.aksara_saka_kode(kode):
+        Ana(t): mbalekake t
+        OraAna: mbalekake ""
+
+# Urai byte UTF-8 menjadi teks. Byte yang rusak dilewati supaya
+# tag yang setengah rusak tetap menampilkan bagian yang terbaca.
+upomo utf8_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
+    iki weton = ""
+    iki i = wiwit
+    iki pungkasan = wiwit + cacah
+    yen pungkasan > dawa(bita):
+        pungkasan = dawa(bita)
+    nalika i < pungkasan:
+        iki b0 = bita[i]
+        iki wis = salah
+        yen b0 == 0:
+            i = pungkasan
+            wis = bener
+        yen ora wis lan b0 < 128:
+            weton = weton + aksara_saka(b0)
+            i = i + 1
+            wis = bener
+        yen ora wis lan b0 >= 194 lan b0 <= 223 lan i + 1 < pungkasan:
+            weton = weton + aksara_saka((b0 - 192) * 64 + (bita[i + 1] - 128))
+            i = i + 2
+            wis = bener
+        yen ora wis lan b0 >= 224 lan b0 <= 239 lan i + 2 < pungkasan:
+            weton = weton + aksara_saka((b0 - 224) * 4096 + (bita[i + 1] - 128) * 64 + (bita[i + 2] - 128))
+            i = i + 3
+            wis = bener
+        yen ora wis lan b0 >= 240 lan b0 <= 247 lan i + 3 < pungkasan:
+            weton = weton + aksara_saka((b0 - 240) * 262144 + (bita[i + 1] - 128) * 4096 + (bita[i + 2] - 128) * 64 + (bita[i + 3] - 128))
+            i = i + 4
+            wis = bener
+        yen ora wis:
+            i = i + 1
+    mbalekake rapikan(weton)
+
+# Urai byte UTF-16 (dengan tanda urutan byte atau tanpa).
+# Pasangan pengganti untuk aksara di luar bidang dasar ikut
+# digabungkan.
+upomo utf16_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh, gedhe_dhisik: bolean) -> tulisan:
+    iki weton = ""
+    iki i = wiwit
+    iki pungkasan = wiwit + cacah
+    yen pungkasan > dawa(bita):
+        pungkasan = dawa(bita)
+    iki gedhe = gedhe_dhisik
+    yen i + 1 < pungkasan lan bita[i] == 255 lan bita[i + 1] == 254:
+        gedhe = salah
+        i = i + 2
+    liyane:
+        yen i + 1 < pungkasan lan bita[i] == 254 lan bita[i + 1] == 255:
+            gedhe = bener
+            i = i + 2
+    nalika i + 1 < pungkasan:
+        iki unit = 0
+        yen gedhe:
+            unit = bita[i] * 256 + bita[i + 1]
+        liyane:
+            unit = bita[i + 1] * 256 + bita[i]
+        i = i + 2
+        yen unit == 0:
+            i = pungkasan
+        yen unit != 0 lan unit >= 55296 lan unit <= 56319 lan i + 1 < pungkasan:
+            iki unit2 = 0
+            yen gedhe:
+                unit2 = bita[i] * 256 + bita[i + 1]
+            liyane:
+                unit2 = bita[i + 1] * 256 + bita[i]
+            yen unit2 >= 56320 lan unit2 <= 57343:
+                i = i + 2
+                weton = weton + aksara_saka(65536 + (unit - 55296) * 1024 + (unit2 - 56320))
+            liyane:
+                weton = weton + aksara_saka(unit)
+        yen unit != 0 lan (unit < 55296 utawa unit > 56319 utawa i + 1 >= pungkasan):
+            weton = weton + aksara_saka(unit)
+    mbalekake rapikan(weton)
+
+# Isi bingkai teks ID3: byte pertama adalah pengodean
+# (0 Latin-1, 1 UTF-16, 2 UTF-16BE, 3 UTF-8).
+upomo teks_bingkai(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
+    yen cacah <= 1 utawa wiwit >= dawa(bita):
+        mbalekake ""
+    iki kode = bita[wiwit]
+    yen kode == 1:
+        mbalekake utf16_dadi_teks(bita, wiwit + 1, cacah - 1, salah)
+    yen kode == 2:
+        mbalekake utf16_dadi_teks(bita, wiwit + 1, cacah - 1, bener)
+    yen kode == 3:
+        mbalekake utf8_dadi_teks(bita, wiwit + 1, cacah - 1)
+    # Latin-1: titik kode sama dengan nilai byte-nya.
+    iki weton = ""
+    iki i = wiwit + 1
+    iki pungkasan = wiwit + cacah
+    yen pungkasan > dawa(bita):
+        pungkasan = dawa(bita)
+    nalika i < pungkasan lan bita[i] != 0:
+        weton = weton + aksara_saka(bita[i])
+        i = i + 1
+    mbalekake rapikan(weton)
+
+upomo jeneng_bingkai(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
+    iki weton = ""
+    iki i = 0
+    nalika i < cacah lan wiwit + i < dawa(bita):
+        weton = weton + aksara_saka(bita[wiwit + i])
+        i = i + 1
+    mbalekake weton
+
+# Urai tag ID3v2 (2.2, 2.3, 2.4) dari potongan awal berkas.
+# Hanya judul (TIT2/TT2) dan artis (TPE1/TP1) yang diambil.
+upomo urai_id3v2(bita: &dhaptar<utuh>) -> Tag:
+    iki tag = Tag { judhul: "", artis: "" }
+    yen dawa(bita) < 10:
+        mbalekake tag
+    yen bita[0] != 73 utawa bita[1] != 68 utawa bita[2] != 51:
+        mbalekake tag
+    iki versi = bita[3]
+    iki ukuran = (bita[6] * 128 + bita[7]) * 16384 + bita[8] * 128 + bita[9]
+    iki pungkasan = 10 + ukuran
+    yen pungkasan > dawa(bita):
+        pungkasan = dawa(bita)
+    iki posisi = 10
+    nalika posisi + 10 <= pungkasan:
+        yen bita[posisi] == 0:
+            posisi = pungkasan
+        liyane:
+            iki jeneng = jeneng_bingkai(bita, posisi, 4)
+            iki dawa_isi = 0
+            yen versi >= 4:
+                dawa_isi = (bita[posisi + 4] * 128 + bita[posisi + 5]) * 16384 + bita[posisi + 6] * 128 + bita[posisi + 7]
+            liyane:
+                dawa_isi = ((bita[posisi + 4] * 256 + bita[posisi + 5]) * 256 + bita[posisi + 6]) * 256 + bita[posisi + 7]
+            yen dawa_isi < 0 utawa posisi + 10 + dawa_isi > pungkasan + 10:
+                posisi = pungkasan
+            liyane:
+                yen jeneng == "TIT2" lan tag.judhul == "":
+                    tag.judhul = teks_bingkai(bita, posisi + 10, dawa_isi)
+                yen jeneng == "TPE1" lan tag.artis == "":
+                    tag.artis = teks_bingkai(bita, posisi + 10, dawa_isi)
+                posisi = posisi + 10 + dawa_isi
+    mbalekake tag
+
+# Urai tag ID3v1 dari 128 byte terakhir berkas.
+upomo urai_id3v1(bita: &dhaptar<utuh>) -> Tag:
+    iki tag = Tag { judhul: "", artis: "" }
+    yen dawa(bita) < 128:
+        mbalekake tag
+    iki wiwit = dawa(bita) - 128
+    yen bita[wiwit] != 84 utawa bita[wiwit + 1] != 65 utawa bita[wiwit + 2] != 71:
+        mbalekake tag
+    iki judhul_bita: dhaptar<utuh> = [0]
+    iki i = 0
+    nalika i < 30:
+        tambah(judhul_bita, bita[wiwit + 3 + i])
+        i = i + 1
+    tag.judhul = teks_bingkai(judhul_bita, 0, dawa(judhul_bita))
+    iki artis_bita: dhaptar<utuh> = [0]
+    i = 0
+    nalika i < 30:
+        tambah(artis_bita, bita[wiwit + 33 + i])
+        i = i + 1
+    tag.artis = teks_bingkai(artis_bita, 0, dawa(artis_bita))
+    mbalekake tag
+
+# Judul dan artis dari nama berkas "Artis - Judul.mp3".
+# Tanpa pemisah, seluruh nama menjadi judul.
+upomo tag_saka_jeneng(jeneng: &tulisan) -> Tag:
+    iki resik = tanpa_ekstensi(jeneng)
+    iki i = 0
+    nalika i + 2 < dawa(resik):
+        yen potong_tulisan(resik, i, i + 3) == " - ":
+            iki artis = rapikan(potong_tulisan(resik, 0, i))
+            iki judhul = rapikan(potong_tulisan(resik, i + 3, dawa(resik)))
+            yen judhul != "":
+                mbalekake Tag { judhul: judhul, artis: artis }
+        i = i + 1
+    mbalekake Tag { judhul: rapikan(resik), artis: "" }
+
+# Baca tag dari berkas: ID3v2 dulu, lalu ID3v1, terakhir nama
+# berkas. Hanya potongan awal dan akhir yang dibaca, bukan
+# seluruh lagu.
+upomo waca_tag(dalan: &tulisan) -> Tag:
+    iki tag = Tag { judhul: "", artis: "" }
+    cocogake waca_bita_bageyan(*dalan, 0, 262144):
+        Kasil(bita): tag = urai_id3v2(bita)
+        Kliru(e): tag = Tag { judhul: "", artis: "" }
+    yen tag.judhul == "" utawa tag.artis == "":
+        cocogake ukuran_berkas(*dalan):
+            Kasil(ukuran):
+                yen ukuran >= 128:
+                    cocogake waca_bita_bageyan(*dalan, ukuran - 128, 128):
+                        Kasil(bita_akhir):
+                            iki tag1 = urai_id3v1(bita_akhir)
+                            yen tag.judhul == "":
+                                tag.judhul = tag1.judhul
+                            yen tag.artis == "":
+                                tag.artis = tag1.artis
+                        Kliru(e2): tag = tag
+            Kliru(e): tag = tag
+    iki saka_jeneng = tag_saka_jeneng(jeneng_berkas(dalan))
+    yen tag.judhul == "":
+        tag.judhul = saka_jeneng.judhul
+    yen tag.artis == "":
+        tag.artis = saka_jeneng.artis
+    mbalekake tag
+
+# ---------- argumen program luar ----------
+
+# ffplay tanpa jendela video, berhenti sendiri di akhir lagu,
+# mulai dari posisi tertentu dan volume 0 sampai 100. Menggeser
+# posisi dan mengganti volume dilakukan dengan memulai ulang
+# ffplay dari posisi yang sama, karena ffplay tidak menerima
+# perintah lewat pipa masukan dari aplikasi ini.
+upomo arg_ffplay(dalan: &tulisan, posisi_ms: utuh, volume: utuh) -> dhaptar<tulisan>:
+    iki v = volume
+    yen v < 0:
+        v = 0
+    yen v > 100:
+        v = 100
+    mbalekake ["-nodisp", "-autoexit", "-loglevel", "error", "-ss", detik_teks(posisi_ms), "-volume", dadi_tulisan(v), salinan(*dalan)]
+
+upomo arg_mpv(dalan: &tulisan, posisi_ms: utuh, volume: utuh) -> dhaptar<tulisan>:
+    iki v = volume
+    yen v < 0:
+        v = 0
+    yen v > 100:
+        v = 100
+    mbalekake ["--no-video", "--really-quiet", "--start=" + detik_teks(posisi_ms), "--volume=" + dadi_tulisan(v), salinan(*dalan)]
+
+# Ubah lagu menjadi wav 16 kHz mono, format yang diminta
+# whisper.cpp, memakai ffmpeg yang sama dengan pemutar.
+upomo arg_ffmpeg_wav(dalan_lagu: &tulisan, dalan_wav: &tulisan) -> dhaptar<tulisan>:
+    mbalekake ["-y", "-loglevel", "error", "-i", salinan(*dalan_lagu), "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", salinan(*dalan_wav)]
+
+# whisper-cli menulis berkas .lrc di awalan keluaran yang
+# diberikan. Bahasa "auto" berarti dideteksi sendiri; "id"
+# untuk Indonesia dan "jv" untuk Jawa bila model mendukung.
+upomo arg_whisper(model: &tulisan, dalan_wav: &tulisan, awalan_weton: &tulisan, basa: &tulisan) -> dhaptar<tulisan>:
+    mbalekake ["-m", salinan(*model), "-f", salinan(*dalan_wav), "-l", salinan(*basa), "-olrc", "-of", salinan(*awalan_weton), "-np"]
+
+# ---------- uji diri pengembang ----------
+
+wangun Uji:
+    lulus: utuh
+    gagal: utuh
+    catatan: tulisan
+
+upomo catat(u: Uji, nama: &tulisan, ok: bolean) -> Uji:
+    iki anyar = u
+    yen ok:
+        anyar.lulus = anyar.lulus + 1
+        anyar.catatan = anyar.catatan + "LULUS " + *nama + "\n"
+        nulis "LULUS " + *nama
+    liyane:
+        anyar.gagal = anyar.gagal + 1
+        anyar.catatan = anyar.catatan + "GAGAL " + *nama + "\n"
+        nulis_galat("GAGAL " + *nama)
+    mbalekake anyar
+
+# Susun byte tag ID3v2.3 sederhana untuk uji: satu bingkai
+# judul UTF-8 dan satu bingkai artis Latin-1.
+upomo gawe_id3_uji() -> dhaptar<utuh>:
+    iki isi: dhaptar<utuh> = []
+    # Bingkai TIT2, pengodean 3 (UTF-8), isi "Lagu Uji é"
+    iki judhul: dhaptar<utuh> = [3, 76, 97, 103, 117, 32, 85, 106, 105, 32, 195, 169]
+    tambah(isi, 84)
+    tambah(isi, 73)
+    tambah(isi, 84)
+    tambah(isi, 50)
+    tambah(isi, 0)
+    tambah(isi, 0)
+    tambah(isi, 0)
+    tambah(isi, dawa(judhul))
+    tambah(isi, 0)
+    tambah(isi, 0)
+    iki i = 0
+    nalika i < dawa(judhul):
+        tambah(isi, judhul[i])
+        i = i + 1
+    # Bingkai TPE1, pengodean 0 (Latin-1), isi "Penyanyi Uji"
+    iki artis: dhaptar<utuh> = [0, 80, 101, 110, 121, 97, 110, 121, 105, 32, 85, 106, 105]
+    tambah(isi, 84)
+    tambah(isi, 80)
+    tambah(isi, 69)
+    tambah(isi, 49)
+    tambah(isi, 0)
+    tambah(isi, 0)
+    tambah(isi, 0)
+    tambah(isi, dawa(artis))
+    tambah(isi, 0)
+    tambah(isi, 0)
+    i = 0
+    nalika i < dawa(artis):
+        tambah(isi, artis[i])
+        i = i + 1
+    iki weton: dhaptar<utuh> = [73, 68, 51, 3, 0, 0]
+    # Ukuran tag sinkron-aman tujuh bit per byte.
+    tambah(weton, dawa(isi) / 2097152)
+    tambah(weton, (dawa(isi) / 16384) - (dawa(isi) / 2097152) * 128)
+    tambah(weton, (dawa(isi) / 128) - (dawa(isi) / 16384) * 128)
+    tambah(weton, dawa(isi) - (dawa(isi) / 128) * 128)
+    i = 0
+    nalika i < dawa(isi):
+        tambah(weton, isi[i])
+        i = i + 1
+    mbalekake weton
+
+upomo uji_diri(folder: &tulisan) -> utuh:
+    iki u = Uji { lulus: 0, gagal: 0, catatan: "Uji diri Pemutar MP3 Jowo\n" }
+
+    # Jalur dan nama berkas.
+    u = catat(u, "nama berkas dari jalur", jeneng_berkas("/musik/lagu/Lagu Saya.mp3") == "Lagu Saya.mp3")
+    u = catat(u, "folder dari jalur", folder_saka("/musik/lagu/Lagu Saya.mp3") == "/musik/lagu")
+    u = catat(u, "folder akar", folder_saka("/Lagu.mp3") == "/")
+    u = catat(u, "tanpa ekstensi", tanpa_ekstensi("Lagu Saya.mp3") == "Lagu Saya")
+    u = catat(u, "ekstensi huruf kecil", ekstensi_cilik("LAGU.MP3") == "mp3")
+    u = catat(u, "jalur lrc di samping lagu", dalan_lrc("/musik/Lagu Saya.mp3") == "/musik/Lagu Saya.lrc")
+    u = catat(u, "gabung jalur tanpa garis ganda", gabung_dalan("/musik/", "a.mp3") == "/musik/a.mp3")
+
+    # Daftar putar hanya mengambil berkas audio.
+    iki isi: dhaptar<tulisan> = ["subfolder/", "a.mp3", "catatan.txt", "b.FLAC", "sampul.jpg", "c.ogg"]
+    iki daftar = saring_daftar_putar(isi, "/musik")
+    u = catat(u, "daftar putar menyaring audio saja", dawa(daftar) == 3 lan daftar[0] == "/musik/a.mp3" lan daftar[1] == "/musik/b.FLAC" lan daftar[2] == "/musik/c.ogg")
+    iki isi_kosong: dhaptar<tulisan> = []
+    u = catat(u, "folder kosong daftar kosong", dawa(saring_daftar_putar(isi_kosong, "/musik")) == 0)
+
+    # Waktu.
+    u = catat(u, "format waktu 1:15", format_wektu(75400) == "1:15")
+    u = catat(u, "format waktu 0:05", format_wektu(5000) == "0:05")
+    u = catat(u, "detik teks untuk argumen", detik_teks(75400) == "75.400")
+    u = catat(u, "cap waktu lirik", cap_wektu(75400) == "[01:15.40]")
+
+    # Lirik: urai, metadata dilewati, cap ganda, offset, urutan.
+    iki teks_lrc = "[ti:Judul]\n[ar:Artis]\n[offset:+500]\n[00:10.00]Baris pertama\n[00:05.50][00:20.00]Baris berulang\nbukan lirik\n[01:02.345]Baris terakhir\n"
+    iki baris = urai_lrc(teks_lrc)
+    u = catat(u, "urai lrc jumlah baris", dawa(baris) == 4)
+    u = catat(u, "urai lrc urut dan offset", baris[0].wektu_ms == 6000 lan baris[1].wektu_ms == 10500 lan baris[2].wektu_ms == 20500 lan baris[3].wektu_ms == 62845)
+    u = catat(u, "urai lrc isi baris", baris[0].teks == "Baris berulang" lan baris[3].teks == "Baris terakhir")
+    u = catat(u, "lirik aktif sebelum mulai", lirik_aktif(baris, 1000) == -1)
+    u = catat(u, "lirik aktif di tengah", lirik_aktif(baris, 11000) == 1)
+    u = catat(u, "lirik aktif sesudah akhir", lirik_aktif(baris, 999999) == 3)
+    iki ditulis = format_lrc(baris, "Judul", "Artis")
+    iki baris2 = urai_lrc(ditulis)
+    u = catat(u, "tulis lalu urai lrc tetap sama", dawa(baris2) == 4 lan baris2[1].wektu_ms == 10500 lan baris2[1].teks == "Baris pertama")
+    u = catat(u, "cap waktu tanpa pecahan", urai_cap("02:03") == 123000)
+    u = catat(u, "metadata bukan cap waktu", urai_cap("ti:Judul") == -1)
+    u = catat(u, "lrc kosong", dawa(urai_lrc("")) == 0)
+
+    # Tag dari nama berkas.
+    iki tag_jeneng = tag_saka_jeneng("Didi Kempot - Stasiun Balapan.mp3")
+    u = catat(u, "artis dan judul dari nama berkas", tag_jeneng.artis == "Didi Kempot" lan tag_jeneng.judhul == "Stasiun Balapan")
+    iki tag_polos = tag_saka_jeneng("rekaman-01.mp3")
+    u = catat(u, "nama polos jadi judul", tag_polos.judhul == "rekaman-01" lan tag_polos.artis == "")
+
+    # Tag ID3v2 dari byte buatan.
+    iki tag_id3 = urai_id3v2(gawe_id3_uji())
+    u = catat(u, "judul ID3v2 UTF-8", tag_id3.judhul == "Lagu Uji é")
+    u = catat(u, "artis ID3v2 Latin-1", tag_id3.artis == "Penyanyi Uji")
+    iki bita_cilik: dhaptar<utuh> = [1, 2, 3]
+    u = catat(u, "bukan ID3 hasil kosong", urai_id3v2(bita_cilik).judhul == "")
+
+    # Tag ID3v1 dari byte buatan.
+    iki bita1: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < 128:
+        tambah(bita1, 0)
+        i = i + 1
+    bita1[0] = 84
+    bita1[1] = 65
+    bita1[2] = 71
+    bita1[3] = 74
+    bita1[4] = 117
+    bita1[5] = 100
+    bita1[6] = 117
+    bita1[7] = 108
+    bita1[33] = 65
+    bita1[34] = 114
+    bita1[35] = 116
+    bita1[36] = 105
+    bita1[37] = 115
+    iki tag1 = urai_id3v1(bita1)
+    u = catat(u, "tag ID3v1", tag1.judhul == "Judul" lan tag1.artis == "Artis")
+
+    # Argumen program luar.
+    iki arg = arg_ffplay("/musik/a b.mp3", 75400, 80)
+    u = catat(u, "argumen ffplay posisi dan volume", arg[5] == "75.400" lan arg[7] == "80" lan arg[8] == "/musik/a b.mp3")
+    u = catat(u, "volume ffplay dijepit", arg_ffplay("a.mp3", 0, 250)[7] == "100")
+    iki argw = arg_whisper("/model/ggml-tiny.bin", "/tmp/a.wav", "/tmp/a", "id")
+    u = catat(u, "argumen whisper lrc", argw[1] == "/model/ggml-tiny.bin" lan argw[5] == "id" lan argw[6] == "-olrc")
+
+    # Berkas sungguhan di folder uji: lagu bertag dan liriknya.
+    iki folder_uji = *folder + "/uji-diri-data"
+    cocogake sistem.gawe_wadhah(folder_uji):
+        Kasil(ok): u = catat(u, "folder uji dibuat", ok)
+        Kliru(e): u = catat(u, "folder uji dibuat: " + e, salah)
+    cocogake simpen_bita(folder_uji + "/Lagu Uji.mp3", gawe_id3_uji()):
+        Kasil(n): u = catat(u, "berkas lagu uji ditulis", n > 10)
+        Kliru(e): u = catat(u, "berkas lagu uji ditulis: " + e, salah)
+    iki tag_berkas = waca_tag(folder_uji + "/Lagu Uji.mp3")
+    u = catat(u, "tag dibaca dari berkas", tag_berkas.judhul == "Lagu Uji é" lan tag_berkas.artis == "Penyanyi Uji")
+    iki ditulis_lrc = nulis_berkas(dalan_lrc(folder_uji + "/Lagu Uji.mp3"), format_lrc(baris, "Judul", "Artis"))
+    u = catat(u, "lirik ditulis di samping lagu", ditulis_lrc lan berkas_ana(folder_uji + "/Lagu Uji.lrc"))
+    iki daftar_berkas = saring_daftar_putar(sistem.isi_wadhah(folder_uji), folder_uji)
+    u = catat(u, "daftar putar dari folder sungguhan", dawa(daftar_berkas) == 1)
+
+    u.catatan = u.catatan + "HASIL: " + dadi_tulisan(u.lulus) + " lulus, " + dadi_tulisan(u.gagal) + " gagal\n"
+    nulis "HASIL: " + dadi_tulisan(u.lulus) + " lulus, " + dadi_tulisan(u.gagal) + " gagal"
+    iki _ditulis = nulis_berkas(*folder + "/hasil-uji-diri.txt", u.catatan)
+    yen u.gagal > 0:
+        mbalekake 1
+    mbalekake 0

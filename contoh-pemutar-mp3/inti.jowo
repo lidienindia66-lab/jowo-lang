@@ -1,0 +1,891 @@
+# Pemutar MP3 Jowo — pemutar lagu dengan lirik .lrc dan
+# pembuat lirik luring, ditulis dengan Jowo v0.45.2.
+#
+# Antarmuka memakai modul `gui`: di Linux jadi GTK3 asli, di
+# Windows jadi Win32 asli. Logika ada di src/logika.jowo.
+#
+# Suara diputar program luar yang umum: ffplay (satu paket
+# dengan ffmpeg) atau mpv bila ffplay tidak ada. Jeda, geser
+# posisi, dan volume dilakukan dengan menghentikan lalu
+# memulai ulang pemutar dari posisi yang sama, karena ffplay
+# tidak menerima perintah lewat pipa masukan dari aplikasi
+# ini. Posisi dihitung dari jam aplikasi, jadi tetap tampil
+# walaupun pemutar tidak melaporkannya.
+#
+# Lirik dibaca dari berkas .lrc di samping lagu, baris yang
+# sedang dinyanyikan disorot, dan isinya bisa disunting lalu
+# disimpan. Tombol "Gawe Lirik" membuat lirik dari suara lagu
+# memakai whisper.cpp yang berjalan luring di perangkat
+# sendiri; modelnya (tiny sekitar 75 MB) diunduh terpisah
+# sesudah pengguna menyetujui ukurannya, tidak dibundel.
+#
+# Cara pakai dari terminal:
+#   pemutar-mp3-jowo [folder-atau-berkas-lagu]
+#   pemutar-mp3-jowo --daftar <folder>
+#   pemutar-mp3-jowo --gawe-lirik <berkas-lagu> [kode-bahasa]
+#   pemutar-mp3-jowo --uji-diri <folder-uji>
+nganggo gui
+nganggo sistem
+nganggo media
+nganggo "src/logika.jowo" dadi logika
+
+# ---------- keadaan global ----------
+# wadah hanya boleh utuh/tulisan/bolean/dhaptar utuh/tulisan,
+# jadi baris lirik disimpan sebagai teks .lrc dan diurai lagi
+# setiap kali dibutuhkan.
+wadah daftar: dhaptar<tulisan> = []
+wadah folder_saiki: tulisan = ""
+wadah indeks_saiki: utuh = -1
+wadah kapilih: utuh = -1
+wadah judhul_saiki: tulisan = ""
+wadah artis_saiki: tulisan = ""
+wadah durasi_ms: utuh = 0
+wadah posisi_dasar_ms: utuh = 0
+wadah wiwit_epoch_ms: utuh = 0
+wadah lagi_putar: bolean = salah
+wadah lagi_jeda: bolean = salah
+wadah proses_putar: utuh = 0
+wadah pemutar: tulisan = ""
+wadah volume: utuh = 80
+wadah lirik_teks: tulisan = ""
+wadah lirik_aktif_saiki: utuh = -2
+wadah lagi_nganyari: bolean = salah
+wadah golek_ms: utuh = -1
+wadah golek_epoch_ms: utuh = 0
+wadah volume_anyar: utuh = -1
+wadah volume_epoch_ms: utuh = 0
+# Tahap pekerjaan latar lirik: 0 diam, 1 ffmpeg, 2 whisper,
+# 3 mengunduh model.
+wadah tahap_lirik: utuh = 0
+wadah proses_lirik: utuh = 0
+wadah lirik_target: tulisan = ""
+wadah lirik_wav: tulisan = ""
+wadah lirik_awalan: tulisan = ""
+wadah pesen_awal: tulisan = ""
+
+upomo epoch_ms() -> utuh:
+    mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
+
+upomo posisi_saiki_ms() -> utuh:
+    yen lagi_putar:
+        iki posisi = posisi_dasar_ms + (epoch_ms() - wiwit_epoch_ms)
+        yen durasi_ms > 0 lan posisi > durasi_ms:
+            mbalekake durasi_ms
+        mbalekake posisi
+    mbalekake posisi_dasar_ms
+
+upomo status(pesen: &tulisan):
+    gui.atur_isi("status", salinan(*pesen))
+
+upomo galat_dialog(pesen: &tulisan):
+    gui.dialog_pesen("utama", "Ora bisa", salinan(*pesen))
+    status(pesen)
+
+# ---------- mencari program luar ----------
+
+# Pemutar yang dipakai: ffplay dulu, lalu mpv. Kosong bila
+# keduanya tidak ada.
+upomo golek_pemutar() -> tulisan:
+    yen sistem.golek_program("ffplay") != "":
+        mbalekake "ffplay"
+    yen sistem.golek_program("mpv") != "":
+        mbalekake "mpv"
+    mbalekake ""
+
+upomo pesen_tanpa_pemutar() -> tulisan:
+    mbalekake "Pemutar swara ora ketemu. Pasang ffmpeg dhisik (isih ana ffplay ing njerone), tuladhane ing Ubuntu/Debian: sudo apt install ffmpeg, ing Fedora: sudo dnf install ffmpeg. Banjur bukak maneh aplikasi iki."
+
+# whisper-cli dicari di folder aplikasi dulu, lalu di PATH
+# dengan nama yang dipakai berbagai distro.
+upomo golek_whisper() -> tulisan:
+    iki jejere = sistem.wadhah_binari()
+    yen jejere != "":
+        iki calon: dhaptar<tulisan> = [jejere + "/whisper-cli", jejere + "/whisper-cpp", jejere + "/whisper/whisper-cli"]
+        iki i = 0
+        nalika i < dawa(calon):
+            yen sistem.bisa_dilakokake(calon[i]):
+                mbalekake calon[i]
+            i = i + 1
+    iki jeneng: dhaptar<tulisan> = ["whisper-cli", "whisper-cpp", "whisper"]
+    iki j = 0
+    nalika j < dawa(jeneng):
+        iki dalan = sistem.golek_program(jeneng[j])
+        yen dalan != "":
+            mbalekake dalan
+        j = j + 1
+    mbalekake ""
+
+# Model whisper dicari di folder model di samping aplikasi,
+# lalu variabel lingkungan WHISPER_MODEL untuk pengembang.
+upomo golek_model() -> tulisan:
+    iki saka_sakubeng = sakubeng("WHISPER_MODEL")
+    yen saka_sakubeng != "" lan berkas_ana(saka_sakubeng):
+        mbalekake saka_sakubeng
+    iki jejere = sistem.wadhah_binari()
+    yen jejere != "":
+        iki calon: dhaptar<tulisan> = [jejere + "/model/ggml-tiny.bin", jejere + "/model/ggml-base.bin", jejere + "/ggml-tiny.bin", jejere + "/ggml-base.bin"]
+        iki i = 0
+        nalika i < dawa(calon):
+            yen berkas_ana(calon[i]):
+                mbalekake calon[i]
+            i = i + 1
+    mbalekake ""
+
+upomo folder_model() -> tulisan:
+    iki jejere = sistem.wadhah_binari()
+    yen jejere == "":
+        jejere = sistem.wadhah_saiki()
+    mbalekake jejere + "/model"
+
+# ---------- daftar putar dan lirik ----------
+
+upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
+    folder_saiki = salinan(*folder)
+    daftar = logika.saring_daftar_putar(sistem.isi_wadhah(*folder), folder)
+    kapilih = -1
+    gui.kosongake_tabel("tabel_daftar")
+    iki i = 0
+    nalika i < dawa(daftar):
+        iki tag = logika.waca_tag(daftar[i])
+        iki ana_lirik = "—"
+        yen berkas_ana(logika.dalan_lrc(daftar[i])):
+            ana_lirik = "Ana"
+        gui.nambah_baris_tabel("tabel_daftar", [dadi_tulisan(i + 1), salinan(tag.judhul), salinan(tag.artis), ana_lirik])
+        yen *pilih_berkas != "" lan daftar[i] == *pilih_berkas:
+            kapilih = i
+        i = i + 1
+    yen kapilih < 0 lan dawa(daftar) > 0:
+        kapilih = 0
+    yen kapilih >= 0:
+        gui.pilih_baris("tabel_daftar", kapilih)
+    gui.atur_isi("isian_folder", salinan(*folder))
+    yen dawa(daftar) == 0:
+        status("Ora ana berkas lagu ing folder iki. Pilih folder sing ana MP3-ne.")
+    liyane:
+        status(dadi_tulisan(dawa(daftar)) + " lagu ing folder iki. Pilih lagu banjur pencet Putar.")
+
+upomo muat_lirik(indeks: utuh):
+    lirik_teks = ""
+    lirik_aktif_saiki = -2
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        gui.atur_isi("papan_lirik", "")
+        gui.atur_isi("baris_aktif", "—")
+        mbalekake
+    iki dalan = logika.dalan_lrc(daftar[indeks])
+    yen berkas_ana(dalan):
+        lirik_teks = waca_berkas(dalan)
+        gui.atur_isi("papan_lirik", logika.lirik_dadi_teks(logika.urai_lrc(lirik_teks)))
+        gui.atur_isi("baris_aktif", "Lirik ana. Pencet Putar, baris sing dinyanyekake bakal disorot.")
+    liyane:
+        gui.atur_isi("papan_lirik", "")
+        gui.atur_isi("baris_aktif", "Durung ana lirik kanggo lagu iki. Pencet Gawe Lirik utawa tulis dhewe banjur Simpen Lirik.")
+
+upomo tampil_lagu(indeks: utuh):
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        judhul_saiki = ""
+        artis_saiki = ""
+        gui.atur_isi("judhul_lagu", "Durung ana lagu kapilih")
+        gui.atur_isi("artis_lagu", "")
+        mbalekake
+    iki tag = logika.waca_tag(daftar[indeks])
+    judhul_saiki = salinan(tag.judhul)
+    artis_saiki = salinan(tag.artis)
+    gui.atur_isi("judhul_lagu", salinan(tag.judhul))
+    yen tag.artis != "":
+        gui.atur_isi("artis_lagu", salinan(tag.artis))
+    liyane:
+        gui.atur_isi("artis_lagu", logika.jeneng_berkas(daftar[indeks]))
+
+# ---------- pemutaran ----------
+
+upomo mandhegake_proses():
+    yen proses_putar > 0:
+        sistem.pateni_latar(proses_putar)
+        sistem.busak_latar(proses_putar)
+        proses_putar = 0
+
+# Mulai pemutar dari posisi tertentu. Mengembalikan benar bila
+# proses latar berhasil dimulai.
+upomo miwiti_pemutar(posisi_ms: utuh) -> bolean:
+    yen indeks_saiki < 0 utawa indeks_saiki >= dawa(daftar):
+        mbalekake salah
+    yen pemutar == "":
+        pemutar = golek_pemutar()
+    yen pemutar == "":
+        galat_dialog(pesen_tanpa_pemutar())
+        mbalekake salah
+    mandhegake_proses()
+    iki arg: dhaptar<tulisan> = []
+    yen pemutar == "mpv":
+        arg = logika.arg_mpv(daftar[indeks_saiki], posisi_ms, volume)
+    liyane:
+        arg = logika.arg_ffplay(daftar[indeks_saiki], posisi_ms, volume)
+    # Batas waktu latar paling lama satu jam per lagu.
+    iki id = sistem.lakokake_latar(pemutar, arg, "", "", 3600, 65536)
+    yen id <= 0:
+        galat_dialog("Pemutar " + pemutar + " ora bisa dilakokake. Priksa maneh pasangane, banjur coba maneh.")
+        mbalekake salah
+    proses_putar = id
+    posisi_dasar_ms = posisi_ms
+    wiwit_epoch_ms = epoch_ms()
+    lagi_putar = bener
+    lagi_jeda = salah
+    gui.atur_isi("tombol_putar", "Jeda")
+    mbalekake bener
+
+upomo putar_indeks(indeks: utuh):
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        status("Pilih lagu dhisik ing daftar putar.")
+        mbalekake
+    indeks_saiki = indeks
+    kapilih = indeks
+    gui.pilih_baris("tabel_daftar", indeks)
+    tampil_lagu(indeks)
+    muat_lirik(indeks)
+    durasi_ms = 0
+    yen media.kasedhiya():
+        iki suwene = media.suwene(daftar[indeks])
+        yen suwene > 0.0:
+            durasi_ms = dadi_utuh(suwene * 1000.0)
+    posisi_dasar_ms = 0
+    yen miwiti_pemutar(0):
+        status("Muter: " + judhul_saiki)
+
+upomo putar_jeda_aksi():
+    yen lagi_putar:
+        # Jeda: hentikan pemutar, posisi disimpan untuk lanjut.
+        posisi_dasar_ms = posisi_saiki_ms()
+        mandhegake_proses()
+        lagi_putar = salah
+        lagi_jeda = bener
+        gui.atur_isi("tombol_putar", "Putar")
+        status("Jeda ing " + logika.format_wektu(posisi_dasar_ms) + ". Pencet Putar kanggo nerusake.")
+        mbalekake
+    yen lagi_jeda lan indeks_saiki >= 0:
+        yen miwiti_pemutar(posisi_dasar_ms):
+            status("Nerusake: " + judhul_saiki)
+        mbalekake
+    putar_indeks(kapilih)
+
+upomo mandheg_aksi():
+    mandhegake_proses()
+    lagi_putar = salah
+    lagi_jeda = salah
+    posisi_dasar_ms = 0
+    lirik_aktif_saiki = -2
+    gui.atur_isi("tombol_putar", "Putar")
+    status("Mandheg.")
+
+upomo sabanjure_aksi():
+    yen dawa(daftar) == 0:
+        mbalekake
+    iki sabanjure = indeks_saiki + 1
+    yen sabanjure >= dawa(daftar):
+        sabanjure = 0
+    putar_indeks(sabanjure)
+
+upomo sadurunge_aksi():
+    yen dawa(daftar) == 0:
+        mbalekake
+    # Sudah jalan lebih dari tiga detik: ulangi lagu ini dulu.
+    yen posisi_saiki_ms() > 3000 lan indeks_saiki >= 0:
+        putar_indeks(indeks_saiki)
+        mbalekake
+    iki sadurunge = indeks_saiki - 1
+    yen sadurunge < 0:
+        sadurunge = dawa(daftar) - 1
+    putar_indeks(sadurunge)
+
+# Geser posisi: pemutar dimulai ulang dari posisi baru.
+upomo geser_posisi(posisi_ms: utuh):
+    yen indeks_saiki < 0:
+        mbalekake
+    iki tujuan = posisi_ms
+    yen tujuan < 0:
+        tujuan = 0
+    yen durasi_ms > 0 lan tujuan > durasi_ms - 500:
+        tujuan = durasi_ms - 500
+    yen lagi_putar:
+        yen miwiti_pemutar(tujuan):
+            status("Geser menyang " + logika.format_wektu(tujuan) + ".")
+    liyane:
+        posisi_dasar_ms = tujuan
+        lirik_aktif_saiki = -2
+        status("Posisi " + logika.format_wektu(tujuan) + ". Pencet Putar kanggo miwiti saka kene.")
+
+# ---------- aksi antarmuka ----------
+
+upomo bukak_folder_aksi():
+    iki folder = logika.rapikan(gui.isine("isian_folder"))
+    yen folder == "":
+        galat_dialog("Tulis dalan folder dhisik, utawa pencet Bukak Berkas kanggo milih siji lagu.")
+        mbalekake
+    yen sistem.jinising_dalan(folder) != "wadhah":
+        galat_dialog("Folder ora ketemu: " + folder)
+        mbalekake
+    mandheg_aksi()
+    indeks_saiki = -1
+    muat_folder(folder, "")
+    yen kapilih >= 0:
+        tampil_lagu(kapilih)
+        muat_lirik(kapilih)
+
+upomo bukak_berkas_aksi():
+    iki dalan = gui.dialog_bukak_berkas_saringan("utama", "Pilih berkas lagu", ["*.mp3", "*.wav", "*.ogg", "*.flac", "*.m4a", "*.aac", "*.opus"])
+    yen dalan == "":
+        mbalekake
+    mandheg_aksi()
+    indeks_saiki = -1
+    muat_folder(logika.folder_saka(dalan), dalan)
+    yen kapilih >= 0:
+        putar_indeks(kapilih)
+
+upomo pilih_daftar_owah():
+    yen lagi_nganyari:
+        mbalekake
+    iki baris = gui.baris_kapilih("tabel_daftar")
+    yen baris >= 0 lan baris < dawa(daftar):
+        kapilih = baris
+        yen baris != indeks_saiki:
+            tampil_lagu(baris)
+            muat_lirik(baris)
+            status("Kapilih: " + judhul_saiki + ". Pencet Putar kanggo muter.")
+
+upomo slider_posisi_owah():
+    yen lagi_nganyari utawa durasi_ms <= 0:
+        mbalekake
+    iki nilai = gui.isine_angka("slider_posisi")
+    golek_ms = dadi_utuh(nilai * dadi_pecahan(durasi_ms) / 1000.0)
+    golek_epoch_ms = epoch_ms()
+
+upomo slider_volume_owah():
+    yen lagi_nganyari:
+        mbalekake
+    volume_anyar = dadi_utuh(gui.isine_angka("slider_volume"))
+    volume_epoch_ms = epoch_ms()
+
+upomo simpen_lirik_aksi():
+    iki indeks = indeks_saiki
+    yen indeks < 0:
+        indeks = kapilih
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        galat_dialog("Pilih lagu dhisik, banjur lirik bisa disimpen ing sisih lagune.")
+        mbalekake
+    iki teks = gui.isine("papan_lirik")
+    iki baris = logika.urai_lrc(teks)
+    yen dawa(baris) == 0:
+        galat_dialog("Lirik durung ana cap wektune. Saben baris kudu diawali cap kaya [00:12.50] banjur isine lirik.")
+        mbalekake
+    iki tag = logika.waca_tag(daftar[indeks])
+    iki dalan = logika.dalan_lrc(daftar[indeks])
+    yen nulis_berkas(dalan, logika.format_lrc(baris, tag.judhul, tag.artis)):
+        lirik_teks = waca_berkas(dalan)
+        lirik_aktif_saiki = -2
+        status("Lirik kasimpen ing " + logika.jeneng_berkas(dalan) + " (" + dadi_tulisan(dawa(baris)) + " baris).")
+        muat_folder(folder_saiki, daftar[indeks])
+    liyane:
+        galat_dialog("Lirik ora bisa disimpen ing " + dalan + ". Priksa idin nulis folder kasebut.")
+
+# ---------- gawe lirik ----------
+
+upomo basa_kapilih() -> tulisan:
+    iki pilihan = gui.isine("pilihan_basa")
+    yen pilihan == "Indonesia":
+        mbalekake "id"
+    yen pilihan == "Jawa":
+        mbalekake "jv"
+    yen pilihan == "Inggris":
+        mbalekake "en"
+    mbalekake "auto"
+
+# Periksa prasyarat gawe lirik dan jelaskan yang kurang dengan
+# bahasa yang jelas. Mengembalikan benar bila siap jalan.
+upomo priksa_prasyarat_lirik() -> bolean:
+    yen sistem.golek_program("ffmpeg") == "":
+        galat_dialog("ffmpeg ora ketemu, mula lagu ora bisa diowahi kanggo digawe lirik. Pasang dhisik: Ubuntu/Debian sudo apt install ffmpeg, Fedora sudo dnf install ffmpeg.")
+        mbalekake salah
+    yen golek_whisper() == "":
+        galat_dialog("whisper-cli ora ketemu. Gawe lirik butuh whisper.cpp sing mlaku luring ing piranti iki. Pasang saka paket distro yen ana, utawa bangun whisper.cpp banjur lebokake binari whisper-cli ing folder aplikasi iki. Tanpa iku, lirik isih bisa ditulis lan disimpen dhewe.")
+        mbalekake salah
+    yen golek_model() == "":
+        iki takon = gui.dialog_takon("utama", "Model durung ana", "Model swara tiny durung ana. Ukurane udakara 75 MB lan diunduh sapisan menyang folder model ing sisih aplikasi. Butuh internet kanggo unduhan iki wae; sakwise iku gawe lirik mlaku luring. Unduh saiki?")
+        yen takon:
+            unduh_model_aksi()
+        mbalekake salah
+    mbalekake bener
+
+upomo unduh_model_aksi():
+    yen tahap_lirik != 0:
+        status("Isih ana pagawean lirik sing mlaku. Enteni dhisik.")
+        mbalekake
+    iki pengunduh = sistem.golek_program("curl")
+    yen pengunduh == "":
+        pengunduh = sistem.golek_program("wget")
+    yen pengunduh == "":
+        galat_dialog("curl lan wget ora ketemu, mula model ora bisa diunduh saka aplikasi. Pasang curl dhisik, utawa unduh ggml-tiny.bin dhewe banjur lebokake ing folder " + folder_model() + ".")
+        mbalekake
+    cocogake sistem.gawe_wadhah(folder_model()):
+        Kasil(ok): tahap_lirik = 0
+        Kliru(e):
+            galat_dialog("Folder model ora bisa digawe: " + e)
+            mbalekake
+    iki tujuan = folder_model() + "/ggml-tiny.bin.part"
+    iki url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin"
+    iki arg: dhaptar<tulisan> = []
+    yen ngandhut(pengunduh, "curl"):
+        arg = ["-L", "--fail", "-o", tujuan, url]
+    liyane:
+        arg = ["-O", tujuan, url]
+    iki id = sistem.lakokake_latar(pengunduh, arg, "", "", 3600, 65536)
+    yen id <= 0:
+        galat_dialog("Unduhan model ora bisa diwiwiti.")
+        mbalekake
+    tahap_lirik = 3
+    proses_lirik = id
+    lirik_target = folder_model() + "/ggml-tiny.bin"
+    status("Ngundhuh model tiny udakara 75 MB. Enteni nganti rampung, aja nutup aplikasi.")
+
+upomo gawe_lirik_aksi():
+    yen tahap_lirik != 0:
+        status("Isih ana pagawean lirik sing mlaku. Enteni dhisik.")
+        mbalekake
+    iki indeks = indeks_saiki
+    yen indeks < 0:
+        indeks = kapilih
+    yen indeks < 0 utawa indeks >= dawa(daftar):
+        galat_dialog("Pilih lagu dhisik, banjur pencet Gawe Lirik.")
+        mbalekake
+    yen ora priksa_prasyarat_lirik():
+        mbalekake
+    iki dalan_lrc = logika.dalan_lrc(daftar[indeks])
+    yen berkas_ana(dalan_lrc):
+        iki takon = gui.dialog_takon("utama", "Lirik wis ana", "Lirik kanggo lagu iki wis ana lan bakal diganti asil anyar. Lirik lawas disimpen dadi " + logika.jeneng_berkas(dalan_lrc) + ".bak. Terusake?")
+        yen ora takon:
+            mbalekake
+        iki _cadangan = nulis_berkas(dalan_lrc + ".bak", waca_berkas(dalan_lrc))
+    # Berkas sementara di folder lagu supaya tidak bergantung
+    # pada folder sementara sistem yang berbeda tiap distro.
+    iki awalan = logika.gabung_dalan(logika.folder_saka(daftar[indeks]), ".pemutar-mp3-jowo-" + dadi_tulisan(sistem.pid()))
+    lirik_wav = awalan + ".wav"
+    lirik_awalan = awalan
+    lirik_target = dalan_lrc
+    iki id = sistem.lakokake_latar("ffmpeg", logika.arg_ffmpeg_wav(daftar[indeks], lirik_wav), "", "", 3600, 65536)
+    yen id <= 0:
+        galat_dialog("ffmpeg ora bisa dilakokake kanggo ngowahi lagu.")
+        mbalekake
+    tahap_lirik = 1
+    proses_lirik = id
+    status("Gawe lirik: ngowahi lagu dhisik, banjur ngrungokake swarane. Ing HP bisa sawetara menit kanggo lagu dawa.")
+
+# Dipanggil berkala dari detak antarmuka untuk meneruskan
+# tahap ffmpeg -> whisper -> simpan .lrc, dan unduhan model.
+upomo priksa_pagawean_lirik():
+    yen tahap_lirik == 0 utawa proses_lirik <= 0:
+        mbalekake
+    iki kahanan = sistem.priksa_latar(proses_lirik)
+    yen kahanan == -3:
+        mbalekake
+    iki galat = sistem.galat_latar(proses_lirik)
+    sistem.busak_latar(proses_lirik)
+    proses_lirik = 0
+    yen tahap_lirik == 3:
+        tahap_lirik = 0
+        yen kahanan == 0 lan berkas_ana(lirik_target + ".part"):
+            cocogake sistem.ganti_jeneng(lirik_target + ".part", lirik_target):
+                Kasil(ok): status("Model tiny wis kaunduh. Saiki pencet Gawe Lirik maneh.")
+                Kliru(e): galat_dialog("Model kaunduh nanging ora bisa dipindhah: " + e)
+        liyane:
+            galat_dialog("Unduhan model gagal. Priksa sambungan internet banjur coba maneh.")
+        mbalekake
+    yen tahap_lirik == 1:
+        yen kahanan != 0 utawa ora berkas_ana(lirik_wav):
+            tahap_lirik = 0
+            galat_dialog("Lagu ora bisa diowahi dening ffmpeg. Priksa berkas lagune isih apik.")
+            mbalekake
+        iki id = sistem.lakokake_latar(golek_whisper(), logika.arg_whisper(golek_model(), lirik_wav, lirik_awalan, basa_kapilih()), "", "", 3600, 1048576)
+        yen id <= 0:
+            tahap_lirik = 0
+            galat_dialog("whisper-cli ora bisa dilakokake.")
+            mbalekake
+        tahap_lirik = 2
+        proses_lirik = id
+        status("Gawe lirik: ngrungokake swara lagu. Enteni nganti rampung.")
+        mbalekake
+    yen tahap_lirik == 2:
+        tahap_lirik = 0
+        iki asil_lrc = lirik_awalan + ".lrc"
+        yen kahanan == 0 lan berkas_ana(asil_lrc):
+            iki isi = waca_berkas(asil_lrc)
+            iki baris = logika.urai_lrc(isi)
+            yen dawa(baris) > 0 lan nulis_berkas(lirik_target, isi):
+                status("Lirik dadi: " + dadi_tulisan(dawa(baris)) + " baris kasimpen ing " + logika.jeneng_berkas(lirik_target) + ". Priksa lan owahi yen ana sing luput, banjur Simpen Lirik.")
+                yen indeks_saiki >= 0:
+                    muat_lirik(indeks_saiki)
+                liyane:
+                    yen kapilih >= 0:
+                        muat_lirik(kapilih)
+                muat_folder(folder_saiki, daftar[kapilih])
+            liyane:
+                galat_dialog("Asil lirik kosong utawa ora bisa disimpen. Coba basa liya ing pilihan basa, utawa lagu sing swarane luwih cetha.")
+        liyane:
+            galat_dialog("Gawe lirik gagal. Priksa model lan whisper-cli, banjur coba maneh.")
+        # Bersihkan berkas sementara apa pun hasilnya.
+        cocogake sistem.busak_berkas(lirik_wav):
+            Kasil(ok): lirik_wav = ""
+            Kliru(e): lirik_wav = ""
+        cocogake sistem.busak_berkas(asil_lrc):
+            Kasil(ok): lirik_awalan = ""
+            Kliru(e): lirik_awalan = ""
+
+# ---------- detak antarmuka ----------
+
+upomo detak_aksi():
+    priksa_pagawean_lirik()
+    # Geser dan volume diterapkan sesudah tangan berhenti
+    # sebentar, supaya pemutar tidak dimulai ulang berkali-kali.
+    yen golek_ms >= 0 lan epoch_ms() - golek_epoch_ms >= 450:
+        iki tujuan = golek_ms
+        golek_ms = -1
+        geser_posisi(tujuan)
+    yen volume_anyar >= 0 lan epoch_ms() - volume_epoch_ms >= 600:
+        volume = volume_anyar
+        volume_anyar = -1
+        gui.atur_isi("tandha_volume", dadi_tulisan(volume))
+        yen lagi_putar:
+            yen miwiti_pemutar(posisi_saiki_ms()):
+                status("Volume " + dadi_tulisan(volume) + ".")
+        liyane:
+            status("Volume " + dadi_tulisan(volume) + ".")
+    yen proses_putar > 0:
+        iki kahanan = sistem.priksa_latar(proses_putar)
+        yen kahanan != -3:
+            # Pemutar berhenti: lagu selesai atau gagal.
+            sistem.busak_latar(proses_putar)
+            proses_putar = 0
+            iki posisi = posisi_saiki_ms()
+            lagi_putar = salah
+            lagi_jeda = salah
+            gui.atur_isi("tombol_putar", "Putar")
+            yen durasi_ms > 0 lan posisi >= durasi_ms - 2000:
+                yen indeks_saiki + 1 < dawa(daftar):
+                    putar_indeks(indeks_saiki + 1)
+                liyane:
+                    posisi_dasar_ms = 0
+                    status("Daftar putar rampung.")
+            liyane:
+                posisi_dasar_ms = posisi
+                status("Pemutar mandheg. Pencet Putar kanggo nyoba maneh, utawa pilih lagu liya.")
+            mbalekake
+    iki posisi = posisi_saiki_ms()
+    lagi_nganyari = bener
+    gui.atur_isi("tandha_posisi", logika.format_wektu(posisi))
+    yen durasi_ms > 0:
+        gui.atur_isi("tandha_durasi", logika.format_wektu(durasi_ms))
+        yen golek_ms < 0:
+            gui.atur_angka("slider_posisi", dadi_pecahan(posisi) * 1000.0 / dadi_pecahan(durasi_ms))
+    liyane:
+        gui.atur_isi("tandha_durasi", "--:--")
+    lagi_nganyari = salah
+    # Sorot baris lirik yang sedang dinyanyikan.
+    yen lirik_teks != "":
+        iki baris = logika.urai_lrc(lirik_teks)
+        iki aktif = logika.lirik_aktif(baris, posisi)
+        yen aktif != lirik_aktif_saiki:
+            lirik_aktif_saiki = aktif
+            yen aktif >= 0:
+                gui.atur_isi("baris_aktif", "♪ " + baris[aktif].teks)
+                yen gui.dicenthang("centhang_tututi"):
+                    # Pilih teks baris aktif di papan sunting
+                    # sebagai sorotan yang mengikuti lagu.
+                    iki teks_papan = logika.lirik_dadi_teks(baris)
+                    iki wiwit = 0
+                    iki i = 0
+                    nalika i < aktif:
+                        wiwit = wiwit + dawa(logika.cap_wektu(baris[i].wektu_ms)) + 1 + dawa(baris[i].teks) + 1
+                        i = i + 1
+                    iki pungkasan = wiwit + dawa(logika.cap_wektu(baris[aktif].wektu_ms)) + 1 + dawa(baris[aktif].teks)
+                    yen pungkasan <= dawa(teks_papan):
+                        gui.pilih_tulisan("papan_lirik", wiwit, pungkasan)
+                        gui.atur_kursor("papan_lirik", aktif + 1, 1)
+            liyane:
+                gui.atur_isi("baris_aktif", "—")
+
+upomo metu_aksi():
+    mandhegake_proses()
+    yen proses_lirik > 0:
+        sistem.pateni_latar(proses_lirik)
+        sistem.busak_latar(proses_lirik)
+    gui.tutup()
+
+upomo arep_tutup_aksi():
+    mandhegake_proses()
+    yen proses_lirik > 0:
+        sistem.pateni_latar(proses_lirik)
+        sistem.busak_latar(proses_lirik)
+
+# ---------- mode terminal ----------
+
+upomo cetak_bantuan():
+    nulis "Pemutar MP3 Jowo — pemutar lagu lan lirik .lrc"
+    nulis "Pakai: pemutar-mp3-jowo [folder-atau-berkas-lagu]"
+    nulis "       pemutar-mp3-jowo --daftar <folder>"
+    nulis "       pemutar-mp3-jowo --gawe-lirik <berkas-lagu> [kode-bahasa]"
+    nulis "       pemutar-mp3-jowo --uji-diri <folder-uji>"
+    nulis "Kode basa gawe lirik: auto (gawan), id, jv, en."
+
+# Gawe lirik dari terminal, menunggu sampai selesai. Dipakai
+# juga untuk membuktikan jalur whisper tanpa jendela.
+upomo gawe_lirik_terminal(dalan_lagu: &tulisan, basa: &tulisan) -> utuh:
+    yen ora berkas_ana(*dalan_lagu):
+        nulis_galat("Galat: berkas lagu ora ketemu: " + *dalan_lagu)
+        mbalekake 2
+    yen sistem.golek_program("ffmpeg") == "":
+        nulis_galat("Galat: ffmpeg ora ketemu. Pasang dhisik: Ubuntu/Debian sudo apt install ffmpeg, Fedora sudo dnf install ffmpeg.")
+        mbalekake 2
+    iki whisper = golek_whisper()
+    yen whisper == "":
+        nulis_galat("Galat: whisper-cli ora ketemu. Pasang whisper.cpp utawa lebokake binari whisper-cli ing folder aplikasi iki.")
+        mbalekake 2
+    iki model = golek_model()
+    yen model == "":
+        nulis_galat("Galat: model whisper durung ana. Unduh ggml-tiny.bin (udakara 75 MB) menyang folder " + folder_model() + ", utawa bukak aplikasi banjur pencet Gawe Lirik kanggo ngundhuh kanthi idinmu.")
+        mbalekake 2
+    iki dalan_lrc = logika.dalan_lrc(dalan_lagu)
+    yen berkas_ana(dalan_lrc):
+        iki _cadangan = nulis_berkas(dalan_lrc + ".bak", waca_berkas(dalan_lrc))
+        nulis "Lirik lawas disimpen dadi " + dalan_lrc + ".bak"
+    iki awalan = logika.gabung_dalan(logika.folder_saka(dalan_lagu), ".pemutar-mp3-jowo-" + dadi_tulisan(sistem.pid()))
+    iki wav = awalan + ".wav"
+    nulis "Ngowahi lagu nganggo ffmpeg..."
+    iki kode = sistem.lakokake("ffmpeg", logika.arg_ffmpeg_wav(dalan_lagu, wav), "", "", 3600, 65536)
+    yen kode != 0 utawa ora berkas_ana(wav):
+        nulis_galat("Galat: ffmpeg ora bisa ngowahi lagu iki.")
+        mbalekake 1
+    nulis "Ngrungokake swara nganggo whisper (" + logika.jeneng_berkas(model) + ", basa " + *basa + ")..."
+    kode = sistem.lakokake(whisper, logika.arg_whisper(model, wav, awalan, basa), "", "", 3600, 1048576)
+    iki asil_lrc = awalan + ".lrc"
+    yen kode != 0 utawa ora berkas_ana(asil_lrc):
+        nulis_galat("Galat: whisper gagal gawe lirik. " + sistem.galat_pungkasan())
+        cocogake sistem.busak_berkas(wav):
+            Kasil(ok): wav = ""
+            Kliru(e): wav = ""
+        mbalekake 1
+    iki isi = waca_berkas(asil_lrc)
+    iki baris = logika.urai_lrc(isi)
+    yen dawa(baris) == 0:
+        nulis_galat("Galat: asil lirik kosong. Coba basa liya utawa lagu sing swarane luwih cetha.")
+        mbalekake 1
+    yen ora nulis_berkas(dalan_lrc, isi):
+        nulis_galat("Galat: lirik ora bisa disimpen ing " + dalan_lrc)
+        mbalekake 1
+    cocogake sistem.busak_berkas(wav):
+        Kasil(ok): wav = ""
+        Kliru(e): wav = ""
+    cocogake sistem.busak_berkas(asil_lrc):
+        Kasil(ok): asil_lrc = ""
+        Kliru(e): asil_lrc = ""
+    nulis "Lirik dadi: " + dalan_lrc + " (" + dadi_tulisan(dawa(baris)) + " baris)"
+    nulis isi
+    mbalekake 0
+
+# ---------- alur utama ----------
+
+wadah dalan_awal: tulisan = ""
+
+yen cacah_argumen() >= 1 lan (argumen(0) == "--bantuan" utawa argumen(0) == "-h" utawa argumen(0) == "--help"):
+    cetak_bantuan()
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--uji-diri":
+    iki folder_uji = "uji-diri-pemutar-mp3-jowo"
+    yen cacah_argumen() >= 2:
+        folder_uji = argumen(1)
+    cocogake sistem.gawe_wadhah(folder_uji):
+        Kasil(ok): folder_uji = folder_uji
+        Kliru(e): nulis_galat("Galat folder uji: " + e)
+    metu(logika.uji_diri(folder_uji))
+yen cacah_argumen() >= 1 lan argumen(0) == "--daftar":
+    yen cacah_argumen() < 2:
+        nulis_galat("Galat: --daftar butuh folder. Tuladha: pemutar-mp3-jowo --daftar ~/Musik")
+        metu(2)
+    iki daftar_terminal = logika.saring_daftar_putar(sistem.isi_wadhah(argumen(1)), argumen(1))
+    iki i_terminal = 0
+    nalika i_terminal < dawa(daftar_terminal):
+        iki tag_terminal = logika.waca_tag(daftar_terminal[i_terminal])
+        nulis dadi_tulisan(i_terminal + 1) + ". " + tag_terminal.judhul + " — " + tag_terminal.artis + " (" + logika.jeneng_berkas(daftar_terminal[i_terminal]) + ")"
+        i_terminal = i_terminal + 1
+    nulis "Gunggung: " + dadi_tulisan(dawa(daftar_terminal)) + " lagu"
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--gawe-lirik":
+    yen cacah_argumen() < 2:
+        nulis_galat("Galat: --gawe-lirik butuh berkas lagu. Tuladha: pemutar-mp3-jowo --gawe-lirik lagu.mp3 id")
+        metu(2)
+    iki basa_terminal = "auto"
+    yen cacah_argumen() >= 3:
+        basa_terminal = argumen(2)
+    metu(gawe_lirik_terminal(argumen(1), basa_terminal))
+yen cacah_argumen() >= 1:
+    yen potong_tulisan(argumen(0), 0, 2) == "--":
+        nulis_galat("Argumen ora dikenal: " + argumen(0) + ". Jalanake --bantuan kanggo katrangan.")
+        metu(2)
+    dalan_awal = argumen(0)
+
+pemutar = golek_pemutar()
+yen pemutar == "":
+    pesen_awal = pesen_tanpa_pemutar()
+liyane:
+    pesen_awal = "Pemutar: " + pemutar + ". Bukak folder lagu utawa pilih berkas kanggo miwiti."
+
+# ---------- jendela dan gaya ----------
+# Palet padha karo Kasir Jowo: teal gelap, teal, amber, latar
+# krem, panel putih.
+gui.gaya("padhang")
+gui.gaya_css("window { background-color: #f3f5f1; color: #18221f; } label { color: #18221f; font-size: 13px; } button { background-image: none; background-color: #ffffff; color: #18221f; font-size: 13px; border: 1px solid #cbd6cf; border-radius: 10px; } entry { background-color: #ffffff; color: #18221f; font-size: 14px; border: 1px solid #cbd6cf; border-radius: 10px; } textview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview:selected { background-color: #e0f0ec; color: #13433c; } box.sirah { background-color: #10312c; color: #e8f2ef; } label.merek-ikon { background-color: #f0b23e; color: #14302a; font-size: 20px; font-weight: bold; text-align: center; border: 1px solid #d99512; border-radius: 12px; } label.merek-nama { background-color: #10312c; color: #ffffff; font-size: 19px; font-weight: bold; } label.merek-sub { background-color: #10312c; color: #8fb3aa; font-size: 10px; font-weight: bold; } box.panel { background-color: #ffffff; border: 1px solid #dde4de; border-radius: 16px; } label.panel-judul { font-size: 16px; font-weight: bold; color: #18221f; } label.judhul-lagu { font-size: 20px; font-weight: bold; color: #13433c; } label.artis-lagu { font-size: 14px; color: #68756f; } label.baris-aktif { font-size: 16px; font-weight: bold; color: #0f766e; } button.utama { background-color: #0f766e; color: #ffffff; font-weight: bold; border: 1px solid #0f766e; border-radius: 11px; } button.kunyit { background-color: #f0b23e; color: #382701; font-weight: bold; border: 1px solid #f0b23e; border-radius: 11px; } button.garis { background-color: #ffffff; color: #18221f; border: 1px solid #cbd6cf; border-radius: 10px; } box.statusbar { background-color: #ffffff; border: 1px solid #dde4de; } label.status { color: #68756f; font-size: 12px; } button.utama label { color: #ffffff; } button.kunyit label { color: #382701; }")
+gui.jendela("utama", "Pemutar MP3 Jowo", 1060, 700)
+gui.nalika_arep_tutup("utama", arep_tutup_aksi)
+
+gui.kolom("utama", "oyod")
+gui.atur_ngembang_arah("oyod", bener, bener)
+gui.atur_jarak("oyod", 0)
+gui.atur_pinggir("oyod", 0)
+
+# Sirah aplikasi.
+gui.baris("oyod", "sirah")
+gui.atur_kelas("sirah", "sirah")
+gui.atur_pinggir("sirah", 12)
+gui.atur_jarak("sirah", 10)
+gui.tandha("sirah", "merek_ikon", "♪")
+gui.atur_kelas("merek_ikon", "merek-ikon")
+gui.atur_ukuran("merek_ikon", 44, 44)
+gui.kolom("sirah", "merek_teks")
+gui.atur_kelas("merek_teks", "sirah")
+gui.atur_ngembang_arah("merek_teks", bener, salah)
+gui.tandha("merek_teks", "merek_nama", "Pemutar MP3 Jowo")
+gui.atur_kelas("merek_nama", "merek-nama")
+gui.tandha("merek_teks", "merek_sub", "LAGU LAN LIRIK .LRC, LURING")
+gui.atur_kelas("merek_sub", "merek-sub")
+gui.tombol("sirah", "tombol_metu", "Metu", metu_aksi)
+gui.atur_kelas("tombol_metu", "garis")
+
+# Baris bukak folder lan berkas.
+gui.baris("oyod", "baris_bukak")
+gui.atur_pinggir("baris_bukak", 10)
+gui.atur_jarak("baris_bukak", 8)
+gui.isian("baris_bukak", "isian_folder", "")
+gui.atur_ngembang_arah("isian_folder", bener, salah)
+gui.atur_ukuran("isian_folder", -1, 36)
+gui.pituduh("isian_folder", "Dalan folder lagu, tuladhane /home/panganggo/Musik")
+gui.tombol("baris_bukak", "tombol_bukak_folder", "Bukak Folder", bukak_folder_aksi)
+gui.atur_kelas("tombol_bukak_folder", "utama")
+gui.tombol("baris_bukak", "tombol_bukak_berkas", "Bukak Berkas", bukak_berkas_aksi)
+gui.atur_kelas("tombol_bukak_berkas", "garis")
+
+# Isi utama: daftar putar ing kiwa, lirik ing tengen.
+gui.baris("oyod", "isi_utama")
+gui.atur_ngembang_arah("isi_utama", bener, bener)
+gui.atur_pinggir("isi_utama", 10)
+gui.atur_jarak("isi_utama", 10)
+
+gui.kolom("isi_utama", "panel_daftar")
+gui.atur_kelas("panel_daftar", "panel")
+gui.atur_ngembang_arah("panel_daftar", bener, bener)
+gui.atur_pinggir("panel_daftar", 12)
+gui.atur_jarak("panel_daftar", 8)
+gui.tandha("panel_daftar", "judhul_daftar", "Daftar Putar")
+gui.atur_kelas("judhul_daftar", "panel-judul")
+gui.gulung("panel_daftar", "gulung_daftar")
+gui.atur_ukuran("gulung_daftar", 380, 200)
+gui.atur_ngembang_arah("gulung_daftar", bener, bener)
+gui.tabel("gulung_daftar", "tabel_daftar", ["No", "Judhul", "Artis", "Lirik"])
+gui.atur_ukuran("tabel_daftar", 380, 200)
+gui.nalika_owah("tabel_daftar", pilih_daftar_owah)
+
+gui.kolom("isi_utama", "panel_lirik")
+gui.atur_kelas("panel_lirik", "panel")
+gui.atur_ngembang_arah("panel_lirik", bener, bener)
+gui.atur_pinggir("panel_lirik", 12)
+gui.atur_jarak("panel_lirik", 8)
+gui.tandha("panel_lirik", "judhul_lagu", "Durung ana lagu kapilih")
+gui.atur_kelas("judhul_lagu", "judhul-lagu")
+gui.cendhakake_tandha("judhul_lagu")
+gui.tandha("panel_lirik", "artis_lagu", "")
+gui.atur_kelas("artis_lagu", "artis-lagu")
+gui.cendhakake_tandha("artis_lagu")
+gui.tandha("panel_lirik", "baris_aktif", "—")
+gui.atur_kelas("baris_aktif", "baris-aktif")
+gui.cendhakake_tandha("baris_aktif")
+gui.gulung("panel_lirik", "gulung_lirik")
+gui.atur_ukuran("gulung_lirik", 380, 200)
+gui.atur_ngembang_arah("gulung_lirik", bener, bener)
+gui.papan_kode("gulung_lirik", "papan_lirik", "")
+gui.atur_nomer_baris("papan_lirik", salah)
+gui.baris("panel_lirik", "baris_lirik_tombol")
+gui.atur_jarak("baris_lirik_tombol", 8)
+gui.tombol("baris_lirik_tombol", "tombol_gawe_lirik", "Gawe Lirik", gawe_lirik_aksi)
+gui.atur_kelas("tombol_gawe_lirik", "kunyit")
+gui.atur_ngembang_arah("tombol_gawe_lirik", bener, salah)
+gui.pilihan("baris_lirik_tombol", "pilihan_basa", ["Otomatis", "Indonesia", "Jawa", "Inggris"])
+gui.tombol("baris_lirik_tombol", "tombol_simpen_lirik", "Simpen Lirik", simpen_lirik_aksi)
+gui.atur_kelas("tombol_simpen_lirik", "utama")
+gui.atur_ngembang_arah("tombol_simpen_lirik", bener, salah)
+gui.centhang("panel_lirik", "centhang_tututi", "Tututi baris lirik sing dinyanyekake", bener)
+
+# Kontrol putar ing ngisor.
+gui.kolom("oyod", "panel_kontrol")
+gui.atur_kelas("panel_kontrol", "panel")
+gui.atur_pinggir("panel_kontrol", 12)
+gui.atur_jarak("panel_kontrol", 8)
+gui.baris("panel_kontrol", "baris_posisi")
+gui.atur_jarak("baris_posisi", 8)
+gui.tandha("baris_posisi", "tandha_posisi", "0:00")
+gui.slider("baris_posisi", "slider_posisi", 0, 1000, 0)
+gui.atur_ngembang_arah("slider_posisi", bener, salah)
+gui.nalika_owah("slider_posisi", slider_posisi_owah)
+gui.tandha("baris_posisi", "tandha_durasi", "--:--")
+gui.baris("panel_kontrol", "baris_tombol")
+gui.atur_jarak("baris_tombol", 8)
+gui.tombol("baris_tombol", "tombol_sadurunge", "⏮ Sadurunge", sadurunge_aksi)
+gui.atur_kelas("tombol_sadurunge", "garis")
+gui.tombol("baris_tombol", "tombol_putar", "Putar", putar_jeda_aksi)
+gui.atur_kelas("tombol_putar", "utama")
+gui.atur_ngembang_arah("tombol_putar", bener, salah)
+gui.tombol("baris_tombol", "tombol_mandheg", "Mandheg", mandheg_aksi)
+gui.atur_kelas("tombol_mandheg", "garis")
+gui.tombol("baris_tombol", "tombol_sabanjure", "Sabanjure ⏭", sabanjure_aksi)
+gui.atur_kelas("tombol_sabanjure", "garis")
+gui.tandha("baris_tombol", "tandha_volume_judhul", "Volume")
+gui.slider("baris_tombol", "slider_volume", 0, 100, 80)
+gui.atur_ukuran("slider_volume", 140, -1)
+gui.nalika_owah("slider_volume", slider_volume_owah)
+gui.tandha("baris_tombol", "tandha_volume", "80")
+
+gui.baris("oyod", "statusbar")
+gui.atur_kelas("statusbar", "statusbar")
+gui.atur_pinggir("statusbar", 10)
+gui.tandha("statusbar", "status", "")
+gui.atur_kelas("status", "status")
+gui.cendhakake_tandha("status")
+gui.atur_ngembang_arah("status", bener, salah)
+
+status(pesen_awal)
+yen dalan_awal != "":
+    yen sistem.jinising_dalan(dalan_awal) == "wadhah":
+        muat_folder(dalan_awal, "")
+        yen kapilih >= 0:
+            tampil_lagu(kapilih)
+            muat_lirik(kapilih)
+    liyane:
+        yen berkas_ana(dalan_awal):
+            muat_folder(logika.folder_saka(dalan_awal), dalan_awal)
+            yen kapilih >= 0:
+                tampil_lagu(kapilih)
+                muat_lirik(kapilih)
+        liyane:
+            status("Dalan ora ketemu: " + dalan_awal)
+
+gui.saben("detak", 250, detak_aksi)
+
+yen ora gui.mlaku():
+    mandhegake_proses()
+    nulis_galat("Galat: jendela pemutar ora bisa dibukak (layar/desktop ora ana?)")
+    metu(1)
+mandhegake_proses()
