@@ -1,0 +1,109 @@
+# Uji otomatis WebKit: HTTP lokal, JS kaca + JS saka Jowo, riwayat,
+# momot maneh, momot_html, file://, galat. Tahap disimpen ing berkas
+# amarga callback fn() ora nampa argumen. Mlaku ing Xvfb liwat
+# uji/webkit_e2e.py. Nilai tulisan runtime (rampung/galat) tetep.
+nganggo webkit
+
+upomo dasar() -> tulisan:
+    mbalekake sakubeng("WEBKIT_UJI_URL")
+
+upomo tahap() -> tulisan:
+    mbalekake waca_berkas(sakubeng("WEBKIT_UJI_TAHAP"))
+
+upomo atur_tahap(t: tulisan):
+    nulis_berkas(sakubeng("WEBKIT_UJI_TAHAP"), t)
+
+upomo menyang_loro():
+    webkit.bukak("utama", dasar() + "/loro")
+
+upomo bali_siji():
+    webkit.bali("utama")
+
+upomo maju_loro():
+    webkit.maju("utama")
+
+upomo momot_maneh_loro():
+    webkit.momot_maneh("utama")
+
+upomo kaca_html():
+    webkit.momot_html("utama", "<!doctype html><title>Kaca HTML</title><p id='x'>durung</p><script>document.getElementById('x').textContent='HTML-JS-'+(6*7)</script>")
+
+upomo kaca_berkas():
+    webkit.bukak("utama", sakubeng("WEBKIT_UJI_BERKAS"))
+
+upomo kaca_gagal():
+    webkit.bukak("utama", sakubeng("WEBKIT_UJI_GAGAL"))
+
+upomo owah_kahanan():
+    iki t = tahap()
+    iki kahanan = webkit.kahanan("utama")
+    yen t == "0" lan kahanan == "rampung":
+        atur_tahap("1")
+        webkit.lakokake_js("utama", "document.getElementById('y').textContent='SAKA-JOWO'; document.getElementById('x').textContent+'|'+document.getElementById('y').textContent+'|'+document.title")
+        mbalekake
+    yen t == "1" lan webkit.asil_js("utama") != "":
+        atur_tahap("2")
+        nulis "JS:", webkit.asil_js("utama")
+        nulis "ALAMAT:", webkit.alamat("utama")
+        nulis "JUDHUL:", webkit.judhul_kaca("utama")
+        nulis "NOMER-HTTP:", webkit.nomer_http("utama")
+        nulis "KATON:", webkit.katon("utama")
+        nulis "MANDHEG:", webkit.mandheg("utama")
+        menyang_loro()
+        mbalekake
+    yen t == "2" lan kahanan == "rampung":
+        atur_tahap("3")
+        nulis "LORO:", webkit.alamat("utama"), webkit.bisa_bali("utama")
+        bali_siji()
+        mbalekake
+    yen t == "3" lan kahanan == "rampung":
+        atur_tahap("4")
+        nulis "BALI:", webkit.alamat("utama"), webkit.bisa_maju("utama")
+        maju_loro()
+        mbalekake
+    yen t == "4" lan kahanan == "rampung":
+        atur_tahap("5")
+        nulis "MAJU:", webkit.alamat("utama")
+        momot_maneh_loro()
+        mbalekake
+    yen t == "5" lan kahanan == "rampung":
+        atur_tahap("6")
+        nulis "MOMOT-MANEH:", webkit.alamat("utama"), webkit.nomer_http("utama")
+        kaca_html()
+        mbalekake
+    yen t == "6" lan kahanan == "rampung":
+        atur_tahap("7")
+        webkit.lakokake_js("utama", "document.getElementById('x').textContent+'|'+document.title")
+        mbalekake
+    yen t == "7" lan webkit.asil_js("utama") != "":
+        atur_tahap("8")
+        nulis "HTML:", webkit.asil_js("utama")
+        kaca_berkas()
+        mbalekake
+    yen t == "8" lan kahanan == "rampung":
+        atur_tahap("9")
+        nulis "BERKAS:", webkit.alamat("utama")
+        kaca_gagal()
+        mbalekake
+    yen t == "9" lan kahanan == "galat":
+        atur_tahap("10")
+        nulis "GAGAL:", webkit.galat("utama")
+        nulis "ALA:", webkit.bukak("utama", "javascript:alert(1)"), webkit.galat("utama")
+        nulis "RAMPUNG-KABEH"
+        webkit.tutup()
+
+upomo watchdog():
+    nulis "TIMEOUT tahap", tahap(), webkit.kahanan("utama"), webkit.alamat("utama"), webkit.galat("utama")
+    webkit.tutup()
+
+atur_tahap("0")
+nulis "NOMER-UNDHAKAN:", webkit.nomer_undhakan()
+nulis "GAYA-ALA:", webkit.gaya("ora-ana")
+webkit.gaya("peteng")
+webkit.jendela("utama", "Uji WebKit Jowo", 900, 620)
+webkit.nalika_owah("utama", owah_kahanan)
+iki alamat = dasar() + "/siji"
+webkit.bukak("utama", alamat)
+nulis "PINJAM:", alamat
+webkit.sawise(25000, watchdog)
+nulis "MLAKU:", webkit.mlaku()

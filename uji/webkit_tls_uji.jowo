@@ -1,0 +1,83 @@
+# Uji otomatis TLS WebKit: sertifikat self-signed lokal ditolak dhisik,
+# kaca galat Jowo tampil, banjur pengecualian eksplisit kanggo lokal iku
+# wae sing mbukak. Mlaku ing Xvfb liwat uji/webkit_tls_e2e.py.
+nganggo webkit
+
+upomo tahap() -> tulisan:
+    mbalekake waca_berkas(sakubeng("WEBKIT_TLS_TAHAP"))
+
+upomo atur_tahap(t: tulisan):
+    nulis_berkas(sakubeng("WEBKIT_TLS_TAHAP"), t)
+
+upomo priksa_kaca():
+    webkit.lakokake_js("utama", "document.title+'|'+document.body.textContent.includes('ora bisa dipercaya')")
+
+upomo valid_utawa_rampung():
+    yen sakubeng("WEBKIT_TLS_VALID") == "":
+        atur_tahap("9")
+        rampung()
+    liyane:
+        atur_tahap("4")
+        webkit.bukak("utama", sakubeng("WEBKIT_TLS_VALID"))
+
+upomo rampung():
+    nulis "RAMPUNG-KABEH"
+    webkit.tutup()
+
+upomo owah_kahanan():
+    iki t = tahap()
+    yen t == "0" lan webkit.katrangan_tls("utama") != "":
+        atur_tahap("1")
+        nulis "TLS-DITOLAK:", webkit.kahanan("utama"), webkit.katrangan_tls("utama")
+        nulis "GALAT-TLS:", webkit.galat("utama")
+        webkit.sawise(900, priksa_kaca)
+        mbalekake
+    yen t == "1" lan webkit.asil_js("utama") != "":
+        atur_tahap("2")
+        nulis "KACA-TLS:", webkit.asil_js("utama")
+        nulis "TERUS-LOKAL:", webkit.terusake_sertifikat_lokal("utama")
+        mbalekake
+    yen t == "2" lan webkit.kahanan("utama") == "rampung":
+        atur_tahap("3")
+        nulis "LOKAL-RAMPUNG:", webkit.alamat("utama"), webkit.nomer_http("utama"), webkit.katrangan_tls("utama")
+        webkit.lakokake_js("utama", "document.title+'|'+document.body.textContent.trim()")
+        mbalekake
+    yen t == "3" lan webkit.asil_js("utama") != "":
+        nulis "ISI-LOKAL:", webkit.asil_js("utama")
+        yen sakubeng("WEBKIT_TLS_UMUM") != "":
+            atur_tahap("5")
+            webkit.bukak("utama", sakubeng("WEBKIT_TLS_UMUM"))
+        liyane:
+            valid_utawa_rampung()
+        mbalekake
+    yen t == "5" lan webkit.katrangan_tls("utama") != "":
+        nulis "UMUM-DITOLAK:", webkit.katrangan_tls("utama")
+        nulis "TERUS-UMUM:", webkit.terusake_sertifikat_lokal("utama")
+        valid_utawa_rampung()
+        mbalekake
+    yen t == "5" lan webkit.kahanan("utama") == "rampung":
+        atur_tahap("9")
+        nulis "UMUM-LOLOS:", webkit.alamat("utama")
+        rampung()
+        mbalekake
+    yen t == "4" lan webkit.kahanan("utama") == "rampung":
+        atur_tahap("9")
+        nulis "VALID-RAMPUNG:", webkit.alamat("utama"), webkit.nomer_http("utama"), webkit.judhul_kaca("utama")
+        rampung()
+        mbalekake
+    yen t == "4" lan webkit.kahanan("utama") == "galat":
+        atur_tahap("9")
+        nulis "VALID-GALAT:", webkit.galat("utama"), webkit.katrangan_tls("utama")
+        rampung()
+
+upomo watchdog():
+    nulis "TIMEOUT tahap", tahap(), webkit.kahanan("utama"), webkit.alamat("utama"), webkit.galat("utama"), webkit.katrangan_tls("utama")
+    webkit.tutup()
+
+atur_tahap("0")
+webkit.gaya("peteng")
+webkit.jendela("utama", "Uji TLS Jowo", 900, 620)
+webkit.nalika_owah("utama", owah_kahanan)
+webkit.bukak("utama", sakubeng("WEBKIT_TLS_URL"))
+webkit.sawise(30000, watchdog)
+nulis "MLAKU:", webkit.mlaku()

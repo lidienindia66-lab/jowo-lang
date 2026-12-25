@@ -1,0 +1,58 @@
+# Uji unduhan WebKit: navigasi biner, tabrakan nama, lampiran kanthi
+# jeneng mbebayani, galat jaringan, lan unduhan otomatis sing diblokir.
+# Nilai tulisan runtime (rampung/galat) lan JOWO_FOLDER_UNDUHAN tetep.
+nganggo webkit
+
+upomo dasar() -> tulisan:
+    mbalekake sakubeng("WEBKIT_UJI_URL")
+
+upomo tahap() -> tulisan:
+    mbalekake waca_berkas(sakubeng("WEBKIT_UJI_TAHAP"))
+
+upomo atur_tahap(t: tulisan):
+    nulis_berkas(sakubeng("WEBKIT_UJI_TAHAP"), t)
+
+upomo owah_kahanan():
+    iki t = tahap()
+    yen t == "0" lan webkit.kahanan("utama") == "rampung":
+        atur_tahap("1")
+        webkit.bukak("utama", dasar() + "/berkas.bin")
+        mbalekake
+    yen t == "1" lan webkit.cacah_unduhan("utama") == 1 lan webkit.kahanan_unduhan("utama") == "rampung":
+        atur_tahap("2")
+        nulis "UNDUH1:", webkit.berkas_unduhan("utama"), webkit.majune_unduhan("utama")
+        webkit.bukak("utama", dasar() + "/berkas.bin")
+        mbalekake
+    yen t == "2" lan webkit.cacah_unduhan("utama") == 2 lan webkit.kahanan_unduhan("utama") == "rampung":
+        atur_tahap("3")
+        nulis "UNDUH2:", webkit.berkas_unduhan("utama")
+        webkit.bukak("utama", dasar() + "/lampiran")
+        mbalekake
+    yen t == "3" lan webkit.cacah_unduhan("utama") == 3 lan webkit.kahanan_unduhan("utama") == "rampung":
+        atur_tahap("4")
+        nulis "UNDUH3:", webkit.berkas_unduhan("utama")
+        nulis "API:", webkit.unduh("utama", sakubeng("WEBKIT_UJI_GAGAL") + "/ora-ana.bin")
+        mbalekake
+    yen t == "4" lan webkit.cacah_unduhan("utama") == 4 lan webkit.kahanan_unduhan("utama") == "galat":
+        atur_tahap("5")
+        nulis "UNDUH-GALAT:", webkit.galat_unduhan("utama")
+        webkit.bukak("utama", dasar() + "/otomatis")
+        mbalekake
+    yen t == "5" lan webkit.kahanan("utama") == "galat":
+        atur_tahap("6")
+        nulis "OTOMATIS:", webkit.galat("utama")
+        nulis "WADHAH:", webkit.wadhah_unduhan()
+        nulis "RAMPUNG-KABEH"
+        webkit.tutup()
+
+upomo watchdog():
+    nulis "TIMEOUT tahap", tahap(), webkit.kahanan("utama"), webkit.kahanan_unduhan("utama"), webkit.galat("utama"), webkit.galat_unduhan("utama")
+    webkit.tutup()
+
+atur_tahap("0")
+webkit.gaya("peteng")
+webkit.jendela("utama", "Uji Unduhan Jowo", 900, 620)
+webkit.nalika_owah("utama", owah_kahanan)
+webkit.bukak("utama", dasar() + "/siji")
+webkit.sawise(30000, watchdog)
+webkit.mlaku()
