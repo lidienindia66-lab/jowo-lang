@@ -170,33 +170,7 @@ hasil uji di HP Android sungguhan.
 Angka v0.45.0 di bawah tetap berlaku sebagai riwayat
 pengukuran versi sebelumnya.
 
-- **Kompile inkremental:** regresi 64/64; contoh Laras
-  bangun 12,4 detik dingin menjadi 6,8 detik hangat, Ruang
-  Jowo 17,3 menjadi 10,0 detik, hasil byte-sama kompile
-  bersih dan cache rusak pulih sendiri.
-- **LSP/autocomplete:** uji protokol JSON-RPC nyata 45/45
-  (diagnostik Hansip posisi benar, completion 57 kata,
-  hover, definisi, masukan rusak tidak membuat server
-  ambruk) dan autocomplete IDE Raster terbukti di Xvfb.
-- **Registry:** uji CLI nyata 50/50 (direktori lokal, HTTP
-  statis lokal, konflik, traversal/symlink/hash rusak
-  ditolak, luring dari cache).
-- **Fuzzing:** 16.618 kasus mutasi deterministik dua seed
-  tanpa segfault/hang terkonfirmasi; temuan template
-  bersarang dalam dan bita NUL diperbaiki, regresinya
-  35/35 dan jalan ulang permukaannya bersih.
-- **Patch v0.44.1 tetap:** regresi struktur ELF wadah
-  memeriksa tidak ada lagi BSS `filesz=0`; halo aarch64
-  jalan di qemu. Bukti patch di HP menunggu uji pengguna.
 
-Angka memori/ukuran v0.44.0 di bawah tetap berlaku sebagai
-riwayat pengukuran.
-
-- **Memori dan ukuran:** sesudah 1.000 sambungan menunggu
-  lalu menganggur, PSS inti surut 44,3 menjadi 35,8 MiB dan
-  Laras 47,4 menjadi 29,6 MiB. Kompiler aarch64 menyusut
-  dari 23.220.488 menjadi 17.010.688 byte. Regresi
-  `ram_ukuran_044` lulus 4/4.
 - **IDE/aset tertanam:** regresi `ide_stabil_043` lulus 27/27, termasuk editor dipindah sendiri membuka Raster dan font/lisensi/ikon tertanam byte persis. Folder `pustaka/` tetap di samping binari `jowo` untuk kompile.
 - **Pesan galat/API:** regresi `galat_api_043` 21/21; alias lama diarahkan peling J011.
 - **Login/seed:** regresi `login_seed_043` 30/30 untuk contoh Laras dan Ruang Jowo.
@@ -226,11 +200,7 @@ riwayat pengukuran.
   OK, async inti 14/14, Hansip 69/69, keamanan Hansip/FFI
   63/63 ditambah gerbang 100/100 dan semantik 35/35, dan
   Laras async 44/44.
-- **Yang belum terbukti:** membuka v0.45.2 dari menu
-  aplikasi di HP Android (Ubuntu/Debian ARM64) sungguhan.
-  Editor v0.45.1 sudah dilaporkan terbuka normal dari
-  terminal HP, tetapi menu aplikasinya belum; batas
-  buktinya dicatat di
+  
   [CATATAN-JOWO-0.45.2.md](CATATAN-JOWO-0.45.2.md).
 
 ## Memasang
