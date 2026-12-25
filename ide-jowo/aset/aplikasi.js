@@ -43,7 +43,7 @@ const JINISING = new Set([
 ]);
 
 const kahanan = {
-  versi: "0.45.2",
+  versi: "0.46.1",
   modeAktif: "",
   alasanMode: "",
   tema: "hitam-perak",

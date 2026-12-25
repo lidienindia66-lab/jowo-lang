@@ -795,7 +795,10 @@ def uji_contoh(wadah):
              f"127.0.0.1:{port}", 422),
             ("cross-site", "https://ala.example",
              f"127.0.0.1:{port}", 403),
-            ("Origin null", "null", f"127.0.0.1:{port}", 403),
+            # v0.41: Origin null + Host loopback + token CSRF sah
+            # diterima (browser HP), jadi lanjut ke validasi 422;
+            # cross-site/Host publik/token salah tetap 403.
+            ("Origin null loopback", "null", f"127.0.0.1:{port}", 422),
             ("Origin file", "file://", f"127.0.0.1:{port}", 403),
             ("port beda", f"http://localhost:{port + 1}",
              f"127.0.0.1:{port}", 403),

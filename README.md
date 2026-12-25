@@ -47,14 +47,47 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir yang sudah final adalah **Jowo v0.46.0**
-(25 Desember 2026). Catatan rilisnya:
-[CATATAN-JOWO-0.45.2.md](CATATAN-JOWO-0.45.2.md).
-Rilis ini menyediakan paket aarch64, source, dan RPM
-Fedora aarch64;
-paket platform lain menyusul lagi kalau versinya sudah
-matang.
+Rilis terakhir yang sudah final adalah **Jowo v0.46.1**
+(25 Desember 2026). Rilis ini menyediakan paket Linux
+aarch64 dan amd64, paket Windows x86_64, RPM Fedora
+aarch64 dan x86_64 yang ditandatangani kunci GPG proyek,
+dan source. Isi bahasanya sama dengan v0.46.0; v0.46.1
+adalah rilis paket ulang supaya tanda tangan RPM dan
+berkas rilisnya rapi.
 
+Yang baru di v0.46.0 (tetap ada di v0.46.1): modul `gpu` untuk menggambar 3D
+dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
+sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
+contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
+penjelasan ramah pemulanya di
+[dokumentasi/32-gpu-vulkan.md](dokumentasi/32-gpu-vulkan.md).
+Modul ini butuh driver Vulkan di mesin yang menjalankannya;
+kalau drivernya tidak ada, program berhenti dengan pesan
+galat bahasa Jawa yang jelas, bukan hilang diam-diam.
+Di lingkungan Linux di HP, driver Vulkan bisa saja tidak
+tersedia, jadi bagian ini belum terbukti di HP.
+
+Yang diperbaiki di v0.45.2: membuka IDE dari menu
+aplikasi. Di HP editor terbuka normal dari terminal,
+tetapi ikon menu tetap tidak membuka apa-apa, karena
+lingkungan menu jauh lebih miskin daripada terminal dan
+galatnya tidak punya tempat tampil. Sekarang ikon menu
+menjalankan peluncur `jowo-editor-luncur` yang melengkapi
+lingkungan menu seperlunya (layar, `HOME`, `PATH`, folder
+kerja) tanpa menimpa nilai sesi yang benar, mencatat
+setiap peluncuran ke `~/.cache/jowo/launcher.log`, dan
+menampilkan dialog galat bahasa Indonesia bila editor
+gagal dibuka. Skrip pasang menulis launcher itu ke semua
+lokasi menu yang bisa ditulis, termasuk menu sistem dan
+rumah pengguna lain bila folder rumah sesi grafis berbeda
+dari terminal.
+
+Yang diperbaiki di v0.45.1: membuka folder proyek di
+editor jadi lancar — dialog Buka Folder satu tingkat
+demi satu tingkat dengan lima folder terakhir, pohon
+berkas yang dimuat seperlunya, Ctrl+P yang bisa disaring
+sambil mengetik, dan autocomplete otomatis yang hemat di
+berkas besar (Ctrl+Space tetap bisa memintanya).
 
 Yang baru di v0.45.0: kompile inkremental dengan cache
 binari dan cache frontend per modul yang aman dari cache
@@ -145,11 +178,19 @@ Hal-hal penting tentang keadaan Jowo saat ini:
   [dokumentasi/19-keamanan.md](dokumentasi/19-keamanan.md) dan
   [PRODUKSI.md](PRODUKSI.md).
 
-## Hasil uji v0.45.2
+## Hasil uji v0.46.1
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
 x86_64, qemu aarch64, Xvfb), 25 Desember 2026. Ini bukan
 hasil uji di HP Android sungguhan.
+
+- **GPU Vulkan:** regresi modul `gpu` lulus 4/4. Di VM
+  dengan driver Vulkan perangkat lunak, kubus berputar
+  tampil di jendela Xvfb dan lapisan validasi Vulkan
+  bersih. Tanpa driver, contoh berhenti dengan galat
+  jelas. Pemeriksaan contoh GPU jalan di amd64 dan
+  aarch64 (qemu). GPU HP dan PC Windows sungguhan belum
+  terbukti.
 
 - **Buka folder IDE:** regresi perilaku dialog folder,
   folder terakhir, pohon berkas, Ctrl+P, dan autocomplete
@@ -163,14 +204,38 @@ hasil uji di HP Android sungguhan.
   grafis yang berbeda, launcher hanya di menu sistem,
   hanya di menu pengguna, jalur ber-spasi, dan editor yang
   gagal dibuka; kegagalan wajib menulis log dan dialog
-  galat bahasa Indonesia, bukan hilang diam-diam. Angka
-  persisnya ada di
-  [CATATAN-JOWO-0.45.2.md](CATATAN-JOWO-0.45.2.md).
+  galat bahasa Indonesia, bukan hilang diam-diam.
 
 Angka v0.45.0 di bawah tetap berlaku sebagai riwayat
 pengukuran versi sebelumnya.
 
+- **Kompile inkremental:** regresi 64/64; contoh Laras
+  bangun 12,4 detik dingin menjadi 6,8 detik hangat, Ruang
+  Jowo 17,3 menjadi 10,0 detik, hasil byte-sama kompile
+  bersih dan cache rusak pulih sendiri.
+- **LSP/autocomplete:** uji protokol JSON-RPC nyata 45/45
+  (diagnostik Hansip posisi benar, completion 57 kata,
+  hover, definisi, masukan rusak tidak membuat server
+  ambruk) dan autocomplete IDE Raster terbukti di Xvfb.
+- **Registry:** uji CLI nyata 50/50 (direktori lokal, HTTP
+  statis lokal, konflik, traversal/symlink/hash rusak
+  ditolak, luring dari cache).
+- **Fuzzing:** 16.618 kasus mutasi deterministik dua seed
+  tanpa segfault/hang terkonfirmasi; temuan template
+  bersarang dalam dan bita NUL diperbaiki, regresinya
+  35/35 dan jalan ulang permukaannya bersih.
+- **Patch v0.44.1 tetap:** regresi struktur ELF wadah
+  memeriksa tidak ada lagi BSS `filesz=0`; halo aarch64
+  jalan di qemu. Bukti patch di HP menunggu uji pengguna.
 
+Angka memori/ukuran v0.44.0 di bawah tetap berlaku sebagai
+riwayat pengukuran.
+
+- **Memori dan ukuran:** sesudah 1.000 sambungan menunggu
+  lalu menganggur, PSS inti surut 44,3 menjadi 35,8 MiB dan
+  Laras 47,4 menjadi 29,6 MiB. Kompiler aarch64 menyusut
+  dari 23.220.488 menjadi 17.010.688 byte. Regresi
+  `ram_ukuran_044` lulus 4/4.
 - **IDE/aset tertanam:** regresi `ide_stabil_043` lulus 27/27, termasuk editor dipindah sendiri membuka Raster dan font/lisensi/ikon tertanam byte persis. Folder `pustaka/` tetap di samping binari `jowo` untuk kompile.
 - **Pesan galat/API:** regresi `galat_api_043` 21/21; alias lama diarahkan peling J011.
 - **Login/seed:** regresi `login_seed_043` 30/30 untuk contoh Laras dan Ruang Jowo.
@@ -200,26 +265,32 @@ pengukuran versi sebelumnya.
   OK, async inti 14/14, Hansip 69/69, keamanan Hansip/FFI
   63/63 ditambah gerbang 100/100 dan semantik 35/35, dan
   Laras async 44/44.
-  
-  [CATATAN-JOWO-0.45.2.md](CATATAN-JOWO-0.45.2.md).
+- **Yang belum terbukti:** membuka v0.45.2 dari menu
+  aplikasi di HP Android (Ubuntu/Debian ARM64) sungguhan.
+  Editor v0.45.1 sudah dilaporkan terbuka normal dari
+  terminal HP, tetapi menu aplikasinya belum; batas
+  buktinya dicatat apa adanya di sini.
 
 ## Memasang
 
-Paket rilis v0.45.2 aarch64, source, dan RPM Fedora
-aarch64, bentuknya:
+Paket rilis v0.46.1 bentuknya:
 
 | Berkas | Untuk apa |
 |---|---|
-| `jowo-0.45.2-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
-| `jowo-0.45.2-1.aarch64.rpm` | Fedora ARM64 |
-| `pasang-jowo-rpm-0.45.2.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
-| `pasang-jowo-0.45.2.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
-| `uji-jowo-0.45.2.sh` | Menguji hasil pemasangan |
-| `bootstrap-jowo-0.45.2.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.45.2-source.tar.gz` di folder yang sama) |
-| `jowo-0.45.2-source.tar.gz` | Source lengkap |
-| `ide-jowo-source-v0.45.2.tar.gz` | Source editor saja, siap dikompile sendiri |
-| `contoh-jowo-v0.45.2.tar.gz` | Contoh-contoh saja |
-| `jowo-0.45.2-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
+| `jowo-0.46.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
+| `jowo-0.46.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
+| `jowo-windows-amd64-v0.46.1.tar.gz` | Windows x86_64 |
+| `jowo-0.46.1-1.aarch64.rpm` | Fedora ARM64 |
+| `jowo-0.46.1-1.x86_64.rpm` | Fedora x86_64 |
+| `pasang-jowo-rpm-0.46.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
+| `kunci-publik-jowo.asc` | Kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
+| `pasang-jowo-0.46.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
+| `uji-jowo-0.46.1.sh` | Menguji hasil pemasangan |
+| `bootstrap-jowo-0.46.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.46.1-source.tar.gz` di folder yang sama) |
+| `jowo-0.46.1-source.tar.gz` | Source lengkap |
+| `ide-jowo-source-v0.46.1.tar.gz` | Source editor saja, siap dikompile sendiri |
+| `contoh-jowo-v0.46.1.tar.gz` | Contoh-contoh saja |
+| `jowo-0.46.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
 
 Satu aturan penting: **binari `jowo` dan folder `pustaka/`
 wajib satu versi dan tetap bersama.** Jangan mencampur binari
@@ -230,11 +301,11 @@ skrip pemasang versi lama untuk versi baru.
 
 Cara ini untuk HP Android yang menjalankan Ubuntu/Debian ARM64,
 termasuk yang `sudo`-nya bukan root sungguhan. Letakkan
-`jowo-0.45.2-aarch64.deb` dan `pasang-jowo-0.45.2.sh` di satu
+`jowo-0.46.1-aarch64.deb` dan `pasang-jowo-0.46.1.sh` di satu
 folder, lalu:
 
 ```bash
-bash pasang-jowo-0.45.2.sh && bash uji-jowo-0.45.2.sh
+bash pasang-jowo-0.46.1.sh && bash uji-jowo-0.46.1.sh
 ```
 
 Skrip mencari .deb-nya sendiri, memasang ke `~/.local/jowo`
@@ -250,18 +321,18 @@ Sesudah itu periksa:
 jowo --version
 ```
 
-Hasil yang diharapkan: `jowo 0.45.2 — basa pamrograman Jowo`.
+Hasil yang diharapkan: `jowo 0.46.1 — basa pamrograman Jowo`.
 Kalau muncul `jowo: command not found`, folder `~/.local/bin`
 belum masuk `PATH`; tutup dan buka lagi terminalnya, atau
 jalankan sekali `export PATH="$HOME/.local/bin:$PATH"`.
 
 ### Platform lain
 
-Di Fedora ARM64, letakkan `jowo-0.45.2-1.aarch64.rpm` dan
-`pasang-jowo-rpm-0.45.2.sh` di satu folder, lalu:
+Di Fedora ARM64, letakkan `jowo-0.46.1-1.aarch64.rpm` dan
+`pasang-jowo-rpm-0.46.1.sh` di satu folder, lalu:
 
 ```bash
-bash pasang-jowo-rpm-0.45.2.sh
+bash pasang-jowo-rpm-0.46.1.sh
 ```
 
 Skrip itu memeriksa sidik jari paketnya lalu memasangnya
@@ -278,11 +349,13 @@ tanda tangan paketnya:
 sudo rpm --import kunci-publik-jowo.asc
 ```
 
-Rilis v0.45.2 tidak menyediakan paket platform lain selain
-aarch64, source, dan RPM Fedora aarch64 di atas. Kompilernya sendiri
-tetap bisa membuat binari untuk target lain dari HP;
-paket siap pakai platform lain menyusul lagi kalau
-versinya sudah matang.
+Di Linux x86_64 (Ubuntu/Debian), pasang paket amd64-nya
+dengan `sudo apt install ./jowo-0.46.1-amd64.deb`. Di
+Fedora x86_64, pasang `jowo-0.46.1-1.x86_64.rpm` dengan
+`sudo dnf install ./jowo-0.46.1-1.x86_64.rpm`. Paket
+Windows x86_64 cukup diekstrak lalu `jowo.exe` dan
+`jowo-editor.exe` dijalankan dari folder hasil ekstraksi;
+folder `pustaka/` wajib tetap di samping binarinya.
 
 ## Program pertama
 
@@ -487,10 +560,9 @@ renderer raster, dan kata kunci satu per satu). Dokumen teknis di akar repo:
 | [dokumentasi/referensi-perintah.md](dokumentasi/referensi-perintah.md) | Semua perintah dan flag CLI |
 | [dokumentasi/referensi-modul.md](dokumentasi/referensi-modul.md) | API penting tiap modul |
 
-Catatan tiap rilis ada di berkas `CATATAN-JOWO-<versi>.md` dan
-`CATATAN-WOJO-<versi>.md` di akar repo. Isinya riwayat versi
-itu, termasuk angka dan batas bukti pada masanya — baca sebagai
-sejarah, bukan petunjuk untuk versi sekarang.
+Riwayat dan batas bukti tiap rilis dicatat di README ini,
+dokumentasi, dan halaman rilis GitHub; berkas catatan rilis
+lama sudah dihapus dari repo.
 
 Bantuan bawaan kompiler selalu bisa ditanya dengan
 `jowo --help`. Teks bantuannya berbahasa Jawa; penjelasan bahasa
@@ -514,4 +586,4 @@ Indonesianya ada di referensi perintah di atas.
   pengguna; tidak ada registry internet publik bawaan.
 - Bukti uji rilis terakhir masih dari VM pengembangan. HP,
   PC Windows, dan internet publik sungguhan belum
-  terbukti untuk v0.45.2.
+  terbukti untuk v0.46.1.

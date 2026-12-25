@@ -1,6 +1,6 @@
 # 17 — Editor Jowo (IDE)
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.45.2, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.46.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama

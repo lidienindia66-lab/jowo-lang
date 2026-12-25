@@ -1,6 +1,6 @@
 # Belajar Jowo — indeks dokumentasi
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.45.2, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.46.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -15,7 +15,7 @@ pemrograman **Jowo** untuk pemula, ditulis dalam bahasa
 Indonesia. Sintaks, kata kunci, nama API, contoh kode, dan pesan
 galat Hansip tetap bahasa Jawa seperti aslinya.
 
-Versi yang didokumentasikan: **Jowo v0.45.2**, rilis terakhir
+Versi yang didokumentasikan: **Jowo v0.46.1**, rilis terakhir
 yang sudah final saat indeks ini dirapikan. Bab-babnya ditulis
 bertahap mengikuti rilisnya masing-masing, jadi bab lama
 menyebut versi masanya; keadaan sekarang diringkas di bagian

@@ -76,16 +76,16 @@ def uji_sumber():
            and 'id="dialog-cari"' in indeks
            and 'data-pencet="ctrl+n,ctrl+f,ctrl+w,ctrl+shift+s"' in indeks
            and 'id="sisih-judhul"' in indeks)
-    priksa("versi IDE 0.45.2 ing aset raster lan html",
-           "v0.45.2" in indeks
-           and "v0.45.2" in (OYOD / "ide-jowo/aset/index.html").read_text())
+    priksa("versi IDE 0.46.1 ing aset raster lan html",
+           "v0.46.1" in indeks
+           and "v0.46.1" in (OYOD / "ide-jowo/aset/index.html").read_text())
     gaya = (OYOD / "ide-jowo/aset-raster/gaya.css").read_text()
     priksa("gaya ana daftar folder/recent/cari",
            "#daftar-folder" in gaya and "#daftar-recent" in gaya
            and "#daftar-cari" in gaya)
     tandur = (OYOD / "ide-jowo/src/aset_tandur.jowo").read_text()
-    priksa("aset tertanam wis dianyari (dialog-folder, v0.45.2)",
-           "dialog-folder" in tandur and "v0.45.2" in tandur)
+    priksa("aset tertanam wis dianyari (dialog-folder, v0.46.1)",
+           "dialog-folder" in tandur and "v0.46.1" in tandur)
 
 
 def uji_recent_data(w):
@@ -121,7 +121,7 @@ def uji_recent_data(w):
     priksa("harness recent data mlaku", asil.returncode == 0,
            asil.stderr[-400:] + asil.stdout[-400:])
     metu = asil.stdout
-    priksa("versi data 0.45.2", "versi 0.45.2" in metu, metu)
+    priksa("versi data 0.46.1", "versi 0.46.1" in metu, metu)
     priksa("recent diwatesi lima, paling anyar ing ngarep",
            "cacah 5 kapisan /folder/f pungkasan /folder/b" in metu, metu)
     priksa("recent duplikat pindhah ngarep tanpa dobel",
