@@ -1,0 +1,122 @@
+# Absensi lan lembur — JSON umum bertipe, tanggal/wektu, lan Unicode
+# (Jawascript v0.19.0).
+#
+# Dhata absensi teka minangka JSON bersarang (objek ing dhaptar ing
+# objek, utuh gedhe 9007199254740993 sing ora kelangan presisi,
+# aksara Jawa lan emoji), wektu mlebu/metu ISO 8601 nganggo geser
+# +07:00 dietung dadi lembur, banjur laporane digawe maneh dadi JSON
+# anyar lan ditulis rapi. Galat kabeh asil<..., tulisan>: program iki
+# milih mandheg kanthi pesen sing cetha.
+#
+# Aksara ing unicode iku titik kode, dudu grapheme: sandhangan aksara
+# Jowo diitung aksara dhewe (delengen cathetan ing ngisor).
+#
+# Lakokake: jowo contoh/json_tanggal_unicode/utama.jowo
+nganggo data
+nganggo sistem
+
+upomo gagal(pesen: tulisan):
+    nulis_galat("Galat: " + pesen)
+    metu(1)
+
+upomo kudu_json(x: asil<json, tulisan>) -> json:
+    cocogake x:
+        Kasil(v): mbalekake v
+        Kliru(e):
+            gagal(e)
+            mbalekake data.json_nul()
+
+upomo kudu_tanggal(x: asil<tanggal, tulisan>) -> tanggal:
+    cocogake x:
+        Kasil(v): mbalekake v
+        Kliru(e):
+            gagal(e)
+            mbalekake sistem.wektu_saiki_utc()
+
+upomo kudu_tulisan(x: asil<tulisan, tulisan>) -> tulisan:
+    cocogake x:
+        Kasil(v): mbalekake v
+        Kliru(e):
+            gagal(e)
+            mbalekake ""
+
+upomo kudu_owah(x: asil<bolean, tulisan>):
+    cocogake x:
+        Kasil(v): mbalekake
+        Kliru(e): gagal(e)
+
+upomo kudu_tambah(x: asil<utuh, tulisan>):
+    cocogake x:
+        Kasil(n): mbalekake
+        Kliru(e): gagal(e)
+
+# Perangan objek sing kudu ana; galate nyebut kuncine.
+upomo perangan(v: &json, kunci: tulisan) -> json:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x): mbalekake x
+        OraAna:
+            gagal("kunci '" + kunci + "' ora ana")
+            mbalekake data.json_nul()
+
+upomo perangan_tulisan(v: &json, kunci: tulisan) -> tulisan:
+    iki isi = perangan(v, salinan(kunci))
+    cocogake data.json_isine_tulisan(isi):
+        Ana(x): mbalekake x
+        OraAna:
+            gagal("kunci '" + kunci + "' dudu tulisan")
+            mbalekake ""
+
+upomo perangan_utuh(v: &json, kunci: tulisan) -> utuh:
+    iki isi = perangan(v, salinan(kunci))
+    cocogake data.json_isine_utuh(isi):
+        Ana(x): mbalekake x
+        OraAna:
+            gagal("kunci '" + kunci + "' dudu utuh")
+            mbalekake 0
+
+iki dhata = kudu_json(data.json_urai("{\"toko\":\"Toko ꦧꦱꦗꦮ ☕\",\"karyawan\":[{\"id\":9007199254740993,\"jeneng\":\"Sari ꦱꦫꦶ\",\"mlebu\":\"2026-12-14T08:00:00+07:00\",\"metu\":\"2026-12-14T18:30:00+07:00\",\"upah_saben_jam\":20000},{\"id\":9007199254740994,\"jeneng\":\"Budi\",\"mlebu\":\"2026-12-14T08:00:00+07:00\",\"metu\":\"2026-12-14T16:00:00+07:00\",\"upah_saben_jam\":18000}]}"))
+
+iki toko = perangan_tulisan(dhata, "toko")
+iki karyawan = perangan(dhata, "karyawan")
+iki asil_dhaptar = data.json_dhaptar_kosong()
+iki gunggung_lembur = 0
+iki dina_kerja = sistem.wektu_saiki_utc()
+iki i = 0
+nalika i < data.json_cacah(karyawan):
+    iki wong = data.json_nul()
+    cocogake data.json_jupuk_indeks(karyawan, i):
+        Ana(x): wong = x
+        OraAna: gagal("karyawan kaping " + dadi_tulisan(i) + " ora ana")
+    iki mlebu = kudu_tanggal(sistem.wektu_urai(perangan_tulisan(wong, "mlebu")))
+    iki metu_wektu = kudu_tanggal(sistem.wektu_urai(perangan_tulisan(wong, "metu")))
+    dina_kerja = mlebu
+    # Kerja lumrah 8 jam; sisohe lembur, dibayar miturut upah saben jam.
+    iki suwene_menit = sistem.wektu_selisih_dhetik(metu_wektu, mlebu) / 60
+    iki lembur_menit = suwene_menit - 480
+    yen lembur_menit < 0:
+        lembur_menit = 0
+    iki bayaran = lembur_menit * perangan_utuh(wong, "upah_saben_jam") / 60
+    gunggung_lembur = gunggung_lembur + bayaran
+    iki baris = data.json_objek_kosong()
+    kudu_owah(data.json_atur(baris, "id", data.json_saka_utuh(perangan_utuh(wong, "id"))))
+    kudu_owah(data.json_atur(baris, "jeneng", data.json_saka_tulisan(perangan_tulisan(wong, "jeneng"))))
+    kudu_owah(data.json_atur(baris, "suwene_menit", data.json_saka_utuh(suwene_menit)))
+    kudu_owah(data.json_atur(baris, "lembur_menit", data.json_saka_utuh(lembur_menit)))
+    kudu_owah(data.json_atur(baris, "bayaran_lembur", data.json_saka_utuh(bayaran)))
+    kudu_tambah(data.json_tambah(asil_dhaptar, baris))
+    i = i + 1
+
+iki laporan = data.json_objek_kosong()
+kudu_owah(data.json_atur(laporan, "toko", data.json_saka_tulisan(toko)))
+kudu_owah(data.json_atur(laporan, "tanggal", data.json_saka_tulisan(kudu_tulisan(sistem.wektu_format(dina_kerja, "%Y-%m-%d")))))
+kudu_owah(data.json_atur(laporan, "dina", data.json_saka_tulisan(sistem.wektu_jeneng_dina(dina_kerja))))
+kudu_owah(data.json_atur(laporan, "karyawan", asil_dhaptar))
+kudu_owah(data.json_atur(laporan, "gunggung_lembur", data.json_saka_utuh(gunggung_lembur)))
+
+nulis kudu_tulisan(sistem.wektu_format(dina_kerja, "%A, %d-%m-%Y %H:%M %z"))
+nulis kudu_tulisan(data.json_dadi_tulisan_rapi(laporan, 2))
+# Titik kode, dudu bita lan dudu grapheme: "ꦱꦫꦶ" iku 3 aksara
+# (sa, ra, sandhangan wulu) sanajan katon rong syllable.
+nulis "aksara toko:", data.aksara_cacah_aksara(toko), "bita:", dawa(toko)
+nulis "aksara ꦱꦫꦶ:", data.aksara_cacah_aksara("ꦱꦫꦶ"), data.aksara_gedhe("sari"), data.aksara_potong(toko, 5, 9)
+nulis "saiki lokal:", sistem.wektu_dadi_iso(sistem.wektu_saiki())

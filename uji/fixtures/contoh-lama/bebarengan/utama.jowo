@@ -1,0 +1,189 @@
+# Bebarengan Jowo: async inti, saluran, kunci, dan atom.
+#
+# Bagian satu: empat gaweyan async menghitung 1..100 lewat saluran,
+# kunci (bareng, padanan Arc<Mutex>), dan atom. Bagian dua: tiga
+# gaweyan async tidur bersamaan di executor kooperatif satu ulir.
+# Bagian tiga: server TCP nonblocking lokal (127.0.0.1, port 0 =
+# port bebas dari sistem) yang tetap membiarkan gaweyan lain maju
+# saat menunggu klien; kliennya juga async (sambung_bebarengan).
+# Bagian empat: cekelan async meminjam, async dengan lifetime, dan
+# batas BisaBareng.
+#
+# Ulir sungguhan (ulir/wiwit_ulir/gabung_ulir/lakokake_ulir_lingkup)
+# dihapus berlabel migrasi async inti sejak v0.34.0; contoh ini
+# adalah bentuk migrasinya.
+#
+# Jalankan: jowo --backend=asli utama.jowo
+
+# --- 1. Gaweyan, saluran, kunci, atom -----------------------------
+
+wangun Paket:
+    kirim: pangirim<utuh>
+    gunggung: bareng<utuh>
+    rampung: atom_utuh
+    wiwitan: utuh
+
+bebarengan upomo ngetung(p: Paket) -> utuh:
+    kanggo i ing p.wiwitan nganti p.wiwitan + 24:
+        kirim_saluran(p.kirim, i)
+        owahi_bareng(p.gunggung, upomo (x: utuh) -> utuh: x + i)
+        ngenteni ngalah_sedhela()
+    tambah_atom(p.rampung, 1)
+    mbalekake p.wiwitan
+
+bebarengan upomo njotos() -> utuh:
+    ngenteni ngalah_sedhela()
+    mbalekake 1 / 0
+
+bebarengan upomo utama_ngetung() -> dhaptar<utuh>:
+    iki (pangirim_ku, panampa_ku) = gawe_saluran<utuh>()
+    iki gunggung = gawe_bareng(0)
+    iki rampung = gawe_atom(0)
+    iki kabeh: dhaptar<gaweyan<utuh>> = []
+    kanggo i ing 0 nganti 3:
+        tambah(kabeh, wiwit_gaweyan(ngetung(Paket { kirim: salinan(pangirim_ku), gunggung: salinan(gunggung), rampung: salinan(rampung), wiwitan: i * 25 + 1 })))
+    # Pengirim asli harus ditutup juga: saluran hanya habis bila
+    # semua pengirim (termasuk yang di sini) sudah tutup.
+    tutup_pangirim(pangirim_ku)
+    iki saka_saluran = 0
+    iki mlaku = bener
+    nalika mlaku:
+        cocogake ngenteni tampa_bebarengan(panampa_ku):
+            Ana(n): saka_saluran = saka_saluran + n
+            OraAna: mlaku = salah
+    kanggo i ing 0 nganti 3:
+        cocogake ngenteni kabeh[i]:
+            Kasil(n): nulis "gaweyan rampung saka", n
+            Kliru(e): nulis "gaweyan kliru:", e
+    mbalekake [saka_saluran, waca_bareng(gunggung), waca_atom(rampung)]
+
+iki asil_ngetung = lakokake_bebarengan(utama_ngetung())
+nulis "gunggung saluran:", asil_ngetung[0]
+nulis "gunggung kunci:", asil_ngetung[1]
+nulis "gaweyan rampung:", asil_ngetung[2]
+
+# Panik di gaweyan menjadi Kliru, bukan mematikan program.
+bebarengan upomo utama_panik() -> utuh:
+    iki g = wiwit_gaweyan(njotos())
+    cocogake ngenteni g:
+        Kasil(n): nulis "ora kudune", n
+        Kliru(e): nulis "panik kejupuk dadi Kliru"
+    mbalekake 0
+
+nulis lakokake_bebarengan(utama_panik())
+
+# --- 2. Async: tidur bersamaan ------------------------------------
+
+bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+    ngenteni turu_milidhetik(suwene)
+    mbalekake nilai
+
+bebarengan upomo telu_bebarengan() -> utuh:
+    # Tiga tidur 200 ms yang dimulai dulu semua: selesai kira-kira
+    # 200 ms, bukan 600 ms.
+    iki a = wiwit_gaweyan(turu_banjur(200, 1))
+    iki b = wiwit_gaweyan(turu_banjur(200, 2))
+    iki c = wiwit_gaweyan(turu_banjur(200, 3))
+    iki total = 0
+    cocogake ngenteni a:
+        Kasil(n): total = total + n
+        Kliru(e): nulis "gaweyan kliru:", e
+    cocogake ngenteni b:
+        Kasil(n): total = total + n
+        Kliru(e): nulis "gaweyan kliru:", e
+    cocogake ngenteni c:
+        Kasil(n): total = total + n
+        Kliru(e): nulis "gaweyan kliru:", e
+    cocogake ngenteni wates_wektu(turu_milidhetik(500), 30):
+        Ana(x): nulis "ora kudune"
+        OraAna: nulis "wates wektu liwat, diterusake"
+    mbalekake total
+
+nulis "telung gaweyan:", lakokake_bebarengan(telu_bebarengan())
+
+# --- 3. TCP nonblocking lokal -------------------------------------
+
+bebarengan upomo layani(pangrungu: pangrungu_bebarengan, rampung: bareng<utuh>) -> asil<tulisan, tulisan>:
+    iki anyar = ngenteni nampa_bebarengan(pangrungu)?
+    iki isi = ngenteni waca_bebarengan(anyar, 1024)?
+    iki cacah = ngenteni kirim_bebarengan(anyar, "bali:" + isi)?
+    tutup_bebarengan(anyar)
+    pasang_bareng(rampung, 1)
+    mbalekake Kasil(isi)
+
+bebarengan upomo etung_tik(rampung: bareng<utuh>, tik: bareng<utuh>):
+    nalika waca_bareng(rampung) == 0:
+        owahi_bareng(tik, upomo (x: utuh) -> utuh: x + 1)
+        ngenteni turu_milidhetik(10)
+
+bebarengan upomo klien_tcp(port: utuh) -> asil<tulisan, tulisan>:
+    ngenteni turu_milidhetik(200)
+    iki s = ngenteni sambung_bebarengan("127.0.0.1", port)?
+    iki cacah = ngenteni kirim_bebarengan(s, "sugeng")?
+    iki bali = ngenteni waca_bebarengan(s, 1024)?
+    tutup_bebarengan(s)
+    mbalekake Kasil(bali)
+
+bebarengan upomo server(pangrungu: pangrungu_bebarengan) -> asil<tulisan, tulisan>:
+    iki port = port_pangrungu(pangrungu)
+    iki klien = wiwit_gaweyan(klien_tcp(port))
+    iki rampung = gawe_bareng(0)
+    iki tik = gawe_bareng(0)
+    iki g = wiwit_gaweyan(etung_tik(salinan(rampung), salinan(tik)))
+    iki isi = ngenteni layani(pangrungu, rampung)?
+    cocogake ngenteni g:
+        Kasil(x): nulis "tik tetep maju nalika ngenteni klien:", waca_bareng(tik) >= 5
+        Kliru(e): nulis "gaweyan kliru:", e
+    cocogake ngenteni klien:
+        Kasil(asil_klien):
+            cocogake asil_klien:
+                Kasil(bali): nulis "klien nampa:", bali
+                Kliru(e): nulis "klien kliru:", e
+        Kliru(e): nulis "klien kliru:", e
+    mbalekake Kasil(isi)
+
+cocogake ngrungokake_bebarengan("127.0.0.1", 0):
+    Kliru(e): nulis "ora bisa ngrungokake:", e
+    Kasil(pangrungu):
+        cocogake lakokake_bebarengan(server(pangrungu)):
+            Kasil(isi): nulis "server nampa:", isi
+            Kliru(e): nulis "server kliru:", e
+
+# --- 4. Cekelan async meminjam, lifetime, BisaBareng --------------
+
+bebarengan upomo maca_lingkup<'a>(x: &'a utuh) -> utuh:
+    ngenteni turu_milidhetik(1)
+    mbalekake *x + 1
+
+bebarengan upomo utama_lingkup() -> utuh:
+    iki x_lingkup = 41
+    iki n = ngenteni maca_lingkup(&x_lingkup)
+    nulis "gaweyan lingkup maca:", n
+    iki etung_lingkup = gawe_bareng(0)
+    owahi_bareng(etung_lingkup, upomo (x: utuh) -> utuh: x + 7)
+    nulis "gaweyan lingkup ngowahi:", waca_bareng(etung_lingkup)
+    nulis "etung sawise lingkup:", waca_bareng(etung_lingkup)
+    mbalekake 0
+
+nulis lakokake_bebarengan(utama_lingkup())
+
+bebarengan upomo maca_dawa<'a>(x: &'a tulisan) -> utuh:
+    ngenteni turu_milidhetik(1)
+    mbalekake dawa(x)
+
+bebarengan upomo utama_async() -> utuh:
+    iki jeneng = "Arin Cantik"
+    iki n = ngenteni maca_dawa(&jeneng)
+    mbalekake n
+
+nulis "async lifetime dawa:", lakokake_bebarengan(utama_async())
+
+upomo katon_bareng<T: BisaBareng>(x: T) -> bolean:
+    mbalekake bener
+
+upomo katon_ref<'a, T: BisaBareng>(x: &'a T) -> bolean:
+    mbalekake bener
+
+nulis katon_bareng(1), katon_bareng("a"), katon_bareng(gawe_bareng(1))
+iki x_bareng = 5
+nulis katon_ref(&x_bareng)

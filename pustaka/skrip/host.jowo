@@ -1,0 +1,2373 @@
+# host.jowo — program utama host server mode scripting Jowo
+# v0.25.0. Berkas ini BUKAN modul untuk kode pengguna dan tidak
+# di-`nganggo`: supervisor `jowo layani` mengompile tiap halaman
+# .jowo menjadi executable per halaman (cache), lalu menjalankan
+# host ini sebagai proses server yang tetap hidup. Host melayani
+# HTTP memakai web+layanan v0.22.0 (epoll/worker/backpressure/
+# HTTP/2/statis ETag/CORS/CSP/HSTS/proxy tepercaya/log rotasi/
+# sesi bersama). Tiap panjaluk dinamis dilayani proses pool
+# halaman persisten per worker (pool_urip=urip, kaya PHP-FPM,
+# protokol socket loopback terauth token saben slot) utawa
+# executable halaman sebagai proses anak tersendiri saben
+# panjaluk (pool_urip=mati utawa kaca sing ora bisa
+# dibungkus, pool_urip=urip gawan): batas waktu lan bita
+# keluaran saben panjaluk
+# tetep dipeksa host ing loro-lorone.
+#
+# Argumen host (dari supervisor):
+#   argumen(0) berkas manifest TSV
+#   argumen(1) oyod situs
+#   argumen(2) berkas konfigurasi hasil resolusi supervisor
+#   argumen(3) folder sauntara host
+#
+# Manifest TSV, satu baris per entri:
+#   kaca<TAB>pola<TAB>relatif<TAB>binari-atau--<TAB>kahanan<TAB>base64url(galat)<TAB>pool-atau-spawn
+#   galat404<TAB>relatif<TAB>binari-atau--<TAB>pool-atau-spawn
+#   galat500<TAB>relatif<TAB>binari-atau--<TAB>pool-atau-spawn
+#   cithakan<TAB>dalan-oyod-cithakan
+# kahanan "ok" atau "galate" (galat kompile, base64url pesannya).
+# Manifest dibaca ulang SEGAR tiap panjaluk dinamis, jadi binari
+# halaman yang berubah (mode dev) langsung dipakai tanpa restart
+# host; rute baru tetap urusan supervisor (restart host).
+#
+# Frame panjaluk: berkas argumen(0) halaman, mode 0600, baris
+# "kunci<TAB>base64url(nilai)" untuk versi, cara, dalan, pitakon,
+# protokol, skema, alamat_klien, alamat_peer, tandha_panjaluk,
+# nonce_csp, sapa, sesi_ana, tandha_csrf, csrf_bener, jinis_isi,
+# isi, sesi_data, mode, oyod, cithakan_oyod, konfig:<kunci>
+# (non-rahasia), isi_dalan:<jeneng>, sirah:<jeneng-cilik>, dan
+# bageyan_cacah + bageyan:<i>:jeneng/berkas/jinis/dalan/isi/ukuran
+# untuk multipart. Boolean ditulis "urip"/"mati".
+#
+# Frame wangsulan halaman di stdout: baris kunci yang sama
+# bentuknya (kode, jinis, sirah:<jeneng>, titipan:<jeneng>,
+# sesi-gawe, sesi-metu, sesi-data), baris kosong, lalu awak
+# mentah yang dialirkan apa adanya (streaming chunked). Halaman
+# yang menulis bukan frame (echo biasa) dilayani 200 text/html
+# dengan awak apa adanya. Sirah hop-by-hop/Content-Length/
+# Set-Cookie mentah dari sirah: ditolak; kuki lewat titipan:,
+# sesi lewat sesi-gawe/sesi-metu/sesi-data yang diurus host.
+#
+# Batas jujur: alamat_peer mentah belum ada API-nya (tanpa proxy
+# tepercaya alamat_peer = alamat_klien; dengan proxy tepercaya
+# alamat_klien sudah hasil X-Forwarded-For dan peer kosong).
+# Awak panjaluk non-multipart diteruskan sebagai teks (UTF-8
+# lossy dari runtime http); berkas multipart diteruskan sebagai
+# dalan berkas sauntara supaya bitanya persis. Folder sauntara
+# panjaluk (termasuk unggahan yang tidak disimpan halaman)
+# dibersihkan sesudah panjaluk rampung.
+nganggo web
+nganggo layanan
+nganggo sistem
+
+# --- Kahanan host (program utama boleh jembar) -----------------
+wadah dalan_manifest: tulisan = ""
+wadah oyod_situs: tulisan = ""
+wadah dalan_konfig: tulisan = ""
+wadah wadhah_sauntara: tulisan = ""
+wadah baris_konfig: dhaptar<tulisan> = []
+wadah mode_dev: bolean = bener
+wadah sesi_jinis: tulisan = "mati"
+wadah cithakan_oyod: tulisan = ""
+wadah urutan_panjaluk: utuh = 0
+wadah galat_pungkasan: tulisan = ""
+wadah kode_gagal: utuh = 500
+wadah csrf_anonim_pasang: tulisan = ""
+wadah cache_manifest: dhaptar<tulisan> = []
+wadah cache_manifest_ukuran: utuh = 0
+wadah cache_manifest_ana: bolean = salah
+wadah cache_manifest_ms: utuh = 0
+wadah cache_frame_konfig: tulisan = ""
+wadah cache_frame_konfig_ana: bolean = salah
+# Cache urai manifest/konfig: konfigurasi lan (ing produksi)
+# manifest tetep sajrone urip host; dev cache manifest
+# dibuwang yen isi berkas owah. Tanpa cache iki saben
+# panjaluk ngurai maneh kabeh baris manifest lan nggoleki
+# konfig kanthi linear saben kunci ditakokake.
+wadah cache_manifest_isi: tulisan = ""
+wadah cache_kaca_pola: dhaptar<tulisan> = []
+wadah cache_kaca_relatif: dhaptar<tulisan> = []
+wadah cache_kaca_binari: dhaptar<tulisan> = []
+wadah cache_kaca_kahanan: dhaptar<tulisan> = []
+wadah cache_kaca_galat: dhaptar<tulisan> = []
+wadah cache_kaca_pool: dhaptar<utuh> = []
+wadah cache_konfig_kunci: dhaptar<tulisan> = []
+wadah cache_konfig_nilai: dhaptar<tulisan> = []
+wadah cache_konfig_ana: dhaptar<utuh> = []
+wadah wates_detik_kaca: utuh = 30
+wadah wates_bita_kaca: utuh = 8388608
+# Kahanan sesi panjaluk sing lagi dilayani (handler worker
+# berurutan, padha karo csrf_anonim_pasang/frame_pool_*):
+# diisi gawe_frame_teks supaya lakokake ora takon sesi
+# menyang panyimpen maneh sawise frame dikirim.
+wadah frame_ana_sesi: bolean = salah
+wadah frame_token_sesi: tulisan = ""
+wadah cache_sesi_tandha: tulisan = ""
+wadah cache_sesi_ana: bolean = salah
+wadah cache_sesi_sapa: tulisan = ""
+wadah cache_csrf_ana: bolean = salah
+wadah cache_csrf_asil: bolean = salah
+
+# --- Pembantu tulisan ------------------------------------------
+# Semua pembantu byte-wise: tulisan Jowo adalah bita, aksara()
+# memberi nilai bita, potong_tulisan memotong menurut bita.
+
+upomo cilik(s: &tulisan) -> tulisan:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+        liyane:
+            asil = asil + potong_tulisan(*s, i, i + 1)
+    mbalekake asil
+
+upomo trim(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(*s)
+    nalika wiwit < pungkasan lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9 utawa aksara(*s, wiwit) == 13 utawa aksara(*s, wiwit) == 10):
+        wiwit = wiwit + 1
+    nalika pungkasan > wiwit lan (aksara(*s, pungkasan - 1) == 32 utawa aksara(*s, pungkasan - 1) == 9 utawa aksara(*s, pungkasan - 1) == 13 utawa aksara(*s, pungkasan - 1) == 10):
+        pungkasan = pungkasan - 1
+    mbalekake potong_tulisan(*s, wiwit, pungkasan)
+
+# Pisah menurut satu bita pemisah; pemisah di ujung memberi
+# potongan kosong di ujung (sengaja, supaya kolom TSV tetap).
+upomo pisah(s: &tulisan, pemisah: utuh) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        yen aksara(*s, i) == pemisah:
+            tambah(asil, potong_tulisan(*s, wiwit, i))
+            wiwit = i + 1
+    tambah(asil, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake asil
+
+upomo golek_bita(s: &tulisan, bita: utuh, wiwit: utuh) -> utuh:
+    kanggo i ing wiwit nganti dawa(*s) - 1:
+        yen aksara(*s, i) == bita:
+            mbalekake i
+    mbalekake 0 - 1
+
+upomo ana_kontrol(s: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen (b < 32 lan b != 9) utawa b == 127:
+            mbalekake bener
+    mbalekake salah
+
+# Urai utuh ketat: mung angka (boleh minus di depan), tanpa
+# spasi/sisa; rusak bali -1 supaya pemanggil gagal jelas.
+upomo urai_utuh(s: &tulisan) -> utuh:
+    iki teks = trim(s)
+    yen dawa(teks) == 0:
+        mbalekake 0 - 1
+    iki i = 0
+    iki negatif = salah
+    yen aksara(teks, 0) == 45:
+        negatif = bener
+        i = 1
+        yen dawa(teks) == 1:
+            mbalekake 0 - 1
+    iki nilai = 0
+    nalika i < dawa(teks):
+        iki b = aksara(teks, i)
+        yen b < 48 utawa b > 57:
+            mbalekake 0 - 1
+        nilai = nilai * 10 + b - 48
+        yen nilai > 4294967295:
+            mbalekake 0 - 1
+        i = i + 1
+    yen negatif:
+        mbalekake 0 - nilai
+    mbalekake nilai
+
+upomo b64(s: &tulisan) -> tulisan:
+    mbalekake layanan.base64url_saka_teks(s)
+
+upomo saka_b64(s: &tulisan) -> (bolean, tulisan):
+    yen dawa(*s) == 0:
+        mbalekake (bener, "")
+    cocogake layanan.teks_saka_base64url(s):
+        Kasil(nilai):
+            mbalekake (bener, nilai)
+        Kliru(galat):
+            mbalekake (salah, "")
+
+upomo baris_frame(kunci: &tulisan, nilai: &tulisan) -> tulisan:
+    mbalekake *kunci + "\t" + b64(nilai) + "\n"
+
+upomo bool_teks(urip: bolean) -> tulisan:
+    yen urip:
+        mbalekake "urip"
+    mbalekake "mati"
+
+# --- Konfigurasi ------------------------------------------------
+# konfigurasi_waca membalikkan dhaptar "kunci=nilai" tervalidasi.
+# Supervisor sudah memvalidasi; host tetap gagal jelas (bahasa
+# Indonesia) bila nilai mustahil, tidak turun diam-diam.
+
+upomo konfig_ana(kunci: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(cache_konfig_kunci) - 1:
+        yen cache_konfig_kunci[i] == *kunci:
+            mbalekake cache_konfig_ana[i] == 1
+    iki _nilai = konfig(kunci, "")
+    kanggo i ing 0 nganti dawa(cache_konfig_kunci) - 1:
+        yen cache_konfig_kunci[i] == *kunci:
+            mbalekake cache_konfig_ana[i] == 1
+    mbalekake salah
+
+upomo konfig(kunci: &tulisan, gawan: &tulisan) -> tulisan:
+    kanggo i ing 0 nganti dawa(cache_konfig_kunci) - 1:
+        yen cache_konfig_kunci[i] == *kunci:
+            yen cache_konfig_ana[i] == 1:
+                mbalekake cache_konfig_nilai[i]
+            mbalekake *gawan
+    iki ater = *kunci + "="
+    kanggo i ing 0 nganti dawa(baris_konfig) - 1:
+        yen wiwitan(baris_konfig[i], ater):
+            iki nilai = potong_tulisan(baris_konfig[i], dawa(ater), dawa(baris_konfig[i]))
+            tambah(cache_konfig_kunci, salinan(*kunci))
+            tambah(cache_konfig_nilai, salinan(nilai))
+            tambah(cache_konfig_ana, 1)
+            mbalekake nilai
+    tambah(cache_konfig_kunci, salinan(*kunci))
+    tambah(cache_konfig_nilai, "")
+    tambah(cache_konfig_ana, 0)
+    mbalekake *gawan
+
+upomo gagal_konfig(pesen: &tulisan):
+    nulis_galat("galat: konfigurasi host skrip: " + *pesen)
+    metu(1)
+
+upomo konfig_utuh(kunci: &tulisan, gawan: utuh, paling_sithik: utuh, paling_akeh: utuh) -> utuh:
+    yen ora konfig_ana(kunci):
+        mbalekake gawan
+    iki nilai = urai_utuh(konfig(kunci, ""))
+    yen nilai < paling_sithik utawa nilai > paling_akeh:
+        gagal_konfig(kunci + " kudu " + dadi_tulisan(paling_sithik) + ".." + dadi_tulisan(paling_akeh))
+    mbalekake nilai
+
+upomo konfig_bool(kunci: &tulisan, gawan: bolean) -> bolean:
+    yen ora konfig_ana(kunci):
+        mbalekake gawan
+    iki nilai = cilik(trim(konfig(kunci, "")))
+    yen nilai == "urip" utawa nilai == "bener" utawa nilai == "1" utawa nilai == "ya" utawa nilai == "true":
+        mbalekake bener
+    yen nilai == "mati" utawa nilai == "salah" utawa nilai == "0" utawa nilai == "ora" utawa nilai == "false":
+        mbalekake salah
+    gagal_konfig(kunci + " kudu urip/mati")
+    mbalekake gawan
+
+# Dalan relatif konfigurasi relatif terhadap oyod situs.
+upomo dalan_saka_oyod(nilai: &tulisan) -> tulisan:
+    yen dawa(*nilai) == 0:
+        mbalekake ""
+    yen wiwitan(*nilai, "/") utawa wiwitan(*nilai, "\\"):
+        mbalekake *nilai
+    yen dawa(*nilai) >= 3 lan aksara(*nilai, 1) == 58 lan (aksara(*nilai, 2) == 47 utawa aksara(*nilai, 2) == 92):
+        mbalekake *nilai
+    iki oyod = oyod_situs
+    nalika dawa(oyod) > 1 lan aksara(oyod, dawa(oyod) - 1) == 47:
+        oyod = potong_tulisan(oyod, 0, dawa(oyod) - 1)
+    mbalekake oyod + "/" + *nilai
+
+upomo gawe_induk(dalan: &tulisan):
+    iki pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(*dalan) - 1:
+        yen aksara(*dalan, i) == 47:
+            pungkasan = i
+    yen pungkasan > 0:
+        iki _asil = sistem.gawe_wadhah(potong_tulisan(*dalan, 0, pungkasan))
+
+# --- Manifest ---------------------------------------------------
+upomo baris_manifest() -> dhaptar<tulisan>:
+    # Cache manifest: produksi manifest ora owah sawise host
+    # wiwit, dadi cukup diwaca sepisan; dev dipriksa maneh
+    # saben 250 ms miturut ukuran berkas supaya reload tetep
+    # katon tanpa maca+urai manifest saben panjaluk.
+    yen cache_manifest_ana:
+        yen ora mode_dev:
+            mbalekake salinan(cache_manifest)
+        iki saiki_cache = sistem.wektu_epoch_milidhetik(sistem.wektu_saiki_utc())
+        yen saiki_cache - cache_manifest_ms < 250:
+            mbalekake salinan(cache_manifest)
+        cache_manifest_ms = saiki_cache
+        # Ukuran padha ora njamin isi padha (owahan kaca dev
+        # bisa ukuran padha), dadi dev tetep maca berkas
+        # saben 250 ms; sing dihemat mung urai saben panjaluk
+        # ing antarane. Produksi ora maca maneh babar blas.
+    iki isi = waca_berkas(dalan_manifest)
+    iki asil: dhaptar<tulisan> = []
+    yen dawa(isi) == 0:
+        mbalekake asil
+    yen isi != cache_manifest_isi:
+        cache_manifest_isi = salinan(isi)
+        cache_kaca_pola = []
+        cache_kaca_relatif = []
+        cache_kaca_binari = []
+        cache_kaca_kahanan = []
+        cache_kaca_galat = []
+        cache_kaca_pool = []
+    iki perangan = pisah(isi, 10)
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        iki baris = perangan[i]
+        yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+            baris = potong_tulisan(baris, 0, dawa(baris) - 1)
+        yen dawa(baris) > 0:
+            tambah(asil, baris)
+    kanggo i ing 0 nganti dawa(asil) - 1:
+        iki kolom_cithakan = pisah(asil[i], 9)
+        yen dawa(kolom_cithakan) >= 2 lan kolom_cithakan[0] == "cithakan":
+            cithakan_oyod = kolom_cithakan[1]
+    cache_manifest = salinan(asil)
+    cache_manifest_ukuran = dawa(isi)
+    cache_manifest_ana = bener
+    cache_manifest_ms = sistem.wektu_epoch_milidhetik(sistem.wektu_saiki_utc())
+    mbalekake asil
+
+# Entri kaca menurut pola dari manifest segar:
+# (ana, relatif, binari, kahanan, galat_teks, pool)
+# Kolom pool "pool"/"spawn" saka supervisor; manifest lawas
+# tanpa kolom iku dianggep spawn.
+upomo golek_kaca(pola: &tulisan) -> (bolean, tulisan, tulisan, tulisan, tulisan, bolean):
+    iki baris = baris_manifest()
+    kanggo i ing 0 nganti dawa(cache_kaca_pola) - 1:
+        yen cache_kaca_pola[i] == *pola:
+            mbalekake (bener, cache_kaca_relatif[i], cache_kaca_binari[i], cache_kaca_kahanan[i], cache_kaca_galat[i], cache_kaca_pool[i] == 1)
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        iki kolom = pisah(baris[i], 9)
+        yen dawa(kolom) >= 6 lan kolom[0] == "kaca" lan kolom[1] == *pola:
+            iki (sah, galat_teks) = saka_b64(kolom[5])
+            iki pool = dawa(kolom) >= 7 lan kolom[6] == "pool"
+            tambah(cache_kaca_pola, salinan(*pola))
+            tambah(cache_kaca_relatif, kolom[2])
+            tambah(cache_kaca_binari, kolom[3])
+            tambah(cache_kaca_kahanan, kolom[4])
+            tambah(cache_kaca_galat, galat_teks)
+            yen pool:
+                tambah(cache_kaca_pool, 1)
+            liyane:
+                tambah(cache_kaca_pool, 0)
+            mbalekake (bener, kolom[2], kolom[3], kolom[4], galat_teks, pool)
+    mbalekake (salah, "", "", "", "", salah)
+
+# Halaman galat khusus: (relatif, binari, pool).
+upomo golek_galat_khusus(jinis: &tulisan) -> (tulisan, tulisan, bolean):
+    iki baris = baris_manifest()
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        iki kolom = pisah(baris[i], 9)
+        yen dawa(kolom) >= 3 lan kolom[0] == *jinis:
+            iki pool = dawa(kolom) >= 4 lan kolom[3] == "pool"
+            mbalekake (kolom[1], kolom[2], pool)
+    mbalekake ("", "", salah)
+
+upomo binari_dalan(binari: &tulisan) -> tulisan:
+    yen dawa(*binari) == 0 utawa *binari == "-":
+        mbalekake ""
+    mbalekake dalan_saka_oyod(binari)
+
+# --- Sesi -------------------------------------------------------
+# sesi=mati: sapa selalu kosong dan sesi-gawe halaman ditolak
+# 500 (sesi memori per worker tidak dipakai diam-diam).
+# sesi=sqlite/postgres: sesi bersama antarworker; data sesi
+# halaman disimpan di cache bersama dengan kunci namespace dari
+# cithakan SHA-256 token kuki, token mentah tidak diteruskan ke
+# halaman dan sesi sapa yang sama tidak bertabrakan.
+
+upomo sesi_urip() -> bolean:
+    mbalekake sesi_jinis != "mati"
+
+upomo token_sesi(p: &panjaluk) -> tulisan:
+    iki token = web.http_titipan(p, "sesi_jowo")
+    yen dawa(token) == 0:
+        token = web.http_titipan(p, "sesi_wojo")
+    mbalekake token
+
+upomo kunci_data_sesi(token: &tulisan) -> tulisan:
+    mbalekake "skrip-sesi:" + layanan.kripto_sha256(token)
+
+upomo sapa_saiki(p: &panjaluk) -> (bolean, tulisan):
+    yen ora sesi_urip():
+        mbalekake (salah, "")
+    cocogake layanan.sesi_sapa(p):
+        Ana(jeneng):
+            mbalekake (bener, jeneng)
+        OraAna:
+            mbalekake (salah, "")
+
+upomo data_sesi_saiki(p: &panjaluk, ana_sesi: bolean) -> tulisan:
+    yen ora sesi_urip() utawa ora ana_sesi:
+        mbalekake "{}"
+    iki token = token_sesi(p)
+    yen dawa(token) == 0:
+        mbalekake "{}"
+    cocogake layanan.jupuk_cache(kunci_data_sesi(token)):
+        Ana(nilai):
+            yen dawa(nilai) == 0:
+                mbalekake "{}"
+            mbalekake nilai
+        OraAna:
+            mbalekake "{}"
+
+# --- Galat rapi -------------------------------------------------
+upomo galat_rapi(klien: &sambungan, p: &panjaluk, kode: utuh, pesen: &tulisan, rincian: &tulisan):
+    iki tampil = *pesen
+    yen mode_dev lan dawa(*rincian) > 0:
+        tampil = tampil + " Rincian: " + *rincian
+    yen ora mode_dev:
+        tampil = tampil + " Tandha panjaluk: " + web.http_tandha_panjaluk(p)
+    web.rute_galat_kaca(klien, p, kode, tampil)
+
+# --- Frame panjaluk ---------------------------------------------
+# Folder sauntara unik antarworker: pid + urutan panjaluk worker
+# ini + acak; dibuat eksklusif, tabrakan dicoba lagi.
+upomo gawe_folder_panjaluk() -> tulisan:
+    kanggo nyoba ing 0 nganti 15:
+        urutan_panjaluk = urutan_panjaluk + 1
+        iki acak = ""
+        cocogake layanan.acak_bita(6):
+            Kasil(nilai):
+                acak = nilai
+            Kliru(galat):
+                acak = dadi_tulisan(urutan_panjaluk * 7919)
+        iki folder = wadhah_sauntara + "/panjaluk-" + dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(urutan_panjaluk) + "-" + acak
+        cocogake sistem.gawe_wadhah_anyar(folder):
+            Kasil(asil):
+                mbalekake folder
+            Kliru(galat2):
+                iki _tetep = galat2
+    mbalekake ""
+
+upomo isi_dalan_frame(p: &panjaluk, pola: &tulisan) -> tulisan:
+    iki asil = ""
+    iki segmen = pisah(pola, 47)
+    kanggo i ing 0 nganti dawa(segmen) - 1:
+        yen dawa(segmen[i]) > 1 lan aksara(segmen[i], 0) == 58:
+            iki jeneng = potong_tulisan(segmen[i], 1, dawa(segmen[i]))
+            asil = asil + baris_frame("isi_dalan:" + jeneng, web.rute_isi_dalan(p, jeneng))
+    mbalekake asil
+
+upomo sirah_frame(p: &panjaluk) -> tulisan:
+    iki asil = ""
+    iki baris = pisah(web.http_sirah_kabeh(p), 10)
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        yen dawa(baris[i]) > 0:
+            iki tab = golek_bita(baris[i], 9, 0)
+            yen tab > 0:
+                asil = asil + baris_frame("sirah:" + potong_tulisan(baris[i], 0, tab), potong_tulisan(baris[i], tab + 1, dawa(baris[i])))
+    mbalekake asil
+
+# Konfigurasi non-rahasia diteruskan ke halaman: kunci yang
+# mengandung sandi/rahasia/kunci tidak diteruskan, kecuali
+# tls_kunci yang hanya dalan berkas.
+upomo konfig_frame() -> tulisan:
+    # Konfigurasi host tetep sajrone urip host; frame konfig
+    # dirakit sepisan banjur dienggo maneh saben panjaluk.
+    yen cache_frame_konfig_ana:
+        mbalekake salinan(cache_frame_konfig)
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(baris_konfig) - 1:
+        iki padha = golek_bita(baris_konfig[i], 61, 0)
+        yen padha > 0:
+            iki kunci = potong_tulisan(baris_konfig[i], 0, padha)
+            iki kunci_cilik = cilik(kunci)
+            iki rahasia = ngandhut(kunci_cilik, "sandi") utawa ngandhut(kunci_cilik, "rahasia") utawa (ngandhut(kunci_cilik, "kunci") lan kunci_cilik != "tls_kunci")
+            yen ora rahasia:
+                asil = asil + baris_frame("konfig:" + kunci, potong_tulisan(baris_konfig[i], padha + 1, dawa(baris_konfig[i])))
+    cache_frame_konfig = salinan(asil)
+    cache_frame_konfig_ana = bener
+    mbalekake asil
+
+# Bageyan multipart: berkas disimpan ke folder sauntara panjaluk
+# (bitanya persis, dibersihkan bersama folder), field biasa
+# isinya di frame. Wates 32 bageyan dari runtime layanan.
+upomo bageyan_frame(p: &panjaluk, folder: &tulisan, jinis_isi: &tulisan) -> tulisan:
+    iki cacah = 0
+    yen wiwitan(cilik(jinis_isi), "multipart/form-data"):
+        cacah = layanan.cacah_bageyan(p)
+    iki asil = baris_frame("bageyan_cacah", dadi_tulisan(cacah))
+    kanggo i ing 0 nganti cacah - 1:
+        iki ater = "bageyan:" + dadi_tulisan(i) + ":"
+        iki berkas = layanan.jeneng_berkas_bageyan(p, i)
+        iki dalan = ""
+        iki isi = ""
+        iki ukuran = 0
+        yen dawa(berkas) > 0:
+            cocogake layanan.simpen_bageyan(p, i, folder):
+                Kasil(dalan_simpen):
+                    dalan = dalan_simpen
+                    cocogake ukuran_berkas(dalan):
+                        Kasil(ukuran_berkas):
+                            ukuran = ukuran_berkas
+                        Kliru(galat):
+                            ukuran = 0
+                Kliru(galat2):
+                    nulis_galat("galat: simpen bageyan unggahan gagal: " + galat2)
+        liyane:
+            isi = layanan.isi_bageyan(p, i)
+            ukuran = dawa(isi)
+        asil = asil + baris_frame(ater + "jeneng", layanan.jeneng_bageyan(p, i))
+        asil = asil + baris_frame(ater + "berkas", berkas)
+        asil = asil + baris_frame(ater + "jinis", layanan.jinis_bageyan(p, i))
+        asil = asil + baris_frame(ater + "dalan", dalan)
+        asil = asil + baris_frame(ater + "isi", isi)
+        asil = asil + baris_frame(ater + "ukuran", dadi_tulisan(ukuran))
+    mbalekake asil
+
+# CSRF anonim (durung mlebu, tuladhane kaca mlebu): double-submit
+# cookie csrf_jowo HttpOnly SameSite=Lax. Tandha ing formulir
+# kudu padha karo kuki; situs liya ora bisa maca kuki iki.
+upomo tandha_csrf_anonim_sah(tandha: &tulisan) -> bolean:
+    yen dawa(*tandha) != 64:
+        mbalekake salah
+    kanggo i ing 0 nganti 63:
+        iki b = aksara(*tandha, i)
+        yen ora ((b >= 48 lan b <= 57) utawa (b >= 97 lan b <= 102)):
+            mbalekake salah
+    mbalekake bener
+
+upomo padha_ajeg(a: &tulisan, b: &tulisan) -> bolean:
+    yen dawa(*a) != dawa(*b):
+        mbalekake salah
+    iki beda = 0
+    kanggo i ing 0 nganti dawa(*a) - 1:
+        beda = beda + aksara(*a, i) - aksara(*b, i)
+        yen aksara(*a, i) != aksara(*b, i):
+            beda = beda + 1
+    mbalekake beda == 0
+
+# Rakit frame panjaluk lengkap dadi teks; spawn nulis menyang
+# berkas, pool ngirim liwat socket kanthi dawa persis.
+upomo gawe_frame_teks(p: &panjaluk, pola: &tulisan, folder: &tulisan) -> tulisan:
+    # Sesi/CSRF wis dipriksa nangani_kaca kanggo panjaluk iki
+    # (tandha panjaluk padha): aja takon panyimpen maneh.
+    iki tandha_panjaluk_saiki = web.http_tandha_panjaluk(p)
+    iki ana_sesi = salah
+    iki sapa = ""
+    yen cache_sesi_tandha == tandha_panjaluk_saiki lan tandha_panjaluk_saiki != "":
+        ana_sesi = cache_sesi_ana
+        sapa = cache_sesi_sapa
+    liyane:
+        iki (ana_anyar, sapa_anyar) = sapa_saiki(p)
+        ana_sesi = ana_anyar
+        sapa = sapa_anyar
+        cache_sesi_tandha = salinan(tandha_panjaluk_saiki)
+        cache_sesi_ana = ana_sesi
+        cache_sesi_sapa = salinan(sapa)
+        cache_csrf_ana = salah
+    frame_ana_sesi = ana_sesi
+    frame_token_sesi = token_sesi(p)
+    iki jinis_isi = web.http_sirah(p, "content-type")
+    iki isi = web.http_isi(p)
+    yen wiwitan(cilik(jinis_isi), "multipart/form-data") lan web.http_unggahan_ana(p):
+        # Awak multipart besar mengalir ke berkas spill; halaman
+        # membacanya lewat bageyan, bukan isi mentah di frame.
+        isi = ""
+    iki alamat_klien = web.http_alamat_klien(p)
+    iki alamat_peer = salinan(alamat_klien)
+    yen dawa(trim(konfig("proxy_tepercaya", ""))) > 0:
+        # alamat_klien sudah hasil X-Forwarded-For; peer mentah
+        # belum ada API-nya, jadi kosong (bukan tebakan).
+        alamat_peer = ""
+    iki tandha_csrf = ""
+    iki csrf = salah
+    csrf_anonim_pasang = ""
+    yen ana_sesi:
+        # Priksa dhisik, lagi mint tandha anyar: mint bisa
+        # ngusir tandha formulir lawas saka dhaptar 8 tandha urip.
+        yen cache_csrf_ana lan cache_sesi_tandha == tandha_panjaluk_saiki:
+            csrf = cache_csrf_asil
+        liyane:
+            csrf = layanan.csrf_bener(p)
+            cache_csrf_ana = bener
+            cache_csrf_asil = csrf
+        tandha_csrf = layanan.tandha_csrf(p)
+    liyane:
+        yen sesi_urip():
+            iki kuki_csrf = web.http_titipan(p, "csrf_jowo")
+            yen tandha_csrf_anonim_sah(&kuki_csrf):
+                tandha_csrf = salinan(kuki_csrf)
+            liyane:
+                cocogake layanan.acak_bita(32):
+                    Kasil(acak_csrf):
+                        tandha_csrf = layanan.kripto_sha256(acak_csrf)
+                        csrf_anonim_pasang = salinan(tandha_csrf)
+                    Kliru(galat_csrf):
+                        nulis_galat("galat: gawe tandha CSRF anonim gagal: " + galat_csrf)
+            iki kiriman_csrf = web.http_sirah(p, "x-tandha-csrf")
+            yen dawa(salinan(kiriman_csrf)) == 0:
+                kiriman_csrf = web.http_isian(p, "tandha_csrf")
+            yen tandha_csrf_anonim_sah(&kuki_csrf) lan padha_ajeg(&kiriman_csrf, &kuki_csrf):
+                csrf = bener
+    iki frame = ""
+    frame = frame + baris_frame("versi", "1")
+    frame = frame + baris_frame("pool_urip", bool_teks(frame_pool_urip))
+    frame = frame + baris_frame("pool_urut", dadi_tulisan(frame_pool_urut))
+    frame = frame + baris_frame("cara", web.http_cara(p))
+    frame = frame + baris_frame("dalan", web.http_jalur(p))
+    frame = frame + baris_frame("pitakon", web.http_pitakon(p))
+    frame = frame + baris_frame("protokol", web.http_protokol(p))
+    frame = frame + baris_frame("skema", web.http_skema(p))
+    frame = frame + baris_frame("alamat_klien", alamat_klien)
+    frame = frame + baris_frame("alamat_peer", alamat_peer)
+    frame = frame + baris_frame("tandha_panjaluk", tandha_panjaluk_saiki)
+    frame = frame + baris_frame("nonce_csp", web.rute_nonce_csp(p))
+    frame = frame + baris_frame("sapa", sapa)
+    frame = frame + baris_frame("sesi_ana", bool_teks(ana_sesi))
+    frame = frame + baris_frame("tandha_csrf", tandha_csrf)
+    frame = frame + baris_frame("csrf_bener", bool_teks(csrf))
+    frame = frame + baris_frame("jinis_isi", jinis_isi)
+    frame = frame + baris_frame("isi", isi)
+    frame = frame + baris_frame("sesi_data", data_sesi_saiki(p, ana_sesi))
+    frame = frame + baris_frame("mode", konfig("mode", "dev"))
+    frame = frame + baris_frame("oyod", oyod_situs)
+    frame = frame + baris_frame("cithakan_oyod", cithakan_oyod)
+    frame = frame + konfig_frame()
+    frame = frame + isi_dalan_frame(p, pola)
+    frame = frame + sirah_frame(p)
+    frame = frame + bageyan_frame(p, folder, jinis_isi)
+    mbalekake frame
+
+# --- Lakokake kaca ----------------------------------------------
+# Sirah wangsulan sing diurus server/situs dhewe ora oleh saka
+# kaca: hop-by-hop, Content-Length, Set-Cookie mentah (liwat
+# titipan:), Content-Type (liwat jinis), lan sirah keamanan/CORS
+# sing dipasang situs supaya ora dobel.
+upomo sirah_ditolak(jeneng_cilik: &tulisan) -> bolean:
+    mbalekake *jeneng_cilik == "connection" utawa *jeneng_cilik == "keep-alive" utawa *jeneng_cilik == "transfer-encoding" utawa *jeneng_cilik == "te" utawa *jeneng_cilik == "trailer" utawa *jeneng_cilik == "upgrade" utawa *jeneng_cilik == "proxy-connection" utawa *jeneng_cilik == "content-length" utawa *jeneng_cilik == "set-cookie" utawa *jeneng_cilik == "content-type" utawa *jeneng_cilik == "x-request-id" utawa *jeneng_cilik == "x-content-type-options" utawa *jeneng_cilik == "content-security-policy" utawa *jeneng_cilik == "x-frame-options" utawa *jeneng_cilik == "referrer-policy" utawa *jeneng_cilik == "cross-origin-resource-policy" utawa *jeneng_cilik == "permissions-policy" utawa *jeneng_cilik == "strict-transport-security" utawa *jeneng_cilik == "cache-control" utawa wiwitan(*jeneng_cilik, "access-control-")
+
+upomo jeneng_sirah_sah(jeneng: &tulisan) -> bolean:
+    yen dawa(*jeneng) == 0 utawa dawa(*jeneng) > 128:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*jeneng) - 1:
+        iki b = aksara(*jeneng, i)
+        yen ora ((b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 45 utawa b == 95):
+            mbalekake salah
+    mbalekake bener
+
+upomo kirim_awak(klien: &sambungan, data: &tulisan) -> bolean:
+    iki posisi = 0
+    nalika posisi < dawa(*data):
+        iki pungkasan = posisi + 524288
+        yen pungkasan > dawa(*data):
+            pungkasan = dawa(*data)
+        yen ora web.http_kirim_potongan(klien, potong_tulisan(*data, posisi, pungkasan)):
+            mbalekake salah
+        posisi = pungkasan
+    mbalekake bener
+
+# Kunci frame wangsulan dikenal? 1 frame, 0 dudu frame (echo),
+# -1 katon frame nanging kunci ora dikenal (rusak).
+upomo jinis_baris_pisanan(baris: &tulisan) -> utuh:
+    yen dawa(*baris) == 0:
+        mbalekake 1
+    iki tab = golek_bita(baris, 9, 0)
+    yen tab <= 0:
+        mbalekake 0
+    iki kunci = potong_tulisan(*baris, 0, tab)
+    iki nilai = potong_tulisan(*baris, tab + 1, dawa(*baris))
+    kanggo i ing 0 nganti dawa(kunci) - 1:
+        iki b = aksara(kunci, i)
+        yen ora ((b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 58 utawa b == 45 utawa b == 95):
+            mbalekake 0
+    yen kunci == "kode" utawa kunci == "jinis" utawa kunci == "sesi-gawe" utawa kunci == "sesi-metu" utawa kunci == "sesi-data" utawa wiwitan(kunci, "sirah:") utawa wiwitan(kunci, "titipan:"):
+        # Kunci dikenal tegese pancen frame; nilai rusak banjur
+        # dadi galat frame rusak, dudu echo.
+        mbalekake 1
+    kanggo j ing 0 nganti dawa(nilai) - 1:
+        iki b2 = aksara(nilai, j)
+        yen ora ((b2 >= 65 lan b2 <= 90) utawa (b2 >= 97 lan b2 <= 122) utawa (b2 >= 48 lan b2 <= 57) utawa b2 == 45 utawa b2 == 95 utawa b2 == 61):
+            mbalekake 0
+    mbalekake 0 - 1
+
+# --- Pool halaman persisten --------------------------------------
+# Proses halaman tetap hidup per worker host (handler web
+# berurutan per worker). Slot pool: satu proses + folder slot
+# 0700 di wadhah_sauntara berisi tandha.txt 0600 (token acak,
+# port loopback, pid worker, dalan binari), panjaluk.frame,
+# pid.txt. Pembungkus halaman ngrungokake 127.0.0.1:port;
+# host menyambung saben panjaluk, mriksa SIYAP
+# sha256(token:nonce:SIYAP) supaya yakin sing ngrungokake
+# kaca tenan, banjur ngirim "PANJALUK urut dawa auth" +
+# frame persis. Wangsulan tetep stdout frame sing padha
+# kaya spawn, dipungkasi sentinel
+# "\nJOWO-POOL-RAMPUNG-<token>-<urut>\n"; host nahan buntut
+# dawa sentinel-1 bita supaya sentinel ora bocor menyang
+# klien nanging streaming tetep mlaku. Gagal sadurunge frame
+# dikirim (sambung/auth) dicoba maneh sepisan nganggo slot
+# anyar amarga panjaluk durung dieksekusi; crash sawise
+# frame dikirim tetep 500 kaya mailbox lawas. Mandheg slot
+# nganggo "MANDHEG auth" liwat socket sing padha.
+# Unix socket lan pipe stdin persisten ora ana primitif ing
+# Jowo, mula socket loopback iki dalan paling cepet sing
+# ana; token ora tau metu saka folder slot 0600/0700 lan
+# auth saben sambungan nyegah proses lokal liya nyuntik
+# panjaluk utawa ngrebut port. Ing Linux pembungkus
+# nglakokake penjaga sing ngirim MANDHEG yen worker host
+# mati; Windows ora duwe /proc, dadi host mati kasar bisa
+# ninggal proses pool yatim (wates jujur).
+# Batas proses per worker: pool_saben_kaca per halaman/rute
+# dan pool_total semua halaman (latar sistem maks 16/worker);
+# slot menganggur paling lama tidak dipakai dibuang bila
+# pool_total penuh. Bila batas bersamaan global lebih kecil
+# dari jumlah worker, slot berkas eksklusif di folder
+# pool-antre-<instance> membatasi panjaluk bersamaan antar
+# worker dan antrean pool_antre memberi 503 bila penuh.
+# Daur ulang: sesudah pool_daur_panjaluk panjaluk,
+# pool_daur_detik detik, keluaran kumulatif mendekati batas
+# latar 16 MiB, RSS melewati pool_rss_mib (Linux /proc),
+# crash/timeout/frame rusak/klien putus/weton liar sawise
+# sentinel. Proses yang mati diganti pada panjaluk
+# berikutnya. Reload dev: binari baru berarti kunci slot
+# baru; slot lama menganggur dibuang, panjaluk lama yang
+# sedang jalan selesai di proses lama. Produksi tidak
+# memolling berkas, jadi pool tidak reload.
+
+# Slot pool disimpen ing dhaptar sejajar ing ngisor amarga
+# jembar mung oleh skalar utawa dhaptar skalar.
+wadah pool_urip: bolean = salah
+wadah pool_saben_kaca: utuh = 4
+wadah pool_total: utuh = 4
+wadah pool_antre: utuh = 64
+wadah pool_daur_panjaluk: utuh = 1000
+wadah pool_daur_detik: utuh = 1800
+wadah pool_rss_mib: utuh = 256
+wadah pool_cacah_worker: utuh = 1
+wadah pool_instance: tulisan = ""
+wadah pool_slot_kunci: dhaptar<tulisan> = []
+wadah pool_slot_binari: dhaptar<tulisan> = []
+wadah pool_slot_relatif: dhaptar<tulisan> = []
+wadah pool_slot_id: dhaptar<utuh> = []
+wadah pool_slot_wadhah: dhaptar<tulisan> = []
+wadah pool_slot_urut: dhaptar<utuh> = []
+wadah pool_slot_cacah: dhaptar<utuh> = []
+wadah pool_slot_wiwit_ms: dhaptar<utuh> = []
+wadah pool_slot_pungkasan_ms: dhaptar<utuh> = []
+wadah pool_slot_offset_weton: dhaptar<utuh> = []
+wadah pool_slot_offset_galat: dhaptar<utuh> = []
+wadah pool_slot_sibuk: dhaptar<utuh> = []
+wadah pool_slot_pid: dhaptar<utuh> = []
+wadah pool_slot_port: dhaptar<utuh> = []
+wadah pool_slot_token: dhaptar<tulisan> = []
+wadah pool_urutan_slot: utuh = 0
+wadah pool_spawn_paksa: dhaptar<tulisan> = []
+wadah pool_coba_spawn: bolean = salah
+wadah pool_coba_maneh: bolean = salah
+wadah frame_pool_urip: bolean = salah
+wadah frame_pool_urut: utuh = 0
+wadah metrik_pool_panjaluk: utuh = 0
+wadah metrik_pool_urip_maneh: utuh = 0
+wadah metrik_pool_gawe: utuh = 0
+wadah metrik_pool_daur: utuh = 0
+wadah metrik_pool_crash: utuh = 0
+wadah metrik_pool_timeout: utuh = 0
+wadah metrik_pool_antre_total: utuh = 0
+wadah metrik_pool_503: utuh = 0
+wadah metrik_pool_rss: utuh = 0
+wadah metrik_pool_spawn_paksa: utuh = 0
+wadah metrik_pool_soket_gagal: utuh = 0
+wadah pool_resik_pungkasan_ms: utuh = 0
+wadah pool_nonce_urut: utuh = 0
+wadah pool_antre_basi_pungkasan_ms: utuh = 0
+wadah cache_antre_pola: dhaptar<tulisan> = []
+wadah cache_antre_hash: dhaptar<tulisan> = []
+
+upomo saiki_ms_pool() -> utuh:
+    # UTC, dudu wektu lokal: wektu_saiki maca /etc/localtime
+    # saben ditimbali lan pool nimbali saben putaran polling.
+    mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki_utc())
+
+upomo pool_kunci(binari: &tulisan, relatif: &tulisan) -> tulisan:
+    mbalekake *binari + "\t" + *relatif
+
+upomo pool_ana_spawn_paksa(kunci: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(pool_spawn_paksa) - 1:
+        yen pool_spawn_paksa[i] == *kunci:
+            mbalekake bener
+    mbalekake salah
+
+# RSS proses pool ing KiB saka /proc/<pid>/status (Linux);
+# 0 yen ora bisa diwaca (Windows/Winlator utawa proses mati).
+upomo pool_rss_kib(pid: utuh) -> utuh:
+    yen pid <= 0:
+        mbalekake 0
+    iki isi = waca_berkas("/proc/" + dadi_tulisan(pid) + "/status")
+    iki posisi = pool_golek_teks(isi, "VmRSS:")
+    yen posisi < 0:
+        mbalekake 0
+    iki nilai = 0
+    kanggo j ing posisi + 6 nganti dawa(isi) - 1:
+        iki b = aksara(isi, j)
+        yen b >= 48 lan b <= 57:
+            nilai = nilai * 10 + b - 48
+        liyane:
+            yen nilai > 0 utawa b == 10:
+                mbalekake nilai
+    mbalekake nilai
+
+upomo pool_pid_slot(indeks: utuh) -> utuh:
+    yen pool_slot_pid[indeks] > 0:
+        mbalekake pool_slot_pid[indeks]
+    iki pid = urai_utuh(waca_berkas(pool_slot_wadhah[indeks] + "/pid.txt"))
+    yen pid > 0:
+        pool_slot_pid[indeks] = pid
+    mbalekake pool_slot_pid[indeks]
+
+# Token slot: sha256 saka acak kriptografi; cadangan pid+ms
+# mung yen sumber acak gagal (tetep ora bisa ditebak saka
+# njaba amarga mung ana ing tandha.txt 0600).
+upomo pool_token_anyar() -> tulisan:
+    cocogake layanan.acak_bita(32):
+        Kasil(acak):
+            mbalekake layanan.kripto_sha256(acak)
+        Kliru(galat):
+            mbalekake layanan.kripto_sha256(dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(saiki_ms_pool()) + "-" + dadi_tulisan(pool_urutan_slot))
+
+# Port loopback saka token: 20000..60999, acak saben slot.
+# Tabrakan port ditangani gagal sambung/auth banjur coba
+# maneh nganggo slot anyar (port anyar).
+upomo pool_port_saka_token(token: &tulisan) -> utuh:
+    iki nilai = 0
+    kanggo i ing 0 nganti 7:
+        iki b = aksara(*token, i)
+        iki digit = 0
+        yen b >= 48 lan b <= 57:
+            digit = b - 48
+        yen b >= 97 lan b <= 102:
+            digit = b - 87
+        nilai = nilai * 16 + digit
+    mbalekake 20000 + nilai % 40000
+
+# socket_waca bali "" yen data durung teka ing fd nonblocking
+# uga yen EOF/timeout, dadi polling kanthi wates.
+upomo pool_waca_baris_soket(conn: &sambungan) -> (tulisan, bolean):
+    iki panyangga = ""
+    kanggo coba ing 0 nganti 4999:
+        iki akhir = golek_bita(panyangga, 10, 0)
+        yen akhir >= 0:
+            iki baris = potong_tulisan(panyangga, 0, akhir)
+            yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+                baris = potong_tulisan(baris, 0, dawa(baris) - 1)
+            mbalekake (baris, bener)
+        yen dawa(panyangga) > 8192:
+            mbalekake ("", salah)
+        iki potongan = web.socket_waca(conn)
+        yen dawa(potongan) > 0:
+            panyangga = panyangga + potongan
+        liyane:
+            yen coba >= 100:
+                turu(0.001)
+    mbalekake ("", salah)
+
+# Sambung menyang slot lan auth; bali sambungan siyap utawa
+# sambungan rusak (priksa web.socket_bener). Nonce dibalekake
+# kanggo auth prentah sabanjure.
+upomo pool_sambung_auth(port: utuh, token: &tulisan) -> (sambungan, tulisan):
+    iki conn = web.socket_sambung("127.0.0.1", port)
+    yen ora web.socket_bener(conn):
+        mbalekake (conn, "")
+    pool_nonce_urut = pool_nonce_urut + 1
+    iki nonce = potong_tulisan(layanan.kripto_sha256(*token + ":nonce:" + dadi_tulisan(sistem.pid()) + ":" + dadi_tulisan(pool_nonce_urut)), 0, 32)
+    web.socket_kirim(conn, "JOWO-POOL-2 " + nonce + "\n")
+    iki (baris, ok) = pool_waca_baris_soket(conn)
+    yen ora ok utawa baris != "SIYAP " + layanan.kripto_sha256(*token + ":" + nonce + ":SIYAP"):
+        web.socket_tutup(conn)
+        mbalekake (conn, "")
+    mbalekake (conn, nonce)
+
+# Kirim MANDHEG terauth menyang slot; bener yen terkirim.
+upomo pool_kirim_mandheg(indeks: utuh) -> bolean:
+    iki (conn, nonce) = pool_sambung_auth(pool_slot_port[indeks], pool_slot_token[indeks])
+    yen ora web.socket_bener(conn) utawa nonce == "":
+        mbalekake salah
+    web.socket_kirim(conn, "MANDHEG " + layanan.kripto_sha256(pool_slot_token[indeks] + ":" + nonce + ":MANDHEG") + "\n")
+    web.socket_tutup(conn)
+    mbalekake bener
+
+# Kirim frame panjaluk menyang slot liwat socket. Bali bener
+# yen frame wis dikirim (kaca bakal nglakokake); salah tegese
+# gagal sadurunge frame dikirim lan panjaluk aman dicoba
+# maneh nganggo slot anyar.
+upomo pool_kirim_panjaluk(slot_wadhah: &tulisan, slot_id: utuh, slot_port: utuh, slot_token: &tulisan, slot_cacah_lawas: utuh, slot_urut: utuh, frame_teks: &tulisan) -> bolean:
+    yen slot_cacah_lawas == 0:
+        # Slot anyar: enteni pid.txt (ditulis sawise kaca
+        # ngrungokake) nganti 10 detik; proses mati luwih
+        # cepet tinimbang iku tegese gagal miwiti.
+        iki ngenteni = 0
+        nalika ngenteni < 10000 lan ora berkas_ana(*slot_wadhah + "/pid.txt"):
+            yen sistem.priksa_latar(slot_id) != 0 - 3:
+                mbalekake salah
+            turu(0.001)
+            ngenteni = ngenteni + 1
+        yen ora berkas_ana(*slot_wadhah + "/pid.txt"):
+            mbalekake salah
+    iki (conn, nonce) = pool_sambung_auth(slot_port, slot_token)
+    yen ora web.socket_bener(conn) utawa nonce == "":
+        mbalekake salah
+    iki auth = layanan.kripto_sha256(*slot_token + ":" + nonce + ":PANJALUK:" + dadi_tulisan(slot_urut))
+    web.socket_kirim(conn, "PANJALUK " + dadi_tulisan(slot_urut) + " " + dadi_tulisan(dawa(*frame_teks)) + " " + auth + "\n" + *frame_teks)
+    web.socket_tutup(conn)
+    mbalekake bener
+
+# Golek teks ing njero teks; -1 yen ora ana.
+upomo pool_golek_teks(s: &tulisan, digoleki: &tulisan) -> utuh:
+    yen dawa(*digoleki) == 0 utawa dawa(*s) < dawa(*digoleki):
+        mbalekake 0 - 1
+    kanggo i ing 0 nganti dawa(*s) - dawa(*digoleki):
+        yen aksara(*s, i) == aksara(*digoleki, 0):
+            iki cocog = bener
+            kanggo j ing 1 nganti dawa(*digoleki) - 1:
+                yen aksara(*s, i + j) != aksara(*digoleki, j):
+                    cocog = salah
+                    j = dawa(*digoleki)
+            yen cocog:
+                mbalekake i
+    mbalekake 0 - 1
+
+# Dawa suffix teks sing bisa dadi wiwitan sentinel sing
+# kapotong ing pungkasan potongan weton; mung suffix iku sing
+# ditahan host, supaya streaming potongan cilik ora ketahan
+# nganti sentinel teka.
+upomo pool_tahan_dawa(teks: &tulisan, sentinel: &tulisan) -> utuh:
+    # Sentinel diwiwiti baris anyar, dadi mung suffix wiwit
+    # baris anyar pungkasan sing bisa dadi wiwitan sentinel
+    # kapotong; suffix liyane mesthi dudu.
+    iki wiwit = dawa(*teks) - 1
+    nalika wiwit >= 0 lan aksara(*teks, wiwit) != 10:
+        wiwit = wiwit - 1
+    yen wiwit < 0:
+        mbalekake 0
+    iki k = dawa(*teks) - wiwit
+    yen k >= dawa(*sentinel):
+        mbalekake 0
+    kanggo j ing 0 nganti k - 1:
+        yen aksara(*teks, wiwit + j) != aksara(*sentinel, j):
+            mbalekake 0
+    mbalekake k
+
+# Mandhegake slot kanthi rapi (MANDHEG terauth liwat socket,
+# enteni sedhela, banjur pateni yen bandel) lan busak saka
+# dhaptar. sebab mung kanggo log/metrik pemanggil.
+upomo pool_mandheg_slot(indeks: utuh, sebab: &tulisan):
+    iki slot_id = pool_slot_id[indeks]
+    iki slot_wadhah = pool_slot_wadhah[indeks]
+    iki slot_relatif = pool_slot_relatif[indeks]
+    iki slot_cacah = pool_slot_cacah[indeks]
+    yen sistem.priksa_latar(slot_id) == 0 - 3:
+        iki _mandheg = pool_kirim_mandheg(indeks)
+        iki ngenteni = 0
+        nalika ngenteni < 50 lan sistem.priksa_latar(slot_id) == 0 - 3:
+            turu(0.002)
+            ngenteni = ngenteni + 1
+        yen sistem.priksa_latar(slot_id) == 0 - 3:
+            iki _pateni = sistem.pateni_latar(slot_id)
+    iki _busak = sistem.busak_latar(slot_id)
+    iki _resik = sistem.busak_wadhah_kabeh(slot_wadhah)
+    iki anyar_kunci: dhaptar<tulisan> = []
+    iki anyar_binari: dhaptar<tulisan> = []
+    iki anyar_relatif: dhaptar<tulisan> = []
+    iki anyar_id: dhaptar<utuh> = []
+    iki anyar_wadhah: dhaptar<tulisan> = []
+    iki anyar_urut: dhaptar<utuh> = []
+    iki anyar_cacah: dhaptar<utuh> = []
+    iki anyar_wiwit: dhaptar<utuh> = []
+    iki anyar_pungkasan: dhaptar<utuh> = []
+    iki anyar_offset_weton: dhaptar<utuh> = []
+    iki anyar_offset_galat: dhaptar<utuh> = []
+    iki anyar_sibuk: dhaptar<utuh> = []
+    iki anyar_pid: dhaptar<utuh> = []
+    iki anyar_port: dhaptar<utuh> = []
+    iki anyar_token: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+        yen i != indeks:
+            tambah(anyar_kunci, pool_slot_kunci[i])
+            tambah(anyar_binari, pool_slot_binari[i])
+            tambah(anyar_relatif, pool_slot_relatif[i])
+            tambah(anyar_id, pool_slot_id[i])
+            tambah(anyar_wadhah, pool_slot_wadhah[i])
+            tambah(anyar_urut, pool_slot_urut[i])
+            tambah(anyar_cacah, pool_slot_cacah[i])
+            tambah(anyar_wiwit, pool_slot_wiwit_ms[i])
+            tambah(anyar_pungkasan, pool_slot_pungkasan_ms[i])
+            tambah(anyar_offset_weton, pool_slot_offset_weton[i])
+            tambah(anyar_offset_galat, pool_slot_offset_galat[i])
+            tambah(anyar_sibuk, pool_slot_sibuk[i])
+            tambah(anyar_pid, pool_slot_pid[i])
+            tambah(anyar_port, pool_slot_port[i])
+            tambah(anyar_token, pool_slot_token[i])
+    pool_slot_kunci = anyar_kunci
+    pool_slot_binari = anyar_binari
+    pool_slot_relatif = anyar_relatif
+    pool_slot_id = anyar_id
+    pool_slot_wadhah = anyar_wadhah
+    pool_slot_urut = anyar_urut
+    pool_slot_cacah = anyar_cacah
+    pool_slot_wiwit_ms = anyar_wiwit
+    pool_slot_pungkasan_ms = anyar_pungkasan
+    pool_slot_offset_weton = anyar_offset_weton
+    pool_slot_offset_galat = anyar_offset_galat
+    pool_slot_sibuk = anyar_sibuk
+    pool_slot_pid = anyar_pid
+    pool_slot_port = anyar_port
+    pool_slot_token = anyar_token
+    nulis_galat("pool skrip: proses kaca " + slot_relatif + " mandheg (" + *sebab + ", panjaluk " + dadi_tulisan(slot_cacah) + ")")
+
+upomo pool_golek_wadhah(wadhah: &tulisan) -> utuh:
+    kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+        yen pool_slot_wadhah[i] == *wadhah:
+            mbalekake i
+    mbalekake 0 - 1
+
+# Slot wis wayahe daur ulang utawa mati/rusak? karo_latar
+# mriksa proses+weton liar (larang: nyalin weton kumulatif
+# ing sistem), karo_rss maca /proc. Sebab liyane cukup saka
+# cathetan host dhewe.
+upomo pool_slot_sebab_daur(indeks: utuh, karo_latar: bolean, karo_rss: bolean) -> tulisan:
+    yen karo_latar:
+        yen sistem.priksa_latar(pool_slot_id[indeks]) != 0 - 3:
+            mbalekake "mati nganggur"
+        yen sistem.dawa_weton_latar(pool_slot_id[indeks]) != pool_slot_offset_weton[indeks] utawa sistem.dawa_galat_latar(pool_slot_id[indeks]) != pool_slot_offset_galat[indeks]:
+            mbalekake "weton liar sawise panjaluk rampung"
+    yen pool_daur_panjaluk > 0 lan pool_slot_cacah[indeks] >= pool_daur_panjaluk:
+        mbalekake "daur panjaluk"
+    yen pool_daur_detik > 0 lan saiki_ms_pool() - pool_slot_wiwit_ms[indeks] >= pool_daur_detik * 1000:
+        mbalekake "daur wektu"
+    yen pool_slot_offset_weton[indeks] > 262144 utawa pool_slot_offset_galat[indeks] > 262144:
+        mbalekake "weton kumulatif ngluwihi 256 KiB, daur supaya arena host ramping"
+    yen karo_rss lan pool_rss_mib > 0:
+        iki rss = pool_rss_kib(pool_pid_slot(indeks))
+        yen rss > pool_rss_mib * 1024:
+            metrik_pool_rss = metrik_pool_rss + 1
+            mbalekake "RSS " + dadi_tulisan(rss / 1024) + " MiB ngluwihi pool_rss_mib"
+    mbalekake ""
+
+upomo pool_slot_kudu_daur(indeks: utuh) -> tulisan:
+    mbalekake pool_slot_sebab_daur(indeks, bener, bener)
+
+# Resiki slot nganggur sing mati/kadaluarsa. Sapuan kabeh
+# slot paling kerep saben 250 ms (slot sing arep dienggo
+# tetep dipriksa dhewe ing pool_jupuk_slot); paksa kanggo
+# metrik supaya angka sing dilaporake seger.
+upomo pool_resik_nganggur(paksa: bolean):
+    iki saiki = saiki_ms_pool()
+    yen ora paksa lan saiki - pool_resik_pungkasan_ms < 250:
+        mbalekake
+    pool_resik_pungkasan_ms = saiki
+    iki i = dawa(pool_slot_kunci) - 1
+    nalika i >= 0:
+        yen pool_slot_sibuk[i] == 0:
+            iki sebab = pool_slot_kudu_daur(i)
+            yen sebab != "":
+                yen sebab == "mati nganggur":
+                    metrik_pool_crash = metrik_pool_crash + 1
+                liyane:
+                    metrik_pool_daur = metrik_pool_daur + 1
+                pool_mandheg_slot(i, sebab)
+        i = i - 1
+
+# Gawe slot anyar; bali indeks utawa -1 yen gagal miwiti.
+upomo pool_gawe_slot(binari: &tulisan, relatif: &tulisan) -> utuh:
+    iki wadhah = ""
+    kanggo nyoba ing 0 nganti 15:
+        pool_urutan_slot = pool_urutan_slot + 1
+        iki acak = ""
+        cocogake layanan.acak_bita(6):
+            Kasil(nilai):
+                acak = nilai
+            Kliru(galat):
+                acak = dadi_tulisan(pool_urutan_slot * 104729)
+        iki calon = wadhah_sauntara + "/pool-" + dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(pool_urutan_slot) + "-" + acak
+        cocogake sistem.gawe_wadhah_anyar(calon):
+            Kasil(asil):
+                wadhah = calon
+                nyoba = 16
+            Kliru(galat2):
+                iki _tetep = galat2
+    yen wadhah == "":
+        nulis_galat("pool skrip: ora bisa gawe folder slot pool ing " + wadhah_sauntara)
+        mbalekake 0 - 1
+    cocogake sistem.setel_mode_berkas(wadhah, 448):
+        Kasil(asil_mode):
+            iki _tetep_mode = asil_mode
+        Kliru(galat_mode):
+            iki _tetep_mode2 = galat_mode
+    iki dalan_frame = wadhah + "/panjaluk.frame"
+    cocogake sistem.gawe_berkas_anyar(dalan_frame, "", 384):
+        Kasil(asil):
+            iki _tetep = asil
+        Kliru(galat):
+            nulis_galat("pool skrip: ora bisa gawe frame slot kaca " + *relatif + ": " + galat)
+            iki _resik = sistem.busak_wadhah_kabeh(wadhah)
+            mbalekake 0 - 1
+    iki token = pool_token_anyar()
+    iki port = pool_port_saka_token(token)
+    iki tandha = token + "\n" + dadi_tulisan(port) + "\n" + dadi_tulisan(sistem.pid()) + "\n" + *binari + "\n"
+    cocogake sistem.gawe_berkas_anyar(wadhah + "/tandha.txt", tandha, 384):
+        Kasil(asil_tandha):
+            iki _tetep_tandha = asil_tandha
+        Kliru(galat_tandha):
+            nulis_galat("pool skrip: ora bisa gawe tandha slot kaca " + *relatif + ": " + galat_tandha)
+            iki _resik_tandha = sistem.busak_wadhah_kabeh(wadhah)
+            mbalekake 0 - 1
+    # Umur latar paling akeh 3600 detik lan weton kumulatif
+    # 16 MiB saka sistem; host ngenforce wates saben panjaluk
+    # dhewe lan ndaur ulang sadurunge wates kumulatif kena.
+    iki id = sistem.lakokake_latar(binari, [dalan_frame, "pool-soket"], "", oyod_situs, 3600, 16777216)
+    yen id <= 0:
+        nulis_galat("pool skrip: ora bisa miwiti proses kaca " + *relatif + " (" + *binari + ")")
+        iki _resik2 = sistem.busak_wadhah_kabeh(wadhah)
+        mbalekake 0 - 1
+    iki saiki = saiki_ms_pool()
+    tambah(pool_slot_kunci, pool_kunci(binari, relatif))
+    tambah(pool_slot_binari, salinan(*binari))
+    tambah(pool_slot_relatif, salinan(*relatif))
+    tambah(pool_slot_id, id)
+    tambah(pool_slot_wadhah, wadhah)
+    tambah(pool_slot_urut, 0)
+    tambah(pool_slot_cacah, 0)
+    tambah(pool_slot_wiwit_ms, saiki)
+    tambah(pool_slot_pungkasan_ms, saiki)
+    tambah(pool_slot_offset_weton, 0)
+    tambah(pool_slot_offset_galat, 0)
+    tambah(pool_slot_sibuk, 1)
+    tambah(pool_slot_pid, 0)
+    tambah(pool_slot_port, port)
+    tambah(pool_slot_token, token)
+    metrik_pool_gawe = metrik_pool_gawe + 1
+    mbalekake dawa(pool_slot_kunci) - 1
+
+# Njupuk slot kanggo panjaluk iki. Bali indeks slot sibuk,
+# -1 yen gagal miwiti (pemanggil tiba spawn), -2 yen pool kebak.
+upomo pool_jupuk_slot(binari: &tulisan, relatif: &tulisan) -> utuh:
+    pool_resik_nganggur(salah)
+    iki kunci = pool_kunci(binari, relatif)
+    iki golek_maneh = bener
+    nalika golek_maneh:
+        golek_maneh = salah
+        kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+            yen pool_slot_kunci[i] == kunci lan pool_slot_sibuk[i] == 0:
+                iki sebab = pool_slot_sebab_daur(i, bener, salah)
+                yen sebab != "":
+                    yen sebab == "mati nganggur":
+                        metrik_pool_crash = metrik_pool_crash + 1
+                    liyane:
+                        metrik_pool_daur = metrik_pool_daur + 1
+                    pool_mandheg_slot(i, sebab)
+                    golek_maneh = bener
+                    i = dawa(pool_slot_kunci)
+                liyane:
+                    pool_slot_sibuk[i] = 1
+                    metrik_pool_urip_maneh = metrik_pool_urip_maneh + 1
+                    mbalekake i
+    iki cacah_kaca = 0
+    kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+        yen pool_slot_kunci[i] == kunci:
+            cacah_kaca = cacah_kaca + 1
+    yen cacah_kaca >= pool_saben_kaca:
+        mbalekake 0 - 2
+    yen dawa(pool_slot_kunci) >= pool_total:
+        # Buwang slot nganggur paling suwe ora dienggo.
+        iki korban = 0 - 1
+        iki korban_ms = 0
+        kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+            yen pool_slot_sibuk[i] == 0 lan (korban < 0 utawa pool_slot_pungkasan_ms[i] < korban_ms):
+                korban = i
+                korban_ms = pool_slot_pungkasan_ms[i]
+        yen korban < 0:
+            mbalekake 0 - 2
+        metrik_pool_daur = metrik_pool_daur + 1
+        pool_mandheg_slot(korban, "pool_total kebak, slot nganggur paling lawas dibuwang")
+    mbalekake pool_gawe_slot(binari, relatif)
+
+# --- Antrean bebarengan global antar worker ----------------------
+# Mung dienggo yen pool_saben_kaca utawa pool_total luwih cilik
+# saka cacah worker; yen ora, wates worker dhewe wis cukup lan
+# ora ana berkas antrean sing ndemek dalan cepet.
+
+upomo pool_antre_wadhah() -> tulisan:
+    mbalekake wadhah_sauntara + "/pool-antre-" + pool_instance
+
+upomo pool_antre_dibutuhake() -> bolean:
+    mbalekake pool_urip lan (pool_saben_kaca < pool_cacah_worker utawa pool_total < pool_cacah_worker)
+
+upomo pool_antre_basi(dalan: &tulisan) -> bolean:
+    iki isi = pisah(trim(waca_berkas(dalan)), 32)
+    yen dawa(isi) < 2:
+        mbalekake bener
+    iki pid = urai_utuh(isi[0])
+    iki wiwit = urai_utuh(isi[1])
+    iki wates_detik = wates_detik_kaca
+    yen wiwit > 0 lan saiki_ms_pool() - wiwit > (wates_detik + 120) * 1000:
+        mbalekake bener
+    yen pid > 0 lan berkas_ana("/proc/self/stat") lan ora berkas_ana("/proc/" + dadi_tulisan(pid) + "/stat"):
+        mbalekake bener
+    mbalekake salah
+
+# Nyoba njupuk siji slot berkas saka ater-0..cacah-1.
+upomo pool_antre_coba_siji(ater: &tulisan, cacah: utuh) -> tulisan:
+    iki isi_slot = dadi_tulisan(sistem.pid()) + " " + dadi_tulisan(saiki_ms_pool())
+    kanggo n ing 0 nganti cacah - 1:
+        iki dalan = pool_antre_wadhah() + "/" + *ater + "-" + dadi_tulisan(n)
+        cocogake sistem.gawe_berkas_anyar(dalan, isi_slot, 384):
+            Kasil(asil):
+                mbalekake dalan
+            Kliru(galat):
+                iki _liwat = galat
+    iki saiki = saiki_ms_pool()
+    yen saiki - pool_antre_basi_pungkasan_ms < 1000:
+        mbalekake ""
+    pool_antre_basi_pungkasan_ms = saiki
+    kanggo n ing 0 nganti cacah - 1:
+        iki dalan = pool_antre_wadhah() + "/" + *ater + "-" + dadi_tulisan(n)
+        yen pool_antre_basi(dalan):
+            cocogake sistem.busak_berkas(dalan):
+                Kasil(ok):
+                    iki _ok = ok
+                Kliru(e):
+                    iki _e = e
+            cocogake sistem.gawe_berkas_anyar(dalan, isi_slot, 384):
+                Kasil(asil2):
+                    mbalekake dalan
+                Kliru(galat2):
+                    iki _liwat2 = galat2
+    mbalekake ""
+
+upomo pool_antre_hash(pola: &tulisan) -> tulisan:
+    kanggo i ing 0 nganti dawa(cache_antre_pola) - 1:
+        yen cache_antre_pola[i] == *pola:
+            mbalekake cache_antre_hash[i]
+    iki hash = potong_tulisan(layanan.kripto_sha256(pola), 0, 16)
+    yen dawa(cache_antre_pola) < 64:
+        tambah(cache_antre_pola, salinan(*pola))
+        tambah(cache_antre_hash, salinan(hash))
+    mbalekake hash
+
+upomo pool_antre_coba(pola: &tulisan) -> dhaptar<tulisan>:
+    iki kosong: dhaptar<tulisan> = []
+    iki hash = pool_antre_hash(pola)
+    iki total = pool_antre_coba_siji("total", pool_total)
+    yen total == "":
+        mbalekake kosong
+    iki kaca = pool_antre_coba_siji("kaca-" + hash, pool_saben_kaca)
+    yen kaca == "":
+        cocogake sistem.busak_berkas(total):
+            Kasil(ok):
+                iki _ok = ok
+            Kliru(e):
+                iki _e = e
+        mbalekake kosong
+    mbalekake [total, kaca]
+
+upomo pool_antre_cacah_tunggu(hash: &tulisan) -> utuh:
+    iki cacah = 0
+    iki isi = sistem.isi_wadhah_wates(pool_antre_wadhah(), 10001)
+    kanggo i ing 0 nganti dawa(isi) - 1:
+        yen wiwitan(isi[i], "tunggu-" + *hash + "-"):
+            iki dalan_tunggu = pool_antre_wadhah() + "/" + isi[i]
+            yen pool_antre_basi(dalan_tunggu):
+                cocogake sistem.busak_berkas(dalan_tunggu):
+                    Kasil(ok):
+                        iki _ok = ok
+                    Kliru(e):
+                        cacah = cacah + 1
+            liyane:
+                cacah = cacah + 1
+    mbalekake cacah
+
+# Bali dhaptar dalan slot sing dicekel (kosong yen ora dibutuhake
+# utawa gagal; bedakake nganggo pool_antre_gagal jembar).
+wadah pool_antre_gagal: bolean = salah
+
+upomo pool_antre_jupuk(pola: &tulisan) -> dhaptar<tulisan>:
+    pool_antre_gagal = salah
+    iki kosong: dhaptar<tulisan> = []
+    yen ora pool_antre_dibutuhake():
+        mbalekake kosong
+    iki dicekel = pool_antre_coba(pola)
+    yen dawa(dicekel) > 0:
+        mbalekake dicekel
+    iki hash = pool_antre_hash(pola)
+    yen pool_antre == 0 utawa pool_antre_cacah_tunggu(hash) >= pool_antre:
+        pool_antre_gagal = bener
+        mbalekake kosong
+    pool_urutan_slot = pool_urutan_slot + 1
+    iki tunggu = pool_antre_wadhah() + "/tunggu-" + hash + "-" + dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(pool_urutan_slot)
+    cocogake sistem.gawe_berkas_anyar(tunggu, dadi_tulisan(sistem.pid()) + " " + dadi_tulisan(saiki_ms_pool()), 384):
+        Kasil(asil):
+            iki _tetep = asil
+        Kliru(galat):
+            pool_antre_gagal = bener
+            mbalekake kosong
+    metrik_pool_antre_total = metrik_pool_antre_total + 1
+    iki wates_detik = wates_detik_kaca
+    yen wates_detik > 60:
+        wates_detik = 60
+    iki tenggat = saiki_ms_pool() + wates_detik * 1000
+    nalika saiki_ms_pool() < tenggat:
+        turu(0.005)
+        dicekel = pool_antre_coba(pola)
+        yen dawa(dicekel) > 0:
+            cocogake sistem.busak_berkas(tunggu):
+                Kasil(ok):
+                    iki _ok = ok
+                Kliru(e):
+                    iki _e = e
+            mbalekake dicekel
+    cocogake sistem.busak_berkas(tunggu):
+        Kasil(ok):
+            iki _ok2 = ok
+        Kliru(e):
+            iki _e2 = e
+    pool_antre_gagal = bener
+    mbalekake kosong
+
+upomo pool_antre_bebas(dicekel: &dhaptar<tulisan>):
+    kanggo i ing 0 nganti dawa(*dicekel) - 1:
+        cocogake sistem.busak_berkas((*dicekel)[i]):
+            Kasil(ok):
+                iki _ok = ok
+            Kliru(e):
+                iki _e = e
+
+# Metrik pool worker iki kanggo /metrik (Prometheus).
+upomo pool_metrik_teks() -> tulisan:
+    pool_resik_nganggur(bener)
+    iki sibuk = 0
+    kanggo i ing 0 nganti dawa(pool_slot_kunci) - 1:
+        yen pool_slot_sibuk[i] == 1:
+            sibuk = sibuk + 1
+    iki nganggur = dawa(pool_slot_kunci) - sibuk
+    iki antre_saiki = 0
+    yen pool_antre_dibutuhake():
+        iki isi = sistem.isi_wadhah_wates(pool_antre_wadhah(), 10001)
+        kanggo i ing 0 nganti dawa(isi) - 1:
+            yen wiwitan(isi[i], "tunggu-"):
+                antre_saiki = antre_saiki + 1
+    iki asil = ""
+    asil = asil + "# HELP jowo_skrip_pool_urip Pool halaman persisten urip ing worker iki (1) utawa mati (0).\n"
+    asil = asil + "# TYPE jowo_skrip_pool_urip gauge\n"
+    iki urip_angka = 0
+    yen pool_urip:
+        urip_angka = 1
+    asil = asil + "jowo_skrip_pool_urip " + dadi_tulisan(urip_angka) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_protokol Protokol pool worker iki (1 = soket loopback terauth token saben slot).\n"
+    asil = asil + "# TYPE jowo_skrip_pool_protokol gauge\n"
+    asil = asil + "jowo_skrip_pool_protokol{protokol=\"soket-loopback\"} " + dadi_tulisan(urip_angka) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_proses Proses pool halaman ing worker iki miturut kahanan.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_proses gauge\n"
+    asil = asil + "jowo_skrip_pool_proses{kahanan=\"sibuk\"} " + dadi_tulisan(sibuk) + "\n"
+    asil = asil + "jowo_skrip_pool_proses{kahanan=\"nganggur\"} " + dadi_tulisan(nganggur) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_antre_saiki Panjaluk ngenteni antrean pool global.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_antre_saiki gauge\n"
+    asil = asil + "jowo_skrip_pool_antre_saiki " + dadi_tulisan(antre_saiki) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_panjaluk_total Panjaluk sing dilayani proses pool worker iki.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_panjaluk_total counter\n"
+    asil = asil + "jowo_skrip_pool_panjaluk_total " + dadi_tulisan(metrik_pool_panjaluk) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_urip_maneh_total Panjaluk sing nganggo maneh proses pool sing wis ana.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_urip_maneh_total counter\n"
+    asil = asil + "jowo_skrip_pool_urip_maneh_total " + dadi_tulisan(metrik_pool_urip_maneh) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_gawe_total Proses pool sing digawe worker iki.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_gawe_total counter\n"
+    asil = asil + "jowo_skrip_pool_gawe_total " + dadi_tulisan(metrik_pool_gawe) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_daur_total Proses pool sing didaur ulang worker iki.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_daur_total counter\n"
+    asil = asil + "jowo_skrip_pool_daur_total " + dadi_tulisan(metrik_pool_daur) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_crash_total Proses pool sing mati ora wajar.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_crash_total counter\n"
+    asil = asil + "jowo_skrip_pool_crash_total " + dadi_tulisan(metrik_pool_crash) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_timeout_total Panjaluk pool sing ngluwihi wates wektu halaman.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_timeout_total counter\n"
+    asil = asil + "jowo_skrip_pool_timeout_total " + dadi_tulisan(metrik_pool_timeout) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_antre_total Panjaluk sing tau mlebu antrean pool.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_antre_total counter\n"
+    asil = asil + "jowo_skrip_pool_antre_total " + dadi_tulisan(metrik_pool_antre_total) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_503_total Panjaluk sing ditolak 503 amarga pool/antrean kebak.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_503_total counter\n"
+    asil = asil + "jowo_skrip_pool_503_total " + dadi_tulisan(metrik_pool_503) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_rss_total Proses pool sing didaur/dipateni amarga RSS.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_rss_total counter\n"
+    asil = asil + "jowo_skrip_pool_rss_total " + dadi_tulisan(metrik_pool_rss) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_spawn_paksa_total Kaca sing tiba spawn ing worker iki.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_spawn_paksa_total counter\n"
+    asil = asil + "jowo_skrip_pool_spawn_paksa_total " + dadi_tulisan(metrik_pool_spawn_paksa) + "\n"
+    asil = asil + "# HELP jowo_skrip_pool_soket_gagal_total Sambungan/auth socket pool sing gagal sadurunge frame dikirim.\n"
+    asil = asil + "# TYPE jowo_skrip_pool_soket_gagal_total counter\n"
+    asil = asil + "jowo_skrip_pool_soket_gagal_total " + dadi_tulisan(metrik_pool_soket_gagal) + "\n"
+    mbalekake asil
+
+# Pembungkus lakokake_binari: antrean pool global (yen wates
+# bebarengan luwih cilik saka worker) lan coba spawn sepisan
+# yen proses pool mati sadurunge weton apa wae ing panjaluk
+# pisanan (tuladhane pengisi jembar sing metu ing wiwitan).
+upomo lakokake_binari(klien: &sambungan, p: &panjaluk, binari: &tulisan, relatif: &tulisan, pola: &tulisan, status_paksa: utuh, pool_diidini: bolean) -> utuh:
+    iki dicekel: dhaptar<tulisan> = []
+    yen pool_urip lan pool_diidini lan dawa(*pola) > 0:
+        dicekel = pool_antre_jupuk(pola)
+        yen pool_antre_gagal:
+            metrik_pool_503 = metrik_pool_503 + 1
+            nulis_galat("pool skrip: antrean kebak kanggo " + *pola + " (" + *relatif + "), bali 503 [" + web.http_tandha_panjaluk(p) + "]")
+            iki _sirah = web.rute_sirah(klien, "Retry-After", "1")
+            galat_rapi(klien, p, 503, pesen_baku(503), "antrean pool kebak")
+            mbalekake 503
+    iki kode = lakokake_binari_njero(klien, p, binari, relatif, pola, status_paksa, pool_diidini)
+    yen pool_coba_maneh:
+        # Gagal sambung/auth sadurunge frame dikirim: panjaluk
+        # durung dieksekusi, coba maneh sepisan slot anyar.
+        pool_coba_maneh = salah
+        kode = lakokake_binari_njero(klien, p, binari, relatif, pola, status_paksa, pool_diidini)
+        pool_coba_maneh = salah
+    pool_antre_bebas(dicekel)
+    yen pool_coba_spawn:
+        pool_coba_spawn = salah
+        kode = lakokake_binari_njero(klien, p, binari, relatif, pola, status_paksa, salah)
+    mbalekake kode
+
+# Lakokake siji binari kaca kanggo panjaluk iki. Bali kode HTTP
+# sing wis dikirim, utawa 0 yen gagal sadurunge wangsulan dikirim
+# (kode_gagal/galat_pungkasan jembar diisi kanggo pemanggil).
+upomo lakokake_binari_njero(klien: &sambungan, p: &panjaluk, binari: &tulisan, relatif: &tulisan, pola: &tulisan, status_paksa: utuh, pool_diidini: bolean) -> utuh:
+    galat_pungkasan = ""
+    kode_gagal = 500
+    pool_coba_spawn = salah
+    pool_coba_maneh = salah
+    iki kunci_pool = pool_kunci(binari, relatif)
+    iki nganggo_pool = pool_urip lan pool_diidini lan ora pool_ana_spawn_paksa(kunci_pool)
+    iki slot_wadhah = ""
+    iki slot_port = 0
+    iki slot_token = ""
+    iki slot_id = 0
+    iki slot_urut = 0
+    iki slot_cacah_lawas = 0
+    iki slot_wiwit_ms = 0
+    iki offset_wiwit = 0
+    iki offset_galat_wiwit = 0
+    yen nganggo_pool:
+        iki indeks_slot = pool_jupuk_slot(binari, relatif)
+        yen indeks_slot == 0 - 2:
+            metrik_pool_503 = metrik_pool_503 + 1
+            nulis_galat("pool skrip: pool kebak kanggo kaca " + *relatif + ", bali 503 [" + web.http_tandha_panjaluk(p) + "]")
+            iki _sirah_pool = web.rute_sirah(klien, "Retry-After", "1")
+            galat_rapi(klien, p, 503, pesen_baku(503), "pool kaca kebak")
+            mbalekake 503
+        yen indeks_slot < 0:
+            # Gagal miwiti proses pool: tiba spawn kanggo
+            # panjaluk iki, ora gagal total.
+            nganggo_pool = salah
+        liyane:
+            slot_wadhah = pool_slot_wadhah[indeks_slot]
+            slot_port = pool_slot_port[indeks_slot]
+            slot_token = pool_slot_token[indeks_slot]
+            slot_id = pool_slot_id[indeks_slot]
+            slot_urut = pool_slot_urut[indeks_slot] + 1
+            slot_cacah_lawas = pool_slot_cacah[indeks_slot]
+            slot_wiwit_ms = pool_slot_wiwit_ms[indeks_slot]
+            offset_wiwit = pool_slot_offset_weton[indeks_slot]
+            offset_galat_wiwit = pool_slot_offset_galat[indeks_slot]
+            metrik_pool_panjaluk = metrik_pool_panjaluk + 1
+    frame_pool_urip = nganggo_pool
+    frame_pool_urut = slot_urut
+    iki jinis_isi_awal = web.http_sirah(p, "content-type")
+    iki perlu_folder = ora nganggo_pool utawa wiwitan(cilik(jinis_isi_awal), "multipart/form-data")
+    iki folder = ""
+    yen perlu_folder:
+        folder = gawe_folder_panjaluk()
+    yen perlu_folder lan dawa(folder) == 0:
+        yen nganggo_pool:
+            iki indeks_bebas = pool_golek_wadhah(slot_wadhah)
+            yen indeks_bebas >= 0:
+                pool_slot_sibuk[indeks_bebas] = 0
+        galat_pungkasan = "ora bisa gawe folder sauntara panjaluk ing " + wadhah_sauntara
+        mbalekake 0
+    iki frame_teks = gawe_frame_teks(p, pola, folder)
+    iki wates_detik = wates_detik_kaca
+    iki wates_bita = wates_bita_kaca
+    iki id = slot_id
+    iki pool_wiwit_ms = saiki_ms_pool()
+    yen nganggo_pool:
+        yen ora pool_kirim_panjaluk(slot_wadhah, slot_id, slot_port, slot_token, slot_cacah_lawas, slot_urut, frame_teks):
+            metrik_pool_soket_gagal = metrik_pool_soket_gagal + 1
+            nulis_galat("pool skrip: sambungan/auth socket menyang kaca " + *relatif + " gagal sadurunge frame dikirim, dicoba maneh nganggo slot anyar [" + web.http_tandha_panjaluk(p) + "]")
+            yen dawa(folder) > 0:
+                iki _resik_soket = sistem.busak_wadhah_kabeh(folder)
+            iki indeks_soket = pool_golek_wadhah(slot_wadhah)
+            yen indeks_soket >= 0:
+                pool_mandheg_slot(indeks_soket, "sambungan socket gagal sadurunge frame")
+            pool_coba_maneh = bener
+            mbalekake 0
+        iki indeks_urut = pool_golek_wadhah(slot_wadhah)
+        yen indeks_urut >= 0:
+            pool_slot_urut[indeks_urut] = slot_urut
+    liyane:
+        iki dalan_frame = folder + "/panjaluk.frame"
+        iki frame_ditulis = salah
+        cocogake sistem.gawe_berkas_anyar(dalan_frame, frame_teks, 384):
+            Kasil(asil_frame):
+                frame_ditulis = bener
+            Kliru(galat_frame):
+                nulis_galat("galat: nulis frame panjaluk gagal: " + galat_frame)
+        yen ora frame_ditulis:
+            yen dawa(folder) > 0:
+                iki _resik_frame = sistem.busak_wadhah_kabeh(folder)
+            galat_pungkasan = "ora bisa nulis frame panjaluk kanggo kaca " + *relatif
+            mbalekake 0
+        id = sistem.lakokake_latar(binari, [dalan_frame], "", oyod_situs, wates_detik, wates_bita)
+        yen id <= 0:
+            yen dawa(folder) > 0:
+                iki _resik2 = sistem.busak_wadhah_kabeh(folder)
+            galat_pungkasan = "ora bisa miwiti kaca " + *relatif + " (" + *binari + ")"
+            mbalekake 0
+    iki ana_sesi_lawas = frame_ana_sesi
+    iki token_lawas = frame_token_sesi
+    # Kahanan urai weton: 0 sirah frame, 1 streaming awak,
+    # 2 awak dibuwang (204/304), 3 gagal sadurunge wangsulan,
+    # 4 klien metu sawise wangsulan miwiti.
+    iki kahanan = 0
+    iki panyangga = ""
+    iki baris_sirah = 0
+    iki kode_kaca = 200
+    iki jinis_kaca = "text/html; charset=utf-8"
+    iki sirah_dh: dhaptar<tulisan> = []
+    iki titipan_dh: dhaptar<tulisan> = []
+    iki sesi_gawe = ""
+    iki ana_sesi_gawe = salah
+    iki sesi_metu = salah
+    iki sesi_data = ""
+    iki ana_sesi_data = salah
+    iki kode_kirim = 0
+    iki offset = offset_wiwit
+    iki kode_metu = 0 - 3
+    iki rampung = salah
+    iki pool_rampung = salah
+    iki pool_timeout = salah
+    iki pool_kapotong = salah
+    iki pool_rss_liwat = salah
+    iki pool_rss_priksa_ms = 0
+    iki pool_sentinel = ""
+    yen nganggo_pool:
+        pool_sentinel = "\nJOWO-POOL-RAMPUNG-" + slot_token + "-" + dadi_tulisan(slot_urut) + "\n"
+    iki pool_tahan = ""
+    iki pool_weton_liar = salah
+    iki putaran_poll = 0
+    iki pool_weton_diolah = 0
+    nalika ora rampung:
+        putaran_poll = putaran_poll + 1
+        iki dawa_weton = sistem.dawa_weton_latar(id)
+        yen ora nganggo_pool utawa putaran_poll % 4 == 0 utawa kahanan == 3 utawa kahanan == 4:
+            kode_metu = sistem.priksa_latar(id)
+        yen nganggo_pool:
+            iki saiki_pool = saiki_ms_pool()
+            yen ora pool_timeout lan saiki_pool - pool_wiwit_ms >= wates_detik * 1000:
+                pool_timeout = bener
+                metrik_pool_timeout = metrik_pool_timeout + 1
+                iki _pateni_timeout = sistem.pateni_latar(id)
+            yen ora pool_kapotong lan dawa_weton - offset_wiwit > wates_bita + dawa(pool_sentinel):
+                pool_kapotong = bener
+                iki _pateni_kapotong = sistem.pateni_latar(id)
+            yen pool_rss_mib > 0 lan ora pool_rss_liwat lan saiki_pool - pool_rss_priksa_ms >= 100:
+                pool_rss_priksa_ms = saiki_pool
+                iki indeks_rss = pool_golek_wadhah(slot_wadhah)
+                yen indeks_rss >= 0:
+                    iki rss_saiki = pool_rss_kib(pool_pid_slot(indeks_rss))
+                    # Tengah panjaluk mung dipateni yen RSS
+                    # ngluwihi 4x wates (alokasi mlayu); ngluwihi
+                    # wates biasa didaur ulang sawise wangsulan
+                    # rampung supaya panjaluk ora gagal.
+                    yen rss_saiki > pool_rss_mib * 4096:
+                        pool_rss_liwat = bener
+                        metrik_pool_rss = metrik_pool_rss + 1
+                        galat_pungkasan = "kaca " + *relatif + " RSS " + dadi_tulisan(rss_saiki / 1024) + " MiB ngluwihi pool_rss_mib " + dadi_tulisan(pool_rss_mib)
+                        iki _pateni_rss = sistem.pateni_latar(id)
+        yen dawa_weton > offset lan kahanan != 3 lan kahanan != 4 lan ora pool_rampung lan ora (nganggo_pool lan offset - offset_wiwit >= wates_bita + dawa(pool_sentinel)):
+            iki arep = dawa_weton - offset
+            yen arep > 524288:
+                arep = 524288
+            yen nganggo_pool:
+                # Wates bita saben panjaluk: sentinel oleh
+                # diwaca ngluwihi wates supaya awak persis
+                # wates tetep rampung resik; awak sing dikirim
+                # menyang klien tetep dipotong ing wates.
+                iki sisa_bita = wates_bita + dawa(pool_sentinel) - (offset - offset_wiwit)
+                yen sisa_bita < 0:
+                    sisa_bita = 0
+                yen arep > sisa_bita:
+                    arep = sisa_bita
+            iki potongan = sistem.weton_latar_potongan(id, offset, arep)
+            offset = offset + arep
+            yen nganggo_pool lan ora pool_rampung:
+                iki gabungan = pool_tahan + potongan
+                iki posisi_sentinel = pool_golek_teks(gabungan, pool_sentinel)
+                yen posisi_sentinel >= 0:
+                    potongan = potong_tulisan(gabungan, 0, posisi_sentinel)
+                    yen posisi_sentinel + dawa(pool_sentinel) < dawa(gabungan):
+                        pool_weton_liar = bener
+                    pool_tahan = ""
+                    pool_rampung = bener
+                liyane:
+                    iki tahan_dawa = pool_tahan_dawa(gabungan, pool_sentinel)
+                    potongan = potong_tulisan(gabungan, 0, dawa(gabungan) - tahan_dawa)
+                    pool_tahan = potong_tulisan(gabungan, dawa(gabungan) - tahan_dawa, dawa(gabungan))
+                yen pool_weton_diolah + dawa(potongan) > wates_bita:
+                    potongan = potong_tulisan(potongan, 0, wates_bita - pool_weton_diolah)
+                    pool_kapotong = bener
+                pool_weton_diolah = pool_weton_diolah + dawa(potongan)
+            yen kahanan == 1:
+                yen ora kirim_awak(klien, potongan):
+                    iki _pateni = sistem.pateni_latar(id)
+                    kahanan = 4
+            liyane:
+                yen kahanan == 2:
+                    iki _buwang = dawa(potongan)
+                liyane:
+                    panyangga = panyangga + potongan
+                    iki ngolah = bener
+                    nalika ngolah lan kahanan == 0:
+                        iki akhir_baris = golek_bita(panyangga, 10, 0)
+                        yen akhir_baris < 0:
+                            yen dawa(panyangga) > 65536 lan baris_sirah == 0:
+                                # Baris pisanan dawa banget tanpa
+                                # pungkasan: echo, dudu frame.
+                                kode_kirim = status_paksa
+                                yen kode_kirim == 0:
+                                    kode_kirim = 200
+                                yen web.http_miwiti_wangsulan(klien, kode_kirim, "text/html; charset=utf-8"):
+                                    kahanan = 1
+                                    yen ora kirim_awak(klien, panyangga):
+                                        iki _pateni2 = sistem.pateni_latar(id)
+                                        kahanan = 4
+                                liyane:
+                                    kahanan = 3
+                                    galat_pungkasan = "ora bisa miwiti wangsulan kanggo kaca " + *relatif
+                                panyangga = ""
+                            ngolah = salah
+                        liyane:
+                            iki baris = potong_tulisan(panyangga, 0, akhir_baris)
+                            panyangga = potong_tulisan(panyangga, akhir_baris + 1, dawa(panyangga))
+                            yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
+                                baris = potong_tulisan(baris, 0, dawa(baris) - 1)
+                            yen baris_sirah == 0 lan dawa(baris) > 0:
+                                iki jinis_baris = jinis_baris_pisanan(baris)
+                                yen jinis_baris == 0:
+                                    # Echo: awak apa anane.
+                                    kode_kirim = status_paksa
+                                    yen kode_kirim == 0:
+                                        kode_kirim = 200
+                                    yen web.http_miwiti_wangsulan(klien, kode_kirim, "text/html; charset=utf-8"):
+                                        kahanan = 1
+                                        yen ora kirim_awak(klien, baris + "\n" + panyangga):
+                                            iki _pateni3 = sistem.pateni_latar(id)
+                                            kahanan = 4
+                                    liyane:
+                                        kahanan = 3
+                                        galat_pungkasan = "ora bisa miwiti wangsulan kanggo kaca " + *relatif
+                                    panyangga = ""
+                                    ngolah = salah
+                                yen jinis_baris < 0:
+                                    kahanan = 3
+                                    galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: kunci pisanan ora dikenal"
+                                    iki _pateni4 = sistem.pateni_latar(id)
+                                    ngolah = salah
+                            yen kahanan == 0:
+                                yen dawa(baris) == 0:
+                                    # Baris kosong: sirah frame
+                                    # rampung, validasi banjur kirim.
+                                    iki sah = bener
+                                    yen kode_kaca < 200 utawa kode_kaca > 599:
+                                        sah = salah
+                                        galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: kode " + dadi_tulisan(kode_kaca)
+                                    yen sah lan (dawa(jinis_kaca) == 0 utawa dawa(jinis_kaca) > 200 utawa ana_kontrol(jinis_kaca) utawa ora ngandhut(jinis_kaca, "/")):
+                                        sah = salah
+                                        galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: jinis isi ora sah"
+                                    yen sah lan ana_sesi_gawe lan ora sesi_urip():
+                                        sah = salah
+                                        galat_pungkasan = "kaca " + *relatif + " njaluk gawe sesi nanging sesi mati ing konfigurasi (sesi=mati)"
+                                    yen sah lan ana_sesi_gawe lan (dawa(sesi_gawe) == 0 utawa dawa(sesi_gawe) > 512):
+                                        sah = salah
+                                        galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: sesi-gawe kosong utawa kedawan"
+                                    yen sah lan ana_sesi_data lan dawa(sesi_data) > 262144:
+                                        sah = salah
+                                        galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: sesi-data kedawan"
+                                    kanggo i ing 0 nganti dawa(sirah_dh) - 1:
+                                        yen sah:
+                                            iki tab = golek_bita(sirah_dh[i], 9, 0)
+                                            iki jeneng = potong_tulisan(sirah_dh[i], 0, tab)
+                                            iki nilai = potong_tulisan(sirah_dh[i], tab + 1, dawa(sirah_dh[i]))
+                                            yen ora jeneng_sirah_sah(jeneng) utawa sirah_ditolak(cilik(jeneng)) utawa ana_kontrol(nilai) utawa dawa(nilai) > 8192:
+                                                sah = salah
+                                                galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: sirah " + jeneng + " ditolak"
+                                    kanggo i ing 0 nganti dawa(titipan_dh) - 1:
+                                        yen sah:
+                                            iki tab2 = golek_bita(titipan_dh[i], 9, 0)
+                                            iki jeneng2 = potong_tulisan(titipan_dh[i], 0, tab2)
+                                            iki nilai2 = potong_tulisan(titipan_dh[i], tab2 + 1, dawa(titipan_dh[i]))
+                                            yen ora jeneng_sirah_sah(jeneng2) utawa jeneng2 == "sesi_jowo" utawa jeneng2 == "sesi_wojo" utawa jeneng2 == "csrf_jowo" utawa ana_kontrol(nilai2) utawa dawa(nilai2) > 4096:
+                                                sah = salah
+                                                galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: titipan " + jeneng2 + " ditolak"
+                                    yen ora sah:
+                                        kahanan = 3
+                                        iki _pateni5 = sistem.pateni_latar(id)
+                                        ngolah = salah
+                                    liyane:
+                                        kanggo i ing 0 nganti dawa(sirah_dh) - 1:
+                                            iki tab3 = golek_bita(sirah_dh[i], 9, 0)
+                                            iki _pasang = web.rute_sirah(klien, potong_tulisan(sirah_dh[i], 0, tab3), potong_tulisan(sirah_dh[i], tab3 + 1, dawa(sirah_dh[i])))
+                                        kanggo i ing 0 nganti dawa(titipan_dh) - 1:
+                                            iki tab4 = golek_bita(titipan_dh[i], 9, 0)
+                                            iki jeneng4 = potong_tulisan(titipan_dh[i], 0, tab4)
+                                            iki nilai4 = potong_tulisan(titipan_dh[i], tab4 + 1, dawa(titipan_dh[i]))
+                                            iki kuki = jeneng4 + "=" + nilai4
+                                            yen ora ngandhut(nilai4, ";"):
+                                                kuki = kuki + "; Path=/; SameSite=Lax"
+                                            iki _pasang2 = web.rute_sirah(klien, "Set-Cookie", kuki)
+                                        iki aman = ""
+                                        yen web.http_skema(p) == "https":
+                                            aman = "; Secure"
+                                        yen dawa(csrf_anonim_pasang) > 0:
+                                            iki _kuki_csrf = web.rute_sirah(klien, "Set-Cookie", "csrf_jowo=" + csrf_anonim_pasang + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200" + aman)
+                                        iki token_anyar = ""
+                                        yen ana_sesi_gawe:
+                                            token_anyar = layanan.gawe_sesi_saka(p, sesi_gawe)
+                                            yen dawa(token_anyar) == 0:
+                                                kahanan = 3
+                                                galat_pungkasan = "gawe sesi kanggo kaca " + *relatif + " gagal ing panyimpen sesi"
+                                                iki _pateni6 = sistem.pateni_latar(id)
+                                                ngolah = salah
+                                            liyane:
+                                                iki _kuki = web.rute_sirah(klien, "Set-Cookie", "sesi_jowo=" + token_anyar + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200" + aman)
+                                                iki _kuki2 = web.rute_sirah(klien, "Set-Cookie", "sesi_wojo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman)
+                                        yen kahanan == 0 lan sesi_metu lan ora ana_sesi_gawe:
+                                            yen sesi_urip():
+                                                iki _metu = layanan.metu_sesi(p)
+                                            iki _kuki3 = web.rute_sirah(klien, "Set-Cookie", "sesi_jowo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman)
+                                            iki _kuki4 = web.rute_sirah(klien, "Set-Cookie", "sesi_wojo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + aman)
+                                            yen sesi_urip() lan dawa(token_lawas) > 0:
+                                                iki _busak_data = layanan.busak_cache(kunci_data_sesi(token_lawas))
+                                        yen kahanan == 0 lan ana_sesi_data:
+                                            yen dawa(token_anyar) > 0:
+                                                iki _simpen_data = layanan.simpen_cache(kunci_data_sesi(token_anyar), sesi_data, 43200)
+                                            liyane:
+                                                yen sesi_urip() lan ana_sesi_lawas lan dawa(token_lawas) > 0 lan ora sesi_metu:
+                                                    iki _simpen_data2 = layanan.simpen_cache(kunci_data_sesi(token_lawas), sesi_data, 43200)
+                                                liyane:
+                                                    nulis_galat("cathetan: sesi-data saka kaca " + *relatif + " ora disimpen amarga ora ana sesi aktif")
+                                        yen kahanan == 0:
+                                            kode_kirim = kode_kaca
+                                            yen status_paksa > 0:
+                                                kode_kirim = status_paksa
+                                            yen kode_kirim == 204 utawa kode_kirim == 304:
+                                                web.rute_wangsulan(klien, kode_kirim, jinis_kaca, "")
+                                                kahanan = 2
+                                                panyangga = ""
+                                            liyane:
+                                                yen web.http_miwiti_wangsulan(klien, kode_kirim, jinis_kaca):
+                                                    kahanan = 1
+                                                    yen ora kirim_awak(klien, panyangga):
+                                                        iki _pateni7 = sistem.pateni_latar(id)
+                                                        kahanan = 4
+                                                liyane:
+                                                    kahanan = 3
+                                                    galat_pungkasan = "ora bisa miwiti wangsulan kanggo kaca " + *relatif
+                                                    iki _pateni8 = sistem.pateni_latar(id)
+                                                panyangga = ""
+                                            ngolah = salah
+                                liyane:
+                                    baris_sirah = baris_sirah + 1
+                                    yen baris_sirah > 200:
+                                        kahanan = 3
+                                        galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: sirah kakehan"
+                                        iki _pateni9 = sistem.pateni_latar(id)
+                                        ngolah = salah
+                                    liyane:
+                                        iki tab5 = golek_bita(baris, 9, 0)
+                                        yen tab5 <= 0:
+                                            kahanan = 3
+                                            galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: baris sirah tanpa tab"
+                                            iki _pateni10 = sistem.pateni_latar(id)
+                                            ngolah = salah
+                                        liyane:
+                                            iki kunci = potong_tulisan(baris, 0, tab5)
+                                            iki (sah_b64, nilai5) = saka_b64(potong_tulisan(baris, tab5 + 1, dawa(baris)))
+                                            yen ora sah_b64:
+                                                kahanan = 3
+                                                galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: nilai " + kunci + " dudu base64url"
+                                                iki _pateni11 = sistem.pateni_latar(id)
+                                                ngolah = salah
+                                            liyane:
+                                                yen kunci == "kode":
+                                                    kode_kaca = urai_utuh(nilai5)
+                                                liyane:
+                                                    yen kunci == "jinis":
+                                                        jinis_kaca = trim(nilai5)
+                                                    liyane:
+                                                        yen wiwitan(kunci, "sirah:"):
+                                                            tambah(sirah_dh, potong_tulisan(kunci, 6, dawa(kunci)) + "\t" + nilai5)
+                                                        liyane:
+                                                            yen wiwitan(kunci, "titipan:"):
+                                                                tambah(titipan_dh, potong_tulisan(kunci, 8, dawa(kunci)) + "\t" + nilai5)
+                                                            liyane:
+                                                                yen kunci == "sesi-gawe":
+                                                                    sesi_gawe = nilai5
+                                                                    ana_sesi_gawe = bener
+                                                                liyane:
+                                                                    yen kunci == "sesi-metu":
+                                                                        sesi_metu = nilai5 != "mati" lan nilai5 != "0" lan nilai5 != "salah"
+                                                                    liyane:
+                                                                        yen kunci == "sesi-data":
+                                                                            sesi_data = nilai5
+                                                                            ana_sesi_data = bener
+                                                                        liyane:
+                                                                            kahanan = 3
+                                                                            galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: kunci " + kunci + " ora dikenal"
+                                                                            iki _pateni12 = sistem.pateni_latar(id)
+                                                                            ngolah = salah
+        liyane:
+            yen nganggo_pool lan pool_rampung:
+                rampung = bener
+            liyane:
+                yen kode_metu == 0 - 3 lan kahanan != 3 lan kahanan != 4:
+                    turu(0.001)
+                liyane:
+                    rampung = bener
+    yen nganggo_pool lan ora pool_rampung lan ora pool_kapotong lan dawa(pool_tahan) > 0:
+        # Proses mati/timeout sadurunge sentinel: buntut sing
+        # ditahan tetep dikirim/diolah kaya weton biasa,
+        # tetep ing njero wates bita panjaluk.
+        yen pool_weton_diolah + dawa(pool_tahan) > wates_bita:
+            pool_tahan = potong_tulisan(pool_tahan, 0, wates_bita - pool_weton_diolah)
+        yen kahanan == 1:
+            yen ora kirim_awak(klien, pool_tahan):
+                kahanan = 4
+        liyane:
+            yen kahanan == 0:
+                panyangga = panyangga + pool_tahan
+        pool_tahan = ""
+    iki galat_kaca_teks = ""
+    yen nganggo_pool:
+        galat_kaca_teks = sistem.galat_latar_potongan(id, offset_galat_wiwit, 65536)
+    liyane:
+        galat_kaca_teks = sistem.galat_latar(id)
+    iki kapotong = sistem.kapotong_latar(id) utawa pool_kapotong
+    yen pool_timeout:
+        kode_metu = 0 - 2
+    yen nganggo_pool:
+        # Coba spawn sepisan yen proses pool mati sadurunge
+        # weton apa wae ing panjaluk pisanan slot iki; kaca
+        # iku banjur ditandhani spawn ing worker iki.
+        yen ora pool_rampung lan ora pool_timeout lan ora pool_kapotong lan ora pool_rss_liwat lan kode_metu != 0 - 3 lan kahanan == 0 lan baris_sirah == 0 lan offset == offset_wiwit lan slot_cacah_lawas == 0:
+            iki indeks_coba = pool_golek_wadhah(slot_wadhah)
+            yen indeks_coba >= 0:
+                yen kode_metu != 0:
+                    metrik_pool_crash = metrik_pool_crash + 1
+                pool_mandheg_slot(indeks_coba, "mati sadurunge weton, tiba spawn")
+            tambah(pool_spawn_paksa, kunci_pool)
+            metrik_pool_spawn_paksa = metrik_pool_spawn_paksa + 1
+            nulis_galat("pool skrip: kaca " + *relatif + " mati sadurunge weton (kode " + dadi_tulisan(kode_metu) + "), dicoba maneh cara spawn lan ditandhani spawn ing worker iki")
+            yen dawa(folder) > 0:
+                iki _resik_coba = sistem.busak_wadhah_kabeh(folder)
+            pool_coba_spawn = bener
+            mbalekake 0
+        iki indeks_slot = pool_golek_wadhah(slot_wadhah)
+        yen indeks_slot >= 0:
+            pool_slot_cacah[indeks_slot] = pool_slot_cacah[indeks_slot] + 1
+            pool_slot_pungkasan_ms[indeks_slot] = saiki_ms_pool()
+            # Offset weton = sing wis diwaca host; weton liar
+            # sing teka sabanjure katon minangka beda dawa ing
+            # priksa slot calon sabanjure. Offset galat saka
+            # potongan sing wis dijupuk (kapotong 64 KiB utawa
+            # lossy ndadekake beda, banjur didaur kanthi aman).
+            pool_slot_offset_weton[indeks_slot] = offset
+            pool_slot_offset_galat[indeks_slot] = offset_galat_wiwit + dawa(galat_kaca_teks)
+            pool_slot_sibuk[indeks_slot] = 0
+            iki _pid_slot = pool_pid_slot(indeks_slot)
+            iki tetep_urip = pool_rampung lan ora pool_weton_liar lan ora pool_timeout lan ora pool_kapotong lan ora pool_rss_liwat lan kahanan != 3 lan kahanan != 4 lan kode_metu == 0 - 3
+            yen tetep_urip:
+                iki priksa_rss = pool_slot_cacah[indeks_slot] % 16 == 1
+                iki sebab_daur = pool_slot_sebab_daur(indeks_slot, salah, priksa_rss)
+                yen sebab_daur != "":
+                    metrik_pool_daur = metrik_pool_daur + 1
+                    pool_mandheg_slot(indeks_slot, sebab_daur)
+            liyane:
+                iki sebab_mandheg = "metu dhewe"
+                yen pool_weton_liar:
+                    sebab_mandheg = "weton liar sawise sentinel"
+                    metrik_pool_daur = metrik_pool_daur + 1
+                liyane:
+                    yen pool_timeout:
+                        sebab_mandheg = "timeout"
+                    liyane:
+                        yen pool_kapotong:
+                            sebab_mandheg = "weton ngluwihi wates bita"
+                        liyane:
+                            yen pool_rss_liwat:
+                                sebab_mandheg = "RSS ngluwihi pool_rss_mib"
+                            liyane:
+                                yen kahanan == 3:
+                                    sebab_mandheg = "frame wangsulan rusak"
+                                liyane:
+                                    yen kahanan == 4:
+                                        sebab_mandheg = "klien metu"
+                                    liyane:
+                                        yen kode_metu != 0:
+                                            sebab_mandheg = "crash kode " + dadi_tulisan(kode_metu)
+                                            metrik_pool_crash = metrik_pool_crash + 1
+                pool_mandheg_slot(indeks_slot, sebab_mandheg)
+    liyane:
+        iki _busak_id = sistem.busak_latar(id)
+    yen dawa(folder) > 0:
+        iki _resik3 = sistem.busak_wadhah_kabeh(folder)
+    yen dawa(galat_kaca_teks) > 0:
+        nulis_galat("kaca " + *relatif + " [" + web.http_tandha_panjaluk(p) + "]: " + potong_tulisan(galat_kaca_teks, 0, 4096))
+        yen kahanan == 0 utawa kahanan == 3:
+            galat_pungkasan = galat_pungkasan + " stderr: " + potong_tulisan(galat_kaca_teks, 0, 4096)
+    yen kahanan == 1:
+        iki _rampung = web.http_rampung_wangsulan(klien)
+        yen kode_metu == 0 - 2:
+            nulis_galat("galat: kaca " + *relatif + " ngluwihi wates wektu sawise wangsulan miwiti [" + web.http_tandha_panjaluk(p) + "]")
+        yen kode_metu > 0:
+            nulis_galat("galat: kaca " + *relatif + " metu kode " + dadi_tulisan(kode_metu) + " sawise wangsulan miwiti [" + web.http_tandha_panjaluk(p) + "]")
+        yen kapotong:
+            nulis_galat("galat: weton kaca " + *relatif + " kapotong wates bita [" + web.http_tandha_panjaluk(p) + "]")
+        mbalekake kode_kirim
+    yen kahanan == 2 utawa kahanan == 4:
+        mbalekake kode_kirim
+    yen kahanan == 3:
+        mbalekake 0
+    # Proses rampung ing kahanan sirah frame.
+    yen kode_metu == 0 - 2:
+        kode_gagal = 504
+        galat_pungkasan = "kaca " + *relatif + " ngluwihi wates wektu " + dadi_tulisan(wates_detik) + " detik"
+        mbalekake 0
+    yen kapotong:
+        galat_pungkasan = "weton kaca " + *relatif + " kapotong wates bita sadurunge frame rampung"
+        mbalekake 0
+    yen dawa(panyangga) > 0 lan baris_sirah == 0:
+        # Siji baris tanpa pungkasan: echo yen metu resik
+        # (spawn) utawa sentinel pool wis teka.
+        yen kode_metu == 0 utawa pool_rampung:
+            kode_kirim = status_paksa
+            yen kode_kirim == 0:
+                kode_kirim = 200
+            web.rute_wangsulan(klien, kode_kirim, "text/html; charset=utf-8", panyangga)
+            mbalekake kode_kirim
+        galat_pungkasan = "kaca " + *relatif + " metu kode " + dadi_tulisan(kode_metu) + " sadurunge frame wangsulan"
+        mbalekake 0
+    yen dawa(panyangga) == 0 lan baris_sirah == 0:
+        yen kode_metu == 0 utawa pool_rampung:
+            kode_kirim = status_paksa
+            yen kode_kirim == 0:
+                kode_kirim = 200
+            web.rute_wangsulan(klien, kode_kirim, "text/html; charset=utf-8", "")
+            mbalekake kode_kirim
+        galat_pungkasan = "kaca " + *relatif + " metu kode " + dadi_tulisan(kode_metu) + " tanpa weton"
+        mbalekake 0
+    galat_pungkasan = "frame wangsulan kaca " + *relatif + " rusak: ora ana baris kosong pamisah awak"
+    mbalekake 0
+
+# --- Kaca galat khusus lan pangolah -----------------------------
+upomo pesen_baku(kode: utuh) -> tulisan:
+    yen kode == 403:
+        mbalekake "Permintaan ini tidak diizinkan."
+    yen kode == 404:
+        mbalekake "Alamat yang kamu buka tidak ada di situs ini."
+    yen kode == 405:
+        mbalekake "Alamatnya ada, tetapi cara permintaannya tidak diizinkan."
+    yen kode == 413:
+        mbalekake "Isi permintaan atau berkasnya melebihi batas server ini."
+    yen kode == 500:
+        mbalekake "Server gagal menangani permintaan ini. Rinciannya ada di catatan server, bukan di halaman ini."
+    yen kode == 503:
+        mbalekake "Server lagi kebak, coba maneh sedhela maneh."
+    yen kode == 504:
+        mbalekake "Halaman terlalu lama menangani permintaan ini."
+    mbalekake "Permintaan ini tidak bisa ditangani."
+
+# Lakokake kaca galat khusus (galat404/galat500) status dipaksa.
+# Bali bener yen wangsulan wis dikirim.
+upomo lakokake_khusus(klien: &sambungan, p: &panjaluk, jinis: &tulisan, status: utuh) -> bolean:
+    iki (relatif, binari, pool) = golek_galat_khusus(jinis)
+    iki dalan_binari = binari_dalan(binari)
+    yen dawa(dalan_binari) == 0:
+        mbalekake salah
+    iki kode = lakokake_binari(klien, p, dalan_binari, relatif, "", status, pool)
+    mbalekake kode != 0
+
+upomo kaca_404(klien: &sambungan, p: &panjaluk):
+    yen lakokake_khusus(klien, p, "galat404", 404):
+        mbalekake
+    galat_rapi(klien, p, 404, pesen_baku(404), "")
+
+# Kaca utama gagal sadurunge wangsulan: kaca galat500 khusus
+# yen ana (ora rekursi), liyane galat rapi kode_gagal.
+upomo gagal_kaca(klien: &sambungan, p: &panjaluk):
+    iki rincian = galat_pungkasan
+    iki kode = kode_gagal
+    yen kode == 500 lan lakokake_khusus(klien, p, "galat500", 500):
+        mbalekake
+    galat_rapi(klien, p, kode, pesen_baku(kode), rincian)
+
+upomo segmen_titik(dalan: &tulisan) -> bolean:
+    iki segmen = pisah(dalan, 47)
+    kanggo i ing 0 nganti dawa(segmen) - 1:
+        iki siji = segmen[i]
+        yen dawa(siji) > 0 lan aksara(siji, 0) == 46 lan siji != ".well-known":
+            mbalekake bener
+        yen wiwitan(cilik(siji), "%2e"):
+            mbalekake bener
+    mbalekake salah
+
+upomo csrf_dibebasake(dalan: &tulisan) -> bolean:
+    iki dhaptar = pisah(konfig("csrf_bebas", ""), 44)
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        iki awalan = trim(dhaptar[i])
+        yen dawa(awalan) > 0 lan wiwitan(*dalan, awalan):
+            mbalekake bener
+    mbalekake salah
+
+upomo nangani_kaca(klien: sambungan, p: panjaluk):
+    iki pola = web.rute_pola_saiki()
+    iki dalan = web.http_jalur(p)
+    yen segmen_titik(dalan):
+        kaca_404(klien, p)
+        mbalekake
+    # CSRF wajib: cara owah + sesi aktif kudu nggawa tandha bener.
+    # Mlebu (login) tanpa sesi ora kehalang.
+    iki cara = web.http_cara(p)
+    yen konfig_bool("csrf_wajib", bener) lan cara != "GET" lan cara != "HEAD" lan cara != "OPTIONS":
+        iki (ana_sesi, sapa) = sapa_saiki(p)
+        cache_sesi_tandha = web.http_tandha_panjaluk(p)
+        cache_sesi_ana = ana_sesi
+        cache_sesi_sapa = salinan(sapa)
+        cache_csrf_ana = salah
+        yen ana_sesi lan ora csrf_dibebasake(dalan):
+            iki csrf_asil = layanan.csrf_bener(p)
+            cache_csrf_ana = bener
+            cache_csrf_asil = csrf_asil
+            yen ora csrf_asil:
+                galat_rapi(klien, p, 403, "Tandha CSRF ora cocog utawa ora ana. Muat maneh kaca banjur coba maneh.", "")
+                mbalekake
+    # Manifest segar saben panjaluk: binari owah tanpa restart.
+    iki (ana, relatif, binari, kahanan, galat_teks, pool) = golek_kaca(pola)
+    yen ora ana:
+        kaca_404(klien, p)
+        mbalekake
+    yen kahanan == "galate":
+        nulis_galat("galat: kaca " + relatif + " gagal dikompile [" + web.http_tandha_panjaluk(p) + "]: " + potong_tulisan(galat_teks, 0, 4096))
+        yen mode_dev:
+            galat_rapi(klien, p, 500, "Kaca " + relatif + " gagal dikompile.", galat_teks)
+        liyane:
+            galat_pungkasan = "kaca " + relatif + " gagal dikompile"
+            kode_gagal = 500
+            gagal_kaca(klien, p)
+        mbalekake
+    iki dalan_binari = binari_dalan(binari)
+    yen dawa(dalan_binari) == 0:
+        galat_pungkasan = "binari kaca " + relatif + " ora ana ing manifest"
+        kode_gagal = 500
+        gagal_kaca(klien, p)
+        mbalekake
+    iki kode = lakokake_binari(klien, p, dalan_binari, relatif, pola, 0, pool)
+    yen kode == 0:
+        gagal_kaca(klien, p)
+
+upomo alih_308(klien: &sambungan, p: &panjaluk, dalan: &tulisan) -> bolean:
+    iki tujuan = *dalan
+    nalika dawa(tujuan) > 1 lan aksara(tujuan, dawa(tujuan) - 1) == 47:
+        tujuan = potong_tulisan(tujuan, 0, dawa(tujuan) - 1)
+    iki pitakon = web.http_pitakon(p)
+    yen dawa(pitakon) > 0:
+        tujuan = tujuan + "?" + pitakon
+    yen ana_kontrol(tujuan):
+        mbalekake salah
+    iki _sirah = web.rute_sirah(klien, "Location", tujuan)
+    web.rute_wangsulan(klien, 308, "text/plain; charset=utf-8", "")
+    mbalekake bener
+
+# Penangan kabeh kanggo HTTP polos lan HTTPS/ACME: dispatch
+# tabel dalan dhisik (kaca wildcard, ajeg, CORS, sehat/siyap/
+# metrik), banjur 308 garis miring pungkasan, kaca 404/500
+# khusus, lan galat rapi (405 mawa Allow saka rute_galat_kaca).
+upomo nangani_kabeh(klien: sambungan, p: panjaluk):
+    iki kode = web.rute_lakokake(klien, p)
+    # Kode 1 = dalan bebarengan lagi mlaku minangka tugas;
+    # wangsulan dirampungake reactor, aja ngirim galat.
+    yen kode != 0 lan kode != 1:
+        iki dalan = web.http_jalur(p)
+        yen kode == 404 lan dawa(dalan) > 1 lan aksara(dalan, dawa(dalan) - 1) == 47 lan ora wiwitan(dalan, "/ajeg/"):
+            yen ora alih_308(klien, p, dalan):
+                kaca_404(klien, p)
+        liyane:
+            yen kode == 404:
+                kaca_404(klien, p)
+            liyane:
+                yen kode == 500:
+                    galat_pungkasan = "sing nangani dalan ora ngirim wangsulan"
+                    kode_gagal = 500
+                    gagal_kaca(klien, p)
+                liyane:
+                    web.rute_galat_kaca(klien, p, kode, pesen_baku(kode))
+    yen web.http_unggahan_ana(p):
+        iki _busak_unggahan = web.http_unggahan_busak(p)
+
+upomo priksa_siyap_host() -> bolean:
+    yen ora sesi_urip():
+        mbalekake bener
+    cocogake layanan.jupuk_cache("skrip-siyap"):
+        Ana(nilai):
+            mbalekake nilai == "siyap"
+        OraAna:
+            mbalekake salah
+
+upomo nangani_metrik(klien: sambungan, p: panjaluk):
+    iki alamat = web.http_alamat_klien(p)
+    iki loopback = alamat == "127.0.0.1" utawa alamat == "::1" utawa alamat == "localhost" utawa alamat == "::ffff:127.0.0.1"
+    yen ora loopback lan ora konfig_bool("metrik_publik", salah):
+        galat_rapi(klien, p, 403, "Metrik mung kanggo loopback.", "")
+        mbalekake
+    web.rute_wangsulan(klien, 200, "text/plain; version=0.0.4; charset=utf-8", web.http_metrik_prometheus() + pool_metrik_teks())
+
+# --- Utama -------------------------------------------------------
+upomo dhaptar_koma(nilai: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki perangan = pisah(nilai, 44)
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        iki siji = trim(perangan[i])
+        yen dawa(siji) > 0:
+            tambah(asil, siji)
+    mbalekake asil
+
+upomo utama():
+    yen cacah_argumen() < 4:
+        nulis_galat("galat: host skrip butuh argumen manifest, oyod situs, berkas konfigurasi, folder sauntara")
+        metu(2)
+    # Mutlakake kabeh argumen: kaca mlaku mawa cwd oyod situs,
+    # dadi dalan frame/manifest relatif ora oleh gumantung cwd host.
+    dalan_manifest = sistem.dalan_mutlak(argumen(0))
+    oyod_situs = sistem.dalan_mutlak(argumen(1))
+    dalan_konfig = sistem.dalan_mutlak(argumen(2))
+    wadhah_sauntara = sistem.dalan_mutlak(argumen(3))
+    cocogake sistem.konfigurasi_waca(dalan_konfig):
+        Kasil(baris):
+            baris_konfig = baris
+        Kliru(galat):
+            nulis_galat("galat: konfigurasi host skrip ora bisa diwaca saka " + dalan_konfig + ": " + galat)
+            metu(1)
+    iki mode = cilik(trim(konfig("mode", "dev")))
+    yen mode != "dev" lan mode != "produksi":
+        gagal_konfig("mode kudu dev utawa produksi")
+    mode_dev = mode == "dev"
+    iki alamat = trim(konfig("alamat", "127.0.0.1"))
+    yen dawa(alamat) == 0 utawa ana_kontrol(alamat):
+        gagal_konfig("alamat kosong utawa rusak")
+    iki port = konfig_utuh("port", 8765, 1, 65535)
+    iki worker = konfig_utuh("worker", 1, 0, 64)
+    iki sambungan = konfig_utuh("sambungan", 64, 1, 10000)
+    iki wates_ip = konfig_utuh("wates_ip", 16, 1, 10000)
+    iki wates_ip_menit = konfig_utuh("wates_ip_menit", 600, 1, 1000000)
+    iki wates_isi = konfig_utuh("wates_isi", 1048576, 1024, 2147483647)
+    iki wates_sirah = konfig_utuh("wates_sirah", 16384, 1024, 1048576)
+    iki wates_tulis = konfig_utuh("wates_tulis", 30, 1, 3600)
+    wates_detik_kaca = konfig_utuh("halaman_wates_detik", 30, 1, 3600)
+    wates_bita_kaca = konfig_utuh("halaman_wates_bita", 8388608, 1024, 16777216)
+    pool_urip = konfig_bool("pool_urip", bener)
+    pool_saben_kaca = konfig_utuh("pool_saben_kaca", 4, 1, 16)
+    pool_total = konfig_utuh("pool_total", 4, 1, 16)
+    yen pool_saben_kaca > pool_total:
+        pool_saben_kaca = pool_total
+    pool_antre = konfig_utuh("pool_antre", 64, 0, 10000)
+    pool_daur_panjaluk = konfig_utuh("pool_daur_panjaluk", 1000, 0, 1000000)
+    pool_daur_detik = konfig_utuh("pool_daur_detik", 1800, 0, 3600)
+    pool_rss_mib = konfig_utuh("pool_rss_mib", 256, 0, 65536)
+    cocogake layanan.acak_bita(8):
+        Kasil(acak_instance):
+            pool_instance = potong_tulisan(layanan.kripto_sha256(acak_instance), 0, 12)
+        Kliru(galat_instance):
+            pool_instance = dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(saiki_ms_pool())
+    iki tls = cilik(trim(konfig("tls", "mati")))
+    yen tls != "mati" lan tls != "berkas" lan tls != "otomatis":
+        gagal_konfig("tls kudu mati, berkas, utawa otomatis")
+    sesi_jinis = cilik(trim(konfig("sesi", "mati")))
+    yen sesi_jinis != "mati" lan sesi_jinis != "sqlite" lan sesi_jinis != "postgres":
+        gagal_konfig("sesi kudu mati, sqlite, utawa postgres")
+    iki _csrf_wajib = konfig_bool("csrf_wajib", bener)
+    iki _metrik_publik = konfig_bool("metrik_publik", salah)
+    iki cathetan = konfig_bool("cathetan", bener)
+    iki http2 = konfig_bool("http2", bener)
+    iki http2c = konfig_bool("http2c", bener)
+    iki hsts = konfig_utuh("hsts_detik", 0, 0, 63072000)
+    iki ajeg_umur = konfig_utuh("ajeg_umur", 3600, 0, 31536000)
+    iki ajeg_ora_owah = konfig_bool("ajeg_ora_owah", salah)
+    cocogake sistem.gawe_wadhah(wadhah_sauntara):
+        Kasil(asil):
+            iki _tetep = asil
+        Kliru(galat2):
+            nulis_galat("galat: folder sauntara host ora bisa digawe ing " + wadhah_sauntara + ": " + galat2)
+            metu(1)
+
+    yen pool_urip:
+        cocogake sistem.gawe_wadhah(pool_antre_wadhah()):
+            Kasil(asil_antre):
+                iki _tetep_antre = asil_antre
+            Kliru(galat_antre):
+                nulis_galat("galat: folder antrean pool ora bisa digawe ing " + pool_antre_wadhah() + ": " + galat_antre)
+                metu(1)
+    iki _siyapake = web.rute_siyapake()
+    iki _cathetan = web.rute_atur_cathetan(cathetan)
+    yen ora web.http_atur_worker(worker):
+        gagal_konfig("worker " + dadi_tulisan(worker) + " ditolak (0..64; Windows mung 1, ora mudhun meneng-meneng)")
+    pool_cacah_worker = web.http_cacah_worker()
+    yen pool_cacah_worker < 1:
+        pool_cacah_worker = 1
+    yen ora web.http_atur_sambungan_akeh(sambungan):
+        gagal_konfig("sambungan " + dadi_tulisan(sambungan) + " ditolak (1..10000)")
+    yen ora web.rute_atur_wates(wates_ip, wates_ip_menit):
+        gagal_konfig("wates_ip/wates_ip_menit ditolak")
+    # Awak multipart unggahan oleh ngluwihi wates_isi nganti
+    # unggahan_wates + overhead formulir; berkas dhewe tetep
+    # diwatesi unggahan_wates ing simpen_unggahan.
+    iki unggahan_wates_awal = konfig_utuh("unggahan_wates", 16777216, 1024, 2147483647)
+    yen dawa(trim(konfig("unggahan_wadhah", ""))) > 0 lan unggahan_wates_awal + 262144 > wates_isi:
+        wates_isi = unggahan_wates_awal + 262144
+    yen ora web.http_atur_wates_panjaluk(wates_isi, wates_sirah):
+        gagal_konfig("wates_isi/wates_sirah ditolak")
+    yen ora web.http_atur_wates_tulis(wates_tulis):
+        gagal_konfig("wates_tulis ditolak (1..3600 detik)")
+    yen ora web.http_atur_http2(http2):
+        gagal_konfig("http2 urip ditolak ing platform iki")
+    yen ora web.http_atur_http2c(http2c):
+        gagal_konfig("http2c urip ditolak ing platform iki")
+    iki proxy = dhaptar_koma(konfig("proxy_tepercaya", ""))
+    yen dawa(proxy) > 0 lan ora web.http_atur_proxy_tepercaya(proxy):
+        gagal_konfig("proxy_tepercaya kudu dhaptar CIDR koma sing sah")
+    iki log_berkas = dalan_saka_oyod(trim(konfig("log_berkas", "")))
+    yen dawa(log_berkas) > 0:
+        gawe_induk(log_berkas)
+        iki log_wates = konfig_utuh("log_wates_bita", 10485760, 1024, 2147483647)
+        iki log_simpen = konfig_utuh("log_simpen", 5, 0, 20)
+        yen ora web.http_atur_cathetan_berkas(log_berkas, log_wates, log_simpen):
+            gagal_konfig("log_berkas ora bisa dibukak ing " + log_berkas)
+    iki cors_asal = dhaptar_koma(konfig("cors_asal", ""))
+    yen dawa(cors_asal) > 0:
+        iki cors_cara = konfig("cors_cara", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        iki cors_sirah = konfig("cors_sirah", "Content-Type, X-Tandha-CSRF")
+        iki cors_umur = konfig_utuh("cors_umur", 600, 0, 86400)
+        iki cors_kredensial = konfig_bool("cors_kredensial", salah)
+        yen ora web.rute_atur_cors(cors_asal, cors_cara, cors_sirah, cors_umur, cors_kredensial):
+            gagal_konfig("cors_asal/cors_cara/cors_sirah ditolak (asal kudu http(s)://inang utawa *, kredensial ora oleh karo *)")
+    iki csp = trim(konfig("csp", ""))
+    yen dawa(csp) > 0 lan ora web.rute_atur_csp(csp):
+        gagal_konfig("csp ditolak (kedawan utawa ana aksara kontrol)")
+    yen hsts > 0 lan ora web.rute_atur_hsts(hsts):
+        gagal_konfig("hsts_detik ditolak")
+    iki unggahan = dalan_saka_oyod(trim(konfig("unggahan_wadhah", "")))
+    yen dawa(unggahan) > 0:
+        iki wadhah_ajeg = dalan_saka_oyod("ajeg")
+        yen unggahan == wadhah_ajeg utawa wiwitan(unggahan, wadhah_ajeg + "/"):
+            gagal_konfig("unggahan_wadhah ora oleh ing njero folder ajeg")
+        cocogake sistem.gawe_wadhah(unggahan):
+            Kasil(asil2):
+                iki _tetep2 = asil2
+            Kliru(galat3):
+                gagal_konfig("unggahan_wadhah ora bisa digawe ing " + unggahan + ": " + galat3)
+        iki unggahan_wates = konfig_utuh("unggahan_wates", 16777216, 1024, 2147483647)
+        yen ora web.http_atur_unggahan(unggahan, unggahan_wates):
+            gagal_konfig("unggahan_wadhah/unggahan_wates ditolak ing " + unggahan)
+
+    # Sesi bersama: gagal ing kene mandheg, ora mudhun dadi sesi
+    # memori per worker.
+    yen sesi_jinis == "sqlite":
+        iki db = dalan_saka_oyod(trim(konfig("db", "sesi.db")))
+        gawe_induk(db)
+        cocogake layanan.bersama_sqlite(db):
+            Kasil(n):
+                iki _siyap = layanan.simpen_cache("skrip-siyap", "siyap", 2592000)
+            Kliru(galat4):
+                nulis_galat("galat: sesi bersama SQLite gagal ing " + db + ": " + galat4)
+                metu(1)
+    yen sesi_jinis == "postgres":
+        iki pg_pool = konfig_utuh("pg_pool", 8, 1, 64)
+        cocogake layanan.pg_bukak_pool(pg_pool, 5000):
+            Kasil(pool):
+                cocogake layanan.bersama_postgres(pool):
+                    Kasil(n2):
+                        iki _siyap2 = layanan.simpen_cache("skrip-siyap", "siyap", 2592000)
+                    Kliru(galat5):
+                        nulis_galat("galat: sesi bersama PostgreSQL gagal: " + galat5)
+                        metu(1)
+            Kliru(galat6):
+                nulis_galat("galat: pool PostgreSQL gagal dibukak (DATABASE_URL saka sakubeng): " + galat6)
+                metu(1)
+
+    # Dalan cadangan dhisik, ajeg, banjur kaca urut manifest
+    # (supervisor wis ngurutake prioritas persis > dinamis lan
+    # nolak kaca sing map dalan cadangan).
+    iki sehat = trim(konfig("sehat", "/sehat"))
+    yen dawa(sehat) > 0 lan ora web.rute_dalan_kahanan(sehat):
+        gagal_konfig("sehat kudu pola dalan sah kaya /sehat")
+    iki siyap = trim(konfig("siyap", "/siyap"))
+    yen dawa(siyap) > 0 lan ora web.rute_dalan_siyap(siyap, priksa_siyap_host):
+        gagal_konfig("siyap kudu pola dalan sah kaya /siyap")
+    iki metrik = trim(konfig("metrik", "/metrik"))
+    yen dawa(metrik) > 0 lan ora web.rute_dalan("GET", metrik, nangani_metrik):
+        gagal_konfig("metrik kudu pola dalan sah kaya /metrik")
+    iki wadhah_ajeg2 = dalan_saka_oyod("ajeg")
+    yen sistem.jinising_dalan(wadhah_ajeg2) == "wadhah":
+        yen ora web.rute_ajeg("/ajeg", wadhah_ajeg2):
+            gagal_konfig("folder ajeg ora bisa kadhaptar ing /ajeg")
+        yen (konfig_ana("ajeg_umur") utawa konfig_ana("ajeg_ora_owah")) lan ora web.rute_ajeg_atur("/ajeg", ajeg_umur, ajeg_ora_owah):
+            gagal_konfig("ajeg_umur/ajeg_ora_owah ditolak")
+    iki baris = baris_manifest()
+    iki cacah_kaca = 0
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        iki kolom = pisah(baris[i], 9)
+        yen dawa(kolom) >= 2 lan kolom[0] == "cithakan":
+            cithakan_oyod = kolom[1]
+        yen dawa(kolom) >= 6 lan kolom[0] == "kaca":
+            yen ora web.rute_dalan("*", kolom[1], nangani_kaca):
+                nulis_galat("galat: pola kaca " + kolom[2] + " (" + kolom[1] + ") ditolak tabel dalan (rusak utawa ganda)")
+                metu(1)
+            cacah_kaca = cacah_kaca + 1
+
+    # Validasi TLS dhisik: log wiwitan mung yen pancen arep
+    # ngladeni, lan gagal ora tau mudhun dadi HTTP polos.
+    iki sertifikat = dalan_saka_oyod(trim(konfig("sertifikat", "")))
+    iki tls_kunci = dalan_saka_oyod(trim(konfig("tls_kunci", "")))
+    iki domain: dhaptar<tulisan> = []
+    yen tls == "berkas":
+        yen dawa(sertifikat) == 0 utawa dawa(tls_kunci) == 0:
+            gagal_konfig("tls=berkas butuh sertifikat lan tls_kunci")
+        yen ora sistem.ana_dalan(sertifikat) utawa ora sistem.ana_dalan(tls_kunci):
+            gagal_konfig("berkas sertifikat/tls_kunci ora ketemu ing oyod situs")
+    yen tls == "otomatis":
+        domain = dhaptar_koma(konfig("domain", ""))
+        yen dawa(domain) == 0:
+            gagal_konfig("tls=otomatis butuh domain")
+        yen ora layanan.acme_atur_kontak(trim(konfig("email_acme", ""))):
+            gagal_konfig("email_acme ditolak (ACME mung Linux)")
+        iki wadhah_acme = dalan_saka_oyod(trim(konfig("wadhah_acme", ".jowo-acme")))
+        yen ora layanan.acme_atur_wadhah(wadhah_acme):
+            gagal_konfig("wadhah_acme ditolak ing " + wadhah_acme)
+        yen ora layanan.acme_atur_tantangan(trim(konfig("tantangan_acme", "http-01"))):
+            gagal_konfig("tantangan_acme kudu http-01 utawa tls-alpn-01")
+        iki direktori_acme = trim(konfig("direktori_acme", ""))
+        yen dawa(direktori_acme) > 0 lan ora layanan.acme_atur_direktori(direktori_acme):
+            gagal_konfig("direktori_acme ditolak (kudu https, http mung loopback)")
+    iki skema = "http"
+    yen tls != "mati":
+        skema = "https"
+    iki jeneng_situs = trim(konfig("jeneng_situs", ""))
+    iki katrangan = ""
+    yen dawa(jeneng_situs) > 0:
+        katrangan = " situs=" + jeneng_situs
+    iki pool_teks = "mati"
+    yen pool_urip:
+        pool_teks = "urip protokol=soket-loopback saben_kaca=" + dadi_tulisan(pool_saben_kaca) + " total=" + dadi_tulisan(pool_total) + " antre=" + dadi_tulisan(pool_antre) + " daur_panjaluk=" + dadi_tulisan(pool_daur_panjaluk) + " daur_detik=" + dadi_tulisan(pool_daur_detik) + " rss_mib=" + dadi_tulisan(pool_rss_mib)
+    nulis "Host skrip Jowo mlaku ing " + skema + "://" + alamat + ":" + dadi_tulisan(port) + " mode=" + mode + " worker=" + dadi_tulisan(web.http_cacah_worker()) + " kaca=" + dadi_tulisan(cacah_kaca) + " sesi=" + sesi_jinis + " pool=" + pool_teks + katrangan
+    yen tls == "mati":
+        web.http_layani_alamat(alamat, port, nangani_kabeh)
+        mbalekake
+    yen tls == "berkas":
+        layanan.layani_https_alamat(alamat, port, sertifikat, tls_kunci, nangani_kabeh)
+        mbalekake
+    layanan.layani_https_otomatis(alamat, port, domain, nangani_kabeh)
+
+utama()

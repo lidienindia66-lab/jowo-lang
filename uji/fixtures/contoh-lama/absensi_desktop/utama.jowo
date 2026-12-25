@@ -1,0 +1,133 @@
+# Absensi Lembur desktop: logika Jowo, pandeleng HTML/CSS/JS lokal
+# (index.html + gaya.css + utama.js + tandha.svg ing wadhah iki)
+# liwat modul trapan (wiwit Jowo v0.18.0). Kode sing padha persis
+# kanggo Linux lan Windows: ing Linux jendelane GTK3 + WebKitGTK,
+# ing Windows jendelane Win32 + Microsoft Edge WebView2. Ora ana
+# toolbar browser, ora ana server, ora ana CDN.
+#
+# Prasyarat, disebut ing ngarep supaya ora kaget:
+# - Linux desktop + layar, WebKitGTK 4.1 (paket libwebkit2gtk-4.1-0).
+#   Ing proot HP WebKitGTK abot RAM lan alon; GUI native
+#   `nganggo gui` luwih entheng kanggo ing kana.
+# - Windows x64: Microsoft Edge WebView2 Runtime Evergreen kudu
+#   kapasang ing Windows-e dhewe (ora dibundel), lan
+#   WebView2Loader.dll resmi sing disalin kompiler ing jejere .exe
+#   ora oleh dipisahake saka .exe-ne. Ing Winlator conto iki durung
+#   didhukung amarga Runtime iku ora ana ing kana.
+#
+# Kompile lan lakokake ing Linux:
+#   ./jowo contoh/absensi_desktop/utama.jowo -o contoh/absensi_desktop/absensi_desktop
+#   ./contoh/absensi_desktop/absensi_desktop
+# Kompile lan lakokake ing Windows (saka folder paket Jowo):
+#   .\jowo.exe contoh\absensi_desktop\utama.jowo -o contoh\absensi_desktop\absensi_desktop.exe
+#   .\contoh\absensi_desktop\absensi_desktop.exe
+# Cross-compile saka Linux kanggo Windows:
+#   ./jowo contoh/absensi_desktop/utama.jowo -o contoh/absensi_desktop/absensi_desktop --target x86_64-pc-windows-gnu
+#   (dadi absensi_desktop.exe, WebView2Loader.dll + lisensine
+#    disalin kompiler ing jejere .exe iku)
+#
+# Aset-e berkas gawan (wadhah_gawan): binari oleh dipindhah menyang
+# ngendi wae lan dilakokake saka cwd ngendi wae anggere wadhah conto
+# iki isih ana, lan paket sing binari lan aset-e dipindhah
+# bebarengan ing panggonan relatif sing padha kaya nalika dikompile
+# ketemu aset-e ing mesin liya. Aset isih wadhah kapisah, durung
+# ditandur ing binari: aja misahake index.html/gaya.css/utama.js/
+# tandha.svg saka binari-ne.
+# Data kasimpen ing $XDG_DATA_HOME/absensi-jowo/absensi.json
+# (gawan ~/.local/share/absensi-jowo/absensi.json) ing Linux, ing
+# %LOCALAPPDATA%\absensi-jowo\absensi.json ing Windows yen HOME
+# kosong, utawa ABSENSI_DESKTOP_DATA yen diwenehi.
+nganggo trapan
+
+# Kegagalan apa wae: tulis menyang stderr kanggo log, tampilake
+# dialog basa Indonesia sing katon yen program diklik, banjur
+# metu(1). Program siap klik ora oleh mung ilang meneng-meneng.
+# Ora tau mbalek.
+upomo gagal(judhul: tulisan, pesen: tulisan):
+    nulis_galat("Galat: " + pesen)
+    trapan.dialog_pesen(judhul, pesen)
+    metu(1)
+
+# Pesen gagal trapan mesthi nerangake prasyarat kalorone platform,
+# supaya sing maca ora ngira program-e crash tanpa sebab.
+upomo gagal_trapan(judhul: tulisan, sebab: tulisan):
+    gagal(judhul, sebab + "\n\nPrasyarat aplikasi trapan iki:\n- Linux: desktop + layar lan WebKitGTK 4.1 (paket libwebkit2gtk-4.1-0). Di proot HP WebKitGTK berat RAM dan lambat.\n- Windows: Microsoft Edge WebView2 Runtime (Evergreen) resmi terpasang di Windows, dan WebView2Loader.dll di samping .exe (jangan dipisahkan). Runtime: https://developer.microsoft.com/en-us/microsoft-edge/webview2/\n- Winlator: belum didukung, karena WebView2 Runtime tidak tersedia di sana — ini bukan crash.\n\nDetail teknis: " + trapan.galat_pungkasan())
+
+upomo jalur_data() -> tulisan:
+    iki saka_sakubeng = sakubeng("ABSENSI_DESKTOP_DATA")
+    yen saka_sakubeng != "":
+        mbalekake saka_sakubeng
+    iki data = sakubeng("XDG_DATA_HOME")
+    yen data != "":
+        mbalekake data + "/absensi-jowo/absensi.json"
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        mbalekake omah + "/.local/share/absensi-jowo/absensi.json"
+    # Windows: HOME biasane kosong, data aplikasi panggone ing
+    # LOCALAPPDATA. Garis miring ing pungkasane dalan ditampa
+    # Windows, mula wujud dalane tetep siji kanggo kalorone.
+    iki lokal = sakubeng("LOCALAPPDATA")
+    yen lokal != "":
+        mbalekake lokal + "/absensi-jowo/absensi.json"
+    mbalekake "absensi-jowo/absensi.json"
+
+upomo dhaptar(data: tulisan) -> tulisan:
+    iki isi = waca_berkas(jalur_data())
+    yen isi == "":
+        mbalekake "[]"
+    mbalekake isi
+
+# JavaScript ngirim isian, Jowo sing mriksa, ngetung gunggung, lan
+# nyimpen. Wangsulan {"galat": ...} dadi Promise ditolak ing JS.
+upomo simpen(data: tulisan) -> tulisan:
+    iki jeneng = trapan.isi_tulisan(data, "jeneng")
+    iki tanggal = trapan.isi_tulisan(data, "tanggal")
+    iki jam = trapan.isi_pecahan(data, "jam")
+    iki upah = trapan.isi_utuh(data, "upah_sajam")
+    yen jeneng == "":
+        mbalekake "{\"galat\":\"Jeneng isih kosong\"}"
+    yen tanggal == "":
+        mbalekake "{\"galat\":\"Tanggal isih kosong\"}"
+    yen jam <= 0.0 utawa jam > 24.0:
+        mbalekake "{\"galat\":\"Jam lembur kudu luwih saka 0 lan ora ngluwihi 24\"}"
+    yen upah <= 0:
+        mbalekake "{\"galat\":\"Upah sajam kudu luwih saka 0\"}"
+    iki gunggung = pecahan_dadi_utuh(jam * utuh_dadi_pecahan(upah) + 0.5)
+    iki cathetan = "{\"jeneng\":\"" + json_lolos(jeneng) + "\",\"tanggal\":\"" + json_lolos(tanggal) + "\",\"jam\":" + dadi_tulisan(jam) + ",\"upah_sajam\":" + dadi_tulisan(upah) + ",\"gunggung\":" + dadi_tulisan(gunggung) + "}"
+    iki lawas = dhaptar("null")
+    iki anyar = "[" + cathetan + "]"
+    yen lawas != "[]":
+        anyar = potong_tulisan(lawas, 0, dawa(lawas) - 1) + "," + cathetan + "]"
+    yen ora nulis_berkas(jalur_data(), anyar):
+        mbalekake "{\"galat\":\"Ora bisa nulis berkas data\"}"
+    # Kadadeyan Jowo -> JS: kaca nuduhake kahanan tanpa takon maneh.
+    trapan.kirim_kadadeyan("absensi", "kasimpen", cathetan)
+    mbalekake anyar
+
+upomo resikake(data: tulisan) -> tulisan:
+    yen ora nulis_berkas(jalur_data(), "[]"):
+        mbalekake "{\"galat\":\"Ora bisa nulis berkas data\"}"
+    mbalekake "[]"
+
+# Priksa mesin WebView dhisik, sadurunge apa-apa: yen ora ana,
+# program nerangake prasyarate, ora ilang meneng-meneng.
+yen ora trapan.kasedhiya():
+    gagal_trapan("Absensi Lembur belum bisa dibuka", "Absensi Lembur belum bisa dibuka karena mesin WebView trapan belum tersedia di mesin ini.")
+
+cocogake wadhah_gawan("index.html"):
+    Kliru(e):
+        gagal("Absensi Lembur belum bisa dibuka", "Berkas tampilan aplikasi (index.html, gaya.css, utama.js, tandha.svg) tidak ditemukan. Aset itu folder terpisah dan belum ditanam di binari, jadi folder aset harus tetap bersama program ini pada posisi relatif yang sama seperti saat dikompile; jangan memindahkan binari-nya saja.\n\nDetail teknis: " + e)
+    Kasil(wadhah):
+        # 960x620: utuh ing layar cilik 1024x640 (sisa kanggo
+        # pinggiran jendela/taskbar), isi kosong lan isi kebak
+        # ora ana kontrol sing kepotong mendatar.
+        yen ora trapan.jendela("absensi", "Absensi Lembur", wadhah, 960, 620):
+            gagal_trapan("Absensi Lembur belum bisa dibuka", "Jendela aplikasi tidak bisa dibuat, jadi Absensi Lembur belum bisa dibuka.")
+        yen ora trapan.ndhaptarake_prentah("absensi", "dhaptar", dhaptar):
+            gagal_trapan("Absensi Lembur belum bisa dibuka", "Perintah dhaptar tidak bisa didaftarkan ke jembatan trapan.")
+        yen ora trapan.ndhaptarake_prentah("absensi", "simpen", simpen):
+            gagal_trapan("Absensi Lembur belum bisa dibuka", "Perintah simpen tidak bisa didaftarkan ke jembatan trapan.")
+        yen ora trapan.ndhaptarake_prentah("absensi", "resikake", resikake):
+            gagal_trapan("Absensi Lembur belum bisa dibuka", "Perintah resikake tidak bisa didaftarkan ke jembatan trapan.")
+        yen ora trapan.mlaku():
+            gagal_trapan("Absensi Lembur berhenti", "Absensi Lembur berhenti karena jendelanya gagal berjalan.")

@@ -1,0 +1,130 @@
+# Jawascript v0.16.0 (generic lan trait): wadhah umum, asil
+# pangguna umum, watak kanthi jinising gandheng lan cara gawan, lan
+# dhaptar dinamis. Wiwit Jowo v0.17.0 ditambah holder lifetime,
+# drop Pungkasan umum, lan mutasi interior.
+# Jalankan: jowo --backend=asli contoh/umum_watak/utama.jowo
+# (dinamis lan inferensi cara generik ditolak backend asli;
+# lifetime/drop/interior ing ngisor uga mlaku backend asli.)
+
+# 1. Wadhah umum: wangun umum, turunan, nglakoni umum, cara umum.
+wangun Wadhah<T> turunan BisaSalin, BisaPadha, BisaUrut, BisaKaton:
+    isi: T
+
+nglakoni<T> Wadhah<T>:
+    upomo jupuk(awake) -> T:
+        mbalekake awake.isi
+    upomo ganti<U>(awake, x: U) -> Wadhah<U>:
+        mbalekake Wadhah { isi: x }
+
+# 2. Asil pangguna umum: pamilih umum, varian kosong, cocogake.
+pamilih Pilihan<T, E> turunan BisaPadha:
+    Kasilku(T)
+    Kliruku(E)
+    Kosong
+
+upomo bagi(a: utuh, b: utuh) -> Pilihan<utuh, tulisan>:
+    yen b == 0:
+        mbalekake Pilihan.Kliruku("dibagi nol")
+    mbalekake Pilihan.Kasilku(a / b)
+
+# 3. Watak kanthi jinising gandheng lan cara gawan.
+watak Sumber:
+    jinising Asil: BisaKaton
+    upomo jupuk(awake) -> Awake.Asil
+    upomo katrangan(awake) -> tulisan:
+        mbalekake rakit_tulisan("sumber {}", awake.jupuk())
+
+wangun Etungan:
+    n: utuh
+
+nglakoni Sumber kanggo Etungan:
+    jinising Asil = utuh
+    upomo jupuk(awake) -> utuh:
+        mbalekake awake.n
+
+upomo asile<T: Sumber>(x: T) -> T.Asil:
+    mbalekake x.jupuk()
+
+# 4. Dhaptar dinamis: obyek watak sing jinisinge beda-beda.
+watak Ringkes:
+    upomo ringkesan(awake) -> tulisan
+    upomo nambah(&owah awake)
+
+wangun Cacah:
+    n: utuh
+
+nglakoni Ringkes kanggo Cacah:
+    upomo ringkesan(awake) -> tulisan:
+        mbalekake rakit_tulisan("cacah {}", awake.n)
+    upomo nambah(&owah awake):
+        awake.n = awake.n + 1
+
+wangun Pesen:
+    s: tulisan
+
+nglakoni Ringkes kanggo Pesen:
+    upomo ringkesan(awake) -> tulisan:
+        mbalekake awake.s
+    upomo nambah(&owah awake):
+        awake.s = awake.s + "!"
+
+iki w = Wadhah { isi: 2 }
+iki v: Wadhah<utuh> = Wadhah<utuh> { isi: 3 }
+nulis w.jupuk(), w < v, w == salinan(w), w.ganti("hai").isi, w.ganti<utuh>(9).isi
+
+cocogake bagi(8, 2):
+    Kasilku(x): nulis "kasil", x
+    Kliruku(e): nulis "kliru", e
+    Kosong: nulis "kosong"
+iki p: Pilihan<utuh, tulisan> = Pilihan.Kosong
+nulis p == Pilihan<utuh, tulisan>.Kosong
+
+iki e = Etungan { n: 5 }
+nulis e.katrangan(), asile(salinan(e))
+
+iki d: dhaptar<dinamis<Ringkes>> = [dinamis<Ringkes>(Cacah { n: 1 }), dinamis<Ringkes>(Pesen { s: "hai" })]
+d[0].nambah()
+d[1].nambah()
+kanggo x ing d:
+    nulis x.ringkesan()
+
+# 5. Holder lifetime: wangun nyekel silihan kanthi 'a (v0.17.0).
+wangun Panyekel<'a>:
+    isi: &'a tulisan
+
+upomo gawe_panyekel<'a>(x: &'a tulisan) -> Panyekel<'a>:
+    mbalekake Panyekel { isi: x }
+
+iki jeneng_panyekel = "Arin"
+iki panyekel = gawe_panyekel(&jeneng_panyekel)
+nulis *panyekel.isi
+
+# 6. Drop Pungkasan kanthi wates umum (v0.17.0).
+wangun Berkas:
+    jeneng: tulisan
+
+nglakoni Pungkasan kanggo Berkas:
+    upomo pungkasan(&owah awake):
+        nulis "tutup", awake.jeneng
+
+upomo pungkasi_siji<T: Pungkasan>(x: T) -> kosong:
+    pungkasi(x)
+
+pungkasi_siji(Berkas { jeneng: "umum" })
+nulis "rampung pungkasi"
+
+# 7. Mutasi interior: kunci_waca lan tandha_atom (v0.17.0).
+iki kunci = gawe_kunci_waca(5)
+nulis karo_waca_kunci(kunci, upomo (x: &utuh) -> utuh: *x)
+nulis karo_owah_kunci(kunci, upomo (x: &owah utuh) -> utuh:
+    *x = *x + 1
+    mbalekake *x
+)
+iki tandha = gawe_tandha_atom(salah)
+nulis waca_tandha_atom(tandha)
+nulis ganti_tandha_atom(tandha, bener)
+cocogake ganti_yen_tandha_atom(tandha, bener, salah):
+    Kasil(v):
+        nulis "tandha cas", v
+    Kliru(v):
+        nulis "tandha gagal", v

@@ -1,0 +1,1055 @@
+# raster.jowo — rasterizer framebuffer murni Jowo untuk trapan
+# (tahap 1 rencana rasterizer, v0.35). Berkas ini tidak memakai
+# WebKit, WebView2, GTK, Cairo, FreeType, C, atau Rust: semua
+# piksel dihitung kode Jowo dan disimpan di RAM sebagai satu
+# dhaptar<utuh> global. Lapisan platform (X11/Win32) nanti hanya
+# menampilkan framebuffer ini; berkas ini sendiri tidak membuka
+# jendela dan tidak tahu sistem operasi apa pun.
+#
+# Format piksel: satu utuh per piksel, kemasan BGRA. Nilai
+# utuhnya A*16777216 + R*65536 + G*256 + B, sehingga urutan
+# bita di memori little-endian adalah B, G, R, A — persis yang
+# diminta StretchDIBits Win32 dan PutImage X11 32 bita pada
+# umumnya, jadi presentasi tidak perlu konversi per piksel.
+# Jowo belum punya operator bitwise, jadi kemas/bongkar kanal
+# memakai perkalian, pembagian, dan modulo; jalur panas warna
+# buram (alpha 255) menghindari bongkar kanal sama sekali.
+#
+# Keadaan tunggal per proses (satu framebuffer global), sama
+# seperti satu jendela trapan. Semua fungsi publik berawalan
+# tr_raster_. Koordinat utuh piksel, titik asal kiri atas,
+# x ke kanan, y ke bawah. Persegi ditulis (x, y, jembar,
+# dhuwur) dan mencakup piksel x..x+jembar-1.
+#
+# Batas keamanan: sisi paling besar 8192 piksel, jumlah piksel
+# paling banyak 8388608 (dhaptar<utuh> 8 bita per piksel,
+# jadi framebuffer paling besar 64 MiB), koordinat dijepit ke
+# -100000..100000 sebelum dihitung supaya penjumlahan tidak
+# meluap, tumpukan clip paling dalam 32, daftar daerah kotor
+# paling banyak 64 persegi sebelum digabung jadi satu kotak
+# pembatas. Masukan di luar batas ditolak dengan mbalekake
+# salah dan sebabnya di tr_raster_galat(), atau diabaikan
+# sebagai gambar kosong untuk primitif gambar; keadaan lama
+# tidak dirusak penolakan.
+#
+# Gambar berkas: PPM (P6 biner dan P3 teks, maxval 1..255)
+# dan BMP tanpa kompresi 24/32 bita per piksel didukung.
+# PNG belum didukung: Jowo v0.34 tidak punya builtin
+# zlib/inflate dan decoder inflate murni Jowo adalah tahap
+# tersendiri; berkas PNG ditolak dengan galat yang jelas,
+# bukan tampil rusak diam-diam. API gambar kemasan
+# (tr_raster_gambar dari dhaptar<utuh> BGRA) adalah jalur
+# utama untuk gambar yang sudah didekode modul lain.
+# Ekspor tr_raster_simpen_ppm menulis P6 untuk golden test.
+#
+# Alpha: campuran lurus (straight alpha) source-over dengan
+# cakupan tepi 0..255. Warna buram alpha 255 mengganti piksel
+# persis; alpha 0 tidak mengubah apa pun.
+
+# --- Keadaan global framebuffer ---
+wadah _tr_fb: dhaptar<utuh> = []
+wadah _tr_jembar: utuh = 0
+wadah _tr_dhuwur: utuh = 0
+wadah _tr_galat: tulisan = ""
+
+# Tumpukan clip: tiap tingkat (x0, y0, x1, y1) dengan ujung
+# eksklusif, sudah diiris dengan tingkat di bawahnya dan
+# dengan framebuffer. Tingkat 0 selalu seluruh framebuffer.
+wadah _tr_clip_x0: dhaptar<utuh> = []
+wadah _tr_clip_y0: dhaptar<utuh> = []
+wadah _tr_clip_x1: dhaptar<utuh> = []
+wadah _tr_clip_y1: dhaptar<utuh> = []
+wadah _tr_clip_cacah: utuh = 0
+
+# Daerah kotor: persegi (x, y, jembar, dhuwur) yang berubah
+# sejak terakhir dibersihkan, digabung bila bersentuhan.
+wadah _tr_kotor_x: dhaptar<utuh> = []
+wadah _tr_kotor_y: dhaptar<utuh> = []
+wadah _tr_kotor_w: dhaptar<utuh> = []
+wadah _tr_kotor_h: dhaptar<utuh> = []
+wadah _tr_kotor_cacah: utuh = 0
+
+# --- Pembantu kecil ---
+
+upomo _tr_jepit(nilai: utuh, ngisor: utuh, ndhuwur: utuh) -> utuh:
+    yen nilai < ngisor:
+        mbalekake ngisor
+    yen nilai > ndhuwur:
+        mbalekake ndhuwur
+    mbalekake nilai
+
+upomo _tr_min(a: utuh, b: utuh) -> utuh:
+    yen a < b:
+        mbalekake a
+    mbalekake b
+
+upomo _tr_maks(a: utuh, b: utuh) -> utuh:
+    yen a > b:
+        mbalekake a
+    mbalekake b
+
+# Koordinat masukan dijepit jauh sebelum penjumlahan apa pun
+# supaya x + jembar tidak pernah meluap utuh 64 bita.
+upomo _tr_koordinat(nilai: utuh) -> utuh:
+    mbalekake _tr_jepit(nilai, 0 - 100000, 100000)
+
+# Akar kuadrat pecahan dengan iterasi Newton; Jowo belum
+# punya builtin akar. Masukan negatif menghasilkan 0.
+upomo _tr_oyod(x: pecahan) -> pecahan:
+    yen x <= 0.0:
+        mbalekake 0.0
+    iki taksiran = x
+    yen taksiran < 1.0:
+        taksiran = 1.0
+    iki i = 0
+    nalika i < 40:
+        iki anyar = (taksiran + x / taksiran) / 2.0
+        yen anyar >= taksiran:
+            mbalekake taksiran
+        taksiran = anyar
+        i = i + 1
+    mbalekake taksiran
+
+# Lantai pecahan ke utuh (dadi_utuh memotong ke arah nol,
+# jadi nilai negatif bukan kelipatan utuh perlu dikurangi 1).
+upomo _tr_lantai(x: pecahan) -> utuh:
+    iki n = dadi_utuh(x)
+    yen x < 0.0 lan dadi_pecahan(n) != x:
+        mbalekake n - 1
+    mbalekake n
+
+# Langit-langit pecahan ke utuh.
+upomo _tr_munggah(x: pecahan) -> utuh:
+    mbalekake 0 - _tr_lantai(0.0 - x)
+
+# --- Warna kemasan BGRA ---
+
+# Kemas kanal 0..255 (dijepit) jadi satu utuh BGRA.
+upomo tr_raster_warna(r: utuh, g: utuh, b: utuh, a: utuh) -> utuh:
+    mbalekake _tr_jepit(a, 0, 255) * 16777216 + _tr_jepit(r, 0, 255) * 65536 + _tr_jepit(g, 0, 255) * 256 + _tr_jepit(b, 0, 255)
+
+# Warna buram (alpha 255) dari kanal RGB.
+upomo tr_raster_warna_rgb(r: utuh, g: utuh, b: utuh) -> utuh:
+    mbalekake tr_raster_warna(r, g, b, 255)
+
+upomo tr_raster_komponen_b(warna: utuh) -> utuh:
+    mbalekake warna % 256
+
+upomo tr_raster_komponen_g(warna: utuh) -> utuh:
+    mbalekake (warna / 256) % 256
+
+upomo tr_raster_komponen_r(warna: utuh) -> utuh:
+    mbalekake (warna / 65536) % 256
+
+upomo tr_raster_komponen_a(warna: utuh) -> utuh:
+    mbalekake (warna / 16777216) % 256
+
+# --- Ukuran framebuffer ---
+
+upomo tr_raster_jembar() -> utuh:
+    mbalekake _tr_jembar
+
+upomo tr_raster_dhuwur() -> utuh:
+    mbalekake _tr_dhuwur
+
+# Kapasitas daftar piksel yang sudah dialokasi. Sesudah
+# resize ke ukuran lebih kecil lalu kembali, kapasitas ini
+# membuktikan alokasi dipakai ulang, bukan dialokasi ulang.
+upomo tr_raster_kapasitas() -> utuh:
+    mbalekake dawa(_tr_fb)
+
+# Sebab penolakan terakhir; kosong bila tidak ada galat.
+upomo tr_raster_galat() -> tulisan:
+    mbalekake _tr_galat
+
+# Atur ukuran framebuffer. Isi daerah yang tumpang tindih
+# dengan ukuran lama dipertahankan, daerah baru berwarna 0
+# (transparan hitam). Daftar piksel hanya tumbuh bila perlu
+# dan tidak pernah menyusut, jadi resize bolak-balik tidak
+# mengalokasi ulang. Clip direset ke seluruh framebuffer dan
+# seluruh framebuffer ditandai kotor. Ukuran tidak sah
+# (sisi di luar 1..8192 atau piksel lebih dari 8388608)
+# ditolak salah dan keadaan lama utuh.
+upomo tr_raster_atur_ukuran(jembar: utuh, dhuwur: utuh) -> bolean:
+    yen jembar < 1 utawa dhuwur < 1 utawa jembar > 8192 utawa dhuwur > 8192:
+        _tr_galat = "ukuran framebuffer kudu 1..8192 saben sisi"
+        mbalekake salah
+    yen jembar > 8388608 / dhuwur:
+        _tr_galat = "framebuffer paling akeh 8388608 piksel"
+        mbalekake salah
+    iki perlu = jembar * dhuwur
+    yen jembar == _tr_jembar lan dhuwur == _tr_dhuwur:
+        _tr_galat = ""
+        mbalekake bener
+    # Salin tumpang tindih lewat daftar sementara hanya bila
+    # lebar berubah; bila lebar sama baris lama tetap sejajar.
+    iki lawas_jembar = _tr_jembar
+    iki lawas_dhuwur = _tr_dhuwur
+    iki salinan: dhaptar<utuh> = []
+    yen lawas_jembar > 0 lan lawas_jembar != jembar:
+        iki i = 0
+        nalika i < lawas_jembar * lawas_dhuwur:
+            tambah(salinan, _tr_fb[i])
+            i = i + 1
+    nalika dawa(_tr_fb) < perlu:
+        tambah(_tr_fb, 0)
+    yen lawas_jembar > 0 lan lawas_jembar != jembar:
+        iki y = 0
+        nalika y < dhuwur:
+            iki x = 0
+            nalika x < jembar:
+                yen x < lawas_jembar lan y < lawas_dhuwur:
+                    _tr_fb[y * jembar + x] = salinan[y * lawas_jembar + x]
+                liyane:
+                    _tr_fb[y * jembar + x] = 0
+                x = x + 1
+            y = y + 1
+    liyane:
+        yen lawas_jembar == jembar lan dhuwur > lawas_dhuwur:
+            iki i = lawas_jembar * lawas_dhuwur
+            nalika i < perlu:
+                _tr_fb[i] = 0
+                i = i + 1
+    _tr_jembar = jembar
+    _tr_dhuwur = dhuwur
+    _tr_galat = ""
+    tr_raster_clip_resik()
+    _tr_kotor_cacah = 0
+    _tr_tandhani_kotor(0, 0, jembar, dhuwur)
+    mbalekake bener
+
+# --- Clip bertumpuk ---
+
+# Reset tumpukan clip jadi satu tingkat: seluruh framebuffer.
+upomo tr_raster_clip_resik():
+    yen dawa(_tr_clip_x0) == 0:
+        tambah(_tr_clip_x0, 0)
+        tambah(_tr_clip_y0, 0)
+        tambah(_tr_clip_x1, 0)
+        tambah(_tr_clip_y1, 0)
+    _tr_clip_x0[0] = 0
+    _tr_clip_y0[0] = 0
+    _tr_clip_x1[0] = _tr_jembar
+    _tr_clip_y1[0] = _tr_dhuwur
+    _tr_clip_cacah = 1
+
+upomo tr_raster_clip_cacah() -> utuh:
+    mbalekake _tr_clip_cacah
+
+# Dorong clip baru hasil irisan persegi masukan dengan clip
+# sekarang. Persegi kosong tetap didorong (semua gambar
+# terpotong habis) supaya dorong/copot selalu berpasangan.
+# Paling dalam 32 tingkat; lebih dari itu salah.
+upomo tr_raster_clip_dorong(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh) -> bolean:
+    yen _tr_clip_cacah == 0:
+        tr_raster_clip_resik()
+    yen _tr_clip_cacah >= 32:
+        _tr_galat = "tumpukan clip paling jero 32"
+        mbalekake salah
+    iki ndhuwur = _tr_clip_cacah - 1
+    iki x0 = _tr_maks(_tr_clip_x0[ndhuwur], _tr_koordinat(x))
+    iki y0 = _tr_maks(_tr_clip_y0[ndhuwur], _tr_koordinat(y))
+    iki x1 = _tr_min(_tr_clip_x1[ndhuwur], _tr_koordinat(x) + _tr_jepit(jembar, 0, 200000))
+    iki y1 = _tr_min(_tr_clip_y1[ndhuwur], _tr_koordinat(y) + _tr_jepit(dhuwur, 0, 200000))
+    yen x1 < x0:
+        x1 = x0
+    yen y1 < y0:
+        y1 = y0
+    yen dawa(_tr_clip_x0) <= _tr_clip_cacah:
+        tambah(_tr_clip_x0, x0)
+        tambah(_tr_clip_y0, y0)
+        tambah(_tr_clip_x1, x1)
+        tambah(_tr_clip_y1, y1)
+    liyane:
+        _tr_clip_x0[_tr_clip_cacah] = x0
+        _tr_clip_y0[_tr_clip_cacah] = y0
+        _tr_clip_x1[_tr_clip_cacah] = x1
+        _tr_clip_y1[_tr_clip_cacah] = y1
+    _tr_clip_cacah = _tr_clip_cacah + 1
+    _tr_galat = ""
+    mbalekake bener
+
+# Copot clip teratas. Tingkat dasar tidak bisa dicopot.
+upomo tr_raster_clip_copot() -> bolean:
+    yen _tr_clip_cacah <= 1:
+        _tr_galat = "clip dhasar ora bisa dicopot"
+        mbalekake salah
+    _tr_clip_cacah = _tr_clip_cacah - 1
+    _tr_galat = ""
+    mbalekake bener
+
+# Clip sekarang sebagai (x0, y0, x1, y1) ujung eksklusif.
+upomo _tr_clip_saiki() -> (utuh, utuh, utuh, utuh):
+    yen _tr_clip_cacah == 0:
+        mbalekake (0, 0, _tr_jembar, _tr_dhuwur)
+    iki i = _tr_clip_cacah - 1
+    mbalekake (_tr_clip_x0[i], _tr_clip_y0[i], _tr_clip_x1[i], _tr_clip_y1[i])
+
+# --- Daerah kotor ---
+
+# Tandai persegi kotor (ujung eksklusif di dalam). Persegi
+# yang bersentuhan atau tumpang tindih dengan yang sudah ada
+# digabung; bila daftar penuh 64, semuanya digabung jadi
+# satu kotak pembatas supaya daftar tidak tumbuh tanpa batas.
+upomo _tr_tandhani_kotor(x0: utuh, y0: utuh, x1: utuh, y1: utuh):
+    iki ax0 = _tr_jepit(x0, 0, _tr_jembar)
+    iki ay0 = _tr_jepit(y0, 0, _tr_dhuwur)
+    iki ax1 = _tr_jepit(x1, 0, _tr_jembar)
+    iki ay1 = _tr_jepit(y1, 0, _tr_dhuwur)
+    yen ax1 <= ax0 utawa ay1 <= ay0:
+        mbalekake
+    iki i = 0
+    nalika i < _tr_kotor_cacah:
+        iki bx0 = _tr_kotor_x[i]
+        iki by0 = _tr_kotor_y[i]
+        iki bx1 = bx0 + _tr_kotor_w[i]
+        iki by1 = by0 + _tr_kotor_h[i]
+        yen ax0 <= bx1 lan bx0 <= ax1 lan ay0 <= by1 lan by0 <= ay1:
+            ax0 = _tr_min(ax0, bx0)
+            ay0 = _tr_min(ay0, by0)
+            ax1 = _tr_maks(ax1, bx1)
+            ay1 = _tr_maks(ay1, by1)
+            # Hapus entri i dengan memindah entri terakhir.
+            _tr_kotor_cacah = _tr_kotor_cacah - 1
+            _tr_kotor_x[i] = _tr_kotor_x[_tr_kotor_cacah]
+            _tr_kotor_y[i] = _tr_kotor_y[_tr_kotor_cacah]
+            _tr_kotor_w[i] = _tr_kotor_w[_tr_kotor_cacah]
+            _tr_kotor_h[i] = _tr_kotor_h[_tr_kotor_cacah]
+            i = 0
+        liyane:
+            i = i + 1
+    yen _tr_kotor_cacah >= 64:
+        # Gabung semua jadi satu kotak pembatas.
+        i = 0
+        nalika i < _tr_kotor_cacah:
+            ax0 = _tr_min(ax0, _tr_kotor_x[i])
+            ay0 = _tr_min(ay0, _tr_kotor_y[i])
+            ax1 = _tr_maks(ax1, _tr_kotor_x[i] + _tr_kotor_w[i])
+            ay1 = _tr_maks(ay1, _tr_kotor_y[i] + _tr_kotor_h[i])
+            i = i + 1
+        _tr_kotor_cacah = 0
+    yen dawa(_tr_kotor_x) <= _tr_kotor_cacah:
+        tambah(_tr_kotor_x, ax0)
+        tambah(_tr_kotor_y, ay0)
+        tambah(_tr_kotor_w, ax1 - ax0)
+        tambah(_tr_kotor_h, ay1 - ay0)
+    liyane:
+        _tr_kotor_x[_tr_kotor_cacah] = ax0
+        _tr_kotor_y[_tr_kotor_cacah] = ay0
+        _tr_kotor_w[_tr_kotor_cacah] = ax1 - ax0
+        _tr_kotor_h[_tr_kotor_cacah] = ay1 - ay0
+    _tr_kotor_cacah = _tr_kotor_cacah + 1
+
+# Tandai daerah kotor dari luar (misalnya sesudah piksel
+# diubah lewat jalur lain). Persegi dijepit ke framebuffer.
+upomo tr_raster_kotor_tandhani(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh):
+    iki cx = _tr_koordinat(x)
+    iki cy = _tr_koordinat(y)
+    _tr_tandhani_kotor(cx, cy, cx + _tr_jepit(jembar, 0, 200000), cy + _tr_jepit(dhuwur, 0, 200000))
+
+upomo tr_raster_kotor_cacah() -> utuh:
+    mbalekake _tr_kotor_cacah
+
+# Daerah kotor ke-i sebagai (x, y, jembar, dhuwur); indeks
+# di luar jangkauan menghasilkan (0, 0, 0, 0).
+upomo tr_raster_kotor_jupuk(i: utuh) -> (utuh, utuh, utuh, utuh):
+    yen i < 0 utawa i >= _tr_kotor_cacah:
+        mbalekake (0, 0, 0, 0)
+    mbalekake (_tr_kotor_x[i], _tr_kotor_y[i], _tr_kotor_w[i], _tr_kotor_h[i])
+
+# Kosongkan daftar kotor (sesudah daerahnya ditampilkan).
+upomo tr_raster_kotor_resik():
+    _tr_kotor_cacah = 0
+
+# --- Campuran alpha dan piksel tunggal ---
+
+# Campur warna sumber ke piksel indeks idx dengan cakupan
+# tepi tutup 0..255. Alpha efektif = alpha sumber * tutup /
+# 255. Jalur cepat: alpha efektif 255 mengganti persis,
+# 0 tidak menyentuh piksel.
+upomo _tr_campur(idx: utuh, warna: utuh, tutup: utuh):
+    iki a = (warna / 16777216) % 256
+    iki efektif = a * tutup / 255
+    yen efektif <= 0:
+        mbalekake
+    yen efektif >= 255:
+        _tr_fb[idx] = warna
+        mbalekake
+    iki lawas = _tr_fb[idx]
+    iki sisa = 255 - efektif
+    iki b = ((warna % 256) * efektif + (lawas % 256) * sisa) / 255
+    iki g = (((warna / 256) % 256) * efektif + ((lawas / 256) % 256) * sisa) / 255
+    iki r = (((warna / 65536) % 256) * efektif + ((lawas / 65536) % 256) * sisa) / 255
+    iki a_anyar = efektif + ((lawas / 16777216) % 256) * sisa / 255
+    _tr_fb[idx] = a_anyar * 16777216 + r * 65536 + g * 256 + b
+
+# Baca piksel; di luar framebuffer menghasilkan -1.
+upomo tr_raster_piksel(x: utuh, y: utuh) -> utuh:
+    yen x < 0 utawa y < 0 utawa x >= _tr_jembar utawa y >= _tr_dhuwur:
+        mbalekake 0 - 1
+    mbalekake _tr_fb[y * _tr_jembar + x]
+
+# Tulis satu piksel mentah (tanpa campuran), menghormati
+# clip sekarang dan menandai daerah kotor 1x1.
+upomo tr_raster_piksel_atur(x: utuh, y: utuh, warna: utuh):
+    iki (cx0, cy0, cx1, cy1) = _tr_clip_saiki()
+    yen x < cx0 utawa y < cy0 utawa x >= cx1 utawa y >= cy1:
+        mbalekake
+    _tr_fb[y * _tr_jembar + x] = warna
+    _tr_tandhani_kotor(x, y, x + 1, y + 1)
+
+# Bersihkan seluruh framebuffer dengan satu warna mentah
+# (clip diabaikan) dan tandai seluruhnya kotor.
+upomo tr_raster_resik(warna: utuh):
+    iki perlu = _tr_jembar * _tr_dhuwur
+    iki i = 0
+    nalika i < perlu:
+        _tr_fb[i] = warna
+        i = i + 1
+    _tr_tandhani_kotor(0, 0, _tr_jembar, _tr_dhuwur)
+
+# Isi persegi dengan warna (dicampur menurut alpha-nya),
+# dipotong clip sekarang. Warna buram memakai jalur cepat
+# penugasan langsung per baris.
+upomo tr_raster_kothak(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, warna: utuh):
+    iki (cx0, cy0, cx1, cy1) = _tr_clip_saiki()
+    iki x0 = _tr_maks(cx0, _tr_koordinat(x))
+    iki y0 = _tr_maks(cy0, _tr_koordinat(y))
+    iki x1 = _tr_min(cx1, _tr_koordinat(x) + _tr_jepit(jembar, 0, 200000))
+    iki y1 = _tr_min(cy1, _tr_koordinat(y) + _tr_jepit(dhuwur, 0, 200000))
+    yen x1 <= x0 utawa y1 <= y0:
+        mbalekake
+    iki a = (warna / 16777216) % 256
+    yen a == 0:
+        mbalekake
+    iki py = y0
+    nalika py < y1:
+        iki idx = py * _tr_jembar + x0
+        iki px = x0
+        yen a == 255:
+            nalika px < x1:
+                _tr_fb[idx] = warna
+                idx = idx + 1
+                px = px + 1
+        liyane:
+            nalika px < x1:
+                _tr_campur(idx, warna, 255)
+                idx = idx + 1
+                px = px + 1
+        py = py + 1
+    _tr_tandhani_kotor(x0, y0, x1, y1)
+
+# Rentang mendatar persegi membulat pada tengah baris py
+# sebagai (ana, xl, xr) pecahan ujung eksklusif. Radius
+# sudah dijepit pemanggil. Tepi lurus menghasilkan rentang
+# utuh persis; daerah sudut memakai akar kuadrat lingkaran.
+upomo _tr_jangkauan_bunder(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, radius: utuh, py: utuh) -> (bolean, pecahan, pecahan):
+    iki tengah_y = dadi_pecahan(py) + 0.5
+    iki ndhuwur_dalam = dadi_pecahan(y + radius)
+    iki ngisor_dalam = dadi_pecahan(y + dhuwur - radius)
+    iki dy = 0.0
+    yen tengah_y < ndhuwur_dalam:
+        dy = ndhuwur_dalam - tengah_y
+    liyane:
+        yen tengah_y > ngisor_dalam:
+            dy = tengah_y - ngisor_dalam
+    yen dy <= 0.0:
+        mbalekake (bener, dadi_pecahan(x), dadi_pecahan(x + jembar))
+    iki r = dadi_pecahan(radius)
+    yen dy >= r:
+        mbalekake (salah, 0.0, 0.0)
+    iki dx = _tr_oyod(r * r - dy * dy)
+    mbalekake (bener, dadi_pecahan(x + radius) - dx, dadi_pecahan(x + jembar - radius) + dx)
+
+# Isi rentang mendatar pecahan [xl, xr) pada baris py dengan
+# cakupan tepi anti-alias: piksel tepi dicampur sebanding
+# bagian yang tertutup rentang, piksel tengah penuh.
+upomo _tr_isi_jangkauan(py: utuh, xl: pecahan, xr: pecahan, warna: utuh):
+    iki (cx0, cy0, cx1, cy1) = _tr_clip_saiki()
+    yen py < cy0 utawa py >= cy1 utawa xr <= xl:
+        mbalekake
+    iki a = (warna / 16777216) % 256
+    yen a == 0:
+        mbalekake
+    iki px_tepi_kiwa = _tr_maks(cx0, _tr_lantai(xl))
+    iki px_penuh_wiwit = _tr_maks(cx0, _tr_munggah(xl))
+    iki px_penuh_akhir = _tr_min(cx1, _tr_lantai(xr - 0.999999) + 1)
+    iki px_tepi_tengen_akhir = _tr_min(cx1, _tr_lantai(xr - 0.000001) + 1)
+    # Piksel tepi kiri dan kanan (paling banyak dua) dicampur
+    # sebanding cakupan pecahannya.
+    iki px = px_tepi_kiwa
+    nalika px < px_penuh_wiwit lan px < px_tepi_tengen_akhir:
+        iki tengen = dadi_pecahan(px + 1)
+        yen tengen > xr:
+            tengen = xr
+        iki tutup = dadi_utuh((tengen - xl) * 255.0 + 0.5)
+        yen tutup > 0:
+            _tr_campur(py * _tr_jembar + px, warna, _tr_jepit(tutup, 0, 255))
+        px = px + 1
+    # Interior cakupan penuh: loop rapat tanpa matematika
+    # pecahan; warna buram penugasan langsung, warna tembus
+    # pandang campuran alpha diinline supaya tidak ada
+    # panggilan upomo per piksel.
+    iki idx = py * _tr_jembar + px_penuh_wiwit
+    px = px_penuh_wiwit
+    yen a == 255:
+        nalika px < px_penuh_akhir:
+            _tr_fb[idx] = warna
+            idx = idx + 1
+            px = px + 1
+    liyane:
+        iki sisa = 255 - a
+        iki b_sumber = (warna % 256) * a
+        iki g_sumber = ((warna / 256) % 256) * a
+        iki r_sumber = ((warna / 65536) % 256) * a
+        nalika px < px_penuh_akhir:
+            iki lawas = _tr_fb[idx]
+            _tr_fb[idx] = (a + ((lawas / 16777216) % 256) * sisa / 255) * 16777216 + (r_sumber + ((lawas / 65536) % 256) * sisa) / 255 * 65536 + (g_sumber + ((lawas / 256) % 256) * sisa) / 255 * 256 + (b_sumber + (lawas % 256) * sisa) / 255
+            idx = idx + 1
+            px = px + 1
+    px = _tr_maks(px_penuh_akhir, px_penuh_wiwit)
+    nalika px < px_tepi_tengen_akhir:
+        iki kiwa = dadi_pecahan(px)
+        yen kiwa < xl:
+            kiwa = xl
+        iki tutup = dadi_utuh((xr - kiwa) * 255.0 + 0.5)
+        yen tutup > 0:
+            _tr_campur(py * _tr_jembar + px, warna, _tr_jepit(tutup, 0, 255))
+        px = px + 1
+
+# Persegi membulat terisi dengan anti-alias tepi sudut.
+# Radius dijepit 0..min(jembar, dhuwur)/2; radius 0 sama
+# dengan tr_raster_kothak. Anti-alias dihitung dari rentang
+# mendatar tiap baris (tengah baris), cukup halus untuk
+# sudut UI dan jauh lebih murah daripada supersampling.
+upomo tr_raster_kothak_bunder(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, radius: utuh, warna: utuh):
+    iki cx = _tr_koordinat(x)
+    iki cy = _tr_koordinat(y)
+    iki w = _tr_jepit(jembar, 0, 200000)
+    iki h = _tr_jepit(dhuwur, 0, 200000)
+    yen w <= 0 utawa h <= 0:
+        mbalekake
+    iki r = _tr_jepit(radius, 0, _tr_min(w, h) / 2)
+    yen r == 0:
+        tr_raster_kothak(cx, cy, w, h, warna)
+        mbalekake
+    iki (clip_x0, clip_y0, clip_x1, clip_y1) = _tr_clip_saiki()
+    iki y0 = _tr_maks(clip_y0, cy)
+    iki y1 = _tr_min(clip_y1, cy + h)
+    iki py = y0
+    nalika py < y1:
+        iki (ana, xl, xr) = _tr_jangkauan_bunder(cx, cy, w, h, r, py)
+        yen ana:
+            _tr_isi_jangkauan(py, xl, xr, warna)
+        py = py + 1
+    _tr_tandhani_kotor(_tr_maks(clip_x0, cx), y0, _tr_min(clip_x1, cx + w), y1)
+
+# Garis tepi (border) persegi membulat: pita setebal tebal
+# piksel di dalam tepi luar, radius sudut luar radius dan
+# radius dalam radius-tebal. Tebal yang menutup seluruh
+# persegi menghasilkan isi penuh.
+upomo tr_raster_wates(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, tebal: utuh, radius: utuh, warna: utuh):
+    iki cx = _tr_koordinat(x)
+    iki cy = _tr_koordinat(y)
+    iki w = _tr_jepit(jembar, 0, 200000)
+    iki h = _tr_jepit(dhuwur, 0, 200000)
+    iki t = _tr_jepit(tebal, 0, 100000)
+    yen w <= 0 utawa h <= 0 utawa t <= 0:
+        mbalekake
+    yen t * 2 >= w utawa t * 2 >= h:
+        tr_raster_kothak_bunder(cx, cy, w, h, radius, warna)
+        mbalekake
+    iki r_luar = _tr_jepit(radius, 0, _tr_min(w, h) / 2)
+    iki r_dalam = _tr_maks(0, r_luar - t)
+    iki (clip_x0, clip_y0, clip_x1, clip_y1) = _tr_clip_saiki()
+    iki y0 = _tr_maks(clip_y0, cy)
+    iki y1 = _tr_min(clip_y1, cy + h)
+    iki py = y0
+    nalika py < y1:
+        iki (ana_luar, xl_luar, xr_luar) = _tr_jangkauan_bunder(cx, cy, w, h, r_luar, py)
+        yen ana_luar:
+            yen py < cy + t utawa py >= cy + h - t:
+                _tr_isi_jangkauan(py, xl_luar, xr_luar, warna)
+            liyane:
+                iki (ana_dalam, xl_dalam, xr_dalam) = _tr_jangkauan_bunder(cx + t, cy + t, w - t * 2, h - t * 2, r_dalam, py)
+                yen ana_dalam:
+                    _tr_isi_jangkauan(py, xl_luar, xl_dalam, warna)
+                    _tr_isi_jangkauan(py, xr_dalam, xr_luar, warna)
+                liyane:
+                    _tr_isi_jangkauan(py, xl_luar, xr_luar, warna)
+        py = py + 1
+    _tr_tandhani_kotor(_tr_maks(clip_x0, cx), y0, _tr_min(clip_x1, cx + w), y1)
+
+# Garis lurus ujung membulat setebal tebal piksel dengan
+# anti-alias jarak ke segmen. Kotak pembatas dipotong clip
+# dulu, jadi garis sangat panjang tidak menghitung piksel
+# di luar layar. Tebal dijepit 1..512.
+upomo tr_raster_garis(x0: utuh, y0: utuh, x1: utuh, y1: utuh, tebal: utuh, warna: utuh):
+    iki t = _tr_jepit(tebal, 1, 512)
+    iki ax = dadi_pecahan(_tr_koordinat(x0)) + 0.5
+    iki ay = dadi_pecahan(_tr_koordinat(y0)) + 0.5
+    iki bx = dadi_pecahan(_tr_koordinat(x1)) + 0.5
+    iki by = dadi_pecahan(_tr_koordinat(y1)) + 0.5
+    iki dx = bx - ax
+    iki dy = by - ay
+    iki dawa2 = dx * dx + dy * dy
+    iki setengah = dadi_pecahan(t) / 2.0
+    iki wates_jarak = setengah + 0.5
+    iki (clip_x0, clip_y0, clip_x1, clip_y1) = _tr_clip_saiki()
+    iki kothak_x0 = _tr_maks(clip_x0, _tr_lantai(_tr_min_pecahan(ax, bx) - wates_jarak))
+    iki kothak_y0 = _tr_maks(clip_y0, _tr_lantai(_tr_min_pecahan(ay, by) - wates_jarak))
+    iki kothak_x1 = _tr_min(clip_x1, _tr_lantai(_tr_maks_pecahan(ax, bx) + wates_jarak) + 1)
+    iki kothak_y1 = _tr_min(clip_y1, _tr_lantai(_tr_maks_pecahan(ay, by) + wates_jarak) + 1)
+    iki py = kothak_y0
+    nalika py < kothak_y1:
+        iki px = kothak_x0
+        nalika px < kothak_x1:
+            iki tengah_x = dadi_pecahan(px) + 0.5
+            iki tengah_y = dadi_pecahan(py) + 0.5
+            iki u = 0.0
+            yen dawa2 > 0.0:
+                u = ((tengah_x - ax) * dx + (tengah_y - ay) * dy) / dawa2
+                yen u < 0.0:
+                    u = 0.0
+                yen u > 1.0:
+                    u = 1.0
+            iki cedhak_x = ax + u * dx - tengah_x
+            iki cedhak_y = ay + u * dy - tengah_y
+            iki jarak = _tr_oyod(cedhak_x * cedhak_x + cedhak_y * cedhak_y)
+            iki tutup_pecahan = wates_jarak - jarak
+            yen tutup_pecahan > 0.0:
+                yen tutup_pecahan > 1.0:
+                    tutup_pecahan = 1.0
+                _tr_campur(py * _tr_jembar + px, warna, dadi_utuh(tutup_pecahan * 255.0 + 0.5))
+            px = px + 1
+        py = py + 1
+    _tr_tandhani_kotor(kothak_x0, kothak_y0, kothak_x1, kothak_y1)
+
+upomo _tr_min_pecahan(a: pecahan, b: pecahan) -> pecahan:
+    yen a < b:
+        mbalekake a
+    mbalekake b
+
+upomo _tr_maks_pecahan(a: pecahan, b: pecahan) -> pecahan:
+    yen a > b:
+        mbalekake a
+    mbalekake b
+
+# Gradien linear dua warna di dalam persegi. Arah 0 dari
+# kiri ke kanan, 1 dari atas ke bawah, 2 diagonal kiri-atas
+# ke kanan-bawah; arah lain diperlakukan sebagai 0. Semua
+# kanal termasuk alpha diinterpolasi lalu dicampur. Bila
+# kedua ujung buram, piksel ditulis langsung tanpa campuran
+# dan gradien vertikal menghitung satu warna per baris.
+upomo tr_raster_gradien(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, warna_awal: utuh, warna_akhir: utuh, arah: utuh):
+    iki (cx0, cy0, cx1, cy1) = _tr_clip_saiki()
+    iki asal_x = _tr_koordinat(x)
+    iki asal_y = _tr_koordinat(y)
+    iki w = _tr_jepit(jembar, 0, 200000)
+    iki h = _tr_jepit(dhuwur, 0, 200000)
+    iki x0 = _tr_maks(cx0, asal_x)
+    iki y0 = _tr_maks(cy0, asal_y)
+    iki x1 = _tr_min(cx1, asal_x + w)
+    iki y1 = _tr_min(cy1, asal_y + h)
+    yen x1 <= x0 utawa y1 <= y0 utawa w <= 0 utawa h <= 0:
+        mbalekake
+    iki b0 = warna_awal % 256
+    iki g0 = (warna_awal / 256) % 256
+    iki r0 = (warna_awal / 65536) % 256
+    iki a0 = (warna_awal / 16777216) % 256
+    iki b1 = warna_akhir % 256
+    iki g1 = (warna_akhir / 256) % 256
+    iki r1 = (warna_akhir / 65536) % 256
+    iki a1 = (warna_akhir / 16777216) % 256
+    iki buram = a0 == 255 lan a1 == 255
+    iki py = y0
+    nalika py < y1:
+        iki t_baris = 0
+        yen arah == 1 lan h > 1:
+            t_baris = (py - asal_y) * 255 / (h - 1)
+        yen arah == 1 lan buram:
+            iki sisa_baris = 255 - t_baris
+            iki warna_baris = 255 * 16777216 + ((r0 * sisa_baris + r1 * t_baris) / 255) * 65536 + ((g0 * sisa_baris + g1 * t_baris) / 255) * 256 + (b0 * sisa_baris + b1 * t_baris) / 255
+            iki idx = py * _tr_jembar + x0
+            iki px = x0
+            nalika px < x1:
+                _tr_fb[idx] = warna_baris
+                idx = idx + 1
+                px = px + 1
+        liyane:
+            iki px = x0
+            nalika px < x1:
+                iki t = t_baris
+                yen arah == 2:
+                    iki pembagi = w + h - 2
+                    yen pembagi > 0:
+                        t = ((px - asal_x) + (py - asal_y)) * 255 / pembagi
+                liyane:
+                    yen arah != 1 lan w > 1:
+                        t = (px - asal_x) * 255 / (w - 1)
+                t = _tr_jepit(t, 0, 255)
+                iki sisa = 255 - t
+                iki warna = ((a0 * sisa + a1 * t) / 255) * 16777216 + ((r0 * sisa + r1 * t) / 255) * 65536 + ((g0 * sisa + g1 * t) / 255) * 256 + (b0 * sisa + b1 * t) / 255
+                yen buram:
+                    _tr_fb[py * _tr_jembar + px] = warna
+                liyane:
+                    _tr_campur(py * _tr_jembar + px, warna, 255)
+                px = px + 1
+        py = py + 1
+    _tr_tandhani_kotor(x0, y0, x1, y1)
+
+# Bayangan sederhana di belakang persegi membulat: persegi
+# digeser (geser_x, geser_y), bagian dalamnya digambar
+# sekali dengan alpha warna, lalu cincin-cincin membesar
+# sampai blur piksel digambar dengan alpha menurun, sehingga
+# tepi bayangan melunak tanpa menggambar persegi penuh
+# berlapis-lapis. Blur dijepit 0..24; blur 0 bayangan tajam.
+# Gambar bayangan sebelum bentuk utamanya supaya bentuk
+# menutup bagian tengah bayangan.
+upomo tr_raster_ayangan(x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, radius: utuh, geser_x: utuh, geser_y: utuh, blur: utuh, warna: utuh):
+    iki cx = _tr_koordinat(x) + _tr_jepit(geser_x, 0 - 10000, 10000)
+    iki cy = _tr_koordinat(y) + _tr_jepit(geser_y, 0 - 10000, 10000)
+    iki w = _tr_jepit(jembar, 0, 200000)
+    iki h = _tr_jepit(dhuwur, 0, 200000)
+    yen w <= 0 utawa h <= 0:
+        mbalekake
+    iki b = _tr_jepit(blur, 0, 24)
+    iki a = (warna / 16777216) % 256
+    yen a == 0:
+        mbalekake
+    yen b == 0:
+        tr_raster_kothak_bunder(cx, cy, w, h, radius, warna)
+        mbalekake
+    iki r = _tr_jepit(radius, 0, _tr_min(w, h) / 2)
+    iki (clip_x0, clip_y0, clip_x1, clip_y1) = _tr_clip_saiki()
+    iki y0 = _tr_maks(clip_y0, cy - b)
+    iki y1 = _tr_min(clip_y1, cy + h + b)
+    iki py = y0
+    nalika py < y1:
+        # Cincin jarak d (1..b): rentang persegi membesar d
+        # dikurangi rentang membesar d-1, alpha-nya menurun
+        # linear dari hampir penuh di dekat bentuk ke kecil
+        # di tepi luar.
+        iki d = b
+        nalika d >= 1:
+            iki (ana_luar, xl_luar, xr_luar) = _tr_jangkauan_bunder(cx - d, cy - d, w + d * 2, h + d * 2, r + d, py)
+            yen ana_luar:
+                iki (ana_dalam, xl_dalam, xr_dalam) = _tr_jangkauan_bunder(cx - d + 1, cy - d + 1, w + (d - 1) * 2, h + (d - 1) * 2, r + d - 1, py)
+                iki a_cincin = a * (b + 1 - d) / (b + 1)
+                yen a_cincin > 0:
+                    iki warna_cincin = a_cincin * 16777216 + (warna % 16777216)
+                    yen ana_dalam:
+                        _tr_isi_jangkauan(py, xl_luar, xl_dalam, warna_cincin)
+                        _tr_isi_jangkauan(py, xr_dalam, xr_luar, warna_cincin)
+                    liyane:
+                        _tr_isi_jangkauan(py, xl_luar, xr_luar, warna_cincin)
+            d = d - 1
+        iki (ana, xl, xr) = _tr_jangkauan_bunder(cx, cy, w, h, r, py)
+        yen ana:
+            _tr_isi_jangkauan(py, xl, xr, warna)
+        py = py + 1
+    _tr_tandhani_kotor(_tr_maks(clip_x0, cx - b), y0, _tr_min(clip_x1, cx + w + b), y1)
+
+# --- Gambar kemasan dan berkas gambar ---
+
+# Gambar (blit) gambar kemasan BGRA sumber ukuran
+# sumber_jembar x sumber_dhuwur ke persegi tujuan, diskala
+# bilinear. Alpha tujuan keseluruhan alpha_global 0..255
+# dikalikan alpha tiap piksel sumber. Sumber dipinjam,
+# tidak disalin. Ukuran tidak sah atau daftar sumber lebih
+# pendek dari sumber_jembar*sumber_dhuwur ditolak salah.
+upomo tr_raster_gambar(sumber: &dhaptar<utuh>, sumber_jembar: utuh, sumber_dhuwur: utuh, x: utuh, y: utuh, jembar: utuh, dhuwur: utuh, alpha_global: utuh) -> bolean:
+    yen sumber_jembar < 1 utawa sumber_dhuwur < 1 utawa sumber_jembar > 8192 utawa sumber_dhuwur > 8192 utawa sumber_jembar > 8388608 / sumber_dhuwur:
+        _tr_galat = "ukuran gambar sumber ora sah"
+        mbalekake salah
+    yen dawa(*sumber) < sumber_jembar * sumber_dhuwur:
+        _tr_galat = "dhaptar gambar sumber kurang dawa"
+        mbalekake salah
+    iki asal_x = _tr_koordinat(x)
+    iki asal_y = _tr_koordinat(y)
+    iki w = _tr_jepit(jembar, 0, 200000)
+    iki h = _tr_jepit(dhuwur, 0, 200000)
+    iki alpha = _tr_jepit(alpha_global, 0, 255)
+    yen w <= 0 utawa h <= 0 utawa alpha == 0:
+        _tr_galat = ""
+        mbalekake bener
+    iki (cx0, cy0, cx1, cy1) = _tr_clip_saiki()
+    iki x0 = _tr_maks(cx0, asal_x)
+    iki y0 = _tr_maks(cy0, asal_y)
+    iki x1 = _tr_min(cx1, asal_x + w)
+    iki y1 = _tr_min(cy1, asal_y + h)
+    yen x1 <= x0 utawa y1 <= y0:
+        _tr_galat = ""
+        mbalekake bener
+    iki py = y0
+    nalika py < y1:
+        # Posisi sumber tengah piksel tujuan, dijepit ke tepi
+        # supaya piksel tepi tidak membaca keluar gambar.
+        iki sy = (dadi_pecahan(py - asal_y) + 0.5) * dadi_pecahan(sumber_dhuwur) / dadi_pecahan(h) - 0.5
+        yen sy < 0.0:
+            sy = 0.0
+        yen sy > dadi_pecahan(sumber_dhuwur - 1):
+            sy = dadi_pecahan(sumber_dhuwur - 1)
+        iki sy0 = _tr_lantai(sy)
+        iki sy1 = _tr_min(sy0 + 1, sumber_dhuwur - 1)
+        iki fy = dadi_utuh((sy - dadi_pecahan(sy0)) * 256.0 + 0.5)
+        yen fy > 256:
+            fy = 256
+        iki px = x0
+        nalika px < x1:
+            iki sx = (dadi_pecahan(px - asal_x) + 0.5) * dadi_pecahan(sumber_jembar) / dadi_pecahan(w) - 0.5
+            yen sx < 0.0:
+                sx = 0.0
+            yen sx > dadi_pecahan(sumber_jembar - 1):
+                sx = dadi_pecahan(sumber_jembar - 1)
+            iki sx0 = _tr_lantai(sx)
+            iki sx1 = _tr_min(sx0 + 1, sumber_jembar - 1)
+            iki fx = dadi_utuh((sx - dadi_pecahan(sx0)) * 256.0 + 0.5)
+            yen fx > 256:
+                fx = 256
+            iki p00 = (*sumber)[sy0 * sumber_jembar + sx0]
+            iki p10 = (*sumber)[sy0 * sumber_jembar + sx1]
+            iki p01 = (*sumber)[sy1 * sumber_jembar + sx0]
+            iki p11 = (*sumber)[sy1 * sumber_jembar + sx1]
+            iki bobot00 = (256 - fx) * (256 - fy)
+            iki bobot10 = fx * (256 - fy)
+            iki bobot01 = (256 - fx) * fy
+            iki bobot11 = fx * fy
+            iki b = ((p00 % 256) * bobot00 + (p10 % 256) * bobot10 + (p01 % 256) * bobot01 + (p11 % 256) * bobot11) / 65536
+            iki g = (((p00 / 256) % 256) * bobot00 + ((p10 / 256) % 256) * bobot10 + ((p01 / 256) % 256) * bobot01 + ((p11 / 256) % 256) * bobot11) / 65536
+            iki r = (((p00 / 65536) % 256) * bobot00 + ((p10 / 65536) % 256) * bobot10 + ((p01 / 65536) % 256) * bobot01 + ((p11 / 65536) % 256) * bobot11) / 65536
+            iki a = (((p00 / 16777216) % 256) * bobot00 + ((p10 / 16777216) % 256) * bobot10 + ((p01 / 16777216) % 256) * bobot01 + ((p11 / 16777216) % 256) * bobot11) / 65536
+            iki warna = a * 16777216 + r * 65536 + g * 256 + b
+            _tr_campur(py * _tr_jembar + px, warna, alpha)
+            px = px + 1
+        py = py + 1
+    _tr_tandhani_kotor(x0, y0, x1, y1)
+    _tr_galat = ""
+    mbalekake bener
+
+# Baca berkas bita utuh; kegagalan jadi daftar kosong dan
+# sebabnya disimpan di _tr_galat. waca_bita sendiri sudah
+# membatasi berkas paling besar 8 MiB.
+upomo _tr_waca_berkas_bita(dalan: &tulisan) -> dhaptar<utuh>:
+    cocogake waca_bita(*dalan):
+        Kasil(bita):
+            mbalekake bita
+        Kliru(sebab):
+            _tr_galat = sebab
+            iki kosong: dhaptar<utuh> = []
+            mbalekake kosong
+
+# Ukuran gambar hasil decode harus lolos batas yang sama
+# dengan framebuffer sebelum daftar piksel dialokasi.
+upomo _tr_ukuran_gambar_sah(jembar: utuh, dhuwur: utuh) -> bolean:
+    yen jembar < 1 utawa dhuwur < 1 utawa jembar > 8192 utawa dhuwur > 8192:
+        _tr_galat = "ukuran gambar kudu 1..8192 saben sisi"
+        mbalekake salah
+    yen jembar > 8388608 / dhuwur:
+        _tr_galat = "gambar paling akeh 8388608 piksel"
+        mbalekake salah
+    mbalekake bener
+
+# Lewati spasi dan komentar # pada sirah PPM mulai posisi i.
+upomo _tr_ppm_lewati(bita: &dhaptar<utuh>, i: utuh) -> utuh:
+    iki posisi = i
+    iki rampung = salah
+    nalika ora rampung:
+        yen posisi < dawa(*bita) lan ((*bita)[posisi] == 32 utawa (*bita)[posisi] == 9 utawa (*bita)[posisi] == 10 utawa (*bita)[posisi] == 13):
+            posisi = posisi + 1
+        liyane:
+            yen posisi < dawa(*bita) lan (*bita)[posisi] == 35:
+                nalika posisi < dawa(*bita) lan (*bita)[posisi] != 10:
+                    posisi = posisi + 1
+            liyane:
+                rampung = bener
+    mbalekake posisi
+
+# Baca satu angka desimal PPM; menghasilkan (ana, nilai,
+# posisi_sesudah). Nilai dibatasi supaya tidak meluap.
+upomo _tr_ppm_angka(bita: &dhaptar<utuh>, i: utuh) -> (bolean, utuh, utuh):
+    iki posisi = _tr_ppm_lewati(bita, i)
+    iki nilai = 0
+    iki ana_digit = salah
+    nalika posisi < dawa(*bita) lan (*bita)[posisi] >= 48 lan (*bita)[posisi] <= 57:
+        nilai = nilai * 10 + ((*bita)[posisi] - 48)
+        yen nilai > 100000000:
+            mbalekake (salah, 0, posisi)
+        ana_digit = bener
+        posisi = posisi + 1
+    mbalekake (ana_digit, nilai, posisi)
+
+# Muat PPM P6 (biner) atau P3 (teks), maxval 1..255 diskala
+# ke 0..255, alpha hasil 255. Hasil (kasil, jembar, dhuwur,
+# piksel kemasan BGRA); gagal menghasilkan salah dan daftar
+# kosong, sebabnya di tr_raster_galat().
+upomo tr_raster_muat_ppm(dalan: &tulisan) -> (bolean, utuh, utuh, dhaptar<utuh>):
+    iki bita = _tr_waca_berkas_bita(dalan)
+    iki kosong: dhaptar<utuh> = []
+    yen dawa(bita) < 2 utawa bita[0] != 80 utawa (bita[1] != 54 lan bita[1] != 51):
+        yen dawa(_tr_galat) == 0:
+            _tr_galat = "berkas dudu PPM P6/P3"
+        mbalekake (salah, 0, 0, kosong)
+    iki biner = bita[1] == 54
+    iki (ana_w, jembar, posisi1) = _tr_ppm_angka(&bita, 2)
+    iki (ana_h, dhuwur, posisi2) = _tr_ppm_angka(&bita, posisi1)
+    iki (ana_m, maks, posisi3) = _tr_ppm_angka(&bita, posisi2)
+    yen ora ana_w utawa ora ana_h utawa ora ana_m utawa maks < 1 utawa maks > 255:
+        _tr_galat = "sirah PPM ora sah utawa maxval ngluwihi 255"
+        mbalekake (salah, 0, 0, kosong)
+    yen ora _tr_ukuran_gambar_sah(jembar, dhuwur):
+        mbalekake (salah, 0, 0, kosong)
+    iki piksel: dhaptar<utuh> = []
+    yen biner:
+        # Satu bita spasi sesudah maxval, lalu data RGB mentah.
+        iki wiwit = posisi3 + 1
+        yen dawa(bita) - wiwit < jembar * dhuwur * 3:
+            _tr_galat = "data PPM P6 kurang dawa"
+            mbalekake (salah, 0, 0, kosong)
+        iki i = 0
+        nalika i < jembar * dhuwur:
+            iki r = bita[wiwit + i * 3] * 255 / maks
+            iki g = bita[wiwit + i * 3 + 1] * 255 / maks
+            iki b = bita[wiwit + i * 3 + 2] * 255 / maks
+            tambah(piksel, 255 * 16777216 + r * 65536 + g * 256 + b)
+            i = i + 1
+    liyane:
+        iki posisi = posisi3
+        iki i = 0
+        nalika i < jembar * dhuwur:
+            iki (ana_r, r_mentah, posisi_r) = _tr_ppm_angka(&bita, posisi)
+            iki (ana_g, g_mentah, posisi_g) = _tr_ppm_angka(&bita, posisi_r)
+            iki (ana_b, b_mentah, posisi_b) = _tr_ppm_angka(&bita, posisi_g)
+            yen ora ana_r utawa ora ana_g utawa ora ana_b utawa r_mentah > maks utawa g_mentah > maks utawa b_mentah > maks:
+                _tr_galat = "data PPM P3 ora sah"
+                mbalekake (salah, 0, 0, kosong)
+            tambah(piksel, 255 * 16777216 + (r_mentah * 255 / maks) * 65536 + (g_mentah * 255 / maks) * 256 + b_mentah * 255 / maks)
+            posisi = posisi_b
+            i = i + 1
+    _tr_galat = ""
+    mbalekake (bener, jembar, dhuwur, piksel)
+
+# Baca utuh little-endian 2 atau 4 bita dari daftar bita.
+upomo _tr_bita_le(bita: &dhaptar<utuh>, posisi: utuh, cacah: utuh) -> utuh:
+    iki nilai = 0
+    iki pengali = 1
+    iki i = 0
+    nalika i < cacah:
+        nilai = nilai + (*bita)[posisi + i] * pengali
+        pengali = pengali * 256
+        i = i + 1
+    mbalekake nilai
+
+# Muat BMP tanpa kompresi (BI_RGB) 24 atau 32 bita per
+# piksel, baris bawah-ke-atas maupun atas-ke-bawah. BMP 32
+# bita alpha-nya dipakai apa adanya; 24 bita alpha 255.
+# Hasil sama seperti tr_raster_muat_ppm.
+upomo tr_raster_muat_bmp(dalan: &tulisan) -> (bolean, utuh, utuh, dhaptar<utuh>):
+    iki bita = _tr_waca_berkas_bita(dalan)
+    iki kosong: dhaptar<utuh> = []
+    yen dawa(bita) < 54 utawa bita[0] != 66 utawa bita[1] != 77:
+        yen dawa(_tr_galat) == 0:
+            _tr_galat = "berkas dudu BMP"
+        mbalekake (salah, 0, 0, kosong)
+    iki wiwit_data = _tr_bita_le(&bita, 10, 4)
+    iki ukuran_sirah = _tr_bita_le(&bita, 14, 4)
+    iki jembar = _tr_bita_le(&bita, 18, 4)
+    iki dhuwur_mentah = _tr_bita_le(&bita, 22, 4)
+    iki bidang = _tr_bita_le(&bita, 26, 2)
+    iki bita_piksel = _tr_bita_le(&bita, 28, 2)
+    iki kompresi = _tr_bita_le(&bita, 30, 4)
+    # Tinggi negatif BMP berarti baris atas-ke-bawah; dalam
+    # bita mentah ia terbaca sebagai bilangan besar 32 bita.
+    iki saka_ndhuwur = salah
+    iki dhuwur = dhuwur_mentah
+    yen dhuwur_mentah >= 2147483648:
+        saka_ndhuwur = bener
+        dhuwur = 4294967296 - dhuwur_mentah
+    yen ukuran_sirah < 40 utawa bidang != 1 utawa (bita_piksel != 24 lan bita_piksel != 32) utawa kompresi != 0:
+        _tr_galat = "BMP kudu tanpa kompresi 24/32 bita per piksel"
+        mbalekake (salah, 0, 0, kosong)
+    yen ora _tr_ukuran_gambar_sah(jembar, dhuwur):
+        mbalekake (salah, 0, 0, kosong)
+    iki bita_saben_piksel = bita_piksel / 8
+    iki dawa_baris = ((jembar * bita_saben_piksel + 3) / 4) * 4
+    yen wiwit_data > dawa(bita) utawa dawa(bita) - wiwit_data < dawa_baris * dhuwur:
+        _tr_galat = "data BMP kurang dawa"
+        mbalekake (salah, 0, 0, kosong)
+    iki piksel: dhaptar<utuh> = []
+    iki y = 0
+    nalika y < dhuwur:
+        iki baris_sumber = y
+        yen ora saka_ndhuwur:
+            baris_sumber = dhuwur - 1 - y
+        iki x = 0
+        nalika x < jembar:
+            iki posisi = wiwit_data + baris_sumber * dawa_baris + x * bita_saben_piksel
+            iki b = bita[posisi]
+            iki g = bita[posisi + 1]
+            iki r = bita[posisi + 2]
+            iki a = 255
+            yen bita_saben_piksel == 4:
+                a = bita[posisi + 3]
+            tambah(piksel, a * 16777216 + r * 65536 + g * 256 + b)
+            x = x + 1
+        y = y + 1
+    _tr_galat = ""
+    mbalekake (bener, jembar, dhuwur, piksel)
+
+# Muat gambar berkas menurut tanda awalnya: PPM P6/P3 dan
+# BMP didukung. PNG dikenali tetapi ditolak jelas karena
+# decoder inflate murni Jowo belum ada (lihat sirah berkas).
+upomo tr_raster_muat_gambar(dalan: &tulisan) -> (bolean, utuh, utuh, dhaptar<utuh>):
+    iki bita = _tr_waca_berkas_bita(dalan)
+    iki kosong: dhaptar<utuh> = []
+    yen dawa(bita) >= 8 lan bita[0] == 137 lan bita[1] == 80 lan bita[2] == 78 lan bita[3] == 71:
+        _tr_galat = "PNG durung didhukung raster Jowo; nganggo PPM/BMP utawa gambar kemasan"
+        mbalekake (salah, 0, 0, kosong)
+    yen dawa(bita) >= 2 lan bita[0] == 80 lan (bita[1] == 54 utawa bita[1] == 51):
+        mbalekake tr_raster_muat_ppm(dalan)
+    yen dawa(bita) >= 2 lan bita[0] == 66 lan bita[1] == 77:
+        mbalekake tr_raster_muat_bmp(dalan)
+    yen dawa(_tr_galat) == 0:
+        _tr_galat = "wujud gambar ora dikenal; sing didhukung PPM lan BMP"
+    mbalekake (salah, 0, 0, kosong)
+
+# Simpan framebuffer sebagai PPM P6 (RGB, alpha dibuang)
+# untuk golden test dan pratinjau. Gagal menghasilkan salah
+# dan sebabnya di tr_raster_galat().
+upomo tr_raster_simpen_ppm(dalan: &tulisan) -> bolean:
+    yen _tr_jembar < 1 utawa _tr_dhuwur < 1:
+        _tr_galat = "framebuffer durung diatur ukurane"
+        mbalekake salah
+    iki sirah = "P6\n" + dadi_tulisan(_tr_jembar) + " " + dadi_tulisan(_tr_dhuwur) + "\n255\n"
+    iki bita: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(sirah):
+        tambah(bita, aksara(sirah, i))
+        i = i + 1
+    iki perlu = _tr_jembar * _tr_dhuwur
+    i = 0
+    nalika i < perlu:
+        iki warna = _tr_fb[i]
+        tambah(bita, (warna / 65536) % 256)
+        tambah(bita, (warna / 256) % 256)
+        tambah(bita, warna % 256)
+        i = i + 1
+    cocogake simpen_bita(*dalan, bita):
+        Kasil(cacah):
+            _tr_galat = ""
+            mbalekake bener
+        Kliru(sebab):
+            _tr_galat = sebab
+            mbalekake salah
+
+# Hash isi framebuffer untuk golden test: gulungan polinom
+# modulo 1000000007 atas nilai piksel kemasan dan ukuran.
+# Bukan hash kriptografi; hanya sidik perubahan gambar.
+upomo tr_raster_hash() -> utuh:
+    iki h = (_tr_jembar * 1000003 + _tr_dhuwur) % 1000000007
+    iki perlu = _tr_jembar * _tr_dhuwur
+    iki i = 0
+    nalika i < perlu:
+        h = (h * 31 + _tr_fb[i] % 1000000007) % 1000000007
+        i = i + 1
+    mbalekake h

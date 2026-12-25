@@ -1,0 +1,152 @@
+# Barang Toko Jowo — conto GUI siji kode kanggo Linux lan Windows.
+# Kode pangguna mung `nganggo gui`: ing Linux runtime-ne GTK3 asli,
+# ing Windows Win32 asli (dudu GTK, dudu WebKit, dudu HTML). Mung
+# API sing mlaku ing loro-lorone sing dienggo ing kene (menu, tabel,
+# pilihan, isian angka, centhang, papan tulisan, tandha maju,
+# dialog berkas/pesen); dhaptar persis ana ing WINDOWS.md.
+#
+#   jowo contoh/gui_jowo/utama.jowo
+#   jowo contoh/gui_jowo/utama.jowo -o barang --target x86_64-pc-windows-gnu
+#        (dadi barang.exe, manifest Common Controls 6 + ikon Jowo
+#         ditanam kompiler dhewe)
+#
+# Dhata urip ing tabel; Berkas > Simpen CSV / Bukak CSV liwat dialog
+# berkas sistem. Tanpa layanan, mula tanpa SQLite — layanan durung
+# didhukung ing Windows (v0.1.5 uga durung).
+nganggo gui
+nganggo data
+
+upomo anyarake_kahanan():
+    iki cacah = gui.cacah_baris_tabel("tabel")
+    iki stok = 0
+    iki kasedhiya = 0
+    iki i = 0
+    nalika i < cacah:
+        iki s = tulisan_dadi_utuh(gui.kothak_tabel("tabel", i, 2))
+        stok = stok + s
+        yen s > 0:
+            kasedhiya = kasedhiya + 1
+        i = i + 1
+    yen cacah > 0:
+        gui.atur_maju("maju", utuh_dadi_pecahan(kasedhiya) / utuh_dadi_pecahan(cacah))
+    liyane:
+        gui.atur_maju("maju", 0)
+    gui.atur_isi("kahanan", dadi_tulisan(cacah) + " barang, stok gunggung " + dadi_tulisan(stok) + ", " + dadi_tulisan(kasedhiya) + " isih kasedhiya")
+
+upomo kapilih_owah():
+    iki baris = gui.baris_kapilih("tabel")
+    yen baris >= 0:
+        gui.atur_isi("kahanan", "Kapilih: " + gui.kothak_tabel("tabel", baris, 0))
+
+upomo tambah_barang():
+    iki jeneng = gui.isine("jeneng")
+    yen jeneng == "":
+        gui.dialog_pesen("utama", "Jeneng isih kosong", "Tulisana jeneng barange dhisik, lagi pencet Tambah.")
+        mbalekake
+    yen gui.dicenthang("tandha_penting"):
+        jeneng = jeneng + " *"
+    gui.nambah_baris_tabel("tabel", [jeneng, gui.isine("kategori"), dadi_tulisan(pecahan_dadi_utuh(gui.isine_angka("stok"))), dadi_tulisan(pecahan_dadi_utuh(gui.isine_angka("rega"))), gui.isine("cathetan")])
+    gui.atur_isi("jeneng", "")
+    gui.atur_isi("cathetan", "")
+    anyarake_kahanan()
+
+upomo busak_kapilih():
+    iki baris = gui.baris_kapilih("tabel")
+    yen baris < 0:
+        gui.atur_isi("kahanan", "Pilihen baris ing tabel dhisik")
+        mbalekake
+    iki jeneng = gui.kothak_tabel("tabel", baris, 0)
+    yen gui.dialog_takon("utama", "Busak barang", "Busak \"" + jeneng + "\" saka dhaptar?"):
+        gui.busak_baris_tabel("tabel", baris)
+        anyarake_kahanan()
+
+upomo simpen_csv():
+    iki dalan = gui.dialog_simpen_berkas("utama", "Simpen dhaptar barang", "barang.csv")
+    yen dalan == "":
+        mbalekake
+    iki isi = "jeneng,kategori,stok,rega,cathetan\n"
+    iki i = 0
+    nalika i < gui.cacah_baris_tabel("tabel"):
+        isi = isi + data.kothak_csv(gui.kothak_tabel("tabel", i, 0)) + "," + data.kothak_csv(gui.kothak_tabel("tabel", i, 1)) + "," + data.kothak_csv(gui.kothak_tabel("tabel", i, 2)) + "," + data.kothak_csv(gui.kothak_tabel("tabel", i, 3)) + "," + data.kothak_csv(gui.kothak_tabel("tabel", i, 4)) + "\n"
+        i = i + 1
+    yen nulis_berkas(dalan, isi):
+        gui.atur_isi("kahanan", "Kasimpen menyang " + dalan)
+    liyane:
+        gui.dialog_pesen("utama", "Galat", "Ora bisa nulis menyang " + dalan)
+
+upomo bukak_csv():
+    iki dalan = gui.dialog_bukak_berkas("utama", "Bukak dhaptar barang")
+    yen dalan == "":
+        mbalekake
+    iki t = data.waca_csv(dalan)
+    yen ora data.bener(t):
+        gui.dialog_pesen("utama", "Galat", "Berkas ora bisa diwaca: " + data.galat(t))
+        mbalekake
+    gui.kosongake_tabel("tabel")
+    iki i = 0
+    nalika i < data.akeh_baris(t):
+        gui.nambah_baris_tabel("tabel", [data.kothak(t, i, "jeneng"), data.kothak(t, i, "kategori"), data.kothak(t, i, "stok"), data.kothak(t, i, "rega"), data.kothak(t, i, "cathetan")])
+        i = i + 1
+    anyarake_kahanan()
+
+upomo bab():
+    gui.dialog_pesen("utama", "Bab Barang Toko", "Aplikasi native saka Jowo: menu, tabel, pilihan, isian angka, papan tulisan, lan dialog berkas, tanpa WebKit. Kode sing padha dadi GTK3 ing Linux lan Win32 ing Windows.")
+
+upomo metu_aksi():
+    gui.tutup()
+
+gui.gaya("peteng")
+gui.jendela("utama", "Barang Toko", 780, 560)
+
+gui.bilah_menu("utama", "bilah")
+gui.menu("bilah", "menu_berkas", "Berkas")
+gui.menu_tumindak("menu_berkas", "bukak", "Bukak CSV...", bukak_csv)
+gui.menu_tumindak("menu_berkas", "simpen", "Simpen CSV...", simpen_csv)
+gui.pamisah_menu("menu_berkas")
+gui.menu_tumindak("menu_berkas", "metu", "Metu", metu_aksi)
+gui.menu("bilah", "menu_pitulung", "Pitulung")
+gui.menu_tumindak("menu_pitulung", "bab", "Bab aplikasi iki", bab)
+
+gui.judhul("utama", "judhul", "Barang Toko")
+gui.baris("utama", "isi")
+gui.atur_ngembang("isi", bener)
+
+# Formulir ing kiwa
+gui.kolom("isi", "formulir")
+gui.atur_ukuran("formulir", 230, -1)
+gui.isian_katandha("formulir", "jeneng", "Jeneng barang", "")
+gui.pituduh("jeneng", "Tuladha: Kopi tubruk")
+gui.tandha("formulir", "tandha_kategori", "Kategori")
+gui.pilihan("formulir", "kategori", ["Panganan", "Omben", "Kabutuhan omah", "Liyane"])
+gui.tandha("formulir", "tandha_stok", "Stok")
+gui.isian_angka("formulir", "stok", 0, 9999, 10)
+gui.tandha("formulir", "tandha_rega", "Rega (Rp)")
+gui.isian_angka("formulir", "rega", 0, 10000000, 15000)
+gui.tandha("formulir", "tandha_cathetan", "Cathetan")
+gui.gulung("formulir", "gulung_cathetan")
+gui.atur_ukuran("gulung_cathetan", -1, 72)
+gui.papan_tulisan("gulung_cathetan", "cathetan", "")
+gui.centhang("formulir", "tandha_penting", "Barang penting", salah)
+gui.tombol("formulir", "tambah", "Tambah", tambah_barang)
+gui.tombol("formulir", "busak", "Busak kapilih", busak_kapilih)
+
+# Tabel lan kahanan ing tengen
+gui.kolom("isi", "tengen")
+gui.atur_ngembang("tengen", bener)
+gui.gulung("tengen", "gulung_tabel")
+gui.tabel("gulung_tabel", "tabel", ["Jeneng", "Kategori", "Stok", "Rega", "Cathetan"])
+gui.nalika_owah("tabel", kapilih_owah)
+gui.tandha("tengen", "tandha_maju_judhul", "Barang isih kasedhiya")
+gui.tandha_maju("tengen", "maju")
+gui.bilah_kahanan("tengen", "kahanan", "Siap")
+
+gui.nambah_baris_tabel("tabel", ["Kopi tubruk", "Omben", "24", "18000", "Saka Temanggung"])
+gui.nambah_baris_tabel("tabel", ["Teh melati", "Omben", "40", "9000", ""])
+gui.nambah_baris_tabel("tabel", ["Beras 5 kg", "Panganan", "12", "68000", "Stok anyar"])
+gui.nambah_baris_tabel("tabel", ["Gula pasir 1 kg", "Panganan", "0", "17000", "Entek, pesen maneh"])
+gui.nambah_baris_tabel("tabel", ["Sabun cuci", "Kabutuhan omah", "31", "12500", ""])
+anyarake_kahanan()
+
+yen ora gui.mlaku():
+    nulis_galat("Galat: GUI ora bisa dibukak (layar ora ana?)")
+    metu(1)

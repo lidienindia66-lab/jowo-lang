@@ -1,0 +1,69 @@
+# Produksi PostgreSQL v0.23.0 — pool, migrasi, parameter, rerembugan
+# (transaksi). Contoh CLI terpisah, BUKAN bagian contoh lokal: program
+# ini hanya jalan bila prasyaratnya benar-benar ada.
+#
+# Prasyarat:
+# - Linux native (x86_64 atau Ubuntu/Debian ARM64 proot di HP) dengan
+#   pustaka layanan: libssl3 libsqlite3-0 libargon2-1, DITAMBAH
+#   libpq5 untuk PostgreSQL. libpq di-dlopen hanya saat pg_* pertama
+#   dipanggil, jadi program layanan/SQLite lama tidak membutuhkannya.
+# - Server PostgreSQL yang benar-benar jalan dan basis data untuk
+#   aplikasi ini. Di HP itu berarti memasang dan menjalankan server
+#   PostgreSQL sendiri di proot, atau menunjuk server lain yang
+#   tepercaya — paket Jowo tidak membawanya.
+# - Sakubeng JOWO_DATABASE_URL (atau DATABASE_URL) berisi alamat
+#   sambungan libpq. TIDAK ada kredensial di kode ini dan API pg_*
+#   memang tidak menerima argumen DSN; atur sakubeng itu di berkas
+#   pangaturan operator berizin 0600 (lihat
+#   contoh/produksi_lokal/deploy/README.md), jangan di kode, jangan
+#   di log. TLS PostgreSQL urusan DSN libpq (mis. sslmode) dan belum
+#   diuji E2E oleh proyek ini.
+#
+#   ./jowo contoh/produksi_postgres/utama.jowo -o produksi_postgres
+#   ./produksi_postgres
+#
+# Setiap jalan: buka pool (maks 4 sambungan, menunggu maks 5 detik),
+# jalankan migrasi 1 dan 2 (idempoten; isi yang berubah ditolak),
+# simpan satu catatan dalam rerembugan lewat parameter $1..$2 (nilai
+# tidak pernah ditempel ke SQL), lalu cetak 5 catatan terakhir.
+# Batas jujur: semua nilai teks PostgreSQL, hasil utuh di memori maks
+# 100.000 baris (pakai LIMIT), tanpa COPY/kursor/LISTEN.
+nganggo layanan
+
+upomo kothak(asil: utuh, baris: utuh, kolom: utuh) -> tulisan:
+    cocogake layanan.pg_kothak(asil, baris, kolom):
+        Ana(t): mbalekake t
+        OraAna: mbalekake "(kosong)"
+
+upomo mlaku() -> asil<utuh, tulisan>:
+    # Sambungan pertama dibuat langsung di sini, jadi sakubeng,
+    # libpq, atau server yang keliru gagal jelas di awal.
+    iki pool = layanan.pg_bukak_pool(4, 5000)?
+    iki s = layanan.pg_jupuk_sambungan(pool)?
+    nulis "PostgreSQL " + layanan.pg_versi_server(s)
+    # SQL migrasi adalah kode tepercaya tulisan pemrogram, bukan
+    # tempat isian pengguna. Urut naik; yang sudah tercatat persis
+    # sama mengembalikan 0, yang baru dijalankan mengembalikan 1.
+    iki m1 = layanan.pg_migrasi(s, 1, "gawe_catatan_produksi", "CREATE TABLE catatan_produksi (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, isi text NOT NULL, digawe timestamptz NOT NULL DEFAULT now());")?
+    iki m2 = layanan.pg_migrasi(s, 2, "tambah_sumber", "ALTER TABLE catatan_produksi ADD COLUMN sumber text NOT NULL DEFAULT 'contoh'; CREATE INDEX catatan_produksi_digawe ON catatan_produksi (digawe DESC);")?
+    nulis "Migrasi: 1=" + dadi_tulisan(m1) + " 2=" + dadi_tulisan(m2) + " (1=baru dijalankan, 0=sudah tercatat)"
+    iki _wiwit = layanan.pg_wiwit_rerembugan(s)?
+    iki kena = layanan.pg_lakokake(s, "INSERT INTO catatan_produksi (isi, sumber) VALUES ($1, $2)", ["Catatan contoh produksi PostgreSQL", "produksi_postgres"])?
+    iki _rampung = layanan.pg_rampungake_rerembugan(s)?
+    nulis "Tersimpan " + dadi_tulisan(kena) + " baris dalam satu rerembugan."
+    iki a = layanan.pg_takon(s, "SELECT id, isi, sumber FROM catatan_produksi ORDER BY id DESC LIMIT $1::bigint", ["5"])?
+    iki i = 0
+    nalika i < layanan.pg_cacah_baris(a):
+        nulis kothak(a, i, 0) + " | " + kothak(a, i, 1) + " | " + kothak(a, i, 2)
+        i = i + 1
+    iki _tutup_asil = layanan.pg_tutup_asil(a)?
+    iki _bali = layanan.pg_balekake_sambungan(s)?
+    iki _tutup = layanan.pg_tutup_pool(pool)?
+    mbalekake Kasil(0)
+
+cocogake mlaku():
+    Kasil(n): nulis "Rampung."
+    Kliru(e):
+        # Galat pg_* sudah dibersihkan dari DSN dan sandi oleh runtime.
+        nulis_galat("Galat PostgreSQL: " + e)
+        metu(1)

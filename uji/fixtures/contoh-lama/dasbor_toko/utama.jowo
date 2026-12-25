@@ -1,0 +1,134 @@
+# Dasbor Toko — tab, gambar, lan grafik NATIVE (pandeleng v0.18.0).
+# Tab GtkNotebook asli, gambar PNG/JPG lokal liwat GdkPixbuf, grafik
+# batang/garis/bunder sing digambar Cairo ing GtkDrawingArea. Ora ana
+# WebKit, ora ana HTML/CSS/JS, ora ana pustaka grafik njaba.
+#
+# Dhata barang urip ing tabel tab Barang; grafik tab Ringkesan diitung
+# saka tabel kuwi saben barang ditambah, dadi dhata-ne ora tau beda.
+# Gambar iku berkas gawan (dalan_gawan), mula binari bisa dilakokake
+# saka cwd ngendi wae anggere wadhah proyek iki isih ana.
+# Butuh Linux desktop + runtime GTK3; dudu kanggo Termux/Android.
+nganggo pandeleng
+
+upomo kudu_ana(x: asil<tulisan, tulisan>) -> tulisan:
+    cocogake x:
+        Kasil(d): mbalekake d
+        Kliru(e):
+            nulis_galat("Galat: " + e)
+            metu(1)
+            mbalekake ""
+
+upomo anyarake():
+    iki panganan = 0
+    iki omben = 0
+    iki omah = 0
+    iki sisa = 0
+    iki i = 0
+    nalika i < pandeleng.cacah_baris_tabel("tabel"):
+        iki kategori = pandeleng.kothak_tabel("tabel", i, 1)
+        iki stok = tulisan_dadi_utuh(pandeleng.kothak_tabel("tabel", i, 2))
+        yen kategori == "Panganan":
+            panganan = panganan + stok
+        yen kategori == "Omben":
+            omben = omben + stok
+        yen kategori == "Kabutuhan omah":
+            omah = omah + stok
+        yen kategori == "Liyane":
+            sisa = sisa + stok
+        i = i + 1
+    # Nilai grafik dhaptar angka tenan (utuh diadaptasi ing wates API),
+    # dudu tulisan sing kudu diurai runtime.
+    pandeleng.atur_dhata_grafik("grafik_stok", ["Panganan", "Omben", "Kabutuhan omah", "Liyane"], [panganan, omben, omah, sisa])
+    pandeleng.atur_isi("kahanan", dadi_tulisan(pandeleng.cacah_baris_tabel("tabel")) + " barang, stok gunggung " + dadi_tulisan(panganan + omben + omah + sisa))
+
+upomo tab_owah():
+    iki jeneng = ["Ringkesan", "Barang", "Gambar"]
+    pandeleng.atur_isi("kaca_aktif", "Kaca: " + jeneng[pandeleng.tab_aktif("tab")])
+
+upomo rupa_batang():
+    pandeleng.atur_rupa_grafik("grafik_stok", "batang")
+
+upomo rupa_garis():
+    pandeleng.atur_rupa_grafik("grafik_stok", "garis")
+
+upomo rupa_bunder():
+    pandeleng.atur_rupa_grafik("grafik_stok", "bunder")
+
+upomo tambah_barang():
+    iki jeneng = pandeleng.isine("jeneng")
+    yen jeneng == "":
+        pandeleng.dialog_pesen("utama", "Jeneng isih kosong", "Tulisana jeneng barange dhisik, lagi pencet Tambah.")
+        mbalekake
+    pandeleng.nambah_baris_tabel("tabel", [jeneng, pandeleng.isine("kategori"), dadi_tulisan(pecahan_dadi_utuh(pandeleng.isine_angka("stok"))), dadi_tulisan(pecahan_dadi_utuh(pandeleng.isine_angka("rega")))])
+    pandeleng.atur_isi("jeneng", "")
+    anyarake()
+
+upomo gambar_toko():
+    yen pandeleng.atur_gambar("foto", kudu_ana(dalan_gawan("toko.png"))):
+        pandeleng.atur_isi("katrangan_foto", "Toko ing wayah esuk (toko.png)")
+
+upomo gambar_kopi():
+    yen pandeleng.atur_gambar("foto", kudu_ana(dalan_gawan("kopi.jpg"))):
+        pandeleng.atur_isi("katrangan_foto", "Kopi tubruk sing didol (kopi.jpg)")
+
+upomo gambar_kosong():
+    pandeleng.kosongake_gambar("foto")
+    pandeleng.atur_isi("katrangan_foto", "Ora ana gambar sing katon")
+
+pandeleng.gaya("peteng")
+pandeleng.jendela("utama", "Dasbor Toko", 860, 600)
+pandeleng.judhul("utama", "judhul", "Dasbor Toko")
+pandeleng.tandha("utama", "kaca_aktif", "Kaca: Ringkesan")
+pandeleng.tab("utama", "tab")
+pandeleng.nalika_owah("tab", tab_owah)
+
+# Kaca Ringkesan: grafik stok saben kategori, rupane bisa diganti
+pandeleng.kaca_tab("tab", "kaca_ringkesan", "Ringkesan")
+pandeleng.tandha("kaca_ringkesan", "kahanan", "Siap")
+pandeleng.grafik("kaca_ringkesan", "grafik_stok", "batang")
+pandeleng.baris("kaca_ringkesan", "rupa")
+pandeleng.tombol("rupa", "tombol_batang", "Batang", rupa_batang)
+pandeleng.tombol("rupa", "tombol_garis", "Garis", rupa_garis)
+pandeleng.tombol("rupa", "tombol_bunder", "Bunder", rupa_bunder)
+
+# Kaca Barang: formulir lan tabel, kaya conto gui_barang
+pandeleng.kaca_tab("tab", "kaca_barang", "Barang")
+pandeleng.baris("kaca_barang", "isi_barang")
+pandeleng.atur_ngembang("isi_barang", bener)
+pandeleng.kolom("isi_barang", "formulir")
+pandeleng.atur_ukuran("formulir", 220, -1)
+pandeleng.tandha("formulir", "tandha_jeneng", "Jeneng barang")
+pandeleng.isian("formulir", "jeneng", "")
+pandeleng.pituduh("jeneng", "Tuladha: Susu seger")
+pandeleng.tandha("formulir", "tandha_kategori", "Kategori")
+pandeleng.pilihan("formulir", "kategori", ["Panganan", "Omben", "Kabutuhan omah", "Liyane"])
+pandeleng.tandha("formulir", "tandha_stok", "Stok")
+pandeleng.isian_angka("formulir", "stok", 0, 9999, 10)
+pandeleng.tandha("formulir", "tandha_rega", "Rega (Rp)")
+pandeleng.isian_angka("formulir", "rega", 0, 10000000, 15000)
+pandeleng.tombol("formulir", "tambah", "Tambah", tambah_barang)
+pandeleng.kolom("isi_barang", "tengen")
+pandeleng.atur_ngembang("tengen", bener)
+pandeleng.gulung("tengen", "gulung_tabel")
+pandeleng.tabel("gulung_tabel", "tabel", ["Jeneng", "Kategori", "Stok", "Rega"])
+
+# Kaca Gambar: berkas lokal, rasio dijaga ing kothak 560x360
+pandeleng.kaca_tab("tab", "kaca_gambar", "Gambar")
+pandeleng.gambar("kaca_gambar", "foto", kudu_ana(dalan_gawan("toko.png")))
+pandeleng.atur_ukuran_gambar("foto", 560, 360)
+pandeleng.tandha("kaca_gambar", "katrangan_foto", "Toko ing wayah esuk (toko.png)")
+pandeleng.baris("kaca_gambar", "pilihan_foto")
+pandeleng.tombol("pilihan_foto", "tombol_toko", "Foto toko", gambar_toko)
+pandeleng.tombol("pilihan_foto", "tombol_kopi", "Kopi", gambar_kopi)
+pandeleng.tombol("pilihan_foto", "tombol_kosong", "Kosongake", gambar_kosong)
+
+pandeleng.nambah_baris_tabel("tabel", ["Kopi tubruk", "Omben", "24", "18000"])
+pandeleng.nambah_baris_tabel("tabel", ["Teh melati", "Omben", "40", "9000"])
+pandeleng.nambah_baris_tabel("tabel", ["Beras 5 kg", "Panganan", "12", "68000"])
+pandeleng.nambah_baris_tabel("tabel", ["Gula pasir 1 kg", "Panganan", "35", "17000"])
+pandeleng.nambah_baris_tabel("tabel", ["Sabun cuci", "Kabutuhan omah", "31", "12500"])
+pandeleng.nambah_baris_tabel("tabel", ["Batre AA", "Liyane", "18", "8000"])
+anyarake()
+
+yen ora pandeleng.mlaku():
+    nulis "Galat: pandeleng ora bisa mlaku (butuh Linux desktop + GTK3 + layar)"

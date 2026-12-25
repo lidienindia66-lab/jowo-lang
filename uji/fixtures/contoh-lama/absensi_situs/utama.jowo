@@ -1,0 +1,215 @@
+# Absensi web — conto siji framework web v0.22.0, kabeh .jowo.
+# Cukup nganggo web (html_/css_/js_/rute_) kanggo kabeh web-e,
+# ditambah data (json_/aksara_) lan sistem (wektu_).
+#
+# Ora ana berkas HTML/CSS/JavaScript gawean tangan lan ora ana CDN:
+# kaca/gaya/naskah/dalan kabeh saka modul web, dhata saka data.json_. UI basa Indonesia,
+# responsif kanggo HP, lan tetep bisa dienggo sanajan naskah browser
+# mati (formulire ngirim biyasa menyang server).
+#
+#   ./jowo contoh/absensi_situs/utama.jowo -o absensi_situs
+#   ./absensi_situs
+# banjur bukaken http://127.0.0.1:8765/ ing browser. Mandheg: Ctrl-C.
+#
+# Dalan: GET / (dhaptar + golekan ?golekan= + formulir tambah),
+# POST /absensi (formulir biyasa, banjur pengalihan), GET
+# /api/absensi (?golekan=), POST /api/absensi (JSON), GET
+# /api/absensi/:id. Port saka sakubeng PORT yen disetel, bawaane
+# 8765; alamat tansah 127.0.0.1 ing kode, dadi mung mesin iki dhewe.
+#
+# Dhata: berkas JSON absensi-situs.json ing wadhah saiki (utawa
+# sakubeng ABSENSI_SITUS_DATA), ditulis atomik dening nulis_berkas
+# (berkas sauntara + fsync + rename), dadi mati ing tengah nulis ora
+# ngrusak dhata lawas. JSON dipilih tinimbang SQLite supaya conto iki
+# mlaku ing HP tanpa libssl/libsqlite3/libargon2 lan bisa statis;
+# wates jujure: maca-owahi-nulis siji berkas, dadi rong kiriman ing
+# wektu sing padha persis bisa kelangan siji — kanggo pangguna akeh
+# nganggo SQLite modul layanan (Linux wae; conto iki dhewe tanpa
+# layanan, mula mlaku ing Windows uga). Ora ana mlebu/sesi/CSRF
+# amarga iki lokal siji pangguna; aja dibukak menyang jaringan apa
+# anane (delengen PRODUKSI.md).
+nganggo web
+nganggo data
+nganggo sistem
+
+upomo dalan_dhata() -> tulisan:
+    iki saka_sakubeng = sakubeng("ABSENSI_SITUS_DATA")
+    yen saka_sakubeng == "":
+        mbalekake "absensi-situs.json"
+    mbalekake saka_sakubeng
+
+# Dhata kabeh: dhaptar JSON objek absensi. Berkas durung ana tegese
+# kosong; berkas rusak galat cetha, ora tau ditimpa meneng-meneng.
+upomo waca_dhata() -> asil<json, tulisan>:
+    yen ora berkas_ana(dalan_dhata()):
+        mbalekake Kasil(data.json_dhaptar_kosong())
+    iki isine = waca_berkas(dalan_dhata())
+    iki dhata = data.json_urai(isine)?
+    yen data.json_jinising(dhata) != "dhaptar":
+        mbalekake Kliru("berkas dhata dudu dhaptar JSON")
+    mbalekake Kasil(dhata)
+
+upomo perangan_tulisan(v: &json, kunci: &tulisan) -> tulisan:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_tulisan(x):
+                Ana(s): mbalekake s
+                OraAna: mbalekake ""
+        OraAna: mbalekake ""
+
+upomo perangan_utuh(v: &json, kunci: &tulisan) -> utuh:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_utuh(x):
+                Ana(n): mbalekake n
+                OraAna: mbalekake 0
+        OraAna: mbalekake 0
+
+upomo baris_ka(dhata: &json, i: utuh) -> json:
+    cocogake data.json_jupuk_indeks(dhata, i):
+        Ana(x): mbalekake x
+        OraAna: mbalekake data.json_nul()
+
+upomo cocog_golekan(baris: &json, golekan: &tulisan) -> bolean:
+    yen *golekan == "":
+        mbalekake bener
+    iki isine = data.aksara_cilik(perangan_tulisan(baris, "nama") + " " + perangan_tulisan(baris, "tanggal") + " " + perangan_tulisan(baris, "status") + " " + perangan_tulisan(baris, "catatan"))
+    mbalekake ngandhut(isine, data.aksara_cilik(*golekan))
+
+# Priksa siji absensi anyar; bali pesen galat kanggo pangguna, utawa
+# "" yen sah. Pamriksa browser mung pambiyantu: sing mutusake ing kene.
+upomo priksa(jeneng: &tulisan, dina: &tulisan, kahanan: &tulisan, cathetan: &tulisan) -> tulisan:
+    yen data.aksara_resik(*jeneng) == "":
+        mbalekake "Nama wajib diisi."
+    yen dawa(*jeneng) > 240:
+        mbalekake "Nama terlalu panjang (paling banyak 240 byte)."
+    cocogake sistem.wektu_urai(*dina):
+        Kliru(e): mbalekake "Tanggal tidak sah; pakai tanggal yang nyata."
+        Kasil(t): iki _sah = bener
+    yen dawa(*dina) != 10:
+        mbalekake "Tanggal harus wujud 2026-12-15."
+    yen *kahanan != "Hadir" lan *kahanan != "Telat" lan *kahanan != "Izin" lan *kahanan != "Sakit":
+        mbalekake "Status harus Hadir, Telat, Izin, atau Sakit."
+    yen dawa(*cathetan) > 600:
+        mbalekake "Catatan terlalu panjang (paling banyak 600 byte)."
+    mbalekake ""
+
+# Tambah siji absensi: asil id anyar, utawa Kliru pesen kanggo
+# pangguna (kalebu pindho jeneng+tanggal sing padha).
+upomo tambah_absensi(jeneng: &tulisan, dina: &tulisan, kahanan: &tulisan, cathetan: &tulisan) -> asil<utuh, tulisan>:
+    iki pesen = priksa(jeneng, dina, kahanan, cathetan)
+    yen pesen != "":
+        mbalekake Kliru(pesen)
+    iki dhata = waca_dhata()?
+    iki id = 1
+    iki i = 0
+    nalika i < data.json_cacah(dhata):
+        iki baris = baris_ka(dhata, i)
+        yen perangan_utuh(baris, "id") >= id:
+            id = perangan_utuh(baris, "id") + 1
+        yen data.aksara_cilik(perangan_tulisan(baris, "nama")) == data.aksara_cilik(data.aksara_resik(*jeneng)) lan perangan_tulisan(baris, "tanggal") == *dina:
+            mbalekake Kliru("Absensi nama itu pada tanggal itu sudah ada.")
+        i = i + 1
+    iki anyar = data.json_objek_kosong()
+    iki _a = data.json_atur(anyar, "id", data.json_saka_utuh(id))?
+    iki _b = data.json_atur(anyar, "nama", data.json_saka_tulisan(data.aksara_resik(*jeneng)))?
+    iki _c = data.json_atur(anyar, "tanggal", data.json_saka_tulisan(*dina))?
+    iki _d = data.json_atur(anyar, "status", data.json_saka_tulisan(*kahanan))?
+    iki _e = data.json_atur(anyar, "catatan", data.json_saka_tulisan(data.aksara_resik(*cathetan)))?
+    iki _f = data.json_tambah(dhata, anyar)?
+    iki tulisan_dhata = data.json_dadi_tulisan_rapi(dhata, 2)?
+    yen ora nulis_berkas(dalan_dhata(), tulisan_dhata + "\n"):
+        mbalekake Kliru("Server tidak bisa menulis berkas data.")
+    mbalekake Kasil(id)
+
+upomo rupa_kahanan(kahanan: &tulisan) -> tulisan:
+    yen *kahanan == "Hadir":
+        mbalekake "sukses"
+    yen *kahanan == "Telat":
+        mbalekake "eling"
+    mbalekake ""
+
+upomo dina_iki() -> tulisan:
+    cocogake sistem.wektu_format(sistem.wektu_saiki(), "%Y-%m-%d"):
+        Kasil(s): mbalekake s
+        Kliru(e): mbalekake ""
+
+upomo kaca_utama(dhata: &json, golekan: &tulisan, kasil: bolean) -> tulisan:
+    iki baris_kabeh: dhaptar<dhaptar<tulisan>> = []
+    iki i = 0
+    nalika i < data.json_cacah(dhata):
+        iki baris = baris_ka(dhata, i)
+        yen cocog_golekan(baris, golekan):
+            tambah(baris_kabeh, [web.html_lolos(perangan_tulisan(baris, "nama")), web.html_lolos(perangan_tulisan(baris, "tanggal")), web.html_tandha_kahanan(perangan_tulisan(baris, "status"), rupa_kahanan(perangan_tulisan(baris, "status"))), web.html_lolos(perangan_tulisan(baris, "catatan"))])
+        i = i + 1
+    iki pesen_kasil = ""
+    yen kasil:
+        pesen_kasil = web.html_pesen("sukses", "Absensi tersimpan.")
+    iki formulir = web.html_formulir("formulir-absen", "/absensi", "POST", [web.html_isian("nama", "Nama", "text", "", "Nama karyawan", bener), web.html_isian("tanggal", "Tanggal", "date", dina_iki(), "", bener), web.html_pilihan("status", "Status", [("Hadir", "Hadir"), ("Telat", "Telat"), ("Izin", "Izin"), ("Sakit", "Sakit")], "Hadir", bener), web.html_isian("catatan", "Catatan", "text", "", "Boleh kosong", salah), web.html_tombol("Simpan absensi", "utama")])
+    iki golekan_formulir = web.html_formulir("formulir-golekan", "/", "GET", [web.html_isian("golekan", "Cari nama, tanggal, atau status", "search", golekan, "Ketik untuk menyaring", salah), web.html_tombol("Cari", "")])
+    iki naskah = web.js_naskah([web.js_saring_tabel("golekan", "tabel-absensi"), web.js_kirim_formulir_json("formulir-absen", "/api/absensi", "status", "Absensi tersimpan.", bener)])
+    mbalekake web.html_kaca("Absensi", "id", web.css_gaya("otomatis"), naskah, [web.html_navigasi("Absensi", "/", [("/", "Daftar"), ("/api/absensi", "API JSON")]), web.html_isi_utama([web.html_judhul(1, "Absensi karyawan"), web.html_paragraf("Catat kehadiran dari HP atau komputer ini. Data tersimpan lokal di berkas JSON, tanpa internet."), pesen_kasil, web.html_panggon_pesen("status"), web.html_kertu("Tambah absensi", [formulir]), web.html_kertu("Daftar absensi", [golekan_formulir, web.html_tabel_html("tabel-absensi", ["Nama", "Tanggal", "Status", "Catatan"], baris_kabeh, "Belum ada absensi yang cocok.")])]), web.html_sikil("Jowo — modul web, data, sistem.")])
+
+upomo omah(klien: sambungan, p: panjaluk):
+    cocogake waca_dhata():
+        Kliru(e): web.rute_galat(klien, p, 500, "Berkas data tidak bisa dibaca. Periksa catatan server.")
+        Kasil(dhata): web.rute_kaca(klien, 200, kaca_utama(dhata, web.rute_isi_pitakon(p, "golekan"), web.rute_isi_pitakon(p, "kasil") == "1"))
+
+upomo simpen_formulir(klien: sambungan, p: panjaluk):
+    cocogake tambah_absensi(web.rute_isian(p, "nama"), web.rute_isian(p, "tanggal"), web.rute_isian(p, "status"), web.rute_isian(p, "catatan")):
+        Kasil(id): web.rute_alih(klien, "/?kasil=1")
+        Kliru(e): web.rute_galat(klien, p, 422, e)
+
+upomo api_dhaptar(klien: sambungan, p: panjaluk):
+    cocogake waca_dhata():
+        Kliru(e): web.rute_galat_json(klien, 500, "Berkas data tidak bisa dibaca.")
+        Kasil(dhata):
+            iki asil = data.json_dhaptar_kosong()
+            iki i = 0
+            nalika i < data.json_cacah(dhata):
+                iki baris = baris_ka(dhata, i)
+                yen cocog_golekan(baris, web.rute_isi_pitakon(p, "golekan")):
+                    cocogake data.json_tambah(asil, baris):
+                        Kasil(n): iki _wis = bener
+                        Kliru(e): iki _wis = salah
+                i = i + 1
+            iki wadhah = data.json_objek_kosong()
+            cocogake data.json_atur(wadhah, "dhata", asil):
+                Kasil(x): iki _wis2 = bener
+                Kliru(e): iki _wis2 = salah
+            cocogake data.json_dadi_tulisan(wadhah):
+                Kasil(s): web.rute_json(klien, 200, s)
+                Kliru(e): web.rute_galat_json(klien, 500, "Data tidak bisa ditulis jadi JSON.")
+
+upomo api_siji(klien: sambungan, p: panjaluk):
+    iki id = tulisan_dadi_utuh(web.rute_isi_dalan(p, "id"))
+    cocogake waca_dhata():
+        Kliru(e): web.rute_galat_json(klien, 500, "Berkas data tidak bisa dibaca.")
+        Kasil(dhata):
+            iki i = 0
+            nalika i < data.json_cacah(dhata):
+                iki baris = baris_ka(dhata, i)
+                yen perangan_utuh(baris, "id") == id lan id > 0:
+                    cocogake data.json_dadi_tulisan(baris):
+                        Kasil(s): web.rute_json(klien, 200, s)
+                        Kliru(e): web.rute_galat_json(klien, 500, "Data tidak bisa ditulis jadi JSON.")
+                    mbalekake
+                i = i + 1
+            web.rute_galat_json(klien, 404, "Absensi itu tidak ada.")
+
+upomo api_tambah(klien: sambungan, p: panjaluk):
+    yen ora web.rute_json_bener(p):
+        web.rute_galat_json(klien, 400, "Isi permintaan harus JSON yang sah.")
+        mbalekake
+    cocogake tambah_absensi(web.rute_json_tulisan(p, "nama"), web.rute_json_tulisan(p, "tanggal"), web.rute_json_tulisan(p, "status"), web.rute_json_tulisan(p, "catatan")):
+        Kasil(id): web.rute_json(klien, 201, "{\"pesen\":\"Absensi tersimpan.\",\"id\":" + dadi_tulisan(id) + "}")
+        Kliru(e): web.rute_galat_json(klien, 422, e)
+
+iki a = web.rute_jupuk("/", omah)
+iki b = web.rute_kirim("/absensi", simpen_formulir)
+iki c = web.rute_jupuk("/api/absensi", api_dhaptar)
+iki d = web.rute_kirim("/api/absensi", api_tambah)
+iki e = web.rute_jupuk("/api/absensi/:id", api_siji)
+iki port = sakubeng_utuh("PORT", 8765)
+nulis "Absensi mlaku ing http://127.0.0.1:" + dadi_tulisan(port) + "/ (Ctrl-C kanggo mandheg)"
+web.rute_mlaku("127.0.0.1", port)

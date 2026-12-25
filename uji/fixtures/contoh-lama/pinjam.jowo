@@ -1,0 +1,90 @@
+# Silihan (borrow) ala Rust — & lan &owah, NLL wiwit v0.16.0.
+#
+# Paugeran:
+#   &x      — silihan biyasa (oleh akeh bebarengan, mung diwaca)
+#   &owah x — silihan owah (mung siji, bisa diowahi liwat *m)
+#   *r      — nganggo isi sing disilih
+#
+# Silihan ing Jowo saiki rampung ing panganggone pungkasan
+# (NLL: liveness lan alur, dudu leksikal maneh), dadi variabel oleh
+# dienggo maneh ing blok sing padha sawise silihane ora dienggo.
+# Perangan kapisah oleh disilih bebarengan, reborrow &owah *m lan
+# two-phase tambah(d, dawa(d)) oleh, lan pindhah(u.perangan) mindhah
+# metu siji perangan wae. Wiwit v0.17.0 ana analisis aliran MIR,
+# cekelan FnMut kanthi nyekel(...), drop Pungkasan, lan mutasi
+# interior aman ing backend asli; lifetime bernama 'a saiki liwat
+# backend rust (contoh/umum_watak lan contoh/bebarengan).
+# Watesane ing SPESIFIKASI.md bageyan 6, 6a, lan 9.
+# Lakokake: jowo --backend=asli contoh/pinjam.jowo
+
+# Silihan biyasa: akeh sing oleh nyilih bebarengan.
+iki jeneng = "Arin"
+iki r1 = &jeneng
+iki r2 = &jeneng
+nulis *r1, *r2
+nulis jeneng
+
+# Silihan owah: rampung ing panganggone pungkasan, tanpa blok yen.
+iki skor = 10
+iki m = &owah skor
+*m = 20
+nulis skor
+
+# Deklarasi sing nampa silihan (ora mindhah).
+upomo sapa(jeneng: &tulisan):
+    nulis "Halo,", *jeneng
+
+sapa(&jeneng)
+nulis jeneng
+
+# Perangan kapisah, two-phase, lan pindhah siji perangan.
+wangun Siswa:
+    jeneng: tulisan
+    biji: utuh
+    umur: utuh
+
+iki s = Siswa { jeneng: "Arin", biji: 80, umur: 20 }
+iki b = &owah s.biji
+iki u = &owah s.umur
+*b = *b + 10
+*u = *u + 1
+nulis s.biji, s.umur
+iki d = [1, 2]
+tambah(d, dawa(d))
+nulis d
+iki jeneng_pindhah = pindhah(s.jeneng)
+nulis jeneng_pindhah, s.biji
+s.jeneng = "Dien"
+nulis s.jeneng
+
+# Cekelan FnMut: kahanane awet antar panggilan.
+iki etung = 0
+iki etung_munggah = upomo nyekel(pindhah etung) () -> utuh:
+    etung = etung + 1
+    mbalekake etung
+nulis etung_munggah()
+nulis etung_munggah()
+
+# Drop Pungkasan: pungkasi(x) saiki iku, sisane ing pungkasan lingkup.
+wangun Berkas:
+    jeneng: tulisan
+
+nglakoni Pungkasan kanggo Berkas:
+    upomo pungkasan(&owah awake):
+        nulis "tutup", awake.jeneng
+
+iki berkas_siji = Berkas { jeneng: "siji" }
+iki berkas_loro = Berkas { jeneng: "loro" }
+pungkasi(berkas_loro)
+nulis "wis pungkasi loro"
+
+# Mutasi interior aman: kothak (Cell) lan owah_njero (RefCell).
+iki kothakku = gawe_kothak(1)
+pasang_kothak(kothakku, 41)
+nulis waca_kothak(kothakku) + 1
+iki njero = gawe_owah_njero(10)
+nulis karo_owah_njero(njero, upomo (r: &owah utuh) -> utuh:
+    *r = *r + 5
+    mbalekake *r
+)
+nulis karo_waca_owah_njero(njero, upomo (r: &utuh) -> utuh: *r * 2)

@@ -1,0 +1,63 @@
+# Browser Windows basa Jowo: Microsoft Edge WebView2 asli ing jendela
+# Win32 mawa toolbar native (Bali, Maju, Momot maneh, Mandheg, kolom
+# alamat, Bukak, bilah kahanan). Jowo v0.2.0 (webview2 wiwit Wojo v0.1.4), eksperimental: durung PC Windows sungguhan.
+#
+#   jowo contoh/browser_windows/utama.jowo -o browser-jowo --target x86_64-pc-windows-gnu
+#        (dadi browser-jowo.exe, manifest + ikon ditanam kompiler,
+#         WebView2Loader.dll resmi lan lisensine disalin ing jejere)
+#   browser-jowo.exe
+#   browser-jowo.exe https://example.com/
+#
+# Jujur bab lapisane: mesin browser-e Microsoft Edge WebView2 Runtime
+# Evergreen sing kudu kapasang ing Windows-e dhewe, dudu mesin
+# gaweane Jowo lan dudu mbukak Edge njaba. Sing dibundel mung loader
+# resmi Microsoft ing jejere .exe; aja misahake kalorone. Runtime-e
+# ing https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+# Profil (kuki lan data situs) manggon ing
+# %LOCALAPPDATA%\jowo\webview2\browser-jowo.
+#
+# Argumen alamat kudu http:// utawa https:// cetha; kolom alamat ing
+# jendela sing oleh tanpa skema. Tanpa argumen mbukak
+# https://example.com/. Siji jendela wae: ora ana tab, unduhan sing
+# diurus dhewe, ekstensi, utawa jendela kapindho, lan mlebu akun sing
+# mbutuhake window.open kapisah bisa rusak amarga popup gestur
+# pangguna dibukak ing jendela sing padha. Durung kabukten ing PC
+# Windows sungguhan; sing wis diuji cross-compile, Wine tanpa
+# Runtime, lan mock loader kanggo uji (uji/webview2_e2e.py).
+#
+# Kegagalan apa wae (Runtime/loader ora ana, jendela ora bisa digawe,
+# alamat ora sah, mlaku gagal) saiki nampilake dialog Win32 basa
+# Indonesia dhisik, lagi metu(1): .exe sing diklik ora oleh mung
+# ilang meneng-meneng amarga pesen stderr ora katon yen dibukak saka
+# penjelajah berkas utawa Winlator. Dialog-e webview2.dialog_pesen
+# (MessageBoxW native), dudu gui.dialog_pesen, amarga gui+webview2
+# ditolak kompiler (loro putaran pesen Win32). Pesen sing padha tetep
+# ditulis menyang stderr kanggo log. Ing Winlator browser iki durung
+# didhukung (Runtime Evergreen ora ana ing kana); sing kabukten mlaku
+# ing Winlator iku GUI Win32 kaya gui_jowo.exe, dudu browser iki.
+nganggo webview2
+
+# Tulis menyang stderr kanggo log, tampilake dialog sing katon yen
+# diklik, banjur metu kode 1. Ora tau mbalek.
+upomo gagal(judhul: tulisan, pesen: tulisan):
+    nulis_galat("Galat: " + pesen)
+    webview2.dialog_pesen(judhul, pesen)
+    metu(1)
+
+yen ora webview2.kasedhiya():
+    gagal("Browser Jowo belum bisa dibuka", "Browser ini belum bisa dibuka.\n\nBrowser Jowo membutuhkan Microsoft Edge WebView2 Runtime (Evergreen) resmi yang terpasang di Windows, dan berkas WebView2Loader.dll di samping browser_windows.exe (jangan dipisahkan dari .exe-nya).\n\nBila dibuka di Winlator: browser ini belum didukung di Winlator karena Runtime tersebut tidak tersedia di sana, jadi program berhenti di sini — ini bukan crash. Yang sudah terbukti jalan di Winlator adalah contoh berjendela Win32 gui_jowo.exe; halo_windows.exe memakai GUI Win32 yang sama.\n\nUntuk Windows sungguhan, pasang Runtime dari:\nhttps://developer.microsoft.com/en-us/microsoft-edge/webview2/\n\nDetail teknis: " + webview2.galat_pungkasan())
+
+nulis "WebView2 Runtime", webview2.nomer_undhakan()
+
+iki alamat = "https://example.com/"
+yen cacah_argumen() > 0:
+    alamat = argumen(0)
+
+yen ora webview2.jendela("utama", "Browser Jowo", 1100, 750, "browser-jowo"):
+    gagal("Browser Jowo belum bisa dibuka", "Jendela browser tidak bisa dibuat, jadi browser belum bisa dibuka.\n\nBrowser ini membutuhkan Microsoft Edge WebView2 Runtime (Evergreen) resmi di Windows dan WebView2Loader.dll di samping .exe-nya, dan belum didukung di Winlator.\n\nDetail teknis: " + webview2.galat_pungkasan())
+
+yen ora webview2.bukak("utama", alamat):
+    gagal("Alamat tidak bisa dibuka", "Alamat ini tidak bisa dibuka: " + alamat + "\n\nAlamat dari argumen harus diawali http:// atau https:// yang jelas, contohnya https://example.com/\n\nDetail teknis: " + webview2.galat("utama"))
+
+yen ora webview2.mlaku():
+    gagal("Browser Jowo berhenti", "Browser berhenti karena gagal berjalan.\n\nBrowser ini membutuhkan Microsoft Edge WebView2 Runtime (Evergreen) resmi di Windows dan WebView2Loader.dll di samping .exe-nya, dan belum didukung di Winlator. Untuk Windows sungguhan, Runtime ada di:\nhttps://developer.microsoft.com/en-us/microsoft-edge/webview2/\n\nDetail teknis: " + webview2.galat_pungkasan())

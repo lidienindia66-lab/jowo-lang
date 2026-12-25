@@ -1,0 +1,1973 @@
+# skrip — modul halaman mode scripting Jowo (v0.25.0), ala PHP:
+# berkas halaman top-level sing dilakokake host saben panjaluk
+# (request), ing proses pool persisten socket (gawan) utawa executable
+# dhewe saben panjaluk (pool_urip=mati). Cukup:
+#
+#   nganggo skrip
+#   yen skrip.cara() == "POST" lan skrip.csrf_bener():
+#       skrip.sesi_simpen("jeneng", skrip.isian("jeneng"))
+#       skrip.alih("/")
+#   skrip.cithakan_kaca(200, "omah.cithakan", data_kaca)
+#
+# Kontrak karo host (v0.25.0):
+# - Host nglakokake executable halaman ing pool persisten
+#   (pembungkus supervisor nglakokake awak kaca maneh saben
+#   panjaluk, jembar diisi maneh, iki lokal anyar) utawa spawn
+#   saben panjaluk. Pool v0.25.0 nganggo socket loopback
+#   terauth token saben slot (dudu mailbox berkas maneh):
+#   host nyambung saben panjaluk, ngirim frame kanthi dawa
+#   persis, kaca nulis wangsulan menyang stdout kaya biyen.
+#   Argumen(0) iku berkas frame panjaluk, argumen(1) ing pool
+#   isine "pool-soket" (cadangan pembungkus, dudu kanggo kaca),
+#   wadhah saiki (cwd) oyod situs. Frame ngandhut pool_urip
+#   lan pool_urut; proses_persisten() maca iku.
+# - Frame: saben baris "kunci<TAB>base64url(nilai)". Kunci: versi,
+#   cara, dalan, pitakon, protokol, skema, alamat_klien,
+#   alamat_peer, tandha_panjaluk, nonce_csp, sapa, sesi_ana,
+#   tandha_csrf, csrf_bener, jinis_isi, isi (awak mentah),
+#   sesi_data (JSON objek; pesen sapisan ing kunci "_sapisan"),
+#   mode, oyod, cithakan_oyod, konfig:<kunci>, isi_dalan:<jeneng>,
+#   sirah:<jeneng-cilik>, bageyan_cacah, bageyan:<i>:jeneng,
+#   bageyan:<i>:berkas, bageyan:<i>:jinis, bageyan:<i>:dalan,
+#   bageyan:<i>:isi, bageyan:<i>:ukuran. Kanggo multipart host
+#   oleh ngosongake isi lan menehi bageyan wae.
+# - Wangsulan menyang stdout awujud frame:
+#     kode<TAB>base64url(200)
+#     jinis<TAB>base64url(text/html; charset=utf-8)
+#     sirah:Jeneng<TAB>base64url(nilai)
+#     titipan:jeneng<TAB>base64url(nilai lan atribut Set-Cookie)
+#     sesi-gawe<TAB>base64url(sapa)
+#     sesi-metu<TAB>base64url(1)
+#     sesi-data<TAB>base64url(JSON objek wutuh)  (mung yen owah)
+#     <baris kosong>
+#     <awak mentah>
+#   miwiti/kirim/kirim_bita/rampung nulis sirah frame sepisan,
+#   banjur awak potongan langsung menyang stdout; host nerusake
+#   minangka chunked. nulis biasa sadurunge frame dianggep host
+#   200 text/html (echo ala PHP), modul ora nangani iku.
+#
+# Kahanan: modul sing diimpor ora duwe kahanan global sing bisa
+# owah, dadi saben akses maca maneh berkas frame argumen(0), lan
+# kahanan wangsulan/sesi sing owah disimpen ing berkas pendamping
+# argumen(0) + ".kahanan" (baris kunci<TAB>base64url, sirah lan
+# titipan siji baris saben siji). Host ngresiki wadhah sauntara.
+# Yen argumen(0) kosong (dilakokake njaba host), kahanan ana ing
+# wadhah saiki jenenge .jowo-skrip-kahanan-<pid> lan kabeh
+# panjaluk bali kosong/gawan; wangsulan tetep awujud frame.
+#
+# Sawise wangsulan diwiwiti (miwiti/kaca/json/lsp.), panggilan
+# sirah/titipan sing mbalekake bolean bali salah lan nulis
+# sebab menyang stderr, dene sing ora mbalekake apa-apa
+# (sesi_simpen, sesi_busak, pesen_sapisan_simpen, gawe_sesi,
+# metu_sesi, miwiti maneh, kaca/teks/json/lsp. maneh, kirim
+# sawise rampung) nulis sebab menyang stderr banjur metu(70),
+# supaya frame ora rusak lan host weruh galate cetha.
+# pesen_sapisan_jupuk sawise miwiti bali OraAna tanpa mbusak
+# pesene. rampung kaping pindho ora apa-apa (idempoten).
+# kirim/kirim_bita sadurunge miwiti miwiti dhewe 200 text/html.
+#
+# Isian CSRF jenenge "tandha_csrf" (csrf_isian lan {% csrf %}).
+# Unggahan mung ekstensi sing isi-ne bisa dipriksa tandha
+# wiwitane (magic) ing kene: png, jpg, jpeg, gif, webp, pdf,
+# zip, txt, csv, json, md (tulisan UTF-8 tanpa NUL), mp3, mp4,
+# wav, ogg. Ekstensi bisa-laku (php, jowo, exe, sh, js, html,
+# svg, lsp.) tansah ditolak sanajan ana ing dhaptar idin.
+#
+# Awak bita sing dudu UTF-8 sah: isi_mentah/isi_bageyan bali
+# tulisan lossy (bita rusak dadi U+FFFD) amarga jinising tulisan
+# Jowo iku teks; ukuran_isi/ukuran_bageyan tetep cacah bita
+# tenan. kirim_bita lan berkas ngirim bita persis: yen isine
+# UTF-8 sah langsung cithak_mentah, yen ora liwat berkas
+# sauntara + cat (Linux) utawa type (Windows) kanthi stdout
+# warisan, amarga tulisan ora bisa nyekel bita 192..255 mentah.
+#
+# Lapisane jujur: berkas iki Jowo wutuh, tanpa extension native
+# anyar. Dheweke nganggo data (JSON bertipe), sistem
+# (cithak_mentah, dalan_kanonik, pid, berkas eksklusif), lan
+# terusan html_ saka ../web/html.jowo (skrip.html_kaca lsp.).
+# Ora nautake layanan/web server: ora ana OpenSSL/SQLite/WebKit.
+# Saben akses maca frame maneh, dadi awak panjaluk gedhe sing
+# diakses bola-bali mbayar maca+urai bola-bali; simpen asile ing
+# variabel halaman yen dienggo akeh.
+nganggo data
+nganggo sistem
+nganggo "../web/html.jowo" dadi html_
+nganggo "../web/html.jowo" dadi _html
+nganggo "../web/cithakan.jowo" dadi _cithakan
+
+wangun _Entri:
+    kunci: tulisan
+    nilai: tulisan
+
+wangun _Papan:
+    jeneng: tulisan
+    nilai: json
+
+# --- Pambantu tulisan dhasar ------------------------------------
+
+upomo _gabung(potongan: &dhaptar<tulisan>) -> tulisan:
+    yen dawa(*potongan) == 0:
+        mbalekake ""
+    yen dawa(*potongan) == 1:
+        mbalekake (*potongan)[0]
+    iki tengah = dawa(*potongan) / 2
+    iki kiwa: dhaptar<tulisan> = []
+    iki tengen: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(*potongan) - 1:
+        yen i < tengah:
+            tambah(kiwa, (*potongan)[i])
+        liyane:
+            tambah(tengen, (*potongan)[i])
+    mbalekake _gabung(kiwa) + _gabung(tengen)
+
+upomo _cilik(s: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            tambah(potongan, potong_tulisan(*s, wiwit, i))
+            tambah(potongan, potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64))
+            wiwit = i + 1
+    tambah(potongan, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake _gabung(potongan)
+
+upomo _gedhe(s: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen b >= 97 lan b <= 122:
+            tambah(potongan, potong_tulisan(*s, wiwit, i))
+            tambah(potongan, potong_tulisan("ABCDEFGHIJKLMNOPQRSTUVWXYZ", b - 97, b - 96))
+            wiwit = i + 1
+    tambah(potongan, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake _gabung(potongan)
+
+upomo _resik(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(*s)
+    nalika wiwit < pungkasan lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
+        wiwit = wiwit + 1
+    nalika pungkasan > wiwit lan (aksara(*s, pungkasan - 1) == 32 utawa aksara(*s, pungkasan - 1) == 9):
+        pungkasan = pungkasan - 1
+    mbalekake potong_tulisan(*s, wiwit, pungkasan)
+
+upomo _ngandhut_cilik(s: &tulisan, digoleki: &tulisan) -> bolean:
+    mbalekake ngandhut(_cilik(s), _cilik(digoleki))
+
+upomo _pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s):
+        yen i == dawa(*s) utawa aksara(*s, i) == pamisah:
+            tambah(asil, potong_tulisan(*s, wiwit, i))
+            wiwit = i + 1
+    mbalekake asil
+
+upomo _golek_aksara(s: &tulisan, digoleki: utuh, wiwit: utuh) -> utuh:
+    iki i = wiwit
+    nalika i < dawa(*s):
+        yen aksara(*s, i) == digoleki:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo _teks_utuh(s: &tulisan) -> mbokmenawa<utuh>:
+    iki t = _resik(s)
+    yen dawa(t) == 0:
+        mbalekake OraAna
+    iki i = 0
+    iki negatif = salah
+    yen aksara(t, 0) == 45:
+        negatif = bener
+        i = 1
+    yen aksara(t, 0) == 43:
+        i = 1
+    yen i >= dawa(t):
+        mbalekake OraAna
+    iki nilai = 0
+    nalika i < dawa(t):
+        iki b = aksara(t, i)
+        yen b < 48 utawa b > 57:
+            mbalekake OraAna
+        yen nilai > 900719925474099:
+            mbalekake OraAna
+        nilai = nilai * 10 + (b - 48)
+        i = i + 1
+    yen negatif:
+        nilai = 0 - nilai
+    mbalekake Ana(nilai)
+
+upomo _teks_pecahan(s: &tulisan) -> mbokmenawa<pecahan>:
+    iki t = _resik(s)
+    yen dawa(t) == 0:
+        mbalekake OraAna
+    iki ana_angka = salah
+    kanggo i ing 0 nganti dawa(t) - 1:
+        iki b = aksara(t, i)
+        yen b >= 48 lan b <= 57:
+            ana_angka = bener
+        liyane:
+            yen b != 45 lan b != 43 lan b != 46 lan b != 101 lan b != 69:
+                mbalekake OraAna
+    yen ora ana_angka:
+        mbalekake OraAna
+    iki nilai = tulisan_dadi_pecahan(t)
+    yen nilai - nilai != 0.0:
+        mbalekake OraAna
+    mbalekake Ana(nilai)
+
+# --- Base64url murni ---------------------------------------------
+# Encoder/decoder ditulis dhewe ing kene supaya modul ora nautake
+# layanan sing abot mung kanggo base64.
+
+upomo _b64_nilai(b: utuh) -> utuh:
+    yen b >= 65 lan b <= 90:
+        mbalekake b - 65
+    yen b >= 97 lan b <= 122:
+        mbalekake b - 71
+    yen b >= 48 lan b <= 57:
+        mbalekake b + 4
+    yen b == 45:
+        mbalekake 62
+    yen b == 95:
+        mbalekake 63
+    mbalekake -1
+
+upomo _b64_bener(s: &tulisan) -> bolean:
+    iki dawa_s = dawa(*s)
+    nalika dawa_s > 0 lan aksara(*s, dawa_s - 1) == 61:
+        dawa_s = dawa_s - 1
+    yen dawa_s % 4 == 1:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa_s - 1:
+        yen _b64_nilai(aksara(*s, i)) < 0:
+            mbalekake salah
+    mbalekake bener
+
+upomo _b64_bita(s: &tulisan) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    yen ora _b64_bener(s):
+        mbalekake asil
+    iki dawa_s = dawa(*s)
+    nalika dawa_s > 0 lan aksara(*s, dawa_s - 1) == 61:
+        dawa_s = dawa_s - 1
+    iki i = 0
+    nalika i + 4 <= dawa_s:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        iki c = _b64_nilai(aksara(*s, i + 2))
+        iki d = _b64_nilai(aksara(*s, i + 3))
+        tambah(asil, a * 4 + b / 16)
+        tambah(asil, (b % 16) * 16 + c / 4)
+        tambah(asil, (c % 4) * 64 + d)
+        i = i + 4
+    iki sisa = dawa_s - i
+    yen sisa == 2:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        tambah(asil, a * 4 + b / 16)
+    yen sisa == 3:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        iki c = _b64_nilai(aksara(*s, i + 2))
+        tambah(asil, a * 4 + b / 16)
+        tambah(asil, (b % 16) * 16 + c / 4)
+    mbalekake asil
+
+upomo _b64_cacah_bita(s: &tulisan) -> utuh:
+    yen ora _b64_bener(s):
+        mbalekake 0
+    iki dawa_s = dawa(*s)
+    nalika dawa_s > 0 lan aksara(*s, dawa_s - 1) == 61:
+        dawa_s = dawa_s - 1
+    iki asil = (dawa_s / 4) * 3
+    yen dawa_s % 4 == 2:
+        asil = asil + 1
+    yen dawa_s % 4 == 3:
+        asil = asil + 2
+    mbalekake asil
+
+upomo _bita_b64(bita: &dhaptar<utuh>) -> tulisan:
+    iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i + 3 <= dawa(*bita):
+        iki a = (*bita)[i]
+        iki b = (*bita)[i + 1]
+        iki c = (*bita)[i + 2]
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1))
+        tambah(potongan, potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1))
+        tambah(potongan, potong_tulisan(abjad, (b % 16) * 4 + c / 64, (b % 16) * 4 + c / 64 + 1))
+        tambah(potongan, potong_tulisan(abjad, c % 64, c % 64 + 1))
+        i = i + 3
+    iki sisa = dawa(*bita) - i
+    yen sisa == 1:
+        iki a = (*bita)[i]
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1))
+        tambah(potongan, potong_tulisan(abjad, (a % 4) * 16, (a % 4) * 16 + 1))
+    yen sisa == 2:
+        iki a = (*bita)[i]
+        iki b = (*bita)[i + 1]
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1))
+        tambah(potongan, potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1))
+        tambah(potongan, potong_tulisan(abjad, (b % 16) * 4, (b % 16) * 4 + 1))
+    mbalekake _gabung(potongan)
+
+upomo _teks_bita(s: &tulisan) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        tambah(asil, aksara(*s, i))
+    mbalekake asil
+
+upomo _teks_b64(s: &tulisan) -> tulisan:
+    iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i + 3 <= dawa(*s):
+        iki a = aksara(*s, i)
+        iki b = aksara(*s, i + 1)
+        iki c = aksara(*s, i + 2)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1) + potong_tulisan(abjad, (b % 16) * 4 + c / 64, (b % 16) * 4 + c / 64 + 1) + potong_tulisan(abjad, c % 64, c % 64 + 1))
+        i = i + 3
+    iki sisa = dawa(*s) - i
+    yen sisa == 1:
+        iki a = aksara(*s, i)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16, (a % 4) * 16 + 1))
+    yen sisa == 2:
+        iki a = aksara(*s, i)
+        iki b = aksara(*s, i + 1)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1) + potong_tulisan(abjad, (b % 16) * 4, (b % 16) * 4 + 1))
+    mbalekake _gabung(potongan)
+
+# Bita dadi tulisan UTF-8; urutan rusak diganti U+FFFD saben bita
+# sing ora bisa diwaca, kaya tulisan lossy ing panggon liya.
+upomo _bita_teks(bita: &dhaptar<utuh>) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < dawa(*bita):
+        iki b0 = (*bita)[i]
+        iki kode = -1
+        iki jembar = 1
+        yen b0 < 128:
+            kode = b0
+        liyane:
+            yen b0 >= 194 lan b0 <= 223 lan i + 1 < dawa(*bita) lan (*bita)[i + 1] >= 128 lan (*bita)[i + 1] <= 191:
+                kode = (b0 - 192) * 64 + ((*bita)[i + 1] - 128)
+                jembar = 2
+            liyane:
+                yen b0 >= 224 lan b0 <= 239 lan i + 2 < dawa(*bita) lan (*bita)[i + 1] >= 128 lan (*bita)[i + 1] <= 191 lan (*bita)[i + 2] >= 128 lan (*bita)[i + 2] <= 191:
+                    iki calon = (b0 - 224) * 4096 + ((*bita)[i + 1] - 128) * 64 + ((*bita)[i + 2] - 128)
+                    yen calon >= 2048 lan (calon < 55296 utawa calon > 57343):
+                        kode = calon
+                        jembar = 3
+                liyane:
+                    yen b0 >= 240 lan b0 <= 244 lan i + 3 < dawa(*bita) lan (*bita)[i + 1] >= 128 lan (*bita)[i + 1] <= 191 lan (*bita)[i + 2] >= 128 lan (*bita)[i + 2] <= 191 lan (*bita)[i + 3] >= 128 lan (*bita)[i + 3] <= 191:
+                        iki calon = (b0 - 240) * 262144 + ((*bita)[i + 1] - 128) * 4096 + ((*bita)[i + 2] - 128) * 64 + ((*bita)[i + 3] - 128)
+                        yen calon >= 65536 lan calon <= 1114111:
+                            kode = calon
+                            jembar = 4
+        yen kode < 0:
+            tambah(potongan, "�")
+            i = i + 1
+        liyane:
+            cocogake data.aksara_saka_kode(kode):
+                Ana(t):
+                    tambah(potongan, t)
+                OraAna:
+                    tambah(potongan, "�")
+            i = i + jembar
+    mbalekake _gabung(potongan)
+
+upomo _bita_utf8_bener(bita: &dhaptar<utuh>) -> bolean:
+    iki i = 0
+    nalika i < dawa(*bita):
+        iki b0 = (*bita)[i]
+        yen b0 < 128:
+            i = i + 1
+        liyane:
+            yen b0 >= 194 lan b0 <= 223:
+                yen i + 1 >= dawa(*bita) utawa (*bita)[i + 1] < 128 utawa (*bita)[i + 1] > 191:
+                    mbalekake salah
+                i = i + 2
+            liyane:
+                yen b0 >= 224 lan b0 <= 239:
+                    yen i + 2 >= dawa(*bita):
+                        mbalekake salah
+                    iki calon = (b0 - 224) * 4096 + ((*bita)[i + 1] - 128) * 64 + ((*bita)[i + 2] - 128)
+                    yen (*bita)[i + 1] < 128 utawa (*bita)[i + 1] > 191 utawa (*bita)[i + 2] < 128 utawa (*bita)[i + 2] > 191 utawa calon < 2048 utawa (calon >= 55296 lan calon <= 57343):
+                        mbalekake salah
+                    i = i + 3
+                liyane:
+                    yen b0 >= 240 lan b0 <= 244:
+                        yen i + 3 >= dawa(*bita):
+                            mbalekake salah
+                        iki calon = (b0 - 240) * 262144 + ((*bita)[i + 1] - 128) * 4096 + ((*bita)[i + 2] - 128) * 64 + ((*bita)[i + 3] - 128)
+                        yen (*bita)[i + 1] < 128 utawa (*bita)[i + 1] > 191 utawa (*bita)[i + 2] < 128 utawa (*bita)[i + 2] > 191 utawa (*bita)[i + 3] < 128 utawa (*bita)[i + 3] > 191 utawa calon < 65536 utawa calon > 1114111:
+                            mbalekake salah
+                        i = i + 4
+                    liyane:
+                        mbalekake salah
+    mbalekake bener
+
+upomo _potong_ascii(b: utuh, cetak: &tulisan) -> tulisan:
+    yen b >= 32 lan b <= 126:
+        mbalekake potong_tulisan(*cetak, b - 32, b - 31)
+    yen b == 9:
+        mbalekake "\t"
+    yen b == 10:
+        mbalekake "\n"
+    yen b == 13:
+        mbalekake "\r"
+    mbalekake ""
+
+upomo _b64_teks(s: &tulisan) -> tulisan:
+    # Dalan cepet ASCII (meh kabeh nilai frame: cara, dalan,
+    # sirah, JSON sesi): tanpa dhaptar bita lan tanpa
+    # aksara_saka_kode saben aksara. Bita >= 128 tiba menyang
+    # dalan UTF-8 lawas supaya asile persis padha.
+    yen ora _b64_bener(s):
+        mbalekake ""
+    iki cetak = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    iki dawa_s = dawa(*s)
+    nalika dawa_s > 0 lan aksara(*s, dawa_s - 1) == 61:
+        dawa_s = dawa_s - 1
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i + 4 <= dawa_s:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        iki c = _b64_nilai(aksara(*s, i + 2))
+        iki d = _b64_nilai(aksara(*s, i + 3))
+        iki b0 = a * 4 + b / 16
+        iki b1 = (b % 16) * 16 + c / 4
+        iki b2 = (c % 4) * 64 + d
+        iki p0 = _potong_ascii(b0, cetak)
+        iki p1 = _potong_ascii(b1, cetak)
+        iki p2 = _potong_ascii(b2, cetak)
+        yen p0 == "" utawa p1 == "" utawa p2 == "":
+            mbalekake _bita_teks(_b64_bita(s))
+        tambah(potongan, p0 + p1 + p2)
+        i = i + 4
+    iki sisa = dawa_s - i
+    yen sisa == 2:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        iki b0 = a * 4 + b / 16
+        iki p0 = _potong_ascii(b0, cetak)
+        yen p0 == "":
+            mbalekake _bita_teks(_b64_bita(s))
+        tambah(potongan, p0)
+    yen sisa == 3:
+        iki a = _b64_nilai(aksara(*s, i))
+        iki b = _b64_nilai(aksara(*s, i + 1))
+        iki c = _b64_nilai(aksara(*s, i + 2))
+        iki b0 = a * 4 + b / 16
+        iki b1 = (b % 16) * 16 + c / 4
+        iki p0 = _potong_ascii(b0, cetak)
+        iki p1 = _potong_ascii(b1, cetak)
+        yen p0 == "" utawa p1 == "":
+            mbalekake _bita_teks(_b64_bita(s))
+        tambah(potongan, p0 + p1)
+    mbalekake _gabung(potongan)
+
+# --- Frame panjaluk lan kahanan ---------------------------------
+
+upomo _dalan_frame() -> tulisan:
+    mbalekake argumen(0)
+
+upomo _dalan_kahanan() -> tulisan:
+    iki frame = _dalan_frame()
+    yen frame != "":
+        mbalekake frame + ".kahanan"
+    mbalekake sistem.wadhah_saiki() + "/.jowo-skrip-kahanan-" + sistem.pid()
+
+# Entri mentah: nilai isih base64url, durung diurai, supaya awak
+# gedhe ora diurai saben kunci cilik digoleki.
+upomo _waca_entri(dalan: &tulisan) -> dhaptar<_Entri>:
+    iki asil: dhaptar<_Entri> = []
+    yen *dalan == "" utawa ora berkas_ana(*dalan):
+        mbalekake asil
+    iki isi = waca_berkas(*dalan)
+    kanggo baris ing _pecah(isi, 10):
+        iki t = baris
+        yen dawa(t) > 0 lan aksara(t, dawa(t) - 1) == 13:
+            t = potong_tulisan(t, 0, dawa(t) - 1)
+        iki tab = _golek_aksara(t, 9, 0)
+        yen tab > 0:
+            tambah(asil, _Entri { kunci: potong_tulisan(t, 0, tab), nilai: potong_tulisan(t, tab + 1, dawa(t)) })
+    mbalekake asil
+
+upomo _entri_mentah(entri: &dhaptar<_Entri>, kunci: &tulisan) -> mbokmenawa<tulisan>:
+    kanggo e ing *entri:
+        yen e.kunci == *kunci:
+            mbalekake Ana(e.nilai)
+    mbalekake OraAna
+
+upomo _frame() -> dhaptar<_Entri>:
+    mbalekake _waca_entri(_dalan_frame())
+
+# Nilai mentah (base64url) siji kunci saka isi frame.
+upomo _mentah_saka_isi(isi: &tulisan, kunci: &tulisan) -> mbokmenawa<tulisan>:
+    iki ater = salinan(*kunci) + "\t"
+    kanggo baris ing _pecah(*isi, 10):
+        yen wiwitan(baris, ater):
+            iki nilai = potong_tulisan(baris, dawa(ater), dawa(baris))
+            yen dawa(nilai) > 0 lan aksara(nilai, dawa(nilai) - 1) == 13:
+                nilai = potong_tulisan(nilai, 0, dawa(nilai) - 1)
+            mbalekake Ana(salinan(nilai))
+    mbalekake OraAna
+
+upomo _isi_frame() -> tulisan:
+    iki dalan = _dalan_frame()
+    yen dalan == "" utawa ora berkas_ana(dalan):
+        mbalekake ""
+    mbalekake waca_berkas(dalan)
+
+# Nilai mentah (base64url) siji kunci frame, utawa OraAna.
+upomo _frame_mentah(kunci: &tulisan) -> mbokmenawa<tulisan>:
+    mbalekake _mentah_saka_isi(_isi_frame(), kunci)
+
+upomo _frame_ana(kunci: &tulisan) -> bolean:
+    cocogake _entri_mentah(_frame(), kunci):
+        Ana(v):
+            mbalekake bener
+        OraAna:
+            mbalekake salah
+
+upomo _frame_teks(kunci: &tulisan) -> tulisan:
+    cocogake _entri_mentah(_frame(), kunci):
+        Ana(v):
+            mbalekake _b64_teks(v)
+        OraAna:
+            mbalekake ""
+
+upomo _frame_teks_ana(kunci: &tulisan) -> mbokmenawa<tulisan>:
+    cocogake _entri_mentah(_frame(), kunci):
+        Ana(v):
+            mbalekake Ana(_b64_teks(v))
+        OraAna:
+            mbalekake OraAna
+
+upomo _kahanan() -> dhaptar<_Entri>:
+    iki entri = _waca_entri(_dalan_kahanan())
+    yen dawa(entri) == 0:
+        mbalekake entri
+    # Yen host nganggo maneh dalan frame sing padha kanggo panjaluk
+    # liya tanpa ngresiki kahanan, tandha panjaluk sing beda tegese
+    # kahanan lawas kudu dibuwang supaya wis_miwiti ora nyangkut.
+    # Pool persisten: urut panjaluk sing beda tegese kahanan
+    # lawas (sirah/titipan/sesi/wis_miwiti) ora oleh bocor,
+    # sanajan tandha panjaluk kebetulan padha. Frame diwaca
+    # sepisan kanggo loro-lorone.
+    iki isi_frame = _isi_frame()
+    iki tandha = ""
+    cocogake _mentah_saka_isi(isi_frame, "tandha_panjaluk"):
+        Ana(v):
+            tandha = _b64_teks(v)
+        OraAna:
+            tandha = ""
+    yen tandha != "":
+        cocogake _entri_mentah(entri, "tandha_frame"):
+            Ana(v):
+                yen _b64_teks(v) != tandha:
+                    iki kosong: dhaptar<_Entri> = []
+                    mbalekake kosong
+            OraAna:
+                iki _liwat = 0
+    iki urut = ""
+    cocogake _mentah_saka_isi(isi_frame, "pool_urut"):
+        Ana(v):
+            urut = _b64_teks(v)
+        OraAna:
+            urut = ""
+    yen urut != "" lan urut != "0":
+        cocogake _entri_mentah(entri, "pool_urut_frame"):
+            Ana(v):
+                yen _b64_teks(v) != urut:
+                    iki kosong2: dhaptar<_Entri> = []
+                    mbalekake kosong2
+            OraAna:
+                iki _liwat2 = 0
+    mbalekake entri
+
+upomo _kahanan_teks(kunci: &tulisan) -> tulisan:
+    cocogake _entri_mentah(_kahanan(), kunci):
+        Ana(v):
+            mbalekake _b64_teks(v)
+        OraAna:
+            mbalekake ""
+
+upomo _kahanan_ana(kunci: &tulisan) -> bolean:
+    cocogake _entri_mentah(_kahanan(), kunci):
+        Ana(v):
+            mbalekake bener
+        OraAna:
+            mbalekake salah
+
+upomo _kahanan_simpen(entri: &dhaptar<_Entri>) -> bolean:
+    iki potongan: dhaptar<tulisan> = []
+    iki ana_tandha = salah
+    iki ana_urut = salah
+    kanggo e ing *entri:
+        yen e.kunci == "tandha_frame":
+            ana_tandha = bener
+        yen e.kunci == "pool_urut_frame":
+            ana_urut = bener
+        tambah(potongan, e.kunci + "\t" + e.nilai + "\n")
+    iki isi_frame = ""
+    yen ora ana_tandha utawa ora ana_urut:
+        isi_frame = _isi_frame()
+    iki tandha = ""
+    yen ora ana_tandha:
+        cocogake _mentah_saka_isi(isi_frame, "tandha_panjaluk"):
+            Ana(v):
+                tandha = _b64_teks(v)
+            OraAna:
+                tandha = ""
+    yen tandha != "" lan ora ana_tandha:
+        tambah(potongan, "tandha_frame\t" + _teks_b64(tandha) + "\n")
+    iki urut = ""
+    yen ora ana_urut:
+        cocogake _mentah_saka_isi(isi_frame, "pool_urut"):
+            Ana(v):
+                urut = _b64_teks(v)
+            OraAna:
+                urut = ""
+    yen urut != "" lan urut != "0" lan ora ana_urut:
+        tambah(potongan, "pool_urut_frame\t" + _teks_b64(urut) + "\n")
+    # Kahanan mung urip sajrone siji panjaluk lan host sing
+    # ngresiki; fsync nulis_berkas larang banget ing overlay
+    # (±12ms saben nulis, kaping papat saben panjaluk ing
+    # pangukuran VM) lan ora nambah keamanan apa-apa ing kene.
+    # Tulis eksklusif 0600 tanpa fsync; yen gagal (balapan utawa
+    # mode ora didukung) bali menyang nulis_berkas atomik.
+    iki dalan = _dalan_kahanan()
+    iki isi = _gabung(potongan)
+    cocogake sistem.busak_berkas(dalan):
+        Kasil(ok):
+            iki _liwat = ok
+        Kliru(e):
+            iki _liwat = e
+    cocogake sistem.gawe_berkas_anyar(dalan, isi, 384):
+        Kasil(ok):
+            mbalekake bener
+        Kliru(e):
+            mbalekake nulis_berkas(dalan, isi)
+
+# Pasang siji kunci kahanan (ngganti sing lawas); nilai kosong
+# karo busak=bener tegese kunci dibusak.
+upomo _kahanan_pasang(kunci: &tulisan, nilai: &tulisan, busak: bolean):
+    iki entri = _kahanan()
+    iki anyar: dhaptar<_Entri> = []
+    kanggo e ing entri:
+        yen e.kunci != *kunci:
+            tambah(anyar, e)
+    yen ora busak:
+        tambah(anyar, _Entri { kunci: salinan(*kunci), nilai: _teks_b64(nilai) })
+    iki _ok = _kahanan_simpen(anyar)
+
+upomo _kahanan_tambah(kunci: &tulisan, nilai: &tulisan):
+    iki entri = _kahanan()
+    tambah(entri, _Entri { kunci: salinan(*kunci), nilai: _teks_b64(nilai) })
+    iki _ok = _kahanan_simpen(entri)
+
+# Pasang/busak akeh kunci kanthi siji maca + siji nulis kahanan.
+# kunci lan nilai sejajar; busak[i]=bener tegese kunci dibusak.
+upomo _kahanan_pasang_akeh(kunci: &dhaptar<tulisan>, nilai: &dhaptar<tulisan>, busak: &dhaptar<utuh>):
+    iki entri = _kahanan()
+    iki anyar: dhaptar<_Entri> = []
+    kanggo e ing entri:
+        iki dibusak = salah
+        kanggo k ing *kunci:
+            yen e.kunci == k:
+                dibusak = bener
+        yen ora dibusak:
+            tambah(anyar, e)
+    kanggo i ing 0 nganti dawa(*kunci) - 1:
+        yen (*busak)[i] == 0:
+            tambah(anyar, _Entri { kunci: (*kunci)[i], nilai: _teks_b64((*nilai)[i]) })
+    iki _ok = _kahanan_simpen(anyar)
+
+upomo _wis_miwiti() -> bolean:
+    mbalekake _kahanan_teks("wis_miwiti") == "1"
+
+upomo _wis_rampung() -> bolean:
+    mbalekake _kahanan_teks("rampung") == "1"
+
+upomo _galat_stderr(pesen: &tulisan):
+    sistem.cithak_galat_mentah("skrip: " + salinan(*pesen) + "\n")
+
+# Panggilan sing ora mbalekake apa-apa sawise wangsulan miwiti:
+# cetha menyang stderr banjur metu 70, frame ora rusak.
+upomo _kudu_durung_miwiti(jeneng: &tulisan):
+    yen _wis_miwiti():
+        _galat_stderr(*jeneng + " ditimbali sawise wangsulan diwiwiti; sirah, titipan, lan sesi kudu dipasang sadurunge miwiti/kaca/json/teks")
+        metu(70)
+
+# --- Urai persen, pitakon, formulir, titipan ---------------------
+
+upomo _heksa_nilai(b: utuh) -> utuh:
+    yen b >= 48 lan b <= 57:
+        mbalekake b - 48
+    yen b >= 65 lan b <= 70:
+        mbalekake b - 55
+    yen b >= 97 lan b <= 102:
+        mbalekake b - 87
+    mbalekake -1
+
+# Urai %XX; + dadi spasi mung yen plus_spasi (pitakon/formulir,
+# dudu dalan). % sing rusak tetep literal.
+upomo _persen(s: &tulisan, plus_spasi: bolean) -> tulisan:
+    iki bita: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen b == 37 lan i + 2 < dawa(*s) lan _heksa_nilai(aksara(*s, i + 1)) >= 0 lan _heksa_nilai(aksara(*s, i + 2)) >= 0:
+            tambah(bita, _heksa_nilai(aksara(*s, i + 1)) * 16 + _heksa_nilai(aksara(*s, i + 2)))
+            i = i + 3
+        liyane:
+            yen b == 43 lan plus_spasi:
+                tambah(bita, 32)
+            liyane:
+                tambah(bita, b)
+            i = i + 1
+    mbalekake _bita_teks(bita)
+
+upomo _persen_kode(s: &tulisan) -> tulisan:
+    iki heksa = "0123456789ABCDEF"
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        iki aman = b >= 65 lan b <= 90
+        yen b >= 97 lan b <= 122:
+            aman = bener
+        yen b >= 48 lan b <= 57:
+            aman = bener
+        yen b == 45 utawa b == 95 utawa b == 46 utawa b == 126:
+            aman = bener
+        yen aman:
+            tambah(potongan, potong_tulisan(*s, i, i + 1))
+        liyane:
+            tambah(potongan, "%" + potong_tulisan(heksa, b / 16, b / 16 + 1) + potong_tulisan(heksa, b % 16, b % 16 + 1))
+    mbalekake _gabung(potongan)
+
+# Pasangan kunci=nilai saka pitakon utawa awak urlencoded.
+upomo _urai_pasangan(s: &tulisan) -> dhaptar<_Entri>:
+    iki asil: dhaptar<_Entri> = []
+    yen *s == "":
+        mbalekake asil
+    kanggo bageyan ing _pecah(s, 38):
+        yen bageyan != "":
+            iki padha = _golek_aksara(bageyan, 61, 0)
+            yen padha < 0:
+                tambah(asil, _Entri { kunci: _persen(bageyan, bener), nilai: "" })
+            liyane:
+                tambah(asil, _Entri { kunci: _persen(potong_tulisan(bageyan, 0, padha), bener), nilai: _persen(potong_tulisan(bageyan, padha + 1, dawa(bageyan)), bener) })
+    mbalekake asil
+
+upomo _pasangan_ana(pasangan: &dhaptar<_Entri>, jeneng: &tulisan) -> mbokmenawa<tulisan>:
+    kanggo e ing *pasangan:
+        yen e.kunci == *jeneng:
+            mbalekake Ana(e.nilai)
+    mbalekake OraAna
+
+upomo _pasangan_akeh(pasangan: &dhaptar<_Entri>, jeneng: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    kanggo e ing *pasangan:
+        yen e.kunci == *jeneng:
+            tambah(asil, e.nilai)
+    mbalekake asil
+
+# --- Panjaluk -----------------------------------------------------
+
+upomo cara() -> tulisan:
+    mbalekake _frame_teks("cara")
+
+upomo dalan() -> tulisan:
+    mbalekake _frame_teks("dalan")
+
+upomo pitakon_mentah() -> tulisan:
+    mbalekake _frame_teks("pitakon")
+
+upomo isi_dalan_ana(jeneng: &tulisan) -> mbokmenawa<tulisan>:
+    mbalekake _frame_teks_ana("isi_dalan:" + salinan(*jeneng))
+
+upomo isi_dalan(jeneng: &tulisan) -> tulisan:
+    cocogake isi_dalan_ana(jeneng):
+        Ana(v):
+            mbalekake v
+        OraAna:
+            mbalekake ""
+
+upomo _pitakon_pasangan() -> dhaptar<_Entri>:
+    mbalekake _urai_pasangan(pitakon_mentah())
+
+upomo isi_pitakon_ana(jeneng: &tulisan) -> mbokmenawa<tulisan>:
+    mbalekake _pasangan_ana(_pitakon_pasangan(), jeneng)
+
+upomo isi_pitakon(jeneng: &tulisan) -> tulisan:
+    cocogake isi_pitakon_ana(jeneng):
+        Ana(v):
+            mbalekake v
+        OraAna:
+            mbalekake ""
+
+upomo pitakon_akeh(jeneng: &tulisan) -> dhaptar<tulisan>:
+    mbalekake _pasangan_akeh(_pitakon_pasangan(), jeneng)
+
+upomo pitakon_utuh(jeneng: &tulisan, gawan: utuh) -> utuh:
+    cocogake isi_pitakon_ana(jeneng):
+        Ana(v):
+            cocogake _teks_utuh(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo jinis_isi() -> tulisan:
+    mbalekake _frame_teks("jinis_isi")
+
+upomo isi_mentah() -> tulisan:
+    mbalekake _frame_teks("isi")
+
+upomo ukuran_isi() -> utuh:
+    cocogake _teks_utuh(sirah("content-length")):
+        Ana(n):
+            yen n >= 0:
+                mbalekake n
+        OraAna:
+            iki _liwat = 0
+    cocogake _entri_mentah(_frame(), "isi"):
+        Ana(v):
+            mbalekake _b64_cacah_bita(v)
+        OraAna:
+            mbalekake 0
+
+upomo cacah_bageyan() -> utuh:
+    cocogake _teks_utuh(_frame_teks("bageyan_cacah")):
+        Ana(n):
+            yen n > 0:
+                mbalekake n
+            mbalekake 0
+        OraAna:
+            iki paling = 0
+            kanggo e ing _frame():
+                yen wiwitan(e.kunci, "bageyan:") lan _pungkasan_bageyan_jeneng(e.kunci):
+                    iki angka = potong_tulisan(e.kunci, 8, dawa(e.kunci) - 7)
+                    cocogake _teks_utuh(angka):
+                        Ana(n):
+                            yen n + 1 > paling:
+                                paling = n + 1
+                        OraAna:
+                            iki _liwat = 0
+            mbalekake paling
+
+upomo _pungkasan_bageyan_jeneng(kunci: &tulisan) -> bolean:
+    yen dawa(*kunci) < 7:
+        mbalekake salah
+    mbalekake potong_tulisan(*kunci, dawa(*kunci) - 7, dawa(*kunci)) == ":jeneng"
+
+upomo _bageyan_teks(indeks: utuh, bageyan: &tulisan) -> tulisan:
+    yen indeks < 0 utawa indeks >= cacah_bageyan():
+        mbalekake ""
+    mbalekake _frame_teks("bageyan:" + indeks + ":" + salinan(*bageyan))
+
+upomo jeneng_bageyan(indeks: utuh) -> tulisan:
+    mbalekake _bageyan_teks(indeks, "jeneng")
+
+upomo jeneng_berkas_bageyan(indeks: utuh) -> tulisan:
+    mbalekake _bageyan_teks(indeks, "berkas")
+
+upomo jinis_bageyan(indeks: utuh) -> tulisan:
+    mbalekake _bageyan_teks(indeks, "jinis")
+
+upomo dalan_bageyan(indeks: utuh) -> tulisan:
+    mbalekake _bageyan_teks(indeks, "dalan")
+
+upomo isi_bageyan(indeks: utuh) -> tulisan:
+    mbalekake _bageyan_teks(indeks, "isi")
+
+upomo ukuran_bageyan(indeks: utuh) -> utuh:
+    cocogake _teks_utuh(_bageyan_teks(indeks, "ukuran")):
+        Ana(n):
+            yen n >= 0:
+                mbalekake n
+            mbalekake 0
+        OraAna:
+            iki kunci = "bageyan:" + indeks + ":isi"
+            cocogake _entri_mentah(_frame(), kunci):
+                Ana(v):
+                    mbalekake _b64_cacah_bita(v)
+                OraAna:
+                    mbalekake 0
+
+upomo _isian_pasangan() -> dhaptar<_Entri>:
+    iki jinis = _cilik(jinis_isi())
+    yen ngandhut(jinis, "multipart/form-data"):
+        iki asil: dhaptar<_Entri> = []
+        kanggo i ing 0 nganti cacah_bageyan() - 1:
+            yen jeneng_berkas_bageyan(i) == "":
+                tambah(asil, _Entri { kunci: jeneng_bageyan(i), nilai: isi_bageyan(i) })
+        mbalekake asil
+    yen ngandhut(jinis, "application/x-www-form-urlencoded") utawa jinis == "":
+        mbalekake _urai_pasangan(isi_mentah())
+    iki kosong: dhaptar<_Entri> = []
+    mbalekake kosong
+
+upomo isian_ana(jeneng: &tulisan) -> mbokmenawa<tulisan>:
+    mbalekake _pasangan_ana(_isian_pasangan(), jeneng)
+
+upomo isian(jeneng: &tulisan) -> tulisan:
+    cocogake isian_ana(jeneng):
+        Ana(v):
+            mbalekake v
+        OraAna:
+            mbalekake ""
+
+upomo isian_akeh(jeneng: &tulisan) -> dhaptar<tulisan>:
+    mbalekake _pasangan_akeh(_isian_pasangan(), jeneng)
+
+upomo isian_utuh(jeneng: &tulisan, gawan: utuh) -> utuh:
+    cocogake isian_ana(jeneng):
+        Ana(v):
+            cocogake _teks_utuh(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo isian_pecahan(jeneng: &tulisan, gawan: pecahan) -> pecahan:
+    cocogake isian_ana(jeneng):
+        Ana(v):
+            cocogake _teks_pecahan(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo isian_bolean(jeneng: &tulisan, gawan: bolean) -> bolean:
+    cocogake isian_ana(jeneng):
+        Ana(v):
+            iki cilik = _cilik(_resik(v))
+            yen cilik == "bener" utawa cilik == "true" utawa cilik == "1" utawa cilik == "ya" utawa cilik == "urip" utawa cilik == "on":
+                mbalekake bener
+            yen cilik == "salah" utawa cilik == "false" utawa cilik == "0" utawa cilik == "ora" utawa cilik == "" utawa cilik == "off":
+                mbalekake salah
+            mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo json_urai() -> asil<json, tulisan>:
+    iki isi = isi_mentah()
+    yen _resik(isi) == "":
+        mbalekake Kliru("awak panjaluk kosong, ora ana JSON sing bisa diurai")
+    mbalekake data.json_urai(isi)
+
+upomo json_ana() -> bolean:
+    yen ora _ngandhut_cilik(jinis_isi(), "json"):
+        mbalekake salah
+    cocogake json_urai():
+        Kasil(v):
+            mbalekake bener
+        Kliru(e):
+            mbalekake salah
+
+upomo _json_isi(jeneng: &tulisan) -> mbokmenawa<json>:
+    cocogake json_urai():
+        Kasil(v):
+            yen data.json_jinising(v) != "objek":
+                mbalekake OraAna
+            mbalekake data.json_jupuk(v, jeneng)
+        Kliru(e):
+            mbalekake OraAna
+
+upomo json_teks(jeneng: &tulisan) -> tulisan:
+    cocogake _json_isi(jeneng):
+        Ana(v):
+            cocogake data.json_isine_tulisan(v):
+                Ana(s):
+                    mbalekake s
+                OraAna:
+                    mbalekake ""
+        OraAna:
+            mbalekake ""
+
+upomo json_utuh(jeneng: &tulisan, gawan: utuh) -> utuh:
+    cocogake _json_isi(jeneng):
+        Ana(v):
+            cocogake data.json_isine_utuh(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo json_pecahan(jeneng: &tulisan, gawan: pecahan) -> pecahan:
+    cocogake _json_isi(jeneng):
+        Ana(v):
+            cocogake data.json_isine_pecahan(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    cocogake data.json_isine_utuh(v):
+                        Ana(n):
+                            mbalekake dadi_pecahan(n)
+                        OraAna:
+                            mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo json_bolean(jeneng: &tulisan, gawan: bolean) -> bolean:
+    cocogake _json_isi(jeneng):
+        Ana(v):
+            cocogake data.json_isine_bolean(v):
+                Ana(n):
+                    mbalekake n
+                OraAna:
+                    mbalekake gawan
+        OraAna:
+            mbalekake gawan
+
+upomo sirah_ana(jeneng: &tulisan) -> mbokmenawa<tulisan>:
+    mbalekake _frame_teks_ana("sirah:" + _cilik(jeneng))
+
+upomo sirah(jeneng: &tulisan) -> tulisan:
+    cocogake sirah_ana(jeneng):
+        Ana(v):
+            mbalekake v
+        OraAna:
+            mbalekake ""
+
+upomo titipan(jeneng: &tulisan) -> tulisan:
+    iki mentah = sirah("cookie")
+    kanggo bageyan ing _pecah(mentah, 59):
+        iki t = _resik(bageyan)
+        iki padha = _golek_aksara(t, 61, 0)
+        yen padha > 0:
+            iki jeneng_titipan = _resik(potong_tulisan(t, 0, padha))
+            yen jeneng_titipan == *jeneng:
+                iki nilai = _resik(potong_tulisan(t, padha + 1, dawa(t)))
+                yen dawa(nilai) >= 2 lan aksara(nilai, 0) == 34 lan aksara(nilai, dawa(nilai) - 1) == 34:
+                    nilai = potong_tulisan(nilai, 1, dawa(nilai) - 1)
+                mbalekake _persen(nilai, salah)
+    mbalekake ""
+
+upomo alamat_klien() -> tulisan:
+    mbalekake _frame_teks("alamat_klien")
+
+upomo alamat_peer() -> tulisan:
+    mbalekake _frame_teks("alamat_peer")
+
+upomo liwat_proxy() -> bolean:
+    iki peer = alamat_peer()
+    mbalekake peer != "" lan alamat_klien() != peer
+
+upomo skema() -> tulisan:
+    mbalekake _frame_teks("skema")
+
+upomo protokol() -> tulisan:
+    mbalekake _frame_teks("protokol")
+
+upomo inang() -> tulisan:
+    mbalekake sirah("host")
+
+upomo asal() -> tulisan:
+    mbalekake sirah("origin")
+
+upomo agen() -> tulisan:
+    mbalekake sirah("user-agent")
+
+upomo tandha_panjaluk() -> tulisan:
+    mbalekake _frame_teks("tandha_panjaluk")
+
+upomo nonce_csp() -> tulisan:
+    mbalekake _frame_teks("nonce_csp")
+
+upomo arep_json() -> bolean:
+    iki tampa = _cilik(sirah("accept"))
+    mbalekake ngandhut(tampa, "application/json") utawa ngandhut(tampa, "+json")
+
+upomo konfig(kunci: &tulisan, gawan: &tulisan) -> tulisan:
+    cocogake _frame_teks_ana("konfig:" + salinan(*kunci)):
+        Ana(v):
+            mbalekake v
+        OraAna:
+            cocogake _frame_teks_ana("konfig:" + _cilik(kunci)):
+                Ana(v):
+                    mbalekake v
+                OraAna:
+                    mbalekake salinan(*gawan)
+
+upomo mode() -> tulisan:
+    iki m = _frame_teks("mode")
+    yen m == "":
+        mbalekake "produksi"
+    mbalekake m
+
+upomo pangembangan() -> bolean:
+    iki m = _cilik(mode())
+    mbalekake m == "pangembangan" utawa m == "dev" utawa m == "development"
+
+# Proses halaman iki persisten (pool) utawa spawn saben
+# panjaluk? Kaca ora perlu bedakake: awak kaca mlaku maneh
+# saben panjaluk lan kahanan skrip direset ing loro-lorone.
+# Gunakake mung kanggo cathetan/diagnosis.
+upomo proses_persisten() -> bolean:
+    iki v = _cilik(_frame_teks("pool_urip"))
+    mbalekake v == "urip" utawa v == "1" utawa v == "bener"
+
+# Urut panjaluk ing proses pool iki (1, 2, ...), 0 yen spawn.
+upomo pool_urut() -> utuh:
+    cocogake _teks_utuh(_frame_teks("pool_urut")):
+        Ana(n):
+            yen n > 0:
+                mbalekake n
+            mbalekake 0
+        OraAna:
+            mbalekake 0
+
+upomo oyod() -> tulisan:
+    iki o = _frame_teks("oyod")
+    yen o == "":
+        mbalekake sistem.wadhah_saiki()
+    mbalekake o
+
+upomo cithakan_oyod() -> tulisan:
+    iki c = _frame_teks("cithakan_oyod")
+    yen c == "":
+        mbalekake oyod() + "/_cithakan"
+    mbalekake c
+
+# --- Sesi lan CSRF -------------------------------------------------
+
+upomo sapa() -> mbokmenawa<tulisan>:
+    iki kahanan = _kahanan()
+    cocogake _entri_mentah(kahanan, "sesi_metu"):
+        Ana(v):
+            mbalekake OraAna
+        OraAna:
+            iki _liwat = 0
+    cocogake _entri_mentah(kahanan, "sesi_gawe"):
+        Ana(v):
+            mbalekake Ana(_b64_teks(v))
+        OraAna:
+            iki _liwat2 = 0
+    iki saka_frame = _frame_teks("sapa")
+    yen saka_frame == "":
+        mbalekake OraAna
+    mbalekake Ana(saka_frame)
+
+upomo sapa_teks() -> tulisan:
+    cocogake sapa():
+        Ana(v):
+            mbalekake v
+        OraAna:
+            mbalekake ""
+
+upomo tandha_csrf() -> tulisan:
+    mbalekake _frame_teks("tandha_csrf")
+
+upomo csrf_bener() -> bolean:
+    iki v = _cilik(_frame_teks("csrf_bener"))
+    mbalekake v == "1" utawa v == "bener" utawa v == "true" utawa v == "urip"
+
+upomo csrf_isian() -> tulisan:
+    mbalekake "<input type=\"hidden\" name=\"tandha_csrf\" value=\"" + _html.lolos_atribut(tandha_csrf()) + "\">"
+
+upomo _sesi_objek() -> json:
+    iki mentah = ""
+    cocogake _entri_mentah(_kahanan(), "sesi_data"):
+        Ana(v):
+            mentah = _b64_teks(v)
+        OraAna:
+            mentah = _frame_teks("sesi_data")
+    yen _resik(mentah) == "":
+        mbalekake data.json_objek_kosong()
+    cocogake data.json_urai(mentah):
+        Kasil(v):
+            yen data.json_jinising(v) == "objek":
+                mbalekake v
+            mbalekake data.json_objek_kosong()
+        Kliru(e):
+            mbalekake data.json_objek_kosong()
+
+upomo _sesi_simpen_objek(objek: &json):
+    cocogake data.json_dadi_tulisan(objek):
+        Kasil(s):
+            _kahanan_pasang_akeh(["sesi_data", "sesi_owah"], [s, "1"], [0, 0])
+        Kliru(e):
+            _galat_stderr("data sesi ora bisa ditulis dadi JSON: " + e)
+
+upomo sesi_jupuk(kunci: &tulisan) -> mbokmenawa<tulisan>:
+    iki objek = _sesi_objek()
+    cocogake data.json_jupuk(objek, kunci):
+        Ana(v):
+            cocogake data.json_isine_tulisan(v):
+                Ana(s):
+                    mbalekake Ana(s)
+                OraAna:
+                    cocogake data.json_isine_utuh(v):
+                        Ana(n):
+                            mbalekake Ana("" + n)
+                        OraAna:
+                            cocogake data.json_isine_bolean(v):
+                                Ana(b):
+                                    yen b:
+                                        mbalekake Ana("bener")
+                                    mbalekake Ana("salah")
+                                OraAna:
+                                    cocogake data.json_isine_pecahan(v):
+                                        Ana(p):
+                                            mbalekake Ana("" + p)
+                                        OraAna:
+                                            mbalekake OraAna
+        OraAna:
+            mbalekake OraAna
+
+upomo sesi_simpen(kunci: &tulisan, nilai: &tulisan):
+    _kudu_durung_miwiti("sesi_simpen")
+    iki objek = _sesi_objek()
+    cocogake data.json_atur(&owah objek, kunci, data.json_saka_tulisan(nilai)):
+        Kasil(ok):
+            _sesi_simpen_objek(objek)
+        Kliru(e):
+            _galat_stderr("sesi_simpen gagal: " + e)
+            metu(70)
+
+upomo sesi_busak(kunci: &tulisan):
+    _kudu_durung_miwiti("sesi_busak")
+    iki objek = _sesi_objek()
+    cocogake data.json_busak(&owah objek, kunci):
+        Kasil(ok):
+            _sesi_simpen_objek(objek)
+        Kliru(e):
+            _sesi_simpen_objek(objek)
+
+upomo pesen_sapisan_simpen(pesen: &tulisan):
+    sesi_simpen("_sapisan", pesen)
+
+upomo pesen_sapisan_jupuk() -> mbokmenawa<tulisan>:
+    yen _wis_miwiti():
+        _galat_stderr("pesen_sapisan_jupuk ditimbali sawise wangsulan diwiwiti; pesene ora dibusak")
+        mbalekake OraAna
+    cocogake sesi_jupuk("_sapisan"):
+        Ana(v):
+            sesi_busak("_sapisan")
+            mbalekake Ana(v)
+        OraAna:
+            mbalekake OraAna
+
+# Gawe sesi anyar kanggo sapa_anyar; data sesi lawas ora digawa
+# supaya ora bocor menyang pangguna liya, simpen maneh sawise iki
+# yen ana sing kudu digawa.
+upomo gawe_sesi(sapa_anyar: &tulisan):
+    _kudu_durung_miwiti("gawe_sesi")
+    _kahanan_pasang_akeh(["sesi_metu", "sesi_gawe", "sesi_data", "sesi_owah"], ["", salinan(*sapa_anyar), "{}", ""], [1, 0, 0, 1])
+
+upomo metu_sesi():
+    _kudu_durung_miwiti("metu_sesi")
+    _kahanan_pasang_akeh(["sesi_gawe", "sesi_metu", "sesi_data", "sesi_owah"], ["", "1", "{}", ""], [1, 0, 0, 1])
+
+# --- Pambantu HTML lan JSON ----------------------------------------
+
+upomo lolos(s: &tulisan) -> tulisan:
+    mbalekake _html.lolos(s)
+
+upomo lolos_atribut(s: &tulisan) -> tulisan:
+    mbalekake _html.lolos_atribut(s)
+
+upomo alamat_aman(s: &tulisan) -> tulisan:
+    mbalekake _html.alamat_aman(s)
+
+# Lolosake tulisan kanggo dilebokake ing njero "..." JSON rakitan
+# dhewe; asile tanpa kutip, kaya http.json_lolos.
+upomo json_lolos(s: &tulisan) -> tulisan:
+    iki heksa = "0123456789abcdef"
+    iki potongan: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        iki ganti = ""
+        yen b == 34:
+            ganti = "\\\""
+        yen b == 92:
+            ganti = "\\\\"
+        yen b == 10:
+            ganti = "\\n"
+        yen b == 13:
+            ganti = "\\r"
+        yen b == 9:
+            ganti = "\\t"
+        yen b == 8:
+            ganti = "\\b"
+        yen b == 12:
+            ganti = "\\f"
+        yen b < 32 lan ganti == "":
+            ganti = "\\u00" + potong_tulisan(heksa, b / 16, b / 16 + 1) + potong_tulisan(heksa, b % 16, b % 16 + 1)
+        yen ganti != "":
+            tambah(potongan, potong_tulisan(*s, wiwit, i))
+            tambah(potongan, ganti)
+            wiwit = i + 1
+    tambah(potongan, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake _gabung(potongan)
+
+# --- Wangsulan ------------------------------------------------------
+
+upomo _kode_sah(kode: utuh) -> utuh:
+    yen kode >= 100 lan kode <= 599:
+        mbalekake kode
+    mbalekake 500
+
+upomo _jinis_sah(jinis: &tulisan) -> tulisan:
+    yen *jinis == "":
+        mbalekake "text/html; charset=utf-8"
+    kanggo i ing 0 nganti dawa(*jinis) - 1:
+        iki b = aksara(*jinis, i)
+        yen b < 32 utawa b == 127:
+            mbalekake "text/plain; charset=utf-8"
+    mbalekake salinan(*jinis)
+
+upomo _tulis_frame_sirah(kode: utuh, jinis: &tulisan, rampung_sisan: bolean):
+    # wis_miwiti/kode/jinis (lan rampung kanggo wangsulan siji
+    # tembak) dipasang kanthi siji maca + siji nulis kahanan;
+    # frame wangsulan dibangun saka entri sing padha ing memori.
+    iki entri = _kahanan()
+    iki anyar: dhaptar<_Entri> = []
+    kanggo e ing entri:
+        yen e.kunci != "wis_miwiti" lan e.kunci != "kode" lan e.kunci != "jinis" lan e.kunci != "rampung":
+            tambah(anyar, e)
+    tambah(anyar, _Entri { kunci: "wis_miwiti", nilai: _teks_b64("1") })
+    tambah(anyar, _Entri { kunci: "kode", nilai: _teks_b64("" + _kode_sah(kode)) })
+    tambah(anyar, _Entri { kunci: "jinis", nilai: _teks_b64(jinis) })
+    yen rampung_sisan:
+        tambah(anyar, _Entri { kunci: "rampung", nilai: _teks_b64("1") })
+    iki _ok = _kahanan_simpen(anyar)
+    # Frame wangsulan menyang host: saben baris
+    # "kunci<TAB>base64url(nilai)", baris kosong, banjur awak.
+    # Kunci: kode, jinis, sirah:<Jeneng>, titipan:<jeneng>,
+    # sesi-gawe, sesi-metu, sesi-data. Host sing validasi lan
+    # ngirim sirah/titipan/sesi menyang klien.
+    iki potongan: dhaptar<tulisan> = []
+    tambah(potongan, "kode\t" + _teks_b64("" + _kode_sah(kode)) + "\n")
+    tambah(potongan, "jinis\t" + _teks_b64(_jinis_sah(jinis)) + "\n")
+    iki sesi_gawe = ""
+    iki ana_sesi_gawe = salah
+    iki ana_sesi_metu = salah
+    iki sesi_owah = ""
+    iki sesi_data = ""
+    kanggo e ing anyar:
+        yen e.kunci == "sirah":
+            iki nilai = _b64_teks(e.nilai)
+            iki tab = _golek_aksara(nilai, 9, 0)
+            yen tab > 0:
+                tambah(potongan, "sirah:" + potong_tulisan(nilai, 0, tab) + "\t" + _teks_b64(potong_tulisan(nilai, tab + 1, dawa(nilai))) + "\n")
+        yen e.kunci == "titipan":
+            iki nilai2 = _b64_teks(e.nilai)
+            iki padha = _golek_aksara(nilai2, 61, 0)
+            yen padha > 0:
+                tambah(potongan, "titipan:" + potong_tulisan(nilai2, 0, padha) + "\t" + _teks_b64(potong_tulisan(nilai2, padha + 1, dawa(nilai2))) + "\n")
+        yen e.kunci == "sesi_gawe":
+            ana_sesi_gawe = bener
+            sesi_gawe = _b64_teks(e.nilai)
+        yen e.kunci == "sesi_metu":
+            ana_sesi_metu = bener
+        yen e.kunci == "sesi_owah":
+            sesi_owah = _b64_teks(e.nilai)
+        yen e.kunci == "sesi_data":
+            sesi_data = _b64_teks(e.nilai)
+    yen ana_sesi_gawe:
+        tambah(potongan, "sesi-gawe\t" + _teks_b64(sesi_gawe) + "\n")
+    yen ana_sesi_metu:
+        tambah(potongan, "sesi-metu\t" + _teks_b64("1") + "\n")
+    yen sesi_owah == "1":
+        tambah(potongan, "sesi-data\t" + _teks_b64(sesi_data) + "\n")
+    tambah(potongan, "\n")
+    sistem.cithak_mentah(_gabung(potongan))
+
+upomo miwiti(kode: utuh, jinis: &tulisan):
+    yen _wis_rampung():
+        _galat_stderr("miwiti ditimbali sawise rampung")
+        metu(70)
+    _kudu_durung_miwiti("miwiti")
+    _tulis_frame_sirah(kode, jinis, salah)
+
+upomo _miwiti_yen_durung():
+    yen ora _wis_miwiti():
+        _tulis_frame_sirah(200, "text/html; charset=utf-8", salah)
+
+upomo _cat_berkas(dalan: &tulisan) -> bolean:
+    yen sistem.ing_windows():
+        cocogake sistem.lakokake_warisan("cmd", ["/c", "type", salinan(*dalan)]):
+            Kasil(k):
+                mbalekake k == 0
+            Kliru(e):
+                mbalekake salah
+    iki cat = sistem.golek_program("cat")
+    yen cat == "":
+        mbalekake salah
+    cocogake sistem.lakokake_warisan(cat, [salinan(*dalan)]):
+        Kasil(k):
+            mbalekake k == 0
+        Kliru(e):
+            mbalekake salah
+
+# Tulis bita persis menyang stdout. Tulisan Jowo ora bisa nyekel
+# bita mentah 192..255, dadi bita sing dudu UTF-8 sah liwat berkas
+# sauntara ing jejere kahanan banjur cat/type kanthi stdout warisan.
+upomo _tulis_bita_mentah(bita: &dhaptar<utuh>):
+    yen _bita_utf8_bener(bita):
+        sistem.cithak_mentah(_bita_teks(bita))
+        mbalekake
+    iki cacah = 0
+    cocogake _teks_utuh(_kahanan_teks("cacah_bita")):
+        Ana(n):
+            cacah = n + 1
+        OraAna:
+            cacah = 1
+    _kahanan_pasang("cacah_bita", "" + cacah, salah)
+    iki dalan = _dalan_kahanan() + ".bita-" + sistem.pid() + "-" + cacah
+    cocogake simpen_bita(dalan, *bita):
+        Kasil(n):
+            yen ora _cat_berkas(dalan):
+                _galat_stderr("ora bisa nulis awak bita mentah (cat/type ora ana); awak ditulis lossy")
+                sistem.cithak_mentah(_bita_teks(bita))
+            cocogake sistem.busak_berkas(dalan):
+                Kasil(ok):
+                    iki _liwat = ok
+                Kliru(e):
+                    iki _liwat = e
+        Kliru(e):
+            _galat_stderr("ora bisa nyimpen awak bita sauntara: " + e)
+            sistem.cithak_mentah(_bita_teks(bita))
+
+upomo kirim(potongan: &tulisan):
+    yen _wis_rampung():
+        _galat_stderr("kirim ditimbali sawise rampung")
+        metu(70)
+    _miwiti_yen_durung()
+    sistem.cithak_mentah(potongan)
+
+upomo kirim_bita(base64url: &tulisan):
+    yen _wis_rampung():
+        _galat_stderr("kirim_bita ditimbali sawise rampung")
+        metu(70)
+    yen ora _b64_bener(base64url):
+        _galat_stderr("kirim_bita nampa base64url sing rusak")
+        metu(70)
+    _miwiti_yen_durung()
+    _tulis_bita_mentah(_b64_bita(base64url))
+
+upomo rampung():
+    yen _wis_rampung():
+        mbalekake
+    _miwiti_yen_durung()
+    _kahanan_pasang("rampung", "1", salah)
+
+upomo _selesai_siji_inti(kode: utuh, jinis: &tulisan, awak: &tulisan):
+    _tulis_frame_sirah(kode, jinis, bener)
+    sistem.cithak_mentah(awak)
+
+upomo _selesai_siji(jeneng: &tulisan, kode: utuh, jinis: &tulisan, awak: &tulisan):
+    _kudu_durung_miwiti(jeneng)
+    _selesai_siji_inti(kode, jinis, awak)
+
+upomo _jeneng_sirah_bener(jeneng: &tulisan) -> bolean:
+    yen dawa(*jeneng) == 0 utawa dawa(*jeneng) > 128:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*jeneng) - 1:
+        iki b = aksara(*jeneng, i)
+        iki sah = b >= 65 lan b <= 90
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen b >= 48 lan b <= 57:
+            sah = bener
+        yen b == 33 utawa b == 35 utawa b == 36 utawa b == 37 utawa b == 38 utawa b == 39 utawa b == 42 utawa b == 43 utawa b == 45 utawa b == 46 utawa b == 94 utawa b == 95 utawa b == 96 utawa b == 124 utawa b == 126:
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+    mbalekake bener
+
+upomo _nilai_sirah_bener(nilai: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(*nilai) - 1:
+        iki b = aksara(*nilai, i)
+        yen (b < 32 lan b != 9) utawa b == 127:
+            mbalekake salah
+    mbalekake bener
+
+upomo sirah_pasang(jeneng: &tulisan, nilai: &tulisan) -> bolean:
+    yen _wis_miwiti():
+        _galat_stderr("sirah_pasang ditimbali sawise wangsulan diwiwiti")
+        mbalekake salah
+    yen ora _jeneng_sirah_bener(jeneng) utawa ora _nilai_sirah_bener(nilai):
+        _galat_stderr("sirah_pasang nolak jeneng utawa nilai sirah sing rusak")
+        mbalekake salah
+    iki cilik = _cilik(jeneng)
+    yen cilik == "set-cookie" utawa cilik == "content-length" utawa cilik == "transfer-encoding" utawa cilik == "connection":
+        _galat_stderr("sirah " + salinan(*jeneng) + " diurus host; titipan nganggo titipan_pasang")
+        mbalekake salah
+    iki anyar: dhaptar<_Entri> = []
+    kanggo e ing _kahanan():
+        iki tetep = bener
+        yen e.kunci == "sirah":
+            iki lawas = _b64_teks(e.nilai)
+            iki tab = _golek_aksara(lawas, 9, 0)
+            yen tab > 0 lan _cilik(potong_tulisan(lawas, 0, tab)) == cilik:
+                tetep = salah
+        yen tetep:
+            tambah(anyar, e)
+    tambah(anyar, _Entri { kunci: "sirah", nilai: _teks_b64(salinan(*jeneng) + "\t" + salinan(*nilai)) })
+    mbalekake _kahanan_simpen(anyar)
+
+upomo _jeneng_titipan_bener(jeneng: &tulisan) -> bolean:
+    mbalekake _jeneng_sirah_bener(jeneng)
+
+upomo titipan_pasang(jeneng: &tulisan, nilai: &tulisan, umur_detik: utuh, aman: bolean) -> bolean:
+    yen _wis_miwiti():
+        _galat_stderr("titipan_pasang ditimbali sawise wangsulan diwiwiti")
+        mbalekake salah
+    yen ora _jeneng_titipan_bener(jeneng):
+        _galat_stderr("titipan_pasang nolak jeneng titipan sing rusak")
+        mbalekake salah
+    iki titipan_anyar = salinan(*jeneng) + "=" + _persen_kode(nilai) + "; Path=/; HttpOnly; SameSite=Lax"
+    yen umur_detik >= 0:
+        titipan_anyar = titipan_anyar + "; Max-Age=" + umur_detik
+    yen aman utawa _cilik(skema()) == "https":
+        titipan_anyar = titipan_anyar + "; Secure"
+    _kahanan_tambah("titipan", titipan_anyar)
+    mbalekake bener
+
+upomo titipan_busak(jeneng: &tulisan) -> bolean:
+    yen _wis_miwiti():
+        _galat_stderr("titipan_busak ditimbali sawise wangsulan diwiwiti")
+        mbalekake salah
+    yen ora _jeneng_titipan_bener(jeneng):
+        mbalekake salah
+    iki titipan_anyar = salinan(*jeneng) + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+    yen _cilik(skema()) == "https":
+        titipan_anyar = titipan_anyar + "; Secure"
+    _kahanan_tambah("titipan", titipan_anyar)
+    mbalekake bener
+
+upomo cara_diidini(dhaptar_cara: &dhaptar<tulisan>) -> bolean:
+    iki saiki = _gedhe(_resik(cara()))
+    kanggo c ing *dhaptar_cara:
+        yen _gedhe(_resik(c)) == saiki:
+            mbalekake bener
+    yen _wis_miwiti():
+        _galat_stderr("cara_diidini: cara " + saiki + " ora diidini nanging wangsulan wis diwiwiti")
+        mbalekake salah
+    iki potongan: dhaptar<tulisan> = []
+    kanggo c ing *dhaptar_cara:
+        yen dawa(potongan) > 0:
+            tambah(potongan, ", ")
+        tambah(potongan, _gedhe(_resik(c)))
+    iki _ok = sirah_pasang("Allow", _gabung(potongan))
+    galat(405, "Cara " + saiki + " ora diidini kanggo kaca iki.")
+    mbalekake salah
+
+upomo kaca(kode: utuh, isi: &tulisan):
+    _selesai_siji("kaca", kode, "text/html; charset=utf-8", isi)
+
+upomo teks(kode: utuh, isi: &tulisan):
+    _selesai_siji("teks", kode, "text/plain; charset=utf-8", isi)
+
+upomo json(kode: utuh, isi: &tulisan):
+    _kudu_durung_miwiti("json")
+    cocogake data.json_urai(isi):
+        Kasil(v):
+            _selesai_siji_inti(kode, "application/json; charset=utf-8", isi)
+        Kliru(e):
+            _galat_stderr("json nampa isi sing dudu JSON sah: " + e)
+            _selesai_siji_inti(500, "application/json; charset=utf-8", "{\"galat\":\"JSON wangsulan ora bener\"}")
+
+upomo json_saka(kode: utuh, nilai: &json):
+    _kudu_durung_miwiti("json_saka")
+    cocogake data.json_dadi_tulisan(nilai):
+        Kasil(s):
+            _selesai_siji_inti(kode, "application/json; charset=utf-8", s)
+        Kliru(e):
+            _galat_stderr("json_saka gagal nulis JSON: " + e)
+            _selesai_siji_inti(500, "application/json; charset=utf-8", "{\"galat\":\"JSON wangsulan ora bener\"}")
+
+upomo pesen_json(kode: utuh, pesen: &tulisan):
+    _selesai_siji("pesen_json", kode, "application/json; charset=utf-8", "{\"pesen\":\"" + json_lolos(pesen) + "\"}")
+
+upomo galat_json(kode: utuh, pesen: &tulisan):
+    _selesai_siji("galat_json", kode, "application/json; charset=utf-8", "{\"galat\":\"" + json_lolos(pesen) + "\"}")
+
+upomo galat(kode: utuh, pesen: &tulisan):
+    _kudu_durung_miwiti("galat")
+    iki judhul = "Galat " + _kode_sah(kode)
+    iki awak = _html.kaca(judhul, "id", "", "", [_html.judhul(1, judhul), _html.paragraf(pesen)])
+    _selesai_siji_inti(kode, "text/html; charset=utf-8", awak)
+
+upomo _alamat_lokal_bener(alamat: &tulisan) -> bolean:
+    yen *alamat == "":
+        mbalekake salah
+    yen wiwitan(*alamat, "//"):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*alamat) - 1:
+        iki b = aksara(*alamat, i)
+        yen b <= 32 utawa b == 127 utawa b == 92:
+            mbalekake salah
+        yen b == 58:
+            mbalekake salah
+        yen b == 47 utawa b == 63 utawa b == 35:
+            mbalekake bener
+    mbalekake bener
+
+upomo alih_kode(kode: utuh, alamat: &tulisan):
+    _kudu_durung_miwiti("alih_kode")
+    yen ora _alamat_lokal_bener(alamat):
+        _galat_stderr("alih mung oleh menyang alamat lokal, dudu: " + salinan(*alamat))
+        iki awak_galat = _html.kaca("Galat 500", "id", "", "", [_html.judhul(1, "Galat 500"), _html.paragraf("Alamat alih kudu lokal.")])
+        _selesai_siji_inti(500, "text/html; charset=utf-8", awak_galat)
+        mbalekake
+    iki _ok = sirah_pasang("Location", alamat)
+    iki awak = _html.kaca("Alih", "id", "", "", [_html.paragraf("Alih menyang kaca liya."), _html.tautan(alamat, "Terusake")])
+    _selesai_siji_inti(kode, "text/html; charset=utf-8", awak)
+
+upomo alih(alamat: &tulisan):
+    alih_kode(303, alamat)
+
+upomo kosong(kode: utuh):
+    _selesai_siji("kosong", kode, "text/plain; charset=utf-8", "")
+
+# --- Dalan aman ing njero wadhah ------------------------------------
+
+upomo _ing_ngisor(dalan: &tulisan, wadhah: &tulisan) -> bolean:
+    iki d = salinan(*dalan)
+    iki w = salinan(*wadhah)
+    yen sistem.ing_windows():
+        d = _cilik(d)
+        w = _cilik(w)
+    yen d == w:
+        mbalekake bener
+    yen wiwitan(d, w) lan dawa(d) > dawa(w):
+        iki b = aksara(d, dawa(w))
+        mbalekake b == 47 utawa b == 92
+    mbalekake salah
+
+upomo _relatif_bageyan(relatif: &tulisan) -> mbokmenawa<dhaptar<tulisan>>:
+    yen *relatif == "":
+        iki kosong: dhaptar<tulisan> = []
+        mbalekake Ana(kosong)
+    yen aksara(*relatif, 0) == 47 utawa aksara(*relatif, 0) == 92:
+        mbalekake OraAna
+    yen dawa(*relatif) >= 2 lan aksara(*relatif, 1) == 58:
+        mbalekake OraAna
+    kanggo i ing 0 nganti dawa(*relatif) - 1:
+        iki b = aksara(*relatif, i)
+        yen b == 92 utawa b < 32 utawa b == 127:
+            mbalekake OraAna
+    iki asil: dhaptar<tulisan> = []
+    kanggo bageyan ing _pecah(relatif, 47):
+        yen bageyan == "..":
+            mbalekake OraAna
+        yen bageyan != "" lan bageyan != ".":
+            tambah(asil, bageyan)
+    mbalekake Ana(asil)
+
+upomo _gabung_dalan(wadhah: &tulisan, bageyan: &dhaptar<tulisan>) -> tulisan:
+    iki asil = salinan(*wadhah)
+    kanggo b ing *bageyan:
+        yen asil == "" utawa aksara(asil, dawa(asil) - 1) == 47 utawa aksara(asil, dawa(asil) - 1) == 92:
+            asil = asil + b
+        liyane:
+            yen sistem.ing_windows():
+                asil = asil + "\\" + b
+            liyane:
+                asil = asil + "/" + b
+    mbalekake asil
+
+# Dalan kanonik berkas/wadhah sing wis ana ing njero wadhah;
+# OraAna yen relatif rusak, ora ana, utawa metu saka wadhah
+# (kalebu liwat tautan simbolik).
+upomo _dalan_ing_wadhah(wadhah: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
+    cocogake _relatif_bageyan(relatif):
+        Ana(bageyan):
+            iki oyod_kanonik = sistem.dalan_kanonik(wadhah)
+            yen oyod_kanonik == "":
+                mbalekake OraAna
+            iki calon = _gabung_dalan(oyod_kanonik, bageyan)
+            iki kanonik = sistem.dalan_kanonik(calon)
+            yen kanonik == "" utawa ora _ing_ngisor(kanonik, oyod_kanonik):
+                mbalekake OraAna
+            mbalekake Ana(kanonik)
+        OraAna:
+            mbalekake OraAna
+
+upomo _jeneng_berkas_aman(jeneng: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(*jeneng) - 1:
+        iki b = aksara(*jeneng, i)
+        iki sah = b >= 65 lan b <= 90
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen b >= 48 lan b <= 57:
+            sah = bener
+        yen b == 45 utawa b == 95 utawa b == 46:
+            sah = bener
+        yen sah:
+            tambah(potongan, potong_tulisan(*jeneng, i, i + 1))
+        liyane:
+            tambah(potongan, "_")
+    iki asil = _gabung(potongan)
+    yen asil == "" utawa asil == "." utawa asil == "..":
+        mbalekake "berkas"
+    mbalekake asil
+
+upomo _bageyan_pungkasan(dalan: &tulisan) -> tulisan:
+    iki i = dawa(*dalan) - 1
+    nalika i >= 0:
+        yen aksara(*dalan, i) == 47 utawa aksara(*dalan, i) == 92:
+            mbalekake potong_tulisan(*dalan, i + 1, dawa(*dalan))
+        i = i - 1
+    mbalekake salinan(*dalan)
+
+upomo _berkas_kirim(jeneng_api: &tulisan, kode: utuh, dalan_relatif: &tulisan, jinis: &tulisan, unduh: bolean):
+    _kudu_durung_miwiti(jeneng_api)
+    cocogake _dalan_ing_wadhah(oyod(), dalan_relatif):
+        Ana(dalan):
+            yen sistem.jinising_dalan(dalan) != "berkas" lan ora berkas_ana(dalan):
+                galat(404, "Berkas ora ketemu.")
+                mbalekake
+            iki jeneng = _bageyan_pungkasan(dalan_relatif)
+            iki rupa = "inline"
+            yen unduh:
+                rupa = "attachment"
+            iki _ok = sirah_pasang("Content-Disposition", rupa + "; filename=\"" + _jeneng_berkas_aman(jeneng) + "\"; filename*=UTF-8''" + _persen_kode(jeneng))
+            iki jinis_kirim = salinan(*jinis)
+            yen jinis_kirim == "":
+                jinis_kirim = "application/octet-stream"
+            _tulis_frame_sirah(kode, jinis_kirim, bener)
+            yen ora _cat_berkas(dalan):
+                sistem.cithak_mentah(waca_berkas(dalan))
+        OraAna:
+            galat(404, "Berkas ora ketemu.")
+
+upomo berkas(kode: utuh, dalan_relatif: &tulisan, jinis: &tulisan):
+    _berkas_kirim("berkas", kode, dalan_relatif, jinis, bener)
+
+upomo berkas_tampil(kode: utuh, dalan_relatif: &tulisan, jinis: &tulisan):
+    _berkas_kirim("berkas_tampil", kode, dalan_relatif, jinis, salah)
+
+# --- Unggahan ---------------------------------------------------------
+
+upomo berkas_unggahan(jeneng: &tulisan) -> mbokmenawa<utuh>:
+    kanggo i ing 0 nganti cacah_bageyan() - 1:
+        yen jeneng_bageyan(i) == *jeneng lan jeneng_berkas_bageyan(i) != "":
+            mbalekake Ana(i)
+    mbalekake OraAna
+
+upomo _ekstensi(jeneng: &tulisan) -> tulisan:
+    iki dhasar = _bageyan_pungkasan(jeneng)
+    iki i = dawa(dhasar) - 1
+    nalika i > 0:
+        yen aksara(dhasar, i) == 46:
+            mbalekake _cilik(potong_tulisan(dhasar, i + 1, dawa(dhasar)))
+        i = i - 1
+    mbalekake ""
+
+upomo _ekstensi_bisa_laku(ekstensi: &tulisan) -> bolean:
+    kanggo e ing ["php", "phtml", "phar", "jowo", "exe", "dll", "so", "dylib", "sh", "bash", "zsh", "bat", "cmd", "com", "scr", "msi", "jar", "class", "py", "rb", "pl", "cgi", "asp", "aspx", "jsp", "js", "mjs", "html", "htm", "xhtml", "svg", "xml", "swf", "htaccess"]:
+        yen e == *ekstensi:
+            mbalekake bener
+    mbalekake salah
+
+upomo _ana_ekstensi_bisa_laku(jeneng: &tulisan) -> bolean:
+    kanggo bageyan ing _pecah(_cilik(_bageyan_pungkasan(jeneng)), 46):
+        yen _ekstensi_bisa_laku(bageyan):
+            mbalekake bener
+    mbalekake salah
+
+upomo _wiwitan_bita(bita: &dhaptar<utuh>, tandha: &dhaptar<utuh>) -> bolean:
+    yen dawa(*bita) < dawa(*tandha):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*tandha) - 1:
+        yen (*bita)[i] != (*tandha)[i]:
+            mbalekake salah
+    mbalekake bener
+
+upomo _isi_cocog_ekstensi(bita: &dhaptar<utuh>, ekstensi: &tulisan) -> bolean:
+    yen *ekstensi == "png":
+        mbalekake _wiwitan_bita(bita, [137, 80, 78, 71, 13, 10, 26, 10])
+    yen *ekstensi == "jpg" utawa *ekstensi == "jpeg":
+        mbalekake _wiwitan_bita(bita, [255, 216, 255])
+    yen *ekstensi == "gif":
+        mbalekake _wiwitan_bita(bita, [71, 73, 70, 56])
+    yen *ekstensi == "pdf":
+        mbalekake _wiwitan_bita(bita, [37, 80, 68, 70, 45])
+    yen *ekstensi == "zip":
+        mbalekake _wiwitan_bita(bita, [80, 75, 3, 4]) utawa _wiwitan_bita(bita, [80, 75, 5, 6]) utawa _wiwitan_bita(bita, [80, 75, 7, 8])
+    yen *ekstensi == "webp":
+        yen dawa(*bita) < 12:
+            mbalekake salah
+        mbalekake _wiwitan_bita(bita, [82, 73, 70, 70]) lan (*bita)[8] == 87 lan (*bita)[9] == 69 lan (*bita)[10] == 66 lan (*bita)[11] == 80
+    yen *ekstensi == "wav":
+        yen dawa(*bita) < 12:
+            mbalekake salah
+        mbalekake _wiwitan_bita(bita, [82, 73, 70, 70]) lan (*bita)[8] == 87 lan (*bita)[9] == 65 lan (*bita)[10] == 86 lan (*bita)[11] == 69
+    yen *ekstensi == "mp3":
+        mbalekake _wiwitan_bita(bita, [73, 68, 51]) utawa _wiwitan_bita(bita, [255, 251]) utawa _wiwitan_bita(bita, [255, 243]) utawa _wiwitan_bita(bita, [255, 242])
+    yen *ekstensi == "mp4":
+        yen dawa(*bita) < 8:
+            mbalekake salah
+        mbalekake (*bita)[4] == 102 lan (*bita)[5] == 116 lan (*bita)[6] == 121 lan (*bita)[7] == 112
+    yen *ekstensi == "ogg":
+        mbalekake _wiwitan_bita(bita, [79, 103, 103, 83])
+    yen *ekstensi == "txt" utawa *ekstensi == "csv" utawa *ekstensi == "json" utawa *ekstensi == "md":
+        kanggo b ing *bita:
+            yen b == 0:
+                mbalekake salah
+        mbalekake _bita_utf8_bener(bita)
+    mbalekake salah
+
+upomo _ekstensi_didukung(ekstensi: &tulisan) -> bolean:
+    kanggo e ing ["png", "jpg", "jpeg", "gif", "webp", "pdf", "zip", "txt", "csv", "json", "md", "mp3", "mp4", "wav", "ogg"]:
+        yen e == *ekstensi:
+            mbalekake bener
+    mbalekake salah
+
+# Simpen unggahan kanthi jeneng acak server ing wadhah relatif ing
+# njero oyod situs. Bali dalan relatif saka oyod (pamisah /).
+upomo simpen_unggahan(indeks: utuh, wadhah_relatif: &tulisan, ekstensi_diidini: &dhaptar<tulisan>) -> asil<tulisan, tulisan>:
+    yen indeks < 0 utawa indeks >= cacah_bageyan():
+        mbalekake Kliru("indeks bageyan unggahan ora ana")
+    iki jeneng_asli = jeneng_berkas_bageyan(indeks)
+    yen jeneng_asli == "":
+        mbalekake Kliru("bageyan iki dudu berkas unggahan")
+    iki ekstensi = _ekstensi(jeneng_asli)
+    yen ekstensi == "" utawa _ana_ekstensi_bisa_laku(jeneng_asli):
+        mbalekake Kliru("ekstensi berkas unggahan ora diidini")
+    yen ora _ekstensi_didukung(ekstensi):
+        mbalekake Kliru("ekstensi berkas unggahan ora didukung pamriksa isi: " + ekstensi)
+    iki diidini = salah
+    kanggo e ing *ekstensi_diidini:
+        iki resik = _cilik(_resik(e))
+        yen wiwitan(resik, "."):
+            resik = potong_tulisan(resik, 1, dawa(resik))
+        yen resik == ekstensi:
+            diidini = bener
+    yen ora diidini:
+        mbalekake Kliru("ekstensi berkas unggahan ora ana ing dhaptar idin: " + ekstensi)
+    iki bita: dhaptar<utuh> = []
+    iki dalan_sumber = dalan_bageyan(indeks)
+    yen dalan_sumber != "":
+        cocogake waca_bita(dalan_sumber):
+            Kasil(w):
+                bita = w
+            Kliru(e):
+                mbalekake Kliru("berkas unggahan ora bisa diwaca: " + e)
+    liyane:
+        iki kunci_isi = "bageyan:" + indeks + ":isi"
+        cocogake _entri_mentah(_frame(), kunci_isi):
+            Ana(v):
+                yen ora _b64_bener(v):
+                    mbalekake Kliru("isi unggahan ing frame rusak")
+                bita = _b64_bita(v)
+            OraAna:
+                mbalekake Kliru("isi unggahan ora ana")
+    yen dawa(bita) == 0:
+        mbalekake Kliru("berkas unggahan kosong")
+    iki wates_unggahan = tulisan_dadi_utuh(konfig("unggahan_wates", "16777216"))
+    yen wates_unggahan > 0 lan dawa(bita) > wates_unggahan:
+        mbalekake Kliru("berkas unggahan ngluwihi unggahan_wates " + dadi_tulisan(wates_unggahan) + " bita")
+    yen ora _isi_cocog_ekstensi(bita, ekstensi):
+        mbalekake Kliru("isi berkas unggahan ora cocog karo ekstensine: " + ekstensi)
+    cocogake _relatif_bageyan(wadhah_relatif):
+        Ana(bageyan):
+            iki oyod_kanonik = sistem.dalan_kanonik(oyod())
+            yen oyod_kanonik == "":
+                mbalekake Kliru("oyod situs ora ketemu")
+            iki wadhah = _gabung_dalan(oyod_kanonik, bageyan)
+            cocogake sistem.gawe_wadhah(wadhah):
+                Kasil(ok):
+                    iki _liwat = ok
+                Kliru(e):
+                    mbalekake Kliru("wadhah unggahan ora bisa digawe: " + e)
+            iki wadhah_kanonik = sistem.dalan_kanonik(wadhah)
+            yen wadhah_kanonik == "" utawa ora _ing_ngisor(wadhah_kanonik, oyod_kanonik):
+                mbalekake Kliru("wadhah unggahan metu saka oyod situs")
+            iki tandha = ""
+            kanggo i ing 0 nganti dawa(tandha_panjaluk()) - 1:
+                iki b = aksara(tandha_panjaluk(), i)
+                iki sah = b >= 65 lan b <= 90
+                yen b >= 97 lan b <= 122:
+                    sah = bener
+                yen b >= 48 lan b <= 57:
+                    sah = bener
+                yen sah lan dawa(tandha) < 24:
+                    tandha = tandha + potong_tulisan(tandha_panjaluk(), i, i + 1)
+            yen tandha == "":
+                tandha = "" + sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
+            kanggo coba ing 0 nganti 99:
+                iki jeneng_anyar = "unggahan-" + tandha + "-" + sistem.pid() + "-" + indeks + "-" + dawa(bita)
+                yen coba > 0:
+                    jeneng_anyar = jeneng_anyar + "-" + coba
+                jeneng_anyar = jeneng_anyar + "." + ekstensi
+                iki tujuan = _gabung_dalan(wadhah_kanonik, [jeneng_anyar])
+                yen sistem.ana_dalan(tujuan):
+                    terusake
+                cocogake sistem.gawe_berkas_anyar(tujuan, "", 384):
+                    Kasil(ok):
+                        cocogake simpen_bita(tujuan, bita):
+                            Kasil(n):
+                                cocogake sistem.setel_mode_berkas(tujuan, 420):
+                                    Kasil(ok2):
+                                        iki _liwat2 = ok2
+                                    Kliru(e2):
+                                        iki _liwat2 = e2
+                                iki potongan: dhaptar<tulisan> = []
+                                kanggo b ing bageyan:
+                                    tambah(potongan, b)
+                                    tambah(potongan, "/")
+                                tambah(potongan, jeneng_anyar)
+                                mbalekake Kasil(_gabung(potongan))
+                            Kliru(e):
+                                cocogake sistem.busak_berkas(tujuan):
+                                    Kasil(ok2):
+                                        iki _liwat2 = ok2
+                                    Kliru(e2):
+                                        iki _liwat2 = e2
+                                mbalekake Kliru("unggahan ora bisa disimpen: " + e)
+                    Kliru(e):
+                        terusake
+            mbalekake Kliru("ora bisa gawe jeneng berkas unggahan sing anyar")
+        OraAna:
+            mbalekake Kliru("wadhah unggahan kudu dalan relatif ing njero oyod situs")
+
+# --- Cithakan (template): shim kompatibilitas ---------------------
+# Mesin template wiwit v0.26.0 ana ing modul web
+# (pustaka/web/cithakan.jowo, web.cithakan_teks lan kanca).
+# Shim ing ngisor njaga API skrip lawas persis: oyod saka
+# cithakan_oyod() frame host lan {% csrf %} saka
+# csrf_isian() host.
+
+upomo cithakan(jeneng: &tulisan, data_cithakan: &json) -> asil<tulisan, tulisan>:
+    mbalekake _cithakan.berkas(jeneng, data_cithakan, cithakan_oyod(), csrf_isian())
+
+upomo cithakan_teks(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan) -> asil<tulisan, tulisan>:
+    mbalekake _cithakan.teks_oyod(isi_cithakan, data_cithakan, jeneng_kanggo_galat, cithakan_oyod(), csrf_isian())
+
+upomo cithakan_kaca(kode: utuh, jeneng: &tulisan, data_cithakan: &json):
+    _kudu_durung_miwiti("cithakan_kaca")
+    cocogake cithakan(jeneng, data_cithakan):
+        Kasil(asil):
+            _selesai_siji_inti(kode, "text/html; charset=utf-8", asil)
+        Kliru(e):
+            _galat_stderr("galat cithakan: " + e)
+            iki pesen_galat = "Kaca ora bisa ditampilake."
+            yen pangembangan():
+                pesen_galat = "Galat cithakan: " + e
+            iki awak_galat = _html.kaca("Galat 500", "id", "", "", [_html.judhul(1, "Galat 500"), _html.paragraf(pesen_galat)])
+            _selesai_siji_inti(500, "text/html; charset=utf-8", awak_galat)

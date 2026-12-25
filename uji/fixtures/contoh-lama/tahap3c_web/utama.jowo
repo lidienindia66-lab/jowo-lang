@@ -1,0 +1,206 @@
+# Contoh Tahap 3C — web/HTTP/TCP (Jowo v0.8.0).
+#
+# Deterministik, tanpa browser dan tanpa internet: semua sambungan
+# hanya ke 127.0.0.1 di mesin sendiri.
+#
+# Dua mode:
+# - Tanpa argumen (mode uji): program menjalankan dirinya sendiri
+#   sebagai server latar (sistem.lakokake_latar), menunggu sampai
+#   port bisa disambung, mengirim permintaan HTTP mentah lewat
+#   soket TCP, memeriksa jawabannya, selalu mematikan server
+#   latarnya, lalu mencetak "HASIL: LULUS" atau "HASIL: GAGAL ..."
+#   dan keluar sendiri.
+# - Argumen "server" (mode server): menjalankan server rute
+#   sungguhan sampai dihentikan (Ctrl+C). Rutenya:
+#     GET  /               halaman HTML
+#     GET  /karyawan/:id   JSON {"id":"...","jeneng":"Karyawan ..."}
+#     POST /echo           formulir jeneng=... -> JSON {"jeneng":"..."}
+#
+# Port dari lingkungan JOWO_UJI_PORT, bawaan 18765 (kedua mode).
+#
+# Mode uji harus tahu jalur programnya sendiri. Urutan pencarian:
+# lingkungan JOWO_UJI_PROGRAM bila disetel, lalu jalur program ini
+# sendiri di Linux, lalu berkas bernama tahap3c_web(.exe) atau
+# utama(.exe) di folder binari/folder kerja. Jadi kompile dengan
+# nama tahap3c_web (Windows: tahap3c_web.exe), atau setel
+# JOWO_UJI_PROGRAM ke jalur hasil kompile Anda.
+#
+# Kompile backend asli Linux:
+#   jowo --backend=asli -o tahap3c_web contoh/tahap3c_web/utama.jowo
+#   ./tahap3c_web
+# Kompile backend asli Windows:
+#   jowo --backend=asli --target x86_64-pc-windows-gnu -o tahap3c_web.exe contoh/tahap3c_web/utama.jowo
+# Backend Rust juga bisa: jowo contoh/tahap3c_web/utama.jowo
+# (mode uji tetap butuh hasil kompile bernama tahap3c_web di folder
+# kerja, atau JOWO_UJI_PROGRAM; lihat README.md di folder ini).
+nganggo web
+nganggo sistem
+nganggo data
+
+upomo port_uji() -> utuh:
+    iki teks = sakubeng("JOWO_UJI_PORT")
+    yen teks == "":
+        mbalekake 18765
+    iki port = 0
+    kanggo i ing 0 nganti dawa(teks) - 1:
+        iki aksara_iki = aksara(teks, i)
+        yen aksara_iki < 48 utawa aksara_iki > 57:
+            mbalekake 0
+        port = port * 10 + (aksara_iki - 48)
+        yen port > 65535:
+            mbalekake 0
+    yen port < 1:
+        mbalekake 0
+    mbalekake port
+
+# --- Mode server: tiga rute ---
+
+upomo omah(klien: sambungan, p: panjaluk):
+    web.rute_kaca(klien, 200, web.html_kaca("Halo Tahap 3C", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo Tahap 3C"), web.html_paragraf("Server web Jowo jalan. Coba /karyawan/7.")])]))
+
+upomo karyawan(klien: sambungan, p: panjaluk):
+    iki id = web.rute_isi_dalan(p, "id")
+    web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(id) + "\",\"jeneng\":\"Karyawan " + web.rute_json_lolos(id) + "\"}")
+
+upomo echo(klien: sambungan, p: panjaluk):
+    iki jeneng = web.rute_isian(p, "jeneng")
+    web.rute_json(klien, 200, "{\"jeneng\":\"" + web.rute_json_lolos(jeneng) + "\"}")
+
+upomo mlaku_server(port: utuh):
+    iki a = web.rute_jupuk("/", omah)
+    iki b = web.rute_jupuk("/karyawan/:id", karyawan)
+    iki c = web.rute_kirim("/echo", echo)
+    yen ora a utawa ora b utawa ora c:
+        nulis_galat("Galat: rute tahap3c ora bisa kadhaptar.")
+        metu(1)
+    nulis "Server tahap3c mlaku ing http://127.0.0.1:" + dadi_tulisan(port) + "/ (Ctrl+C kanggo mandheg)"
+    web.rute_mlaku("127.0.0.1", port)
+
+# --- Mode uji: cari program sendiri, jalankan latar, periksa ---
+
+upomo jeneng_berkas(dalan: tulisan) -> tulisan:
+    iki pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 47 utawa aksara(dalan, i) == 92:
+            pungkasan = i
+    mbalekake potong_tulisan(dalan, pungkasan + 1, dawa(dalan))
+
+upomo program_dhewe() -> tulisan:
+    iki saka_sakubeng = sakubeng("JOWO_UJI_PROGRAM")
+    yen saka_sakubeng != "" lan sistem.bisa_dilakokake(saka_sakubeng):
+        mbalekake saka_sakubeng
+    # Linux: jalur program ini sendiri. Ditolak bila ternyata ini
+    # kompiler jowo (program dijalankan lewat "jowo utama.jowo"),
+    # karena yang harus jalan latar adalah contoh ini, bukan jowo.
+    iki dhewe = sistem.dalan_kanonik("/proc/self/exe")
+    yen dhewe != "" lan sistem.bisa_dilakokake(dhewe):
+        iki jeneng = jeneng_berkas(salinan(dhewe))
+        yen jeneng != "jowo" lan jeneng != "jowo.exe":
+            mbalekake dhewe
+    iki jeneng_kanthi = ["tahap3c_web.exe", "tahap3c_web", "utama.exe", "utama"]
+    yen ora sistem.ing_windows():
+        jeneng_kanthi = ["tahap3c_web", "utama", "tahap3c_web.exe", "utama.exe"]
+    iki wadhah_kanthi = [sistem.wadhah_binari(), sistem.wadhah_saiki()]
+    kanggo w ing wadhah_kanthi:
+        yen w != "":
+            kanggo jeneng ing jeneng_kanthi:
+                iki calon = w + "/" + jeneng
+                yen sistem.bisa_dilakokake(calon):
+                    mbalekake calon
+    mbalekake ""
+
+# Satu permintaan HTTP mentah; jawaban dibaca sampai server menutup
+# sambungan (kita mengirim Connection: close). "" bila gagal sambung.
+upomo njaluk_mentah(port: utuh, panjaluk: tulisan) -> tulisan:
+    iki klien = web.socket_sambung("127.0.0.1", port)
+    yen ora web.socket_bener(klien):
+        mbalekake ""
+    web.socket_kirim(klien, panjaluk)
+    iki wangsulan = ""
+    iki ping = 0
+    nalika ping < 64:
+        iki potongan = web.socket_waca(klien)
+        yen potongan == "":
+            ping = 64
+        liyane:
+            wangsulan = wangsulan + potongan
+            ping = ping + 1
+    web.socket_tutup(klien)
+    mbalekake wangsulan
+
+# Pungkasan baris HTTP iku CRLF. Tulisan Jowo ora duwe lolos \r,
+# mula aksara CR (kode 13) digawe saka data.aksara_saka_kode.
+upomo crlf() -> tulisan:
+    cocogake data.aksara_saka_kode(13):
+        Ana(cr):
+            mbalekake cr + "\n"
+        OraAna:
+            mbalekake "\n"
+
+upomo priksa(port: utuh, panjaluk: tulisan, kudu_ana: tulisan, sebab: tulisan) -> tulisan:
+    iki wangsulan = njaluk_mentah(port, panjaluk)
+    yen wangsulan == "":
+        mbalekake sebab + ": ora ana wangsulan saka server"
+    yen ora ngandhut(wangsulan, " 200 "):
+        mbalekake sebab + ": kode dudu 200, wangsulan wiwitan: " + potong_tulisan(wangsulan, 0, 60)
+    yen ora ngandhut(wangsulan, kudu_ana):
+        mbalekake sebab + ": wangsulan ora ngandhut " + kudu_ana
+    mbalekake ""
+
+upomo mode_uji(port: utuh):
+    iki program = program_dhewe()
+    yen program == "":
+        nulis "HASIL: GAGAL ora ketemu program dhewe; kompile dadi tahap3c_web(.exe) utawa setel JOWO_UJI_PROGRAM"
+        metu(1)
+    iki id = sistem.lakokake_latar(program, ["server"], "", "", 30, 65536)
+    yen id <= 0:
+        nulis "HASIL: GAGAL ora bisa nglakokake server latar: " + program
+        metu(1)
+    # Tunggu server siap: coba sambung berulang, tetapi berhenti
+    # segera bila proses latarnya sudah mati duluan.
+    iki siyap = salah
+    iki nyoba = 0
+    turu(0.2)
+    nalika nyoba < 100 lan ora siyap:
+        yen sistem.priksa_latar(id) != -3:
+            nyoba = 100
+        liyane:
+            iki klien = web.socket_sambung("127.0.0.1", port)
+            yen web.socket_bener(klien):
+                web.socket_tutup(klien)
+                siyap = bener
+            liyane:
+                nyoba = nyoba + 1
+                turu(0.1)
+    iki gagal = ""
+    yen ora siyap:
+        gagal = "server latar ora siyap ing port " + dadi_tulisan(port) + " (galat: " + sistem.galat_latar(id) + ")"
+    liyane:
+        iki pungkasan = crlf()
+        gagal = priksa(port, "GET / HTTP/1.1" + pungkasan + "Host: 127.0.0.1" + pungkasan + "Connection: close" + pungkasan + pungkasan, "Halo Tahap 3C", "GET /")
+        yen gagal == "":
+            gagal = priksa(port, "GET /karyawan/7 HTTP/1.1" + pungkasan + "Host: 127.0.0.1" + pungkasan + "Connection: close" + pungkasan + pungkasan, "\"id\":\"7\"", "GET /karyawan/7")
+        yen gagal == "":
+            gagal = priksa(port, "POST /echo HTTP/1.1" + pungkasan + "Host: 127.0.0.1" + pungkasan + "Content-Type: application/x-www-form-urlencoded" + pungkasan + "Content-Length: 11" + pungkasan + "Connection: close" + pungkasan + pungkasan + "jeneng=Sari", "\"jeneng\":\"Sari\"", "POST /echo")
+    # Selalu pateni dan busak server latar, lulus maupun gagal.
+    iki _dipateni = sistem.pateni_latar(id)
+    iki ngenteni = 0
+    nalika sistem.priksa_latar(id) == -3 lan ngenteni < 100:
+        turu(0.05)
+        ngenteni = ngenteni + 1
+    iki _dibusak = sistem.busak_latar(id)
+    yen gagal == "":
+        nulis "GET / 200, GET /karyawan/7 200, POST /echo 200 ing port " + dadi_tulisan(port)
+        nulis "HASIL: LULUS"
+    liyane:
+        nulis "HASIL: GAGAL " + gagal
+        metu(1)
+
+iki port = port_uji()
+yen port == 0:
+    nulis "HASIL: GAGAL JOWO_UJI_PORT ora bener (kudu 1..65535)"
+    metu(1)
+yen cacah_argumen() > 0 lan argumen(0) == "server":
+    mlaku_server(port)
+liyane:
+    mode_uji(port)

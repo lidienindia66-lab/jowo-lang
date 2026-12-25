@@ -1,0 +1,188 @@
+# Layanan aman v0.9: HTTPS (OpenSSL), SQLite berparameter kanthi
+# asil/'?', sandi Argon2id, sesi kuki, unggahan multipart, lan
+# WebSocket echo — kabeh ing basa Jowo, tanpa pustaka njaba saliyane
+# pustaka sistem. Linux native wae, ora statis:
+#   sudo apt install libssl3 libsqlite3-0 libargon2-1
+#
+# Sertifikat kanggo nyoba dhewe (self-signed, mung kanggo lokal):
+#   openssl req -x509 -newkey rsa:2048 -nodes -keyout kunci.pem \
+#       -out sertifikat.pem -days 365 -subj /CN=localhost \
+#       -addext subjectAltName=DNS:localhost,IP:127.0.0.1
+#   ./jowo contoh/layanan_aman/utama.jowo -o layanan_aman
+#   ./layanan_aman          # banjur bukak https://localhost:8443/
+#
+# Sakubeng: ALAMAT_JOWO (127.0.0.1, mung mesin iki dhewe; 0.0.0.0
+# kanggo kabeh antarmuka), PORT (8443), SERTIFIKAT_JOWO
+# (sertifikat.pem), KUNCI_JOWO (kunci.pem), PANYIMPEN_JOWO
+# (layanan.db), UNGGAHAN_JOWO (unggahan). Dalan, jeneng sakubeng,
+# jeneng isian,
+# lan SQL iku prajanjen njaba, dadi tetep wujude.
+#
+# Dalan: GET / ; POST /daftar (jeneng, sandi) ; POST /mlebu ;
+# GET /sapa ; GET /tandha-csrf (tandha CSRF sesine dhewe) ;
+# POST /metu lan POST /unggah (multipart: catetan + berkas) kalorone
+# kudu mlebu lan nggawa tandha CSRF (isian tandha_csrf utawa sirah
+# X-Tandha-CSRF) ; GET /unggahan (dhaptar duweke sing mlebu) ;
+# GET /ws (WebSocket echo "bali:<pesen>", Origin dipriksa runtime).
+# Wates saben alamat IP urip kanthi baku saka runtime. Iki conto,
+# dudu production: sesi mung ing memori (atur_berkas_sesi ana yen
+# arep awet), tanpa lockout login — deleng AUDIT-KEAMANAN.md.
+nganggo layanan
+
+upomo saka_sakubeng(jeneng: tulisan, baku: tulisan) -> tulisan:
+    iki nilai = sakubeng(jeneng)
+    yen nilai == "" lan jeneng == "PANYIMPEN_JOWO":
+        nilai = sakubeng("PANYIMPEN_WOJO")
+    yen nilai == "" lan jeneng == "UNGGAHAN_JOWO":
+        nilai = sakubeng("UNGGAHAN_WOJO")
+    yen nilai == "" lan jeneng == "ALAMAT_JOWO":
+        nilai = sakubeng("ALAMAT_WOJO")
+    yen nilai == "" lan jeneng == "SERTIFIKAT_JOWO":
+        nilai = sakubeng("SERTIFIKAT_WOJO")
+    yen nilai == "" lan jeneng == "KUNCI_JOWO":
+        nilai = sakubeng("KUNCI_WOJO")
+    yen nilai == "":
+        mbalekake baku
+    mbalekake nilai
+
+upomo jalur_panyimpen() -> tulisan:
+    mbalekake saka_sakubeng("PANYIMPEN_JOWO", "layanan.db")
+
+# Tabel digawe sepisan sadurunge ngladeni; galat ing kene kudu
+# mungkasi program, dudu didhelikake.
+upomo siyapake() -> asil<utuh, tulisan>:
+    iki db = layanan.bukak_panyimpen(jalur_panyimpen())?
+    iki a = layanan.lakokake(db, "CREATE TABLE IF NOT EXISTS panganggo (jeneng TEXT PRIMARY KEY, cithakan TEXT NOT NULL)", [])?
+    iki b = layanan.lakokake(db, "CREATE TABLE IF NOT EXISTS unggahan (id INTEGER PRIMARY KEY, panganggo TEXT NOT NULL, catetan TEXT NOT NULL, berkas TEXT NOT NULL)", [])?
+    mbalekake Kasil(a + b)
+
+# Sandi ora tau disimpen mentah: mung cithakan Argon2id. Jeneng sing
+# wis ana dadi Kliru saka PRIMARY KEY, dudu ditimpa.
+upomo ndhaftar(jeneng: &tulisan, sandi: &tulisan) -> asil<utuh, tulisan>:
+    iki cithakan = layanan.sandi_digawe(sandi)?
+    iki db = layanan.bukak_panyimpen(jalur_panyimpen())?
+    iki n = layanan.lakokake(db, "INSERT INTO panganggo (jeneng, cithakan) VALUES (?, ?)", [jeneng, cithakan])?
+    mbalekake Kasil(n)
+
+# Nilai mung mlebu liwat '?' sing kaiket, dadi jeneng kayata
+# "x' OR 1=1 --" mung dadi tulisan biasa, dudu prentah SQL.
+upomo sandi_bener(jeneng: &tulisan, sandi: &tulisan) -> asil<bolean, tulisan>:
+    iki db = layanan.bukak_panyimpen(jalur_panyimpen())?
+    iki baris = layanan.takon_panyimpen(db, "SELECT cithakan FROM panganggo WHERE jeneng = ?", [jeneng])?
+    yen dawa(baris) == 0:
+        mbalekake Kasil(salah)
+    mbalekake Kasil(layanan.sandi_cocog(sandi, baris[0][0]))
+
+upomo cathet_unggahan(sapa: &tulisan, catetan: &tulisan, berkas: &tulisan) -> asil<utuh, tulisan>:
+    iki db = layanan.bukak_panyimpen(jalur_panyimpen())?
+    iki n = layanan.lakokake(db, "INSERT INTO unggahan (panganggo, catetan, berkas) VALUES (?, ?, ?)", [sapa, catetan, berkas])?
+    mbalekake Kasil(n)
+
+upomo dhaptar_unggahan(sapa: &tulisan) -> asil<tulisan, tulisan>:
+    iki db = layanan.bukak_panyimpen(jalur_panyimpen())?
+    iki baris = layanan.takon_panyimpen(db, "SELECT catetan, berkas FROM unggahan WHERE panganggo = ? ORDER BY id", [sapa])?
+    iki weton = ""
+    iki i = 0
+    nalika i < dawa(baris):
+        weton = weton + baris[i][0] + "\t" + baris[i][1] + "\n"
+        i = i + 1
+    mbalekake Kasil(weton)
+
+upomo nangani(klien: sambungan, p: panjaluk):
+    yen dalan_cocog(p, "GET", "/"):
+        kirim_http(klien, 200, "<h1>Layanan aman Jowo</h1><p>HTTPS, SQLite, sesi, unggahan, WebSocket.</p>")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/daftar"):
+        iki jeneng = isian_http(p, "jeneng")
+        yen jeneng == "" utawa isian_http(p, "sandi") == "":
+            kirim_tulisan(klien, 400, "jeneng lan sandi kudu diisi\n")
+            mbalekake
+        cocogake ndhaftar(jeneng, isian_http(p, "sandi")):
+            Kasil(n): kirim_tulisan(klien, 201, "kadhaptar\n")
+            Kliru(e): kirim_tulisan(klien, 409, "ora bisa ndhaftar (jeneng bisa wis ana)\n")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/mlebu"):
+        iki jeneng = isian_http(p, "jeneng")
+        cocogake sandi_bener(jeneng, isian_http(p, "sandi")):
+            Kasil(bener_ta):
+                yen bener_ta:
+                    # bener pungkasan: kuki Secure, amarga iki HTTPS.
+                    layanan.kirim_karo_sesi(klien, 200, "mlebu\n", layanan.gawe_sesi(jeneng), bener)
+                liyane:
+                    kirim_tulisan(klien, 401, "jeneng utawa sandi kliru\n")
+            Kliru(e): kirim_tulisan(klien, 500, "galat panyimpen\n")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/sapa"):
+        cocogake layanan.sesi_sapa(p):
+            Ana(sapa): kirim_http(klien, 200, "Sugeng, " + layanan.lolos_html(sapa))
+            OraAna: kirim_tulisan(klien, 401, "durung mlebu\n")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/tandha-csrf"):
+        # Tandha kaiket sesi iki dhewe; durung mlebu = kosong.
+        iki tandha = layanan.tandha_csrf(p)
+        yen tandha == "":
+            kirim_tulisan(klien, 401, "durung mlebu\n")
+        liyane:
+            kirim_tulisan(klien, 200, tandha + "\n")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/metu"):
+        yen ora layanan.csrf_bener(p):
+            kirim_tulisan(klien, 403, "tandha csrf ora sah\n")
+            mbalekake
+        iki wis = layanan.metu_sesi(p)
+        layanan.kirim_karo_sesi(klien, 200, "metu\n", "", bener)
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/unggah"):
+        cocogake layanan.sesi_sapa(p):
+            OraAna: kirim_tulisan(klien, 401, "durung mlebu\n")
+            Ana(sapa):
+                yen ora layanan.csrf_bener(p):
+                    kirim_tulisan(klien, 403, "tandha csrf ora sah\n")
+                liyane:
+                    yen layanan.cacah_bageyan(p) < 2:
+                        kirim_tulisan(klien, 400, "butuh bageyan catetan lan berkas\n")
+                    liyane:
+                        # Jeneng berkas diamanke runtime (../../ ora lolos)
+                        # lan ora tau nimpa berkas lawas.
+                        cocogake layanan.simpen_bageyan(p, 1, saka_sakubeng("UNGGAHAN_JOWO", "unggahan")):
+                            Kliru(e): kirim_tulisan(klien, 400, "ora bisa nyimpen berkas\n")
+                            Kasil(jalur):
+                                cocogake cathet_unggahan(sapa, layanan.isi_bageyan(p, 0), jalur):
+                                    Kasil(n): kirim_tulisan(klien, 201, "kasimpen " + jalur + "\n")
+                                    Kliru(e): kirim_tulisan(klien, 500, "galat panyimpen\n")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/unggahan"):
+        cocogake layanan.sesi_sapa(p):
+            OraAna: kirim_tulisan(klien, 401, "durung mlebu\n")
+            Ana(sapa):
+                cocogake dhaptar_unggahan(sapa):
+                    Kasil(weton): kirim_tulisan(klien, 200, weton)
+                    Kliru(e): kirim_tulisan(klien, 500, "galat panyimpen\n")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/ws"):
+        yen ora layanan.tampani_websocket(klien, p):
+            kirim_tulisan(klien, 400, "dudu websocket\n")
+            mbalekake
+        iki urip = bener
+        nalika urip:
+            cocogake layanan.waca_pesen(klien):
+                Ana(pesen): urip = layanan.kirim_pesen(klien, "bali:" + pesen)
+                OraAna: urip = salah
+        mbalekake
+
+    kirim_tulisan(klien, 404, "ora ketemu\n")
+
+cocogake siyapake():
+    Kliru(e): nulis "Galat panyimpen, ora ngladeni:", e
+    Kasil(n):
+        iki port = sakubeng_utuh("PORT", 8443)
+        nulis "Layanan aman Jowo mlaku ing https://localhost:" + port + "/"
+        layanan.layani_https_alamat(saka_sakubeng("ALAMAT_JOWO", "127.0.0.1"), port, saka_sakubeng("SERTIFIKAT_JOWO", "sertifikat.pem"), saka_sakubeng("KUNCI_JOWO", "kunci.pem"), nangani)

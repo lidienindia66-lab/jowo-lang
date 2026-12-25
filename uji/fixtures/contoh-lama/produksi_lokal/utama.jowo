@@ -1,0 +1,150 @@
+# Produksi lokal v0.23.0 — contoh operasional satu proses yang jalan
+# di HP (Ubuntu/Debian ARM64 proot) TANPA PostgreSQL, tanpa OpenSSL,
+# tanpa SQLite: cukup modul web + sistem dan berkas data lokal.
+#
+#   ./jowo contoh/produksi_lokal/utama.jowo -o produksi_lokal
+#   ./produksi_lokal
+# lalu buka http://127.0.0.1:8767/  (Ctrl-C / SIGTERM = mandheg rapi)
+#
+# Yang dicontohkan: terus-sambung (keep-alive) bawaan, log JSON satu
+# baris per permintaan (tanpa query/kuki/Authorization), tandha
+# panjaluk (request id buatan server), /sehat (health/readiness),
+# /metrik, unggahan besar mengalir ke berkas sementara, batas
+# sambungan/waktu, dan pangaturan sakubeng yang dipriksa (nilai rusak
+# gagal jelas di awal, bukan diam-diam memakai bawaan).
+#
+# Pangaturan sakubeng (semua opsional):
+#   PORT               1024..65535, bawaan 8767
+#   DATA_JOWO          folder data, bawaan data-produksi
+#   SAMBUNGAN_MAKS     1..512, bawaan 64
+#   UNGGAHAN_MAKS_BITA 1048576..2147483648, bawaan 16777216 (16 MiB)
+#   LOG_JSON           bener/salah, bawaan bener
+#
+# Dalan: GET / ; POST /api/catatan (isian formulir "isi", maks 500
+# aksara, satu baris) ; GET /api/catatan (isi berkas catatan) ;
+# POST /api/unggah (isi mentah; nama berkas buatan server dari tandha
+# panjaluk, bukan dari klien) ; GET /sehat ; GET /metrik.
+#
+# BATAS JUJUR: ini contoh LOKAL. Bind selalu 127.0.0.1, tidak ada
+# login/sesi/CSRF penuh (hanya penolakan Origin asing bila header itu
+# ada), /metrik terbuka bagi siapa pun yang bisa mencapai port ini,
+# data berkas teks satu proses, dan unggahan tidak diperiksa jenisnya
+# serta tanpa kuota disk total. Jangan buka ke internet publik apa
+# adanya; untuk backend kecil di belakang reverse proxy tepercaya
+# tambahkan sesi/CSRF modul layanan dan baca PRODUKSI.md serta
+# deploy/ di samping berkas ini.
+nganggo web
+nganggo sistem
+
+# Pangaturan rusak harus menghentikan program di awal dengan sebab
+# yang jelas. Pesan galat sakubeng_*_aman tidak memuat nilai sakubeng
+# itu sendiri, jadi aman masuk log.
+upomo utuh_saka(jeneng: &tulisan, baku: utuh, paling_sithik: utuh, paling_akeh: utuh) -> utuh:
+    cocogake sistem.sakubeng_utuh_aman(jeneng, baku, paling_sithik, paling_akeh):
+        Kasil(n): mbalekake n
+        Kliru(e):
+            nulis_galat("Pangaturan kliru: " + e)
+            metu(2)
+            mbalekake baku
+
+upomo tulisan_saka(jeneng: &tulisan, baku: &tulisan) -> tulisan:
+    cocogake sistem.sakubeng_tulisan_aman(jeneng, baku):
+        Kasil(n): mbalekake n
+        Kliru(e):
+            nulis_galat("Pangaturan kliru: " + e)
+            metu(2)
+            mbalekake *baku
+
+upomo bolean_saka(jeneng: &tulisan, baku: bolean) -> bolean:
+    cocogake sistem.sakubeng_bolean_aman(jeneng, baku):
+        Kasil(n): mbalekake n
+        Kliru(e):
+            nulis_galat("Pangaturan kliru: " + e)
+            metu(2)
+            mbalekake baku
+
+upomo port() -> utuh:
+    mbalekake utuh_saka("PORT", 8767, 1024, 65535)
+
+upomo wadhah_data() -> tulisan:
+    # DATA_WOJO mung alias kompatibilitas Wojo v0.1.x.
+    yen sakubeng("DATA_JOWO") == "":
+        mbalekake tulisan_saka("DATA_WOJO", "data-produksi")
+    mbalekake tulisan_saka("DATA_JOWO", "data-produksi")
+
+# Bukan CSRF penuh: permintaan tanpa Origin (curl, skrip lokal) tetap
+# diterima. Yang ditolak hanya browser dari asal lain yang mengaku
+# lewat header Origin. Login + token CSRF tetap urusan aplikasi
+# sungguhan (modul layanan).
+upomo asal_aman(p: &panjaluk) -> bolean:
+    iki asal = web.http_sirah(p, "origin")
+    yen asal == "":
+        mbalekake bener
+    yen asal == "http://127.0.0.1:" + dadi_tulisan(port()):
+        mbalekake bener
+    mbalekake asal == "http://localhost:" + dadi_tulisan(port())
+
+upomo omah(klien: sambungan, p: panjaluk):
+    iki formulir = web.html_formulir("catatan", "/api/catatan", "post", [web.html_isian("isi", "Catatan baru", "text", "", "Satu baris, maks 500 aksara", bener), web.html_tombol("Simpan catatan", "utama")])
+    iki isi = [web.html_judhul(1, "Produksi lokal Jowo"), web.html_paragraf("Contoh operasional satu proses di 127.0.0.1: log JSON, health, metrik, unggahan besar, dan berhenti rapi. Tanpa login — jangan buka ke internet publik apa adanya."), formulir, web.html_dhaptar_ora_urut([web.html_tautan("/sehat", "Kesehatan (/sehat)"), web.html_tautan("/metrik", "Metrik (/metrik)"), web.html_tautan("/api/catatan", "Catatan tersimpan (/api/catatan)")]), web.html_paragraf("Unggahan mentah: POST isi berkas ke /api/unggah. Nama berkas dibuat server, bukan dari klien.")]
+    web.rute_kaca(klien, 200, web.html_kaca("Produksi lokal Jowo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_kertu("", isi)])]))
+
+upomo simpen_catatan(klien: sambungan, p: panjaluk):
+    yen ora asal_aman(p):
+        web.rute_galat_json(klien, 403, "Asal permintaan tidak diizinkan.")
+        mbalekake
+    iki isi = web.rute_isian(p, "isi")
+    yen isi == "" utawa dawa(isi) > 500 utawa ngandhut(isi, "\n") utawa ngandhut(isi, "\r"):
+        web.rute_galat_json(klien, 400, "Catatan harus satu baris, tidak kosong, maks 500 aksara.")
+        mbalekake
+    # nambah_berkas dikunci runtime antar-thread dan membuat folder
+    # induk; ini tetap data satu proses, bukan basis data bersama.
+    yen ora nambah_berkas(wadhah_data() + "/catatan.txt", isi + "\n"):
+        web.rute_galat_json(klien, 500, "Catatan tidak bisa disimpan.")
+        mbalekake
+    web.rute_json(klien, 201, "{\"kasimpen\":true,\"tandha_panjaluk\":\"" + web.http_tandha_panjaluk(p) + "\"}")
+
+upomo waca_catatan(klien: sambungan, p: panjaluk):
+    iki dalan = wadhah_data() + "/catatan.txt"
+    yen ora berkas_ana(dalan):
+        web.rute_wangsulan(klien, 200, "text/plain; charset=utf-8", "")
+        mbalekake
+    web.rute_wangsulan(klien, 200, "text/plain; charset=utf-8", waca_berkas(dalan))
+
+upomo unggah(klien: sambungan, p: panjaluk):
+    yen ora asal_aman(p):
+        web.rute_galat_json(klien, 403, "Asal permintaan tidak diizinkan.")
+        mbalekake
+    yen web.http_ukuran_isi(p) == 0:
+        web.rute_galat_json(klien, 400, "Isi unggahan kosong.")
+        mbalekake
+    # Nama tujuan seluruhnya buatan server (tandha panjaluk unik per
+    # proses); unggahan_simpen tidak pernah menimpa berkas yang ada.
+    # Isi > 1 MiB sudah mengalir ke berkas sementara 0600 sebelum
+    # handler ini dipanggil; isi kecil dari memori lewat jalan sama.
+    iki tujuan = wadhah_data() + "/unggahan/" + web.http_tandha_panjaluk(p) + ".bin"
+    cocogake web.http_unggahan_simpen(p, tujuan):
+        Kasil(dalan): web.rute_json(klien, 201, "{\"kasimpen\":true,\"ukuran\":" + dadi_tulisan(web.http_ukuran_isi(p)) + ",\"tandha_panjaluk\":\"" + web.http_tandha_panjaluk(p) + "\"}")
+        Kliru(e): web.rute_galat_json(klien, 500, "Unggahan tidak bisa disimpan.")
+
+iki _sambungan = web.http_atur_sambungan_akeh(utuh_saka("SAMBUNGAN_MAKS", 64, 1, 512))
+# Bawaan runtime sebenarnya sudah 100 permintaan/sambungan dan 5
+# detik meneng; ditulis di sini supaya contohnya terbaca.
+iki _terus = web.http_atur_terus_sambung(100, 5)
+# Header 10 detik (tameng slowloris), isi 120 detik untuk unggahan
+# besar di jaringan lambat; berhenti rapi menunggu maks 10 detik.
+iki _wektu = web.http_atur_wates_wektu(10, 120)
+iki _mandheg = web.http_atur_mandheg_rapi(10)
+iki _unggahan = web.http_atur_unggahan(wadhah_data() + "/sauntara", utuh_saka("UNGGAHAN_MAKS_BITA", 16777216, 1048576, 2147483648))
+iki _cathetan = web.rute_atur_cathetan(bener)
+yen bolean_saka("LOG_JSON", bener):
+    iki _rupa = web.http_atur_rupa_cathetan("json")
+iki a = web.rute_jupuk("/", omah)
+iki b = web.rute_kirim("/api/catatan", simpen_catatan)
+iki c = web.rute_jupuk("/api/catatan", waca_catatan)
+iki d = web.rute_kirim("/api/unggah", unggah)
+iki e = web.rute_dalan_kahanan("/sehat")
+iki f = web.rute_dalan_metrik("/metrik")
+nulis "Produksi lokal Jowo mlaku ing http://127.0.0.1:" + dadi_tulisan(port()) + "/"
+web.rute_mlaku("127.0.0.1", port())
+nulis "Mandheg rapi rampung."

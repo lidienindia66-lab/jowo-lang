@@ -1,0 +1,75 @@
+# trapan — modul utama aplikasi desktop HTML/CSS/JavaScript lintas
+# platform (wiwit Jowo v0.18.0), model kaya Tauri: antarmuka
+# HTML/CSS/JavaScript lokal, logika/backend ditulis Jowo, WebView
+# nganggo mesin sistem — GTK3 + WebKitGTK ing Linux, Win32 +
+# Microsoft Edge WebView2 COM ing Windows. Dudu mesin browser
+# gaweane Jowo dhewe. GUI native `nganggo gui` tetep pilihan entheng
+# kapisah; trapan luwih abot RAM amarga WebView, utamane ing proot.
+# Ing Winlator trapan Windows ora mlaku amarga WebView2 Runtime ora
+# ana ing kana.
+#
+# Siji API sing padha ing Linux lan Windows: jendela saka wadhah
+# aset lokal (kudu ana index.html), prentah JavaScript -> Jowo
+# allowlist `window.jowo.timbali(jeneng, data)` sing mbalekake
+# Promise, kadadeyan Jowo -> JavaScript
+# `window.jowo.rungokake(jeneng, upomo)`, lan isi_* kanggo maca
+# isian JSON prentah. Wangsulan {"galat": "..."} saka pangolah Jowo
+# nolak Promise. Kaca internet adoh ora entuk jembatan; mung aset
+# lokal wadhah aplikasi sing oleh nimbali prentah sing kadhaptar.
+# Ora ana API berkas/proses/jaringan umum liwat trapan; izin sensitif
+# mung liwat prentah sempit duweke aplikasi dhewe, lan validasi data
+# tansah ing Jowo. Aset isih wadhah ing jejere binari/paket, durung
+# ditandur ing binari.
+#
+# Blok `njero _trapan:` ing ngisor iku tandha tangan 13 upomo
+# sing katon tenan lan siji-sijine sumber kebenarane — kompiler maca
+# blok iki, ora ana tabel salinan. Ukuran jendela utuh asli, dudu
+# pecahan lawas webkit. Callback prentah
+# `aksi: upomo(tulisan) -> tulisan` kudu jeneng upomo, dudu
+# cekelan. Awake: tp_* ing pustaka/webkit/asli.jowo (Linux) lan
+# pustaka/webview2/asli.jowo (Windows) kanggo backend asli;
+# __trapan_* ing native/webkit_linux.rs lan
+# native/webview2_windows.rs kanggo backend Rust. Ora ana komponen
+# .jowo ing paket iki, mula impor tanpa panggilan ora nyisipake
+# runtime trapan lan ora nyalin WebView2Loader.dll.
+#
+# Batas sing cetha: Windows siji jendela trapan saben proses lan
+# sepisan mlaku() (wates runtime WebView2 saiki); Linux oleh akeh
+# id jendela kaya webkit. Wiwit v0.19.0 gui + trapan oleh ing
+# Windows mung berurutan: siji putaran pesen ing siji wektu, siji
+# thread UI (coba HTML dhisik, gagal banjur native ing proses sing
+# padha; mlaku() bersarang ditolak cetha). trapan + webview2 tetep
+# ditolak ing Windows (siji runtime WebView2); fitur khusus
+# platform tetep ing webkit (Linux) lan webview2 (Windows).
+nganggo _trapan
+# Renderer raster murni Jowo (v0.35, diperluas v0.36 untuk IDE,
+# renderer.jowo): API jendela_raster/
+# ndhaptarake_prentah_raster/kirim_kadadeyan_raster/
+# galat_raster/mlaku_raster/jupuk_nilai_raster/
+# atur_nilai_raster/atur_pilihan_raster/fokus_raster/
+# ndhaptarake_timer_raster/ndhaptarake_kait_tutup_raster/
+# tutup_raster diekspor
+# ulang dari sini. Impor ini tidak menyisipkan runtime raster
+# ke program yang hanya memakai trapan WebView; fungsi yang
+# tidak dipanggil dibuang kompiler. Nama-nama itu belum
+# ditambahkan ke blok njero _trapan di bawah karena Hansip
+# menolak tabrakan upomo njero dengan upomo .jowo yang
+# diteruskan; blok njero dan registry builtin harus diselaraskan
+# bersama oleh pekerja kompiler agar tidak rusak fail-closed.
+# Kontrak lengkapnya di dokumentasi/29-raster-jowo.md.
+nganggo "renderer.jowo" dadi _
+
+njero _trapan:
+    upomo jendela(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean
+    upomo ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean
+    upomo kirim_kadadeyan(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean
+    upomo isi_tulisan(data: &tulisan, jeneng: &tulisan) -> tulisan
+    upomo isi_utuh(data: &tulisan, jeneng: &tulisan) -> utuh
+    upomo isi_pecahan(data: &tulisan, jeneng: &tulisan) -> pecahan
+    upomo isi_bolean(data: &tulisan, jeneng: &tulisan) -> bolean
+    upomo isi_json(data: &tulisan, jeneng: &tulisan) -> tulisan
+    upomo galat_pungkasan() -> tulisan
+    upomo kasedhiya() -> bolean
+    upomo dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean
+    upomo mlaku() -> bolean
+    upomo tutup() -> bolean

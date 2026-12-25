@@ -1,0 +1,289 @@
+# Berkas ini satu sumber kebenaran upomo extension _css
+# (Tahap 3C v0.8.0), di blok `njero _css:` di bawah. Logika
+# backend asli ada di pustaka/web/asli.jowo; backend Rust memakai
+# native/dhasar.rs.
+# css — gaya kaca web: tema, tata letak responsif, komponen (v0.21.0; wiwit v0.22.0 berkas njero
+# framework pustaka/web/utama.jowo — pangguna cukup nganggo web, jeneng
+# lawas tetep liwat shim pustaka/lawas/css.jowo).
+#
+# Isine CSS ing berkas iki Jowo WUTUH: tema, pamriksa werna, aturan,
+# lan saben baris gaya ana ing ngisor, ora ana CDN lan ora ana berkas
+# njaba — gaya(...) mbalekake tulisan CSS sing dipasang html.kaca ing
+# <style>, dadi kaca mlaku tanpa internet lan tanpa berkas ajeg.
+# Wiwit v0.1.2 mung siji sing native: extension tipis _css (native/dhasar.rs)
+# nyekel AWAK gaya sing wis dirakit, siji panggonan saben proses, amarga
+# modul .jowo sing diimpor ora duwe kahanan global sing bisa diowahi
+# (persis alesan _situs). Awak iku padha kanggo saben tema lan werna,
+# dadi dirakit sepisan saben proses, dudu saben panjaluk; sing dirakit
+# saben panggilan mung sirah tetepan :root amarga tema lan werna pancen
+# ngowahi kuwi. Ora ana kunci lan ora ana isian pangguna ing cache:
+# tema utawa werna sing beda-beda, pira wae akehe, ora nggedhekake
+# panggonan-e, lan ora ana dhata pangguna sing disimpen. Wiwit Jowo
+# v0.2.0 kelas lan tetepan baku jenenge jowo-* / --jowo-*; wojo-*,
+# jawa-*, lan jawac-* mung alias kompatibilitas kanggo HTML/CSS lawas
+# (uji/cache_css_e2e.py mawa baseline v0.2.0; baseline v0.1.1 tetep
+# disimpen minangka sejarah, dudu weton sing dikarepake maneh).
+#
+#   nganggo css
+#   iki gaya = css.gaya("otomatis") + css.aturan(".cathetan", [("color", "#555555")])
+#
+# Kelas ing kene cocog karo komponen modul html: jowo-utama,
+# jowo-navigasi, jowo-jeneng, jowo-kertu, jowo-tabel-wadhah,
+# jowo-tabel, jowo-kosong, jowo-formulir, jowo-isian, jowo-centhang,
+# jowo-tombol (-utama/-mbebayani), jowo-pesen (-sukses/-galat/-eling),
+# jowo-tandha (-sukses/-galat/-eling), jowo-dhaptar, jowo-sikil.
+# Kelas tata letak kanggo html.wadhah: jowo-kothak (kothak kertu sing
+# nyetel dhewe), jowo-baris (jejer mendatar, mbungkus ing HP),
+# jowo-tengah (isine ing tengah), jowo-adoh (sela ndhuwur).
+# Kode anyar nganggo kelas jowo-* lan tetepan --jowo-*; alias lawas
+# ing ngisor mung supaya kaca sing wis ana ora kelangan gaya.
+#
+# Tema: "padhang" (terang), "peteng" (gelap), "otomatis" (padhang,
+# banjur peteng yen piranti pangguna peteng liwat prefers-color-scheme).
+# Jeneng tema sing ora dikenal dadi padhang. Werna utama mung heksa
+# #rgb utawa #rrggbb; sing rusak diganti gawane tema, dudu dipasang
+# mentah.
+#
+# aturan(...) kanggo aturan dhewe mawa pamriksa sing wajar: sasaran
+# mung aksara sasaran biyasa (tanpa { } ; < \ @), jeneng sipat mung
+# aksara cilik/angka/- (utawa --tetepan), isi tanpa ; { } < \ lan tanpa
+# url(/expression(/javascript:/@import. Pasangan sing rusak dibuwang,
+# sasaran sing rusak mbalekake "". Iki pamriksa wujud, dudu pamriksa
+# CSS wutuh: aturan sing wujude sah nanging isine kliru mung ora
+# dienggo browser. Aja masang dhata pangguna dadi CSS.
+#
+# API:
+#   gaya(tema) gaya_warna(tema, warna_utama) warna_bener(s)
+#   aturan(sasaran, sipat) aturan_layar(jembar_maks, aturan_kabeh)
+#   gabung(bageyan)
+#   tetepan KELAS_KOTHAK KELAS_BARIS KELAS_TENGAH KELAS_ADOH
+# Deklarasi diwiwiti _ iku njero modul, dudu API.
+nganggo _css
+
+njero _css:
+    upomo awak_gaya() -> tulisan
+    upomo simpen_awak_gaya(awak: &tulisan) -> tulisan
+
+iki KELAS_KOTHAK = "jowo-kothak"
+iki KELAS_BARIS = "jowo-baris"
+iki KELAS_TENGAH = "jowo-tengah"
+iki KELAS_ADOH = "jowo-adoh"
+
+upomo _cilik_ascii(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan(*s, wiwit, i) + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+            wiwit = i + 1
+        i = i + 1
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
+
+upomo _ngandhut_cilik(s: &tulisan, sing_digoleki: &tulisan) -> bolean:
+    mbalekake ngandhut(_cilik_ascii(s), *sing_digoleki)
+
+# Werna heksa #rgb utawa #rrggbb wae.
+upomo warna_bener(s: &tulisan) -> bolean:
+    yen dawa(*s) != 4 lan dawa(*s) != 7:
+        mbalekake salah
+    yen aksara(*s, 0) != 35:
+        mbalekake salah
+    iki i = 1
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        iki sah = b >= 48 lan b <= 57
+        yen b >= 97 lan b <= 102:
+            sah = bener
+        yen b >= 65 lan b <= 70:
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo _tetepan_padhang(warna: &tulisan) -> tulisan:
+    mbalekake "--jowo-latar:#f5f6f8;--wojo-latar:var(--jowo-latar);--jawa-latar:var(--jowo-latar);--jawac-latar:var(--jowo-latar);--jowo-kertu:#ffffff;--wojo-kertu:var(--jowo-kertu);--jawa-kertu:var(--jowo-kertu);--jawac-kertu:var(--jowo-kertu);--jowo-tulisan:#1b1f24;--wojo-tulisan:var(--jowo-tulisan);--jawa-tulisan:var(--jowo-tulisan);--jawac-tulisan:var(--jowo-tulisan);--jowo-alus:#5b6470;--wojo-alus:var(--jowo-alus);--jawa-alus:var(--jowo-alus);--jawac-alus:var(--jowo-alus);--jowo-wates:#d8dde3;--wojo-wates:var(--jowo-wates);--jawa-wates:var(--jowo-wates);--jawac-wates:var(--jowo-wates);--jowo-utama:" + *warna + ";--wojo-utama:var(--jowo-utama);--jawa-utama:var(--jowo-utama);--jawac-utama:var(--jowo-utama);--jowo-utama-tulisan:#ffffff;--wojo-utama-tulisan:var(--jowo-utama-tulisan);--jawa-utama-tulisan:var(--jowo-utama-tulisan);--jawac-utama-tulisan:var(--jowo-utama-tulisan);--jowo-sukses:#137333;--wojo-sukses:var(--jowo-sukses);--jawa-sukses:var(--jowo-sukses);--jawac-sukses:var(--jowo-sukses);--jowo-sukses-latar:#e6f4ea;--wojo-sukses-latar:var(--jowo-sukses-latar);--jawa-sukses-latar:var(--jowo-sukses-latar);--jawac-sukses-latar:var(--jowo-sukses-latar);--jowo-galat:#b3261e;--wojo-galat:var(--jowo-galat);--jawa-galat:var(--jowo-galat);--jawac-galat:var(--jowo-galat);--jowo-galat-latar:#fdecea;--wojo-galat-latar:var(--jowo-galat-latar);--jawa-galat-latar:var(--jowo-galat-latar);--jawac-galat-latar:var(--jowo-galat-latar);--jowo-eling:#7a5200;--wojo-eling:var(--jowo-eling);--jawa-eling:var(--jowo-eling);--jawac-eling:var(--jowo-eling);--jowo-eling-latar:#fef3d8;--wojo-eling-latar:var(--jowo-eling-latar);--jawa-eling-latar:var(--jowo-eling-latar);--jawac-eling-latar:var(--jowo-eling-latar);--jowo-sirah-tabel:#eef1f5;--wojo-sirah-tabel:var(--jowo-sirah-tabel);--jawa-sirah-tabel:var(--jowo-sirah-tabel);--jawac-sirah-tabel:var(--jowo-sirah-tabel);color-scheme:light"
+
+upomo _tetepan_peteng(warna: &tulisan) -> tulisan:
+    mbalekake "--jowo-latar:#14171b;--wojo-latar:var(--jowo-latar);--jawa-latar:var(--jowo-latar);--jawac-latar:var(--jowo-latar);--jowo-kertu:#1e232a;--wojo-kertu:var(--jowo-kertu);--jawa-kertu:var(--jowo-kertu);--jawac-kertu:var(--jowo-kertu);--jowo-tulisan:#e8ebee;--wojo-tulisan:var(--jowo-tulisan);--jawa-tulisan:var(--jowo-tulisan);--jawac-tulisan:var(--jowo-tulisan);--jowo-alus:#a7b0ba;--wojo-alus:var(--jowo-alus);--jawa-alus:var(--jowo-alus);--jawac-alus:var(--jowo-alus);--jowo-wates:#3a424d;--wojo-wates:var(--jowo-wates);--jawa-wates:var(--jowo-wates);--jawac-wates:var(--jowo-wates);--jowo-utama:" + *warna + ";--wojo-utama:var(--jowo-utama);--jawa-utama:var(--jowo-utama);--jawac-utama:var(--jowo-utama);--jowo-utama-tulisan:#ffffff;--wojo-utama-tulisan:var(--jowo-utama-tulisan);--jawa-utama-tulisan:var(--jowo-utama-tulisan);--jawac-utama-tulisan:var(--jowo-utama-tulisan);--jowo-sukses:#7fd79a;--wojo-sukses:var(--jowo-sukses);--jawa-sukses:var(--jowo-sukses);--jawac-sukses:var(--jowo-sukses);--jowo-sukses-latar:#173322;--wojo-sukses-latar:var(--jowo-sukses-latar);--jawa-sukses-latar:var(--jowo-sukses-latar);--jawac-sukses-latar:var(--jowo-sukses-latar);--jowo-galat:#f2a49e;--wojo-galat:var(--jowo-galat);--jawa-galat:var(--jowo-galat);--jawac-galat:var(--jowo-galat);--jowo-galat-latar:#3a1d1a;--wojo-galat-latar:var(--jowo-galat-latar);--jawa-galat-latar:var(--jowo-galat-latar);--jawac-galat-latar:var(--jowo-galat-latar);--jowo-eling:#f0cd7a;--wojo-eling:var(--jowo-eling);--jawa-eling:var(--jowo-eling);--jawac-eling:var(--jowo-eling);--jowo-eling-latar:#38300f;--wojo-eling-latar:var(--jowo-eling-latar);--jawa-eling-latar:var(--jowo-eling-latar);--jawac-eling-latar:var(--jowo-eling-latar);--jowo-sirah-tabel:#262c34;--wojo-sirah-tabel:var(--jowo-sirah-tabel);--jawa-sirah-tabel:var(--jowo-sirah-tabel);--jawac-sirah-tabel:var(--jowo-sirah-tabel);color-scheme:dark"
+
+# Saben sasaran kelas ditulis :is(jowo-..., wojo-..., jawa-...,
+# jawac-...) supaya HTML lawas tetep bergaya tanpa nyalin saben aturan.
+# Jeneng baku sing digawe komponen saiki tetep jowo-*.
+upomo _gaya_dhasar() -> tulisan:
+    iki asil = "*{box-sizing:border-box}\n"
+    asil = asil + "body{margin:0;background:var(--jowo-latar);color:var(--jowo-tulisan);font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;font-size:16px;line-height:1.55}\n"
+    asil = asil + "h1{font-size:1.7rem;line-height:1.2;margin:0 0 .6rem}h2{font-size:1.25rem;margin:0 0 .5rem}h3{font-size:1.05rem;margin:0 0 .4rem}\n"
+    asil = asil + "p{margin:.4rem 0 .8rem}a{color:var(--jowo-utama);text-underline-offset:2px}img{max-width:100%;height:auto}hr{border:0;border-top:1px solid var(--jowo-wates);margin:1rem 0}\n"
+    asil = asil + "[hidden]{display:none!important}:focus-visible{outline:3px solid var(--jowo-utama);outline-offset:2px}\n"
+    asil = asil + ":is(.jowo-utama,.wojo-utama,.jawa-utama,.jawac-utama){max-width:68rem;margin:0 auto;padding:1.25rem 1rem 2.5rem}\n"
+    asil = asil + ":is(.jowo-navigasi,.wojo-navigasi,.jawa-navigasi,.jawac-navigasi){position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.25rem;padding:.7rem 1rem;background:var(--jowo-kertu);border-bottom:1px solid var(--jowo-wates)}\n"
+    asil = asil + ":is(.jowo-jeneng,.wojo-jeneng,.jawa-jeneng,.jawac-jeneng){font-weight:700;font-size:1.1rem;color:var(--jowo-tulisan);text-decoration:none;margin-right:auto}\n"
+    asil = asil + ":is(.jowo-navigasi,.wojo-navigasi,.jawa-navigasi,.jawac-navigasi) nav{display:flex;flex-wrap:wrap;gap:.2rem .9rem}:is(.jowo-navigasi,.wojo-navigasi,.jawa-navigasi,.jawac-navigasi) nav a{text-decoration:none;padding:.35rem .2rem}\n"
+    asil = asil + ":is(.jowo-sikil,.wojo-sikil,.jawa-sikil,.jawac-sikil){max-width:68rem;margin:0 auto;padding:1rem;color:var(--jowo-alus);font-size:.9rem}\n"
+    asil = asil + ":is(.jowo-kertu,.wojo-kertu,.jawa-kertu,.jawac-kertu){background:var(--jowo-kertu);border:1px solid var(--jowo-wates);border-radius:.8rem;padding:1rem 1.1rem;margin:0 0 1rem}\n"
+    asil = asil + ":is(.jowo-kothak,.wojo-kothak,.jawa-kothak,.jawac-kothak){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}:is(.jowo-kothak,.wojo-kothak,.jawa-kothak,.jawac-kothak)>:is(.jowo-kertu,.wojo-kertu,.jawa-kertu,.jawac-kertu){margin:0}\n"
+    asil = asil + ":is(.jowo-baris,.wojo-baris,.jawa-baris,.jawac-baris){display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}:is(.jowo-tengah,.wojo-tengah,.jawa-tengah,.jawac-tengah){text-align:center}:is(.jowo-adoh,.wojo-adoh,.jawa-adoh,.jawac-adoh){margin-top:1rem}\n"
+    asil = asil + ":is(.jowo-dhaptar,.wojo-dhaptar,.jawa-dhaptar,.jawac-dhaptar){margin:.4rem 0 .8rem;padding-left:1.3rem}:is(.jowo-dhaptar,.wojo-dhaptar,.jawa-dhaptar,.jawac-dhaptar) li{margin:.2rem 0}\n"
+    mbalekake asil
+
+upomo _gaya_komponen() -> tulisan:
+    iki asil = ":is(.jowo-tabel-wadhah,.wojo-tabel-wadhah,.jawa-tabel-wadhah,.jawac-tabel-wadhah){overflow-x:auto;border:1px solid var(--jowo-wates);border-radius:.8rem;background:var(--jowo-kertu);margin:0 0 1rem}\n"
+    asil = asil + ":is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel){border-collapse:collapse;width:100%;min-width:32rem}\n"
+    asil = asil + ":is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) th,:is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) td{text-align:left;padding:.6rem .75rem;border-bottom:1px solid var(--jowo-wates);vertical-align:top}\n"
+    asil = asil + ":is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) thead th{background:var(--jowo-sirah-tabel);font-size:.9rem}:is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) tbody tr:last-child td{border-bottom:0}\n"
+    asil = asil + ":is(.jowo-kosong,.wojo-kosong,.jawa-kosong,.jawac-kosong){color:var(--jowo-alus);text-align:center;padding:1.2rem .75rem}\n"
+    asil = asil + ":is(.jowo-formulir,.wojo-formulir,.jawa-formulir,.jawac-formulir){margin:0}:is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian){margin:0 0 .9rem}:is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian) label{display:block;font-weight:600;margin:0 0 .3rem}\n"
+    asil = asil + ":is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian) input,:is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian) select,:is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian) textarea{width:100%;min-height:2.75rem;padding:.55rem .7rem;font:inherit;color:var(--jowo-tulisan);background:var(--jowo-kertu);border:1px solid var(--jowo-wates);border-radius:.55rem}\n"
+    asil = asil + ":is(.jowo-isian,.wojo-isian,.jawa-isian,.jawac-isian) textarea{resize:vertical}:is(.jowo-centhang,.wojo-centhang,.jawa-centhang,.jawac-centhang){display:flex;align-items:center;gap:.5rem;margin:0 0 .9rem;min-height:2.75rem}:is(.jowo-centhang,.wojo-centhang,.jawa-centhang,.jawac-centhang) input{width:1.2rem;height:1.2rem}\n"
+    asil = asil + ":is(.jowo-tombol,.wojo-tombol,.jawa-tombol,.jawac-tombol){display:inline-block;min-height:2.75rem;padding:.6rem 1.05rem;font:inherit;font-weight:600;color:var(--jowo-tulisan);background:var(--jowo-kertu);border:1px solid var(--jowo-wates);border-radius:.55rem;cursor:pointer;text-decoration:none;text-align:center}\n"
+    asil = asil + ":is(.jowo-tombol-utama,.wojo-tombol-utama,.jawa-tombol-utama,.jawac-tombol-utama){background:var(--jowo-utama);border-color:var(--jowo-utama);color:var(--jowo-utama-tulisan)}\n"
+    asil = asil + ":is(.jowo-tombol-mbebayani,.wojo-tombol-mbebayani,.jawa-tombol-mbebayani,.jawac-tombol-mbebayani){background:var(--jowo-galat-latar);border-color:var(--jowo-galat);color:var(--jowo-galat)}\n"
+    asil = asil + ":is(.jowo-tombol,.wojo-tombol,.jawa-tombol,.jawac-tombol):disabled{opacity:.55;cursor:wait}\n"
+    asil = asil + ":is(.jowo-pesen,.wojo-pesen,.jawa-pesen,.jawac-pesen){border:1px solid var(--jowo-wates);background:var(--jowo-kertu);border-radius:.55rem;padding:.7rem .9rem;margin:0 0 1rem}\n"
+    asil = asil + ":is(.jowo-pesen-sukses,.wojo-pesen-sukses,.jawa-pesen-sukses,.jawac-pesen-sukses){background:var(--jowo-sukses-latar);border-color:var(--jowo-sukses);color:var(--jowo-sukses)}\n"
+    asil = asil + ":is(.jowo-pesen-galat,.wojo-pesen-galat,.jawa-pesen-galat,.jawac-pesen-galat){background:var(--jowo-galat-latar);border-color:var(--jowo-galat);color:var(--jowo-galat)}\n"
+    asil = asil + ":is(.jowo-pesen-eling,.wojo-pesen-eling,.jawa-pesen-eling,.jawac-pesen-eling){background:var(--jowo-eling-latar);border-color:var(--jowo-eling);color:var(--jowo-eling)}\n"
+    asil = asil + ":is(.jowo-tandha,.wojo-tandha,.jawa-tandha,.jawac-tandha){display:inline-block;padding:.08rem .55rem;border:1px solid var(--jowo-wates);border-radius:99rem;font-size:.85rem;font-weight:600;white-space:nowrap}\n"
+    asil = asil + ":is(.jowo-tandha-sukses,.wojo-tandha-sukses,.jawa-tandha-sukses,.jawac-tandha-sukses){background:var(--jowo-sukses-latar);border-color:var(--jowo-sukses);color:var(--jowo-sukses)}\n"
+    asil = asil + ":is(.jowo-tandha-galat,.wojo-tandha-galat,.jawa-tandha-galat,.jawac-tandha-galat){background:var(--jowo-galat-latar);border-color:var(--jowo-galat);color:var(--jowo-galat)}\n"
+    asil = asil + ":is(.jowo-tandha-eling,.wojo-tandha-eling,.jawa-tandha-eling,.jawac-tandha-eling){background:var(--jowo-eling-latar);border-color:var(--jowo-eling);color:var(--jowo-eling)}\n"
+    mbalekake asil
+
+upomo _gaya_layar() -> tulisan:
+    iki asil = "@media (max-width:40rem){\n"
+    asil = asil + ":is(.jowo-utama,.wojo-utama,.jawa-utama,.jawac-utama){padding:.9rem .7rem 2rem}h1{font-size:1.4rem}\n"
+    asil = asil + ":is(.jowo-navigasi,.wojo-navigasi,.jawa-navigasi,.jawac-navigasi){padding:.6rem .7rem}:is(.jowo-jeneng,.wojo-jeneng,.jawa-jeneng,.jawac-jeneng){width:100%}\n"
+    asil = asil + ":is(.jowo-kertu,.wojo-kertu,.jawa-kertu,.jawac-kertu){padding:.85rem}:is(.jowo-baris,.wojo-baris,.jawa-baris,.jawac-baris)>:is(.jowo-tombol,.wojo-tombol,.jawa-tombol,.jawac-tombol){flex:1 1 auto}\n"
+    asil = asil + ":is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) th,:is(.jowo-tabel,.wojo-tabel,.jawa-tabel,.jawac-tabel) td{padding:.5rem .6rem}\n"
+    asil = asil + "}\n"
+    asil = asil + "@media print{:is(.jowo-navigasi,.wojo-navigasi,.jawa-navigasi,.jawac-navigasi),:is(.jowo-tombol,.wojo-tombol,.jawa-tombol,.jawac-tombol){display:none}body{background:#ffffff}}\n"
+    mbalekake asil
+
+upomo _gaya(tema: &tulisan, warna: &tulisan, diatur: bolean) -> tulisan:
+    iki padhang = "#175cd3"
+    iki peteng = "#2f6fed"
+    yen diatur lan warna_bener(warna):
+        padhang = *warna
+        peteng = *warna
+    iki sirah = ":root{" + _tetepan_padhang(padhang) + "}\n"
+    yen *tema == "peteng":
+        sirah = ":root{" + _tetepan_peteng(peteng) + "}\n"
+    yen *tema == "otomatis":
+        sirah = sirah + "@media (prefers-color-scheme:dark){:root{" + _tetepan_peteng(peteng) + "}}\n"
+    mbalekake sirah + _gaya_awak()
+
+# Awak gaya sing padha kanggo saben tema lan werna: dirakit sepisan
+# saben proses banjur kasimpen ing _css. Panggilan kapisan sing
+# tabrakan ulir server bebarengan oleh ngrakit dhewe-dhewe, nanging
+# sing disimpen mung siji lan kabeh entuk sing kasimpen iku, dadi
+# bitane tansah padha. Awak ora tau kosong, mula "" tegese durung ana.
+upomo _gaya_awak() -> tulisan:
+    iki awak = _css.awak_gaya()
+    yen awak != "":
+        mbalekake awak
+    mbalekake _css.simpen_awak_gaya(_gaya_dhasar() + _gaya_komponen() + _gaya_layar())
+
+# Gaya wutuh mawa werna utama gawan. Tema "padhang", "peteng", utawa
+# "otomatis"; sing ora dikenal padhang.
+upomo gaya(tema: &tulisan) -> tulisan:
+    mbalekake _gaya(tema, "", salah)
+
+# Padha, mawa werna utama dhewe (#rgb utawa #rrggbb; rusak dadi gawan).
+# Tulisan ing tombol utama tetep putih, dadi pilihen werna sing peteng
+# cukup supaya kebaca.
+upomo gaya_warna(tema: &tulisan, warna_utama: &tulisan) -> tulisan:
+    mbalekake _gaya(tema, warna_utama, bener)
+
+upomo _sasaran_bener(s: &tulisan) -> bolean:
+    yen dawa(*s) == 0 utawa dawa(*s) > 256:
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        iki sah = b >= 65 lan b <= 90
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen b >= 48 lan b <= 57:
+            sah = bener
+        yen ngandhut(" .#-_>+~:,[]()=\"'|^$*", potong_tulisan(*s, i, i + 1)):
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo _sipat_bener(s: &tulisan) -> bolean:
+    yen dawa(*s) == 0 utawa dawa(*s) > 64:
+        mbalekake salah
+    iki wiwit = 0
+    yen wiwitan(*s, "--"):
+        wiwit = 2
+    yen wiwit >= dawa(*s):
+        mbalekake salah
+    iki i = wiwit
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        iki sah = b >= 97 lan b <= 122
+        yen i > wiwit lan b >= 48 lan b <= 57:
+            sah = bener
+        yen i > wiwit lan b == 45:
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo _isi_bener(s: &tulisan) -> bolean:
+    yen dawa(*s) == 0 utawa dawa(*s) > 512:
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen b < 32 utawa b == 127:
+            mbalekake salah
+        yen ngandhut(";{}<>\\@`", potong_tulisan(*s, i, i + 1)):
+            mbalekake salah
+        i = i + 1
+    yen _ngandhut_cilik(s, "url(") utawa _ngandhut_cilik(s, "expression(") utawa _ngandhut_cilik(s, "javascript:") utawa _ngandhut_cilik(s, "@import"):
+        mbalekake salah
+    mbalekake bener
+
+# Siji aturan dhewe: aturan(".cathetan", [("color", "#555555"),
+# ("margin-top", "1rem")]). Sasaran rusak dadi ""; pasangan sipat
+# sing rusak dibuwang; tanpa pasangan sing sah uga "".
+upomo aturan(sasaran: &tulisan, sipat: &dhaptar<(tulisan, tulisan)>) -> tulisan:
+    yen ora _sasaran_bener(sasaran):
+        mbalekake ""
+    iki awak = ""
+    kanggo pasangan ing *sipat:
+        yen _sipat_bener(pasangan.0) lan _isi_bener(pasangan.1):
+            awak = awak + pasangan.0 + ":" + pasangan.1 + ";"
+    yen awak == "":
+        mbalekake ""
+    mbalekake *sasaran + "{" + awak + "}\n"
+
+# Aturan kanggo layar paling jembar jembar_maks piksel (dijepit
+# 200-4000); aturan_kabeh asil aturan(...). Bageyan sing ngemot
+# @import, </, utawa javascript: dibuwang.
+upomo aturan_layar(jembar_maks: utuh, aturan_kabeh: &dhaptar<tulisan>) -> tulisan:
+    iki j = jembar_maks
+    yen j < 200:
+        j = 200
+    yen j > 4000:
+        j = 4000
+    iki awak = ""
+    kanggo siji ing *aturan_kabeh:
+        yen ora _ngandhut_cilik(siji, "@import") lan ora ngandhut(siji, "</") lan ora _ngandhut_cilik(siji, "javascript:"):
+            awak = awak + siji
+    yen awak == "":
+        mbalekake ""
+    mbalekake "@media (max-width:" + dadi_tulisan(j) + "px){\n" + awak + "}\n"
+
+upomo gabung(bageyan: &dhaptar<tulisan>) -> tulisan:
+    iki asil = ""
+    kanggo siji ing *bageyan:
+        asil = asil + siji
+    mbalekake asil

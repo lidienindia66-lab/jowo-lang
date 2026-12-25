@@ -1,0 +1,2466 @@
+# gaya.jowo — CSS subset untuk renderer trapan murni Jowo (v0.35).
+#
+# Mengurai stylesheet dan gaya inline, mencocokkan selector ke node
+# dom.jowo, lalu menghitung gaya akhir (computed style) tiap node
+# dalam daftar datar _gaya yang sejajar nomor node. tata.jowo dan
+# renderer membaca hasilnya lewat API tr_gaya_*; tidak ada yang perlu
+# mengurai CSS lagi.
+#
+# Selector yang didukung: tag, *, .kelas, #id, [atribut],
+# [atribut="isi"], keturunan (spasi), anak (>), daftar koma, dan
+# pseudo :hover :focus :active :disabled :checked :first-child
+# :last-child :root. Pseudo lain membuat selector itu dibuang.
+# Cascade: lembar bawaan (UA) < lembar pengarang urut tambah <
+# inline < !important pengarang < !important inline; di dalam satu
+# tingkat, specificity (id, kelas+pseudo+atribut, tag) lalu urutan.
+# Warisan: color, font-*, line-height, text-align, visibility,
+# white-space, dan properti khusus --*. var(--x, cadangan) diganti
+# dengan penjagaan siklus. @media (min-width/max-width) dan
+# (prefers-color-scheme) dinilai saat tr_gaya_etung; at-rule lain
+# dilewati aman. calc() tanpa % dihitung penuh; calc() campuran %
+# persennya disimpan dan bagian px-nya diabaikan (batas subset ini).
+#
+# Satuan panjang: px, %, em, rem, vw, vh, pt, pc, cm, mm, in, dan 0
+# tanpa satuan. Jenis ukuran: 0 otomatis, 1 px, 2 persen.
+# Warna disimpan ARGB utuh (alfa di byte teratas): nama umum,
+# #rgb/#rgba/#rrggbb/#rrggbbaa, rgb()/rgba(), transparent.
+nganggo "dom.jowo" dadi dom_
+
+iki TR_UKURAN_OTOMATIS = 0
+iki TR_UKURAN_PX = 1
+iki TR_UKURAN_PERSEN = 2
+iki TR_TAMPILAN_BLOK = 0
+iki TR_TAMPILAN_INLINE = 1
+iki TR_TAMPILAN_INLINE_BLOK = 2
+iki TR_TAMPILAN_FLEX = 3
+iki TR_TAMPILAN_ORA_ANA = 4
+iki TR_TAMPILAN_INLINE_FLEX = 5
+iki TR_POSISI_AJEG = 0
+iki TR_POSISI_RELATIF = 1
+iki TR_POSISI_MUTLAK = 2
+iki TR_POSISI_TETEP = 3
+iki TR_LUBER_KATON = 0
+iki TR_LUBER_DIDHELIKAKE = 1
+iki TR_LUBER_GULUNG = 2
+iki TR_LUBER_OTOMATIS = 3
+iki TR_RATA_WIWIT = 0
+iki TR_RATA_TENGAH = 1
+iki TR_RATA_PUNGKASAN = 2
+iki TR_RATA_MULUR = 3
+iki TR_RATA_ANTARA = 4
+iki TR_RATA_SAKUBENG = 5
+iki TR_RATA_RATA = 6
+iki TR_ARAH_BARIS = 0
+iki TR_ARAH_KOLOM = 1
+
+wangun TrGaya:
+    tampilan: utuh
+    posisi: utuh
+    kothak_jinis: utuh
+    luber_x: utuh
+    luber_y: utuh
+    rata_teks: utuh
+    arah_flex: utuh
+    bungkus: bolean
+    rata_isi: utuh
+    rata_utama: utuh
+    rata_dhewe: utuh
+    spasi_teks: utuh
+    katon_gaya: bolean
+    miring: bolean
+    garis_ngisor: bolean
+    z_ana: bolean
+    z: utuh
+    ambane_jinis: utuh
+    ambane_isi: pecahan
+    dhuwur_jinis: utuh
+    dhuwur_isi: pecahan
+    min_ambane_jinis: utuh
+    min_ambane_isi: pecahan
+    maks_ambane_jinis: utuh
+    maks_ambane_isi: pecahan
+    min_dhuwur_jinis: utuh
+    min_dhuwur_isi: pecahan
+    maks_dhuwur_jinis: utuh
+    maks_dhuwur_isi: pecahan
+    dhasar_jinis: utuh
+    dhasar_isi: pecahan
+    tuwuh: pecahan
+    susut: pecahan
+    sela_baris: pecahan
+    sela_kolom: pecahan
+    margin_ndhuwur_jinis: utuh
+    margin_ndhuwur_isi: pecahan
+    margin_tengen_jinis: utuh
+    margin_tengen_isi: pecahan
+    margin_ngisor_jinis: utuh
+    margin_ngisor_isi: pecahan
+    margin_kiwa_jinis: utuh
+    margin_kiwa_isi: pecahan
+    padding_ndhuwur_jinis: utuh
+    padding_ndhuwur_isi: pecahan
+    padding_tengen_jinis: utuh
+    padding_tengen_isi: pecahan
+    padding_ngisor_jinis: utuh
+    padding_ngisor_isi: pecahan
+    padding_kiwa_jinis: utuh
+    padding_kiwa_isi: pecahan
+    wates_ndhuwur: pecahan
+    wates_tengen: pecahan
+    wates_ngisor: pecahan
+    wates_kiwa: pecahan
+    ndhuwur_jinis: utuh
+    ndhuwur_isi: pecahan
+    ngisor_jinis: utuh
+    ngisor_isi: pecahan
+    kiwa_jinis: utuh
+    kiwa_isi: pecahan
+    tengen_jinis: utuh
+    tengen_isi: pecahan
+    werna: utuh
+    werna_latar: utuh
+    werna_wates: utuh
+    ukuran_aksara: pecahan
+    dhuwur_baris_jinis: utuh
+    dhuwur_baris_isi: pecahan
+    kandel: utuh
+    radius: pecahan
+    ora_tembus: pecahan
+    kulawarga_aksara: tulisan
+
+wadah _gaya: dhaptar<TrGaya> = []
+# Aturan datar: sasaran (selector kompleks) dan upomo.
+wadah _sas_gab_wiwit: dhaptar<utuh> = []
+wadah _sas_gab_cacah: dhaptar<utuh> = []
+wadah _sas_khusus_id: dhaptar<utuh> = []
+wadah _sas_khusus_kelas: dhaptar<utuh> = []
+wadah _sas_khusus_tag: dhaptar<utuh> = []
+wadah _sas_aturan: dhaptar<utuh> = []
+wadah _gab_tag: dhaptar<tulisan> = []
+wadah _gab_id: dhaptar<tulisan> = []
+wadah _gab_kelas: dhaptar<tulisan> = []
+wadah _gab_pseudo: dhaptar<tulisan> = []
+wadah _gab_attr_jeneng: dhaptar<tulisan> = []
+wadah _gab_attr_isi: dhaptar<tulisan> = []
+wadah _gab_gandheng: dhaptar<utuh> = []
+wadah _aturan_dek_wiwit: dhaptar<utuh> = []
+wadah _aturan_dek_cacah: dhaptar<utuh> = []
+wadah _aturan_urut: dhaptar<utuh> = []
+wadah _aturan_asal: dhaptar<utuh> = []
+wadah _aturan_media_min: dhaptar<pecahan> = []
+wadah _aturan_media_maks: dhaptar<pecahan> = []
+wadah _aturan_media_peteng: dhaptar<utuh> = []
+wadah _dek_sipat: dhaptar<tulisan> = []
+wadah _dek_isi: dhaptar<tulisan> = []
+wadah _dek_penting: dhaptar<utuh> = []
+# Deklarasi pemenang mentah per node (untuk properti di luar TrGaya).
+wadah _menang_node: dhaptar<utuh> = []
+wadah _menang_sipat: dhaptar<tulisan> = []
+wadah _menang_isi: dhaptar<tulisan> = []
+# Properti khusus --* terhitung per node (diwarisi).
+wadah _khusus_node: dhaptar<utuh> = []
+wadah _khusus_jeneng: dhaptar<tulisan> = []
+wadah _khusus_isi: dhaptar<tulisan> = []
+wadah _layar_ambane: dhaptar<pecahan> = []
+wadah _layar_dhuwur: dhaptar<pecahan> = []
+wadah _peteng: dhaptar<utuh> = []
+wadah _urut_sabanjure: dhaptar<utuh> = []
+wadah _oyod_ukuran: dhaptar<pecahan> = []
+
+upomo _layar_w() -> pecahan:
+    yen dawa(_layar_ambane) == 0:
+        mbalekake 800.0
+    mbalekake _layar_ambane[0]
+
+upomo _layar_h() -> pecahan:
+    yen dawa(_layar_dhuwur) == 0:
+        mbalekake 600.0
+    mbalekake _layar_dhuwur[0]
+
+upomo tr_gaya_atur_layar(ambane: pecahan, dhuwur: pecahan):
+    _layar_ambane = [ambane]
+    _layar_dhuwur = [dhuwur]
+
+upomo tr_gaya_atur_peteng(peteng: bolean):
+    yen peteng:
+        _peteng = [1]
+    liyane:
+        _peteng = [0]
+
+upomo _peteng_urip() -> bolean:
+    mbalekake dawa(_peteng) > 0 lan _peteng[0] == 1
+
+# Mengosongkan stylesheet pengarang dan hasil hitung; lembar bawaan
+# dimuat ulang. Ukuran layar dan mode peteng dipertahankan.
+upomo tr_gaya_resik():
+    _gaya = []
+    _sas_gab_wiwit = []
+    _sas_gab_cacah = []
+    _sas_khusus_id = []
+    _sas_khusus_kelas = []
+    _sas_khusus_tag = []
+    _sas_aturan = []
+    _gab_tag = []
+    _gab_id = []
+    _gab_kelas = []
+    _gab_pseudo = []
+    _gab_attr_jeneng = []
+    _gab_attr_isi = []
+    _gab_gandheng = []
+    _aturan_dek_wiwit = []
+    _aturan_dek_cacah = []
+    _aturan_urut = []
+    _aturan_asal = []
+    _aturan_media_min = []
+    _aturan_media_maks = []
+    _aturan_media_peteng = []
+    _dek_sipat = []
+    _dek_isi = []
+    _dek_penting = []
+    _menang_node = []
+    _menang_sipat = []
+    _menang_isi = []
+    _khusus_node = []
+    _khusus_jeneng = []
+    _khusus_isi = []
+    _urut_sabanjure = [0]
+    _lembar_dom_kaetung = [0]
+    _oyod_ukuran = [16.0]
+    _urai_lembar(&_lembar_bawaan(), 0, 0.0 - 1.0, 0.0 - 1.0, 0 - 1)
+
+upomo tr_gaya_cacah_aturan() -> utuh:
+    mbalekake dawa(_aturan_urut)
+
+# Menambah satu stylesheet pengarang (urutan tambah = urutan cascade).
+upomo tr_gaya_tambah_lembar(css: &tulisan):
+    yen dawa(_urut_sabanjure) == 0:
+        tr_gaya_resik()
+    _urai_lembar(css, 1, 0.0 - 1.0, 0.0 - 1.0, 0 - 1)
+
+upomo _lembar_bawaan() -> tulisan:
+    iki s = "html,body,div,p,section,article,header,footer,nav,main,aside,figure,figcaption,blockquote,pre,form,fieldset,address{display:block}"
+    s = s + "head,title,meta,link,style,script{display:none}"
+    s = s + "body{margin:8px}"
+    s = s + "h1{display:block;font-size:2em;font-weight:700;margin:0.67em 0}"
+    s = s + "h2{display:block;font-size:1.5em;font-weight:700;margin:0.83em 0}"
+    s = s + "h3{display:block;font-size:1.17em;font-weight:700;margin:1em 0}"
+    s = s + "h4{display:block;font-size:1em;font-weight:700;margin:1.33em 0}"
+    s = s + "h5{display:block;font-size:0.83em;font-weight:700;margin:1.67em 0}"
+    s = s + "h6{display:block;font-size:0.67em;font-weight:700;margin:2.33em 0}"
+    s = s + "p{margin:1em 0}"
+    s = s + "ul,ol{display:block;margin:1em 0;padding-left:40px}"
+    s = s + "li{display:block}"
+    s = s + "dl{display:block;margin:1em 0}dt{display:block}dd{display:block;margin-left:40px}"
+    s = s + "b,strong{font-weight:700}i,em{font-style:italic}"
+    s = s + "a{color:#0000ee;text-decoration:underline}"
+    s = s + "code,kbd,samp,pre{font-family:monospace}pre{margin:1em 0;white-space:pre}"
+    s = s + "small{font-size:0.83em}sub,sup{font-size:0.75em}"
+    s = s + "table{display:block;border-collapse:collapse}"
+    s = s + "thead,tbody,tfoot,tr{display:block}td,th{display:inline-block;padding:1px}"
+    s = s + "th{font-weight:700;text-align:center}"
+    s = s + "hr{display:block;margin:0.5em 0;border-top:1px solid #808080;height:0}"
+    s = s + "button,input,select,textarea{display:inline-block;font-size:13px}"
+    s = s + "img{display:inline-block}"
+    s = s + "label{display:inline}"
+    s = s + "[hidden]{display:none}"
+    # Ikon kosong (span/i) berukuran tetap; tombol data-ikon
+    # tidak boleh kena lebar ini karena lebarnya harus memuat
+    # ikon + teks (diukur tata.jowo, digambar renderer.jowo).
+    s = s + "span[data-ikon],i[data-ikon]{display:inline-block;width:1.15em;height:1.15em}"
+    mbalekake s
+
+# --- Pembantu tulisan ------------------------------------------------
+
+upomo _spasi(b: utuh) -> bolean:
+    mbalekake b == 32 utawa b == 9 utawa b == 10 utawa b == 13 utawa b == 12
+
+upomo _cilik(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan(*s, wiwit, i) + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+            wiwit = i + 1
+        i = i + 1
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
+
+upomo _rapikake(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(*s)
+    nalika wiwit < pungkasan lan _spasi(aksara(*s, wiwit)):
+        wiwit = wiwit + 1
+    nalika pungkasan > wiwit lan _spasi(aksara(*s, pungkasan - 1)):
+        pungkasan = pungkasan - 1
+    mbalekake potong_tulisan(*s, wiwit, pungkasan)
+
+# Memecah menurut spasi (menghormati tanda kurung dan kutip).
+upomo _pecah_spasi(s: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki jerone = 0
+    iki kutip = 0
+    iki wiwit = 0 - 1
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen kutip > 0:
+            yen b == kutip:
+                kutip = 0
+        liyane:
+            yen b == 34 utawa b == 39:
+                kutip = b
+            yen b == 40:
+                jerone = jerone + 1
+            yen b == 41 lan jerone > 0:
+                jerone = jerone - 1
+            yen _spasi(b) lan jerone == 0:
+                yen wiwit >= 0:
+                    tambah(asil, potong_tulisan(*s, wiwit, i))
+                    wiwit = 0 - 1
+            liyane:
+                yen wiwit < 0:
+                    wiwit = i
+        i = i + 1
+    yen wiwit >= 0:
+        tambah(asil, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake asil
+
+# Memecah menurut pemisah satu byte di luar kurung/kutip.
+upomo _pecah(s: &tulisan, pemisah: utuh) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki jerone = 0
+    iki kutip = 0
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen kutip > 0:
+            yen b == kutip:
+                kutip = 0
+        liyane:
+            yen b == 34 utawa b == 39:
+                kutip = b
+            yen b == 40 utawa b == 91:
+                jerone = jerone + 1
+            yen (b == 41 utawa b == 93) lan jerone > 0:
+                jerone = jerone - 1
+            yen b == pemisah lan jerone == 0:
+                tambah(asil, potong_tulisan(*s, wiwit, i))
+                wiwit = i + 1
+        i = i + 1
+    tambah(asil, potong_tulisan(*s, wiwit, dawa(*s)))
+    mbalekake asil
+
+upomo _wiwit_karo(s: &tulisan, awalan: &tulisan) -> bolean:
+    yen dawa(*s) < dawa(*awalan):
+        mbalekake salah
+    mbalekake potong_tulisan(*s, 0, dawa(*awalan)) == *awalan
+
+upomo _pungkasan_karo(s: &tulisan, pungkasan: &tulisan) -> bolean:
+    yen dawa(*s) < dawa(*pungkasan):
+        mbalekake salah
+    mbalekake potong_tulisan(*s, dawa(*s) - dawa(*pungkasan), dawa(*s)) == *pungkasan
+
+# --- Angka, panjang, warna -------------------------------------------
+# Hasil urai panjang lewat goresan global: _asil_jinis/_asil_isi.
+wadah _asil_jinis: dhaptar<utuh> = []
+wadah _asil_isi: dhaptar<pecahan> = []
+
+# Mengurai angka di awal teks; hasil di _asil_isi, panjang byte
+# yang terpakai dikembalikan (0 bila bukan angka).
+upomo _urai_angka(s: &tulisan, wiwit: utuh) -> utuh:
+    iki i = wiwit
+    iki n = dawa(*s)
+    iki tandha = 1.0
+    yen i < n lan (aksara(*s, i) == 45 utawa aksara(*s, i) == 43):
+        yen aksara(*s, i) == 45:
+            tandha = 0.0 - 1.0
+        i = i + 1
+    iki wutuh = 0.0
+    iki ana = salah
+    nalika i < n lan aksara(*s, i) >= 48 lan aksara(*s, i) <= 57:
+        wutuh = wutuh * 10.0 + dadi_pecahan(aksara(*s, i) - 48)
+        ana = bener
+        i = i + 1
+    iki pecah = 0.0
+    iki panggonan = 0.1
+    yen i < n lan aksara(*s, i) == 46:
+        i = i + 1
+        nalika i < n lan aksara(*s, i) >= 48 lan aksara(*s, i) <= 57:
+            pecah = pecah + dadi_pecahan(aksara(*s, i) - 48) * panggonan
+            panggonan = panggonan * 0.1
+            ana = bener
+            i = i + 1
+    yen ora ana:
+        mbalekake 0
+    # Jepit angka CSS ke rentang aman: nilai raksasa dari CSS
+    # rusak (misalnya 999999999999999999999px) tidak boleh
+    # meluap saat diubah ke utuh di z-index/warna/layout.
+    iki asil_angka = tandha * (wutuh + pecah)
+    yen asil_angka > 1000000000.0:
+        asil_angka = 1000000000.0
+    yen asil_angka < 0.0 - 1000000000.0:
+        asil_angka = 0.0 - 1000000000.0
+    _asil_isi = [asil_angka]
+    mbalekake i - wiwit
+
+# Panjang CSS -> (jenis, isi) di _asil_jinis/_asil_isi; bener bila sah.
+# em relatif ukuran_aksara, rem relatif oyod, % disimpan apa adanya.
+upomo _urai_panjang(isi: &tulisan, ukuran_aksara: pecahan) -> bolean:
+    iki s = _cilik(&_rapikake(isi))
+    yen s == "auto" utawa s == "none" utawa s == "normal" utawa s == "content":
+        _asil_jinis = [TR_UKURAN_OTOMATIS]
+        _asil_isi = [0.0]
+        mbalekake bener
+    yen _wiwit_karo(&s, "calc(") lan _pungkasan_karo(&s, ")"):
+        iki awak = potong_tulisan(s, 5, dawa(s) - 1)
+        mbalekake _urai_calc(&awak, ukuran_aksara)
+    iki kepakai = _urai_angka(&s, 0)
+    yen kepakai == 0:
+        mbalekake salah
+    iki angka = _asil_isi[0]
+    iki satuan = _rapikake(&potong_tulisan(s, kepakai, dawa(s)))
+    yen satuan == "":
+        yen angka == 0.0:
+            _asil_jinis = [TR_UKURAN_PX]
+            _asil_isi = [0.0]
+            mbalekake bener
+        mbalekake salah
+    yen satuan == "px":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka]
+        mbalekake bener
+    yen satuan == "%":
+        _asil_jinis = [TR_UKURAN_PERSEN]
+        _asil_isi = [angka]
+        mbalekake bener
+    yen satuan == "em":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * ukuran_aksara]
+        mbalekake bener
+    yen satuan == "rem":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * _oyod_ukuran[0]]
+        mbalekake bener
+    yen satuan == "vw":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * _layar_w() * 0.01]
+        mbalekake bener
+    yen satuan == "vh":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * _layar_h() * 0.01]
+        mbalekake bener
+    yen satuan == "vmin":
+        iki cilik = _layar_w()
+        yen _layar_h() < cilik:
+            cilik = _layar_h()
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * cilik * 0.01]
+        mbalekake bener
+    yen satuan == "vmax":
+        iki gedhe = _layar_w()
+        yen _layar_h() > gedhe:
+            gedhe = _layar_h()
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * gedhe * 0.01]
+        mbalekake bener
+    yen satuan == "pt":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * 96.0 / 72.0]
+        mbalekake bener
+    yen satuan == "pc":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * 16.0]
+        mbalekake bener
+    yen satuan == "in":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * 96.0]
+        mbalekake bener
+    yen satuan == "cm":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * 96.0 / 2.54]
+        mbalekake bener
+    yen satuan == "mm":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * 96.0 / 25.4]
+        mbalekake bener
+    yen satuan == "ch" utawa satuan == "ex":
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [angka * ukuran_aksara * 0.5]
+        mbalekake bener
+    mbalekake salah
+
+# calc(): penjumlahan/pengurangan suku panjang atau angka polos,
+# kurung bersarang sederhana lewat rekursi terbatas.
+upomo _urai_calc(awak: &tulisan, ukuran_aksara: pecahan) -> bolean:
+    mbalekake _calc_jumlah(awak, ukuran_aksara, 0)
+
+upomo _calc_jumlah(s: &tulisan, ukuran_aksara: pecahan, jerone: utuh) -> bolean:
+    yen jerone > 8:
+        mbalekake salah
+    iki total_px = 0.0
+    iki total_persen = 0.0
+    iki ana_persen = salah
+    iki tandha = 1.0
+    iki i = 0
+    iki n = dawa(*s)
+    iki suku_kapisan = bener
+    nalika i < n:
+        nalika i < n lan _spasi(aksara(*s, i)):
+            i = i + 1
+        yen i >= n:
+            mandheg
+        yen ora suku_kapisan:
+            yen aksara(*s, i) == 43:
+                tandha = 1.0
+                i = i + 1
+            liyane:
+                yen aksara(*s, i) == 45:
+                    tandha = 0.0 - 1.0
+                    i = i + 1
+                liyane:
+                    mbalekake salah
+            nalika i < n lan _spasi(aksara(*s, i)):
+                i = i + 1
+        yen i >= n:
+            mbalekake salah
+        iki wiwit = i
+        yen aksara(*s, i) == 40:
+            iki tingkat = 0
+            nalika i < n:
+                yen aksara(*s, i) == 40:
+                    tingkat = tingkat + 1
+                yen aksara(*s, i) == 41:
+                    tingkat = tingkat - 1
+                    yen tingkat == 0:
+                        i = i + 1
+                        mandheg
+                i = i + 1
+            iki njero = potong_tulisan(*s, wiwit + 1, i - 1)
+            yen ora _calc_jumlah(&njero, ukuran_aksara, jerone + 1):
+                mbalekake salah
+        liyane:
+            nalika i < n lan ora _spasi(aksara(*s, i)) lan aksara(*s, i) != 43 lan aksara(*s, i) != 41:
+                yen aksara(*s, i) == 45 lan i > wiwit:
+                    mandheg
+                i = i + 1
+            iki suku = potong_tulisan(*s, wiwit, i)
+            yen ora _urai_panjang(&suku, ukuran_aksara):
+                iki kepakai = _urai_angka(&suku, 0)
+                yen kepakai == 0 utawa kepakai != dawa(suku):
+                    mbalekake salah
+                _asil_jinis = [TR_UKURAN_PX]
+        yen _asil_jinis[0] == TR_UKURAN_PERSEN:
+            total_persen = total_persen + tandha * _asil_isi[0]
+            ana_persen = bener
+        liyane:
+            total_px = total_px + tandha * _asil_isi[0]
+        suku_kapisan = salah
+        tandha = 1.0
+    yen suku_kapisan:
+        mbalekake salah
+    yen ana_persen:
+        _asil_jinis = [TR_UKURAN_PERSEN]
+        _asil_isi = [total_persen]
+    liyane:
+        _asil_jinis = [TR_UKURAN_PX]
+        _asil_isi = [total_px]
+    mbalekake bener
+
+# Warna CSS -> ARGB utuh; -1 bila tidak dikenal.
+upomo _urai_werna(isi: &tulisan) -> utuh:
+    iki s = _cilik(&_rapikake(isi))
+    yen s == "transparent":
+        mbalekake 0
+    yen dawa(s) > 0 lan aksara(s, 0) == 35:
+        iki heksa = potong_tulisan(s, 1, dawa(s))
+        iki digit: dhaptar<utuh> = []
+        iki i = 0
+        nalika i < dawa(heksa):
+            iki b = aksara(heksa, i)
+            iki d = 0 - 1
+            yen b >= 48 lan b <= 57:
+                d = b - 48
+            yen b >= 97 lan b <= 102:
+                d = b - 87
+            yen d < 0:
+                mbalekake 0 - 1
+            tambah(digit, d)
+            i = i + 1
+        yen dawa(digit) == 3:
+            mbalekake _argb(255, digit[0] * 17, digit[1] * 17, digit[2] * 17)
+        yen dawa(digit) == 4:
+            mbalekake _argb(digit[3] * 17, digit[0] * 17, digit[1] * 17, digit[2] * 17)
+        yen dawa(digit) == 6:
+            mbalekake _argb(255, digit[0] * 16 + digit[1], digit[2] * 16 + digit[3], digit[4] * 16 + digit[5])
+        yen dawa(digit) == 8:
+            mbalekake _argb(digit[6] * 16 + digit[7], digit[0] * 16 + digit[1], digit[2] * 16 + digit[3], digit[4] * 16 + digit[5])
+        mbalekake 0 - 1
+    yen _wiwit_karo(&s, "rgb(") utawa _wiwit_karo(&s, "rgba("):
+        iki bukak = 4
+        yen _wiwit_karo(&s, "rgba("):
+            bukak = 5
+        yen ora _pungkasan_karo(&s, ")"):
+            mbalekake 0 - 1
+        iki awak = potong_tulisan(s, bukak, dawa(s) - 1)
+        iki bageyan = _pecah(&awak, 44)
+        yen dawa(bageyan) == 1:
+            bageyan = _pecah_spasi(&awak)
+        yen dawa(bageyan) < 3:
+            mbalekake 0 - 1
+        iki r = _komponen_werna(&bageyan[0])
+        iki g = _komponen_werna(&bageyan[1])
+        iki b = _komponen_werna(&bageyan[2])
+        iki a = 255
+        yen dawa(bageyan) >= 4:
+            iki alfa_teks = _rapikake(&bageyan[3])
+            yen _pungkasan_karo(&alfa_teks, "%"):
+                iki angka_teks = potong_tulisan(alfa_teks, 0, dawa(alfa_teks) - 1)
+                yen _urai_angka(&angka_teks, 0) > 0:
+                    a = _jepit_utuh(pecahan_dadi_utuh(_asil_isi[0] * 2.55 + 0.5), 0, 255)
+            liyane:
+                yen _urai_angka(&alfa_teks, 0) > 0:
+                    a = _jepit_utuh(pecahan_dadi_utuh(_asil_isi[0] * 255.0 + 0.5), 0, 255)
+        mbalekake _argb(a, r, g, b)
+    mbalekake _werna_jeneng(&s)
+
+upomo _argb(a: utuh, r: utuh, g: utuh, b: utuh) -> utuh:
+    mbalekake _jepit_utuh(a, 0, 255) * 16777216 + _jepit_utuh(r, 0, 255) * 65536 + _jepit_utuh(g, 0, 255) * 256 + _jepit_utuh(b, 0, 255)
+
+upomo _jepit_utuh(v: utuh, ngisor: utuh, ndhuwur: utuh) -> utuh:
+    yen v < ngisor:
+        mbalekake ngisor
+    yen v > ndhuwur:
+        mbalekake ndhuwur
+    mbalekake v
+
+upomo _komponen_werna(s: &tulisan) -> utuh:
+    iki teks = _rapikake(s)
+    yen _pungkasan_karo(&teks, "%"):
+        iki angka_teks = potong_tulisan(teks, 0, dawa(teks) - 1)
+        yen _urai_angka(&angka_teks, 0) > 0:
+            mbalekake _jepit_utuh(pecahan_dadi_utuh(_asil_isi[0] * 2.55 + 0.5), 0, 255)
+        mbalekake 0
+    yen _urai_angka(&teks, 0) > 0:
+        mbalekake _jepit_utuh(pecahan_dadi_utuh(_asil_isi[0] + 0.5), 0, 255)
+    mbalekake 0
+
+upomo _werna_jeneng(s: &tulisan) -> utuh:
+    yen *s == "black":
+        mbalekake _argb(255, 0, 0, 0)
+    yen *s == "white":
+        mbalekake _argb(255, 255, 255, 255)
+    yen *s == "red":
+        mbalekake _argb(255, 255, 0, 0)
+    yen *s == "green":
+        mbalekake _argb(255, 0, 128, 0)
+    yen *s == "blue":
+        mbalekake _argb(255, 0, 0, 255)
+    yen *s == "yellow":
+        mbalekake _argb(255, 255, 255, 0)
+    yen *s == "gray" utawa *s == "grey":
+        mbalekake _argb(255, 128, 128, 128)
+    yen *s == "silver":
+        mbalekake _argb(255, 192, 192, 192)
+    yen *s == "maroon":
+        mbalekake _argb(255, 128, 0, 0)
+    yen *s == "purple":
+        mbalekake _argb(255, 128, 0, 128)
+    yen *s == "fuchsia" utawa *s == "magenta":
+        mbalekake _argb(255, 255, 0, 255)
+    yen *s == "lime":
+        mbalekake _argb(255, 0, 255, 0)
+    yen *s == "olive":
+        mbalekake _argb(255, 128, 128, 0)
+    yen *s == "navy":
+        mbalekake _argb(255, 0, 0, 128)
+    yen *s == "teal":
+        mbalekake _argb(255, 0, 128, 128)
+    yen *s == "aqua" utawa *s == "cyan":
+        mbalekake _argb(255, 0, 255, 255)
+    yen *s == "orange":
+        mbalekake _argb(255, 255, 165, 0)
+    yen *s == "pink":
+        mbalekake _argb(255, 255, 192, 203)
+    yen *s == "brown":
+        mbalekake _argb(255, 165, 42, 42)
+    yen *s == "gold":
+        mbalekake _argb(255, 255, 215, 0)
+    yen *s == "coral":
+        mbalekake _argb(255, 255, 127, 80)
+    yen *s == "salmon":
+        mbalekake _argb(255, 250, 128, 114)
+    yen *s == "khaki":
+        mbalekake _argb(255, 240, 230, 140)
+    yen *s == "beige":
+        mbalekake _argb(255, 245, 245, 220)
+    yen *s == "ivory":
+        mbalekake _argb(255, 255, 255, 240)
+    yen *s == "lavender":
+        mbalekake _argb(255, 230, 230, 250)
+    yen *s == "violet":
+        mbalekake _argb(255, 238, 130, 238)
+    yen *s == "indigo":
+        mbalekake _argb(255, 75, 0, 130)
+    yen *s == "crimson":
+        mbalekake _argb(255, 220, 20, 60)
+    yen *s == "tomato":
+        mbalekake _argb(255, 255, 99, 71)
+    yen *s == "turquoise":
+        mbalekake _argb(255, 64, 224, 208)
+    yen *s == "skyblue":
+        mbalekake _argb(255, 135, 206, 235)
+    yen *s == "steelblue":
+        mbalekake _argb(255, 70, 130, 180)
+    yen *s == "seagreen":
+        mbalekake _argb(255, 46, 139, 87)
+    yen *s == "darkgreen":
+        mbalekake _argb(255, 0, 100, 0)
+    yen *s == "darkblue":
+        mbalekake _argb(255, 0, 0, 139)
+    yen *s == "darkgray" utawa *s == "darkgrey":
+        mbalekake _argb(255, 169, 169, 169)
+    yen *s == "lightgray" utawa *s == "lightgrey":
+        mbalekake _argb(255, 211, 211, 211)
+    yen *s == "lightblue":
+        mbalekake _argb(255, 173, 216, 230)
+    yen *s == "lightgreen":
+        mbalekake _argb(255, 144, 238, 144)
+    yen *s == "whitesmoke":
+        mbalekake _argb(255, 245, 245, 245)
+    yen *s == "snow":
+        mbalekake _argb(255, 255, 250, 250)
+    yen *s == "currentcolor":
+        mbalekake 0 - 2
+    mbalekake 0 - 1
+
+# --- Pengurai stylesheet ---------------------------------------------
+# Keadaan urai sementara.
+wadah _css_sumber: tulisan = ""
+wadah _css_pos: utuh = 0
+
+upomo _buwang_komentar(css: &tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    iki n = dawa(*css)
+    iki wiwit = 0
+    nalika i + 1 < n:
+        yen aksara(*css, i) == 47 lan aksara(*css, i + 1) == 42:
+            asil = asil + potong_tulisan(*css, wiwit, i) + " "
+            i = i + 2
+            nalika i + 1 < n lan ora (aksara(*css, i) == 42 lan aksara(*css, i + 1) == 47):
+                i = i + 1
+            yen i + 1 < n:
+                i = i + 2
+            liyane:
+                i = n
+            wiwit = i
+        liyane:
+            i = i + 1
+    mbalekake asil + potong_tulisan(*css, wiwit, n)
+
+upomo _urai_lembar(css: &tulisan, asal: utuh, media_min: pecahan, media_maks: pecahan, media_peteng: utuh):
+    iki resik = _buwang_komentar(css)
+    _css_sumber = resik
+    _css_pos = 0
+    _urai_aturan(asal, media_min, media_maks, media_peteng, salah)
+    _css_sumber = ""
+
+# Mengurai daftar aturan sampai akhir atau '}' penutup @media.
+upomo _urai_aturan(asal: utuh, media_min: pecahan, media_maks: pecahan, media_peteng: utuh, ing_media: bolean):
+    iki n = dawa(_css_sumber)
+    nalika _css_pos < n:
+        nalika _css_pos < n lan (_spasi(aksara(_css_sumber, _css_pos)) utawa aksara(_css_sumber, _css_pos) == 59):
+            _css_pos = _css_pos + 1
+        yen _css_pos >= n:
+            mbalekake
+        yen aksara(_css_sumber, _css_pos) == 125:
+            _css_pos = _css_pos + 1
+            yen ing_media:
+                mbalekake
+            terusake
+        yen aksara(_css_sumber, _css_pos) == 64:
+            _urai_at_aturan(asal, media_min, media_maks, media_peteng)
+            terusake
+        iki wiwit = _css_pos
+        iki jerone = 0
+        nalika _css_pos < n:
+            iki b = aksara(_css_sumber, _css_pos)
+            yen b == 40 utawa b == 91:
+                jerone = jerone + 1
+            yen (b == 41 utawa b == 93) lan jerone > 0:
+                jerone = jerone - 1
+            yen jerone == 0 lan (b == 123 utawa b == 125):
+                mandheg
+            _css_pos = _css_pos + 1
+        yen _css_pos >= n utawa aksara(_css_sumber, _css_pos) != 123:
+            terusake
+        iki sasaran = potong_tulisan(_css_sumber, wiwit, _css_pos)
+        _css_pos = _css_pos + 1
+        iki awak = _jupuk_blok()
+        _tambah_aturan(&sasaran, &awak, asal, media_min, media_maks, media_peteng)
+
+# Isi blok { ... } yang baru dibuka; pos sesudah '}' pasangannya.
+upomo _jupuk_blok() -> tulisan:
+    iki n = dawa(_css_sumber)
+    iki wiwit = _css_pos
+    iki jerone = 1
+    iki kutip = 0
+    nalika _css_pos < n:
+        iki b = aksara(_css_sumber, _css_pos)
+        yen kutip > 0:
+            yen b == kutip:
+                kutip = 0
+        liyane:
+            yen b == 34 utawa b == 39:
+                kutip = b
+            yen b == 123:
+                jerone = jerone + 1
+            yen b == 125:
+                jerone = jerone - 1
+                yen jerone == 0:
+                    iki asil = potong_tulisan(_css_sumber, wiwit, _css_pos)
+                    _css_pos = _css_pos + 1
+                    mbalekake asil
+        _css_pos = _css_pos + 1
+    mbalekake potong_tulisan(_css_sumber, wiwit, n)
+
+upomo _urai_at_aturan(asal: utuh, media_min: pecahan, media_maks: pecahan, media_peteng: utuh):
+    iki n = dawa(_css_sumber)
+    _css_pos = _css_pos + 1
+    iki wiwit = _css_pos
+    nalika _css_pos < n:
+        iki b = aksara(_css_sumber, _css_pos)
+        yen b == 123 utawa b == 59 utawa _spasi(b) utawa b == 40:
+            mandheg
+        _css_pos = _css_pos + 1
+    iki jeneng = _cilik(&potong_tulisan(_css_sumber, wiwit, _css_pos))
+    iki sirah_wiwit = _css_pos
+    iki jerone = 0
+    nalika _css_pos < n:
+        iki b = aksara(_css_sumber, _css_pos)
+        yen b == 40:
+            jerone = jerone + 1
+        yen b == 41 lan jerone > 0:
+            jerone = jerone - 1
+        yen jerone == 0 lan (b == 123 utawa b == 59):
+            mandheg
+        _css_pos = _css_pos + 1
+    iki sirah = potong_tulisan(_css_sumber, sirah_wiwit, _css_pos)
+    yen _css_pos < n lan aksara(_css_sumber, _css_pos) == 59:
+        _css_pos = _css_pos + 1
+        mbalekake
+    yen _css_pos >= n:
+        mbalekake
+    _css_pos = _css_pos + 1
+    yen jeneng == "media":
+        iki anyar_min = media_min
+        iki anyar_maks = media_maks
+        iki anyar_peteng = media_peteng
+        iki sirah_cilik = _cilik(&sirah)
+        iki i = 0
+        nalika i < dawa(sirah_cilik):
+            yen potong_tulisan(sirah_cilik, i, i + 9) == "min-width":
+                iki rega = _media_angka(&sirah_cilik, i + 9)
+                yen rega > anyar_min:
+                    anyar_min = rega
+            yen potong_tulisan(sirah_cilik, i, i + 9) == "max-width":
+                iki rega = _media_angka(&sirah_cilik, i + 9)
+                yen anyar_maks < 0.0 utawa rega < anyar_maks:
+                    anyar_maks = rega
+            yen potong_tulisan(sirah_cilik, i, i + 20) == "prefers-color-scheme":
+                iki sisa = potong_tulisan(sirah_cilik, i + 20, dawa(sirah_cilik))
+                yen ngandhut(sisa, "dark"):
+                    anyar_peteng = 1
+                yen ngandhut(sisa, "light"):
+                    anyar_peteng = 0
+            i = i + 1
+        _urai_aturan(asal, anyar_min, anyar_maks, anyar_peteng, bener)
+    liyane:
+        iki awak = _jupuk_blok()
+
+upomo _media_angka(s: &tulisan, wiwit: utuh) -> pecahan:
+    iki i = wiwit
+    nalika i < dawa(*s) lan aksara(*s, i) != 58:
+        i = i + 1
+    yen i < dawa(*s):
+        i = i + 1
+    nalika i < dawa(*s) lan _spasi(aksara(*s, i)):
+        i = i + 1
+    iki sisa = potong_tulisan(*s, i, dawa(*s))
+    yen _urai_panjang(&sisa, 16.0):
+        mbalekake _asil_isi[0]
+    iki kepakai = _urai_angka(&sisa, 0)
+    yen kepakai > 0:
+        mbalekake _asil_isi[0]
+    mbalekake 0.0
+
+# Satu aturan: selector daftar koma + blok upomo.
+upomo _tambah_aturan(sasaran: &tulisan, awak: &tulisan, asal: utuh, media_min: pecahan, media_maks: pecahan, media_peteng: utuh):
+    iki dek_wiwit = dawa(_dek_sipat)
+    _urai_upomo(awak)
+    iki dek_cacah = dawa(_dek_sipat) - dek_wiwit
+    yen dek_cacah == 0:
+        mbalekake
+    iki aturan = dawa(_aturan_urut)
+    tambah(_aturan_dek_wiwit, dek_wiwit)
+    tambah(_aturan_dek_cacah, dek_cacah)
+    tambah(_aturan_urut, _urut_sabanjure[0])
+    _urut_sabanjure[0] = _urut_sabanjure[0] + 1
+    tambah(_aturan_asal, asal)
+    tambah(_aturan_media_min, media_min)
+    tambah(_aturan_media_maks, media_maks)
+    tambah(_aturan_media_peteng, media_peteng)
+    iki bageyan = _pecah(sasaran, 44)
+    iki i = 0
+    nalika i < dawa(bageyan):
+        _urai_sasaran(&bageyan[i], aturan)
+        i = i + 1
+
+# Deklarasi "sipat: isi; ..." ditambahkan ke daftar datar.
+upomo _urai_upomo(awak: &tulisan):
+    iki bageyan = _pecah(awak, 59)
+    iki i = 0
+    nalika i < dawa(bageyan):
+        iki siji = bageyan[i]
+        iki titik = _golek_titik_loro(&siji)
+        yen titik > 0:
+            iki sipat = _cilik(&_rapikake(&potong_tulisan(siji, 0, titik)))
+            iki isi = _rapikake(&potong_tulisan(siji, titik + 1, dawa(siji)))
+            iki penting = 0
+            iki isi_cilik = _cilik(&isi)
+            yen _pungkasan_karo(&isi_cilik, "!important"):
+                penting = 1
+                isi = _rapikake(&potong_tulisan(isi, 0, dawa(isi) - 10))
+            yen sipat != "" lan isi != "":
+                tambah(_dek_sipat, sipat)
+                tambah(_dek_isi, isi)
+                tambah(_dek_penting, penting)
+        i = i + 1
+
+upomo _golek_titik_loro(s: &tulisan) -> utuh:
+    iki jerone = 0
+    iki kutip = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen kutip > 0:
+            yen b == kutip:
+                kutip = 0
+        liyane:
+            yen b == 34 utawa b == 39:
+                kutip = b
+            yen b == 40:
+                jerone = jerone + 1
+            yen b == 41 lan jerone > 0:
+                jerone = jerone - 1
+            yen b == 58 lan jerone == 0:
+                mbalekake i
+        i = i + 1
+    mbalekake 0 - 1
+
+# Selector kompleks: gabungan dipisah spasi (keturunan) atau '>'.
+upomo _urai_sasaran(sasaran: &tulisan, aturan: utuh):
+    iki s = _rapikake(sasaran)
+    yen s == "":
+        mbalekake
+    iki gab_wiwit = dawa(_gab_tag)
+    iki khusus_id = 0
+    iki khusus_kelas = 0
+    iki khusus_tag = 0
+    iki gandheng = 0
+    iki i = 0
+    iki n = dawa(s)
+    nalika i < n:
+        nalika i < n lan _spasi(aksara(s, i)):
+            i = i + 1
+        yen i >= n:
+            mandheg
+        yen aksara(s, i) == 62:
+            gandheng = 2
+            i = i + 1
+            terusake
+        yen aksara(s, i) == 43 utawa aksara(s, i) == 126:
+            # Saudara +/~ di luar subset: buang selector ini.
+            _buwang_gabungan(gab_wiwit)
+            mbalekake
+        iki wiwit = i
+        iki jerone = 0
+        nalika i < n:
+            iki b = aksara(s, i)
+            yen b == 40 utawa b == 91:
+                jerone = jerone + 1
+            yen (b == 41 utawa b == 93) lan jerone > 0:
+                jerone = jerone - 1
+            yen jerone == 0 lan (_spasi(b) utawa b == 62):
+                mandheg
+            i = i + 1
+        iki gabungan = potong_tulisan(s, wiwit, i)
+        yen ora _urai_gabungan(&gabungan, gandheng):
+            _buwang_gabungan(gab_wiwit)
+            mbalekake
+        iki pungkasan = dawa(_gab_tag) - 1
+        yen _gab_id[pungkasan] != "":
+            khusus_id = khusus_id + 1
+        khusus_kelas = khusus_kelas + _cacah_tembung(&_gab_kelas[pungkasan]) + _cacah_tembung(&_gab_pseudo[pungkasan])
+        yen _gab_attr_jeneng[pungkasan] != "":
+            khusus_kelas = khusus_kelas + 1
+        yen _gab_tag[pungkasan] != "" lan _gab_tag[pungkasan] != "*":
+            khusus_tag = khusus_tag + 1
+        gandheng = 1
+    yen dawa(_gab_tag) == gab_wiwit:
+        mbalekake
+    tambah(_sas_gab_wiwit, gab_wiwit)
+    tambah(_sas_gab_cacah, dawa(_gab_tag) - gab_wiwit)
+    tambah(_sas_khusus_id, khusus_id)
+    tambah(_sas_khusus_kelas, khusus_kelas)
+    tambah(_sas_khusus_tag, khusus_tag)
+    tambah(_sas_aturan, aturan)
+
+upomo _buwang_gabungan(wiwit: utuh):
+    _gab_tag = _potong_dhaptar_teks(_gab_tag, wiwit)
+    _gab_id = _potong_dhaptar_teks(_gab_id, wiwit)
+    _gab_kelas = _potong_dhaptar_teks(_gab_kelas, wiwit)
+    _gab_pseudo = _potong_dhaptar_teks(_gab_pseudo, wiwit)
+    _gab_attr_jeneng = _potong_dhaptar_teks(_gab_attr_jeneng, wiwit)
+    _gab_attr_isi = _potong_dhaptar_teks(_gab_attr_isi, wiwit)
+    iki anyar: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < wiwit lan i < dawa(_gab_gandheng):
+        tambah(anyar, _gab_gandheng[i])
+        i = i + 1
+    _gab_gandheng = anyar
+
+upomo _potong_dhaptar_teks(d: dhaptar<tulisan>, cacah: utuh) -> dhaptar<tulisan>:
+    iki anyar: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < cacah lan i < dawa(d):
+        tambah(anyar, d[i])
+        i = i + 1
+    mbalekake anyar
+
+upomo _cacah_tembung(s: &tulisan) -> utuh:
+    yen *s == "":
+        mbalekake 0
+    mbalekake dawa(_pecah_spasi(s))
+
+# Satu gabungan: tag/*, .kelas, #id, [atribut], :pseudo berurutan.
+upomo _urai_gabungan(gabungan: &tulisan, gandheng: utuh) -> bolean:
+    iki tag = ""
+    iki id = ""
+    iki kelas = ""
+    iki pseudo = ""
+    iki attr_jeneng = ""
+    iki attr_isi = ""
+    iki i = 0
+    iki n = dawa(*gabungan)
+    yen i < n lan aksara(*gabungan, i) == 42:
+        tag = "*"
+        i = i + 1
+    liyane:
+        iki wiwit = i
+        nalika i < n lan _jeneng_aksara(aksara(*gabungan, i)):
+            i = i + 1
+        yen i > wiwit:
+            tag = _cilik(&potong_tulisan(*gabungan, wiwit, i))
+    nalika i < n:
+        iki b = aksara(*gabungan, i)
+        yen b == 46 utawa b == 35 utawa b == 58:
+            i = i + 1
+            yen b == 58 lan i < n lan aksara(*gabungan, i) == 58:
+                i = i + 1
+            iki wiwit = i
+            nalika i < n lan _jeneng_aksara(aksara(*gabungan, i)):
+                i = i + 1
+            yen i == wiwit:
+                mbalekake salah
+            iki jeneng = potong_tulisan(*gabungan, wiwit, i)
+            yen i < n lan aksara(*gabungan, i) == 40:
+                # Pseudo berargumen di luar subset.
+                mbalekake salah
+            yen b == 46:
+                yen kelas != "":
+                    kelas = kelas + " "
+                kelas = kelas + salinan(jeneng)
+            yen b == 35:
+                id = salinan(jeneng)
+            yen b == 58:
+                iki jeneng_cilik = _cilik(&jeneng)
+                yen ora _pseudo_didukung(&jeneng_cilik):
+                    mbalekake salah
+                yen pseudo != "":
+                    pseudo = pseudo + " "
+                pseudo = pseudo + jeneng_cilik
+        liyane:
+            yen b == 91:
+                iki tutup = i + 1
+                nalika tutup < n lan aksara(*gabungan, tutup) != 93:
+                    tutup = tutup + 1
+                yen tutup >= n:
+                    mbalekake salah
+                iki njero = potong_tulisan(*gabungan, i + 1, tutup)
+                iki padha = _golek_padha(&njero)
+                yen padha < 0:
+                    attr_jeneng = _cilik(&_rapikake(&njero))
+                    attr_isi = ""
+                liyane:
+                    attr_jeneng = _cilik(&_rapikake(&potong_tulisan(njero, 0, padha)))
+                    iki isi = _rapikake(&potong_tulisan(njero, padha + 1, dawa(njero)))
+                    yen dawa(isi) >= 2 lan (aksara(isi, 0) == 34 utawa aksara(isi, 0) == 39):
+                        isi = potong_tulisan(isi, 1, dawa(isi) - 1)
+                    attr_isi = isi
+                i = tutup + 1
+            liyane:
+                mbalekake salah
+    tambah(_gab_tag, tag)
+    tambah(_gab_id, id)
+    tambah(_gab_kelas, kelas)
+    tambah(_gab_pseudo, pseudo)
+    tambah(_gab_attr_jeneng, attr_jeneng)
+    tambah(_gab_attr_isi, attr_isi)
+    tambah(_gab_gandheng, gandheng)
+    mbalekake bener
+
+upomo _golek_padha(s: &tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(*s):
+        yen aksara(*s, i) == 61:
+            mbalekake i
+        i = i + 1
+    mbalekake 0 - 1
+
+upomo _jeneng_aksara(b: utuh) -> bolean:
+    mbalekake (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 45 utawa b == 95
+
+upomo _pseudo_didukung(jeneng: &tulisan) -> bolean:
+    mbalekake *jeneng == "hover" utawa *jeneng == "focus" utawa *jeneng == "active" utawa *jeneng == "disabled" utawa *jeneng == "checked" utawa *jeneng == "first-child" utawa *jeneng == "last-child" utawa *jeneng == "root" utawa *jeneng == "enabled" utawa *jeneng == "link" utawa *jeneng == "visited"
+
+# --- Pencocokan selector ---------------------------------------------
+
+upomo _kelas_ana(kelas_node: &tulisan, golek: &tulisan) -> bolean:
+    iki bageyan = _pecah_spasi(kelas_node)
+    iki i = 0
+    nalika i < dawa(bageyan):
+        yen bageyan[i] == *golek:
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+upomo _cocog_gabungan(gab: utuh, node: utuh) -> bolean:
+    yen dom_.tr_dom_jinis(node) != dom_.TR_NODE_UNSUR:
+        mbalekake salah
+    yen _gab_tag[gab] != "" lan _gab_tag[gab] != "*":
+        yen dom_.tr_dom_tag(node) != _gab_tag[gab]:
+            mbalekake salah
+    yen _gab_id[gab] != "" lan dom_.tr_dom_id(node) != _gab_id[gab]:
+        mbalekake salah
+    iki kelas = _pecah_spasi(&_gab_kelas[gab])
+    iki i = 0
+    nalika i < dawa(kelas):
+        yen ora _kelas_ana(&dom_.tr_dom_kelas(node), &kelas[i]):
+            mbalekake salah
+        i = i + 1
+    yen _gab_attr_jeneng[gab] != "":
+        yen ora dom_.tr_dom_ana_attr(node, &_gab_attr_jeneng[gab]):
+            mbalekake salah
+        yen _gab_attr_isi[gab] != "" lan dom_.tr_dom_attr(node, &_gab_attr_jeneng[gab]) != _gab_attr_isi[gab]:
+            mbalekake salah
+    iki pseudo = _pecah_spasi(&_gab_pseudo[gab])
+    i = 0
+    nalika i < dawa(pseudo):
+        yen ora _cocog_pseudo(&pseudo[i], node):
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo _cocog_pseudo(jeneng: &tulisan, node: utuh) -> bolean:
+    iki kahanan = dom_.tr_dom_kahanan(node)
+    yen *jeneng == "hover":
+        mbalekake _bit_ana(kahanan, dom_.TR_KAHANAN_HOVER)
+    yen *jeneng == "focus":
+        mbalekake _bit_ana(kahanan, dom_.TR_KAHANAN_FOCUS)
+    yen *jeneng == "active":
+        mbalekake _bit_ana(kahanan, dom_.TR_KAHANAN_ACTIVE)
+    yen *jeneng == "disabled":
+        mbalekake _bit_ana(kahanan, dom_.TR_KAHANAN_DISABLED) utawa dom_.tr_dom_ana_attr(node, "disabled")
+    yen *jeneng == "enabled":
+        mbalekake ora _bit_ana(kahanan, dom_.TR_KAHANAN_DISABLED) lan ora dom_.tr_dom_ana_attr(node, "disabled")
+    yen *jeneng == "checked":
+        mbalekake _bit_ana(kahanan, dom_.TR_KAHANAN_CHECKED) utawa dom_.tr_dom_ana_attr(node, "checked")
+    yen *jeneng == "root":
+        iki induk = dom_.tr_dom_induk(node)
+        mbalekake induk < 0 utawa dom_.tr_dom_jinis(induk) == dom_.TR_NODE_OYOD
+    yen *jeneng == "first-child":
+        iki sadulur = dom_.tr_dom_sadulur_sadurunge(node)
+        nalika sadulur >= 0:
+            yen dom_.tr_dom_jinis(sadulur) == dom_.TR_NODE_UNSUR:
+                mbalekake salah
+            sadulur = dom_.tr_dom_sadulur_sadurunge(sadulur)
+        mbalekake bener
+    yen *jeneng == "last-child":
+        iki sadulur = dom_.tr_dom_sadulur_sabanjure(node)
+        nalika sadulur >= 0:
+            yen dom_.tr_dom_jinis(sadulur) == dom_.TR_NODE_UNSUR:
+                mbalekake salah
+            sadulur = dom_.tr_dom_sadulur_sabanjure(sadulur)
+        mbalekake bener
+    yen *jeneng == "link" utawa *jeneng == "visited":
+        mbalekake dom_.tr_dom_tag(node) == "a" lan dom_.tr_dom_ana_attr(node, "href")
+    mbalekake salah
+
+upomo _bit_ana(nilai: utuh, bit: utuh) -> bolean:
+    mbalekake nilai % (bit * 2) >= bit
+
+# Selector kompleks cocok bila gabungan terakhir cocok node dan
+# rantai keturunan/anak di kirinya cocok leluhur.
+upomo _cocog_sasaran(sas: utuh, node: utuh) -> bolean:
+    iki cacah = _sas_gab_cacah[sas]
+    iki wiwit = _sas_gab_wiwit[sas]
+    mbalekake _cocog_rantai(wiwit, cacah - 1, node)
+
+upomo _cocog_rantai(wiwit: utuh, indeks: utuh, node: utuh) -> bolean:
+    yen node < 0:
+        mbalekake salah
+    yen ora _cocog_gabungan(wiwit + indeks, node):
+        mbalekake salah
+    yen indeks == 0:
+        mbalekake bener
+    iki gandheng = _gab_gandheng[wiwit + indeks]
+    iki induk = dom_.tr_dom_induk(node)
+    yen gandheng == 2:
+        mbalekake _cocog_rantai(wiwit, indeks - 1, induk)
+    nalika induk >= 0:
+        yen _cocog_rantai(wiwit, indeks - 1, induk):
+            mbalekake bener
+        induk = dom_.tr_dom_induk(induk)
+    mbalekake salah
+
+upomo _media_cocog(aturan: utuh) -> bolean:
+    yen _aturan_media_min[aturan] >= 0.0 lan _layar_w() < _aturan_media_min[aturan]:
+        mbalekake salah
+    yen _aturan_media_maks[aturan] >= 0.0 lan _layar_w() > _aturan_media_maks[aturan]:
+        mbalekake salah
+    yen _aturan_media_peteng[aturan] == 1 lan ora _peteng_urip():
+        mbalekake salah
+    yen _aturan_media_peteng[aturan] == 0 lan _peteng_urip():
+        mbalekake salah
+    mbalekake bener
+
+# --- Hitung gaya -------------------------------------------------------
+# Menghitung gaya semua node; stylesheet <style> dalam dokumen ikut
+# ditambahkan sesudah lembar yang ditambah lewat tr_gaya_tambah_lembar
+# hanya pada panggilan pertama sesudah tr_gaya_resik (penanda urutan).
+wadah _lembar_dom_kaetung: dhaptar<utuh> = []
+
+upomo tr_gaya_etung():
+    yen dawa(_urut_sabanjure) == 0:
+        tr_gaya_resik()
+    yen dawa(_lembar_dom_kaetung) == 0:
+        _lembar_dom_kaetung = [0]
+    yen _lembar_dom_kaetung[0] < dom_.tr_dom_lembar_gaya_cacah():
+        iki i = _lembar_dom_kaetung[0]
+        nalika i < dom_.tr_dom_lembar_gaya_cacah():
+            tr_gaya_tambah_lembar(&dom_.tr_dom_lembar_gaya(i))
+            i = i + 1
+        _lembar_dom_kaetung[0] = dom_.tr_dom_lembar_gaya_cacah()
+    _menang_node = []
+    _menang_sipat = []
+    _menang_isi = []
+    _khusus_node = []
+    _khusus_jeneng = []
+    _khusus_isi = []
+    _gaya = []
+    iki i = 0
+    nalika i < dom_.tr_dom_cacah():
+        tambah(_gaya, _gaya_awal(0 - 1))
+        i = i + 1
+    i = 0
+    nalika i < dom_.tr_dom_cacah():
+        yen dom_.tr_dom_induk(i) < 0:
+            _etung_subpohon(i, 0 - 1, 0)
+        i = i + 1
+
+upomo _etung_subpohon(node: utuh, induk: utuh, jerone: utuh):
+    yen jerone > 512:
+        mbalekake
+    _etung_node(node, induk)
+    iki anak = dom_.tr_dom_anak_kapisan(node)
+    nalika anak >= 0:
+        _etung_subpohon(anak, node, jerone + 1)
+        anak = dom_.tr_dom_sadulur_sabanjure(anak)
+
+# Gaya awal: warisan dari induk, sisanya nilai awal CSS subset ini.
+upomo _gaya_awal(induk: utuh) -> TrGaya:
+    iki g = TrGaya { tampilan: TR_TAMPILAN_INLINE, posisi: TR_POSISI_AJEG, kothak_jinis: 0, luber_x: TR_LUBER_KATON, luber_y: TR_LUBER_KATON, rata_teks: TR_RATA_WIWIT, arah_flex: TR_ARAH_BARIS, bungkus: salah, rata_isi: TR_RATA_MULUR, rata_utama: TR_RATA_WIWIT, rata_dhewe: 0 - 1, spasi_teks: 0, katon_gaya: bener, miring: salah, garis_ngisor: salah, z_ana: salah, z: 0, ambane_jinis: TR_UKURAN_OTOMATIS, ambane_isi: 0.0, dhuwur_jinis: TR_UKURAN_OTOMATIS, dhuwur_isi: 0.0, min_ambane_jinis: TR_UKURAN_OTOMATIS, min_ambane_isi: 0.0, maks_ambane_jinis: TR_UKURAN_OTOMATIS, maks_ambane_isi: 0.0, min_dhuwur_jinis: TR_UKURAN_OTOMATIS, min_dhuwur_isi: 0.0, maks_dhuwur_jinis: TR_UKURAN_OTOMATIS, maks_dhuwur_isi: 0.0, dhasar_jinis: TR_UKURAN_OTOMATIS, dhasar_isi: 0.0, tuwuh: 0.0, susut: 1.0, sela_baris: 0.0, sela_kolom: 0.0, margin_ndhuwur_jinis: TR_UKURAN_PX, margin_ndhuwur_isi: 0.0, margin_tengen_jinis: TR_UKURAN_PX, margin_tengen_isi: 0.0, margin_ngisor_jinis: TR_UKURAN_PX, margin_ngisor_isi: 0.0, margin_kiwa_jinis: TR_UKURAN_PX, margin_kiwa_isi: 0.0, padding_ndhuwur_jinis: TR_UKURAN_PX, padding_ndhuwur_isi: 0.0, padding_tengen_jinis: TR_UKURAN_PX, padding_tengen_isi: 0.0, padding_ngisor_jinis: TR_UKURAN_PX, padding_ngisor_isi: 0.0, padding_kiwa_jinis: TR_UKURAN_PX, padding_kiwa_isi: 0.0, wates_ndhuwur: 0.0, wates_tengen: 0.0, wates_ngisor: 0.0, wates_kiwa: 0.0, ndhuwur_jinis: TR_UKURAN_OTOMATIS, ndhuwur_isi: 0.0, ngisor_jinis: TR_UKURAN_OTOMATIS, ngisor_isi: 0.0, kiwa_jinis: TR_UKURAN_OTOMATIS, kiwa_isi: 0.0, tengen_jinis: TR_UKURAN_OTOMATIS, tengen_isi: 0.0, werna: _argb(255, 0, 0, 0), werna_latar: 0, werna_wates: _argb(255, 0, 0, 0), ukuran_aksara: 16.0, dhuwur_baris_jinis: 0, dhuwur_baris_isi: 1.2, kandel: 400, radius: 0.0, ora_tembus: 1.0, kulawarga_aksara: "" }
+    yen induk >= 0 lan induk < dawa(_gaya):
+        iki p = _gaya[induk]
+        g.werna = p.werna
+        g.werna_wates = p.werna
+        g.ukuran_aksara = p.ukuran_aksara
+        g.dhuwur_baris_jinis = p.dhuwur_baris_jinis
+        g.dhuwur_baris_isi = p.dhuwur_baris_isi
+        yen p.dhuwur_baris_jinis == 1:
+            g.dhuwur_baris_isi = p.dhuwur_baris_isi
+        g.kandel = p.kandel
+        g.miring = p.miring
+        g.rata_teks = p.rata_teks
+        g.katon_gaya = p.katon_gaya
+        g.spasi_teks = p.spasi_teks
+        g.kulawarga_aksara = p.kulawarga_aksara
+    mbalekake g
+
+upomo _etung_node(node: utuh, induk: utuh):
+    iki g = _gaya_awal(induk)
+    yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_OYOD:
+        g.tampilan = TR_TAMPILAN_BLOK
+        _gaya[node] = g
+        mbalekake
+    # Warisi properti khusus induk.
+    yen induk >= 0:
+        iki i = 0
+        nalika i < dawa(_khusus_node):
+            yen _khusus_node[i] == induk:
+                tambah(_khusus_node, node)
+                tambah(_khusus_jeneng, _khusus_jeneng[i])
+                tambah(_khusus_isi, _khusus_isi[i])
+            i = i + 1
+    # Kumpulkan calon upomo: kunci urut + indeks upomo.
+    iki calon_tingkat: dhaptar<utuh> = []
+    iki calon_id: dhaptar<utuh> = []
+    iki calon_kelas: dhaptar<utuh> = []
+    iki calon_tag: dhaptar<utuh> = []
+    iki calon_urut: dhaptar<utuh> = []
+    iki calon_dek: dhaptar<utuh> = []
+    iki sas = 0
+    nalika sas < dawa(_sas_aturan):
+        iki aturan = _sas_aturan[sas]
+        yen _media_cocog(aturan) lan _cocog_sasaran(sas, node):
+            iki tingkat = _aturan_asal[aturan]
+            iki d = _aturan_dek_wiwit[aturan]
+            nalika d < _aturan_dek_wiwit[aturan] + _aturan_dek_cacah[aturan]:
+                iki t = tingkat
+                yen _dek_penting[d] == 1:
+                    t = 3
+                tambah(calon_tingkat, t)
+                tambah(calon_id, _sas_khusus_id[sas])
+                tambah(calon_kelas, _sas_khusus_kelas[sas])
+                tambah(calon_tag, _sas_khusus_tag[sas])
+                tambah(calon_urut, _aturan_urut[aturan] * 4096 + (d - _aturan_dek_wiwit[aturan]))
+                tambah(calon_dek, d)
+                d = d + 1
+        sas = sas + 1
+    iki dek_sadurunge = dawa(_dek_sipat)
+    iki inline = dom_.tr_dom_gaya_inline(node)
+    yen inline != "":
+        _urai_upomo(&inline)
+        iki d = dek_sadurunge
+        nalika d < dawa(_dek_sipat):
+            iki t = 2
+            yen _dek_penting[d] == 1:
+                t = 4
+            tambah(calon_tingkat, t)
+            tambah(calon_id, 0)
+            tambah(calon_kelas, 0)
+            tambah(calon_tag, 0)
+            tambah(calon_urut, _urut_sabanjure[0] * 4096 + (d - dek_sadurunge))
+            tambah(calon_dek, d)
+            d = d + 1
+    _urut_calon(&owah calon_tingkat, &owah calon_id, &owah calon_kelas, &owah calon_tag, &owah calon_urut, &owah calon_dek)
+    # Lintasan 1: properti khusus; lintasan 2: font-size/color;
+    # lintasan 3: sisanya (em dan currentcolor sudah pasti).
+    iki lintasan = 1
+    nalika lintasan <= 3:
+        iki i = 0
+        nalika i < dawa(calon_dek):
+            iki d = calon_dek[i]
+            iki sipat = _dek_sipat[d]
+            iki mlebu = salah
+            yen lintasan == 1 lan _wiwit_karo(&sipat, "--"):
+                mlebu = bener
+            yen lintasan == 2 lan (sipat == "font-size" utawa sipat == "color" utawa sipat == "font"):
+                mlebu = bener
+            yen lintasan == 3 lan ora _wiwit_karo(&sipat, "--") lan sipat != "font-size" lan sipat != "color":
+                mlebu = bener
+            yen mlebu:
+                _trapake(&owah g, node, induk, &sipat, &_dek_isi[d])
+            i = i + 1
+        lintasan = lintasan + 1
+    # Buang upomo inline sementara dari daftar datar.
+    _dek_sipat = _potong_dhaptar_teks(_dek_sipat, dek_sadurunge)
+    _dek_isi = _potong_dhaptar_teks(_dek_isi, dek_sadurunge)
+    iki dek_penting_anyar: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dek_sadurunge:
+        tambah(dek_penting_anyar, _dek_penting[i])
+        i = i + 1
+    _dek_penting = dek_penting_anyar
+    yen dom_.tr_dom_tag(node) == "html":
+        _oyod_ukuran[0] = g.ukuran_aksara
+    _gaya[node] = g
+
+# Urut sisip calon menurut (tingkat, id, kelas, tag, urut) menaik.
+upomo _urut_calon(tingkat: &owah dhaptar<utuh>, khusus_id: &owah dhaptar<utuh>, khusus_kelas: &owah dhaptar<utuh>, khusus_tag: &owah dhaptar<utuh>, urut: &owah dhaptar<utuh>, dek: &owah dhaptar<utuh>):
+    iki i = 1
+    nalika i < dawa(*dek):
+        iki j = i
+        nalika j > 0 lan _calon_luwih_cilik(tingkat, khusus_id, khusus_kelas, khusus_tag, urut, j, j - 1):
+            _ijol_calon(tingkat, khusus_id, khusus_kelas, khusus_tag, urut, dek, j, j - 1)
+            j = j - 1
+        i = i + 1
+
+upomo _calon_luwih_cilik(tingkat: &dhaptar<utuh>, khusus_id: &dhaptar<utuh>, khusus_kelas: &dhaptar<utuh>, khusus_tag: &dhaptar<utuh>, urut: &dhaptar<utuh>, a: utuh, b: utuh) -> bolean:
+    yen (*tingkat)[a] != (*tingkat)[b]:
+        mbalekake (*tingkat)[a] < (*tingkat)[b]
+    yen (*khusus_id)[a] != (*khusus_id)[b]:
+        mbalekake (*khusus_id)[a] < (*khusus_id)[b]
+    yen (*khusus_kelas)[a] != (*khusus_kelas)[b]:
+        mbalekake (*khusus_kelas)[a] < (*khusus_kelas)[b]
+    yen (*khusus_tag)[a] != (*khusus_tag)[b]:
+        mbalekake (*khusus_tag)[a] < (*khusus_tag)[b]
+    mbalekake (*urut)[a] < (*urut)[b]
+
+upomo _ijol_calon(tingkat: &owah dhaptar<utuh>, khusus_id: &owah dhaptar<utuh>, khusus_kelas: &owah dhaptar<utuh>, khusus_tag: &owah dhaptar<utuh>, urut: &owah dhaptar<utuh>, dek: &owah dhaptar<utuh>, a: utuh, b: utuh):
+    iki simpen = (*tingkat)[a]
+    (*tingkat)[a] = (*tingkat)[b]
+    (*tingkat)[b] = simpen
+    simpen = (*khusus_id)[a]
+    (*khusus_id)[a] = (*khusus_id)[b]
+    (*khusus_id)[b] = simpen
+    simpen = (*khusus_kelas)[a]
+    (*khusus_kelas)[a] = (*khusus_kelas)[b]
+    (*khusus_kelas)[b] = simpen
+    simpen = (*khusus_tag)[a]
+    (*khusus_tag)[a] = (*khusus_tag)[b]
+    (*khusus_tag)[b] = simpen
+    simpen = (*urut)[a]
+    (*urut)[a] = (*urut)[b]
+    (*urut)[b] = simpen
+    simpen = (*dek)[a]
+    (*dek)[a] = (*dek)[b]
+    (*dek)[b] = simpen
+
+# --- Terapkan upomo ----------------------------------------------
+
+upomo _khusus_golek(node: utuh, jeneng: &tulisan) -> tulisan:
+    iki i = dawa(_khusus_node) - 1
+    nalika i >= 0:
+        yen _khusus_node[i] == node lan _khusus_jeneng[i] == *jeneng:
+            mbalekake _khusus_isi[i]
+        i = i - 1
+    mbalekake ""
+
+upomo _khusus_atur(node: utuh, jeneng: &tulisan, isi: &tulisan):
+    iki i = 0
+    nalika i < dawa(_khusus_node):
+        yen _khusus_node[i] == node lan _khusus_jeneng[i] == *jeneng:
+            _khusus_isi[i] = *isi
+            mbalekake
+        i = i + 1
+    tambah(_khusus_node, node)
+    tambah(_khusus_jeneng, *jeneng)
+    tambah(_khusus_isi, *isi)
+
+# Mengganti var(--x) dan var(--x, cadangan); siklus dibatasi 8 lapis.
+upomo _ganti_var(node: utuh, isi: &tulisan, jerone: utuh) -> tulisan:
+    yen jerone > 8 utawa ora ngandhut(*isi, "var("):
+        mbalekake *isi
+    iki asil = ""
+    iki i = 0
+    iki n = dawa(*isi)
+    nalika i < n:
+        yen potong_tulisan(*isi, i, i + 4) == "var(":
+            iki tingkat = 0
+            iki j = i + 3
+            nalika j < n:
+                yen aksara(*isi, j) == 40:
+                    tingkat = tingkat + 1
+                yen aksara(*isi, j) == 41:
+                    tingkat = tingkat - 1
+                    yen tingkat == 0:
+                        mandheg
+                j = j + 1
+            yen j >= n:
+                asil = asil + potong_tulisan(*isi, i, n)
+                i = n
+                mandheg
+            iki njero = potong_tulisan(*isi, i + 4, j)
+            iki bageyan = _pecah(&njero, 44)
+            iki jeneng = _rapikake(&bageyan[0])
+            iki rega = _khusus_golek(node, &jeneng)
+            yen rega == "" lan dawa(bageyan) > 1:
+                rega = _rapikake(&potong_tulisan(njero, dawa(bageyan[0]) + 1, dawa(njero)))
+            asil = asil + _ganti_var(node, &rega, jerone + 1)
+            i = j + 1
+        liyane:
+            asil = asil + potong_tulisan(*isi, i, i + 1)
+            i = i + 1
+    mbalekake asil
+
+upomo _cathet_menang(node: utuh, sipat: &tulisan, isi: &tulisan):
+    iki i = 0
+    nalika i < dawa(_menang_node):
+        yen _menang_node[i] == node lan _menang_sipat[i] == *sipat:
+            _menang_isi[i] = *isi
+            mbalekake
+        i = i + 1
+    tambah(_menang_node, node)
+    tambah(_menang_sipat, *sipat)
+    tambah(_menang_isi, *isi)
+
+# Isi mentah pemenang untuk properti di luar TrGaya (mis.
+# background-image); "" bila tidak ada.
+upomo tr_gaya_sipat_teks(node: utuh, sipat: &tulisan) -> tulisan:
+    iki golek = _cilik(sipat)
+    iki i = 0
+    nalika i < dawa(_menang_node):
+        yen _menang_node[i] == node lan _menang_sipat[i] == golek:
+            mbalekake _menang_isi[i]
+        i = i + 1
+    mbalekake ""
+
+upomo tr_gaya_khusus(node: utuh, jeneng: &tulisan) -> tulisan:
+    mbalekake _khusus_golek(node, jeneng)
+
+upomo _trapake(g: &owah TrGaya, node: utuh, induk: utuh, sipat: &tulisan, isi_mentah: &tulisan):
+    iki isi = _ganti_var(node, isi_mentah, 0)
+    _cathet_menang(node, sipat, &isi)
+    yen _wiwit_karo(sipat, "--"):
+        _khusus_atur(node, sipat, &isi)
+        mbalekake
+    iki s = _cilik(&_rapikake(&isi))
+    yen *sipat == "display":
+        yen s == "block":
+            g.tampilan = TR_TAMPILAN_BLOK
+        yen s == "inline":
+            g.tampilan = TR_TAMPILAN_INLINE
+        yen s == "inline-block":
+            g.tampilan = TR_TAMPILAN_INLINE_BLOK
+        yen s == "flex":
+            g.tampilan = TR_TAMPILAN_FLEX
+        yen s == "inline-flex":
+            g.tampilan = TR_TAMPILAN_INLINE_FLEX
+        yen s == "none":
+            g.tampilan = TR_TAMPILAN_ORA_ANA
+        yen s == "list-item":
+            g.tampilan = TR_TAMPILAN_BLOK
+        yen s == "table" utawa s == "table-row" utawa s == "table-cell" utawa s == "grid":
+            g.tampilan = TR_TAMPILAN_BLOK
+        mbalekake
+    yen *sipat == "position":
+        yen s == "static":
+            g.posisi = TR_POSISI_AJEG
+        yen s == "relative":
+            g.posisi = TR_POSISI_RELATIF
+        yen s == "absolute":
+            g.posisi = TR_POSISI_MUTLAK
+        yen s == "fixed" utawa s == "sticky":
+            g.posisi = TR_POSISI_TETEP
+        mbalekake
+    yen *sipat == "box-sizing":
+        yen s == "border-box":
+            g.kothak_jinis = 1
+        liyane:
+            g.kothak_jinis = 0
+        mbalekake
+    yen *sipat == "overflow" utawa *sipat == "overflow-x" utawa *sipat == "overflow-y":
+        iki rega = _luber_saka(&s)
+        yen *sipat != "overflow-y":
+            g.luber_x = rega
+        yen *sipat != "overflow-x":
+            g.luber_y = rega
+        mbalekake
+    yen *sipat == "visibility":
+        g.katon_gaya = s != "hidden" lan s != "collapse"
+        mbalekake
+    yen *sipat == "z-index":
+        yen s == "auto":
+            g.z_ana = salah
+            g.z = 0
+        liyane:
+            iki kepakai = _urai_angka(&s, 0)
+            yen kepakai > 0:
+                g.z_ana = bener
+                g.z = pecahan_dadi_utuh(_asil_isi[0])
+        mbalekake
+    yen *sipat == "opacity":
+        iki kepakai = _urai_angka(&s, 0)
+        yen kepakai > 0:
+            g.ora_tembus = _asil_isi[0]
+            yen g.ora_tembus < 0.0:
+                g.ora_tembus = 0.0
+            yen g.ora_tembus > 1.0:
+                g.ora_tembus = 1.0
+        mbalekake
+    yen *sipat == "color":
+        iki werna = _urai_werna(&s)
+        yen werna >= 0:
+            g.werna = werna
+            g.werna_wates = werna
+        mbalekake
+    yen *sipat == "background-color":
+        iki werna = _urai_werna(&s)
+        yen werna == 0 - 2:
+            g.werna_latar = g.werna
+        yen werna >= 0:
+            g.werna_latar = werna
+        mbalekake
+    yen *sipat == "background":
+        iki bageyan = _pecah_spasi(&s)
+        iki i = 0
+        nalika i < dawa(bageyan):
+            iki werna = _urai_werna(&bageyan[i])
+            yen werna >= 0:
+                g.werna_latar = werna
+            i = i + 1
+        mbalekake
+    yen *sipat == "border-color":
+        iki werna = _urai_werna(&s)
+        yen werna >= 0:
+            g.werna_wates = werna
+        mbalekake
+    yen *sipat == "font-size":
+        _trapake_ukuran_aksara(g, induk, &s)
+        mbalekake
+    yen *sipat == "font-weight":
+        yen s == "bold" utawa s == "bolder":
+            g.kandel = 700
+        liyane:
+            yen s == "normal":
+                g.kandel = 400
+            liyane:
+                yen s == "lighter":
+                    g.kandel = 300
+                liyane:
+                    iki kepakai = _urai_angka(&s, 0)
+                    yen kepakai > 0:
+                        g.kandel = _jepit_utuh(pecahan_dadi_utuh(_asil_isi[0]), 100, 900)
+        mbalekake
+    yen *sipat == "font-style":
+        g.miring = s == "italic" utawa s == "oblique"
+        mbalekake
+    yen *sipat == "font-family":
+        g.kulawarga_aksara = isi
+        mbalekake
+    yen *sipat == "font":
+        _trapake_font(g, induk, &isi)
+        mbalekake
+    yen *sipat == "line-height":
+        yen s == "normal":
+            g.dhuwur_baris_jinis = 0
+            g.dhuwur_baris_isi = 1.2
+        liyane:
+            iki kepakai = _urai_angka(&s, 0)
+            yen kepakai == dawa(s) lan kepakai > 0:
+                g.dhuwur_baris_jinis = 0
+                g.dhuwur_baris_isi = _asil_isi[0]
+            liyane:
+                yen _urai_panjang(&s, g.ukuran_aksara):
+                    yen _asil_jinis[0] == TR_UKURAN_PERSEN:
+                        g.dhuwur_baris_jinis = 0
+                        g.dhuwur_baris_isi = _asil_isi[0] * 0.01
+                    liyane:
+                        g.dhuwur_baris_jinis = 1
+                        g.dhuwur_baris_isi = _asil_isi[0]
+        mbalekake
+    yen *sipat == "text-align":
+        yen s == "center":
+            g.rata_teks = TR_RATA_TENGAH
+        yen s == "right" utawa s == "end":
+            g.rata_teks = TR_RATA_PUNGKASAN
+        yen s == "left" utawa s == "start" utawa s == "justify":
+            g.rata_teks = TR_RATA_WIWIT
+        mbalekake
+    yen *sipat == "text-decoration" utawa *sipat == "text-decoration-line":
+        g.garis_ngisor = ngandhut(s, "underline")
+        mbalekake
+    yen *sipat == "white-space":
+        # Kode spasi_teks: 0 normal, 1 nowrap, 2 pre (spasi dan
+        # baris baru dipertahankan, tidak membungkus), 3 pre-wrap
+        # (dipertahankan tetapi membungkus di pinggir wadah),
+        # 4 pre-line (spasi diringkas, baris baru dipertahankan,
+        # membungkus). Ketiganya dulu disamakan jadi pre sehingga
+        # pre-wrap terpotong di pinggir kanan.
+        yen s == "nowrap":
+            g.spasi_teks = 1
+        liyane:
+            yen s == "pre":
+                g.spasi_teks = 2
+            liyane:
+                yen s == "pre-wrap":
+                    g.spasi_teks = 3
+                liyane:
+                    yen s == "pre-line":
+                        g.spasi_teks = 4
+                    liyane:
+                        g.spasi_teks = 0
+        mbalekake
+    yen *sipat == "flex-direction":
+        yen s == "column" utawa s == "column-reverse":
+            g.arah_flex = TR_ARAH_KOLOM
+        liyane:
+            g.arah_flex = TR_ARAH_BARIS
+        mbalekake
+    yen *sipat == "flex-wrap":
+        g.bungkus = s == "wrap" utawa s == "wrap-reverse"
+        mbalekake
+    yen *sipat == "flex-flow":
+        iki bageyan = _pecah_spasi(&s)
+        iki i = 0
+        nalika i < dawa(bageyan):
+            yen bageyan[i] == "column" utawa bageyan[i] == "column-reverse":
+                g.arah_flex = TR_ARAH_KOLOM
+            yen bageyan[i] == "row" utawa bageyan[i] == "row-reverse":
+                g.arah_flex = TR_ARAH_BARIS
+            yen bageyan[i] == "wrap":
+                g.bungkus = bener
+            yen bageyan[i] == "nowrap":
+                g.bungkus = salah
+            i = i + 1
+        mbalekake
+    yen *sipat == "justify-content":
+        g.rata_utama = _rata_saka(&s, bener)
+        mbalekake
+    yen *sipat == "align-items":
+        g.rata_isi = _rata_saka(&s, salah)
+        mbalekake
+    yen *sipat == "align-self":
+        yen s == "auto":
+            g.rata_dhewe = 0 - 1
+        liyane:
+            g.rata_dhewe = _rata_saka(&s, salah)
+        mbalekake
+    yen *sipat == "flex-grow":
+        iki kepakai = _urai_angka(&s, 0)
+        yen kepakai > 0:
+            g.tuwuh = _asil_isi[0]
+        mbalekake
+    yen *sipat == "flex-shrink":
+        iki kepakai = _urai_angka(&s, 0)
+        yen kepakai > 0:
+            g.susut = _asil_isi[0]
+        mbalekake
+    yen *sipat == "flex-basis":
+        yen _urai_panjang(&s, g.ukuran_aksara):
+            g.dhasar_jinis = _asil_jinis[0]
+            g.dhasar_isi = _asil_isi[0]
+        mbalekake
+    yen *sipat == "flex":
+        _trapake_flex(g, &s)
+        mbalekake
+    yen *sipat == "gap" utawa *sipat == "row-gap" utawa *sipat == "column-gap":
+        iki bageyan = _pecah_spasi(&s)
+        yen dawa(bageyan) >= 1 lan _urai_panjang(&bageyan[0], g.ukuran_aksara):
+            yen *sipat != "column-gap":
+                g.sela_baris = _asil_isi[0]
+            yen *sipat != "row-gap":
+                g.sela_kolom = _asil_isi[0]
+        yen dawa(bageyan) >= 2 lan _urai_panjang(&bageyan[1], g.ukuran_aksara):
+            g.sela_kolom = _asil_isi[0]
+        mbalekake
+    yen *sipat == "border-radius":
+        iki bageyan = _pecah_spasi(&s)
+        yen dawa(bageyan) >= 1 lan _urai_panjang(&bageyan[0], g.ukuran_aksara):
+            g.radius = _asil_isi[0]
+        mbalekake
+    yen _trapake_ukuran_kothak(g, sipat, &s):
+        mbalekake
+    yen _trapake_margin_padding(g, sipat, &s):
+        mbalekake
+    yen _trapake_wates(g, sipat, &s):
+        mbalekake
+
+upomo _luber_saka(s: &tulisan) -> utuh:
+    yen *s == "hidden" utawa *s == "clip":
+        mbalekake TR_LUBER_DIDHELIKAKE
+    yen *s == "scroll":
+        mbalekake TR_LUBER_GULUNG
+    yen *s == "auto":
+        mbalekake TR_LUBER_OTOMATIS
+    mbalekake TR_LUBER_KATON
+
+upomo _rata_saka(s: &tulisan, utama: bolean) -> utuh:
+    yen *s == "center":
+        mbalekake TR_RATA_TENGAH
+    yen *s == "flex-end" utawa *s == "end" utawa *s == "right":
+        mbalekake TR_RATA_PUNGKASAN
+    yen *s == "stretch":
+        mbalekake TR_RATA_MULUR
+    yen *s == "space-between":
+        mbalekake TR_RATA_ANTARA
+    yen *s == "space-around":
+        mbalekake TR_RATA_SAKUBENG
+    yen *s == "space-evenly":
+        mbalekake TR_RATA_RATA
+    yen utama:
+        mbalekake TR_RATA_WIWIT
+    mbalekake TR_RATA_WIWIT
+
+upomo _trapake_ukuran_aksara(g: &owah TrGaya, induk: utuh, s: &tulisan):
+    iki dhasar = 16.0
+    yen induk >= 0 lan induk < dawa(_gaya):
+        dhasar = _gaya[induk].ukuran_aksara
+    yen *s == "xx-small":
+        g.ukuran_aksara = 9.0
+        mbalekake
+    yen *s == "x-small":
+        g.ukuran_aksara = 10.0
+        mbalekake
+    yen *s == "small":
+        g.ukuran_aksara = 13.0
+        mbalekake
+    yen *s == "medium":
+        g.ukuran_aksara = 16.0
+        mbalekake
+    yen *s == "large":
+        g.ukuran_aksara = 18.0
+        mbalekake
+    yen *s == "x-large":
+        g.ukuran_aksara = 24.0
+        mbalekake
+    yen *s == "xx-large":
+        g.ukuran_aksara = 32.0
+        mbalekake
+    yen *s == "smaller":
+        g.ukuran_aksara = dhasar / 1.2
+        mbalekake
+    yen *s == "larger":
+        g.ukuran_aksara = dhasar * 1.2
+        mbalekake
+    yen _urai_panjang(s, dhasar):
+        yen _asil_jinis[0] == TR_UKURAN_PERSEN:
+            g.ukuran_aksara = dhasar * _asil_isi[0] * 0.01
+        liyane:
+            yen _asil_jinis[0] == TR_UKURAN_PX:
+                g.ukuran_aksara = _asil_isi[0]
+    yen g.ukuran_aksara < 1.0:
+        g.ukuran_aksara = 1.0
+    yen g.ukuran_aksara > 512.0:
+        g.ukuran_aksara = 512.0
+
+upomo _trapake_font(g: &owah TrGaya, induk: utuh, isi: &tulisan):
+    iki bageyan = _pecah_spasi(isi)
+    iki i = 0
+    nalika i < dawa(bageyan):
+        iki siji = _cilik(&bageyan[i])
+        yen siji == "italic" utawa siji == "oblique":
+            g.miring = bener
+        yen siji == "bold" utawa siji == "bolder":
+            g.kandel = 700
+        yen ngandhut(siji, "/"):
+            iki miring = _golek_padha_miring(&siji)
+            iki ukuran = potong_tulisan(siji, 0, miring)
+            _trapake_ukuran_aksara(g, induk, &ukuran)
+            iki dhuwur = potong_tulisan(siji, miring + 1, dawa(siji))
+            iki kepakai = _urai_angka(&dhuwur, 0)
+            yen kepakai == dawa(dhuwur) lan kepakai > 0:
+                g.dhuwur_baris_jinis = 0
+                g.dhuwur_baris_isi = _asil_isi[0]
+        liyane:
+            yen _urai_panjang(&siji, g.ukuran_aksara) lan _asil_jinis[0] == TR_UKURAN_PX:
+                _trapake_ukuran_aksara(g, induk, &siji)
+        i = i + 1
+    yen dawa(bageyan) > 0:
+        g.kulawarga_aksara = bageyan[dawa(bageyan) - 1]
+
+upomo _golek_padha_miring(s: &tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(*s):
+        yen aksara(*s, i) == 47:
+            mbalekake i
+        i = i + 1
+    mbalekake dawa(*s)
+
+upomo _trapake_flex(g: &owah TrGaya, s: &tulisan):
+    yen *s == "none":
+        g.tuwuh = 0.0
+        g.susut = 0.0
+        g.dhasar_jinis = TR_UKURAN_OTOMATIS
+        mbalekake
+    yen *s == "auto":
+        g.tuwuh = 1.0
+        g.susut = 1.0
+        g.dhasar_jinis = TR_UKURAN_OTOMATIS
+        mbalekake
+    iki bageyan = _pecah_spasi(s)
+    iki angka: dhaptar<pecahan> = []
+    iki dhasar_eksplisit = salah
+    iki i = 0
+    nalika i < dawa(bageyan):
+        iki kepakai = _urai_angka(&bageyan[i], 0)
+        yen kepakai == dawa(bageyan[i]) lan kepakai > 0:
+            tambah(angka, _asil_isi[0])
+        liyane:
+            # Basis auto eksplisit (flex:0 0 auto) berarti
+            # lebar/tinggi unsur dipakai; jangan diganti 0%
+            # seperti singkatan flex:1.
+            yen bageyan[i] == "auto":
+                g.dhasar_jinis = TR_UKURAN_OTOMATIS
+                dhasar_eksplisit = bener
+            yen _urai_panjang(&bageyan[i], g.ukuran_aksara):
+                g.dhasar_jinis = _asil_jinis[0]
+                g.dhasar_isi = _asil_isi[0]
+                dhasar_eksplisit = bener
+        i = i + 1
+    yen dawa(angka) >= 1:
+        g.tuwuh = angka[0]
+        g.susut = 1.0
+        yen ora dhasar_eksplisit lan g.dhasar_jinis == TR_UKURAN_OTOMATIS:
+            g.dhasar_jinis = TR_UKURAN_PERSEN
+            g.dhasar_isi = 0.0
+    yen dawa(angka) >= 2:
+        g.susut = angka[1]
+
+# width/height/min/max dan offset posisi.
+upomo _trapake_ukuran_kothak(g: &owah TrGaya, sipat: &tulisan, s: &tulisan) -> bolean:
+    yen *sipat != "width" lan *sipat != "height" lan *sipat != "min-width" lan *sipat != "max-width" lan *sipat != "min-height" lan *sipat != "max-height" lan *sipat != "top" lan *sipat != "right" lan *sipat != "bottom" lan *sipat != "left":
+        mbalekake salah
+    yen ora _urai_panjang(s, g.ukuran_aksara):
+        mbalekake bener
+    iki jinis = _asil_jinis[0]
+    iki isi = _asil_isi[0]
+    yen *sipat == "width":
+        g.ambane_jinis = jinis
+        g.ambane_isi = isi
+    yen *sipat == "height":
+        g.dhuwur_jinis = jinis
+        g.dhuwur_isi = isi
+    yen *sipat == "min-width":
+        g.min_ambane_jinis = jinis
+        g.min_ambane_isi = isi
+    yen *sipat == "max-width":
+        g.maks_ambane_jinis = jinis
+        g.maks_ambane_isi = isi
+    yen *sipat == "min-height":
+        g.min_dhuwur_jinis = jinis
+        g.min_dhuwur_isi = isi
+    yen *sipat == "max-height":
+        g.maks_dhuwur_jinis = jinis
+        g.maks_dhuwur_isi = isi
+    yen *sipat == "top":
+        g.ndhuwur_jinis = jinis
+        g.ndhuwur_isi = isi
+    yen *sipat == "right":
+        g.tengen_jinis = jinis
+        g.tengen_isi = isi
+    yen *sipat == "bottom":
+        g.ngisor_jinis = jinis
+        g.ngisor_isi = isi
+    yen *sipat == "left":
+        g.kiwa_jinis = jinis
+        g.kiwa_isi = isi
+    mbalekake bener
+
+# Empat sisi dari 1-4 nilai: [kabeh], [ndhuwur-ngisor, kiwa-tengen],
+# [ndhuwur, kiwa-tengen, ngisor], [ndhuwur, tengen, ngisor, kiwa].
+# Hasil di goresan _sisi_jinis/_sisi_isi urut ndhuwur,tengen,ngisor,kiwa.
+wadah _sisi_jinis: dhaptar<utuh> = []
+wadah _sisi_isi: dhaptar<pecahan> = []
+
+upomo _urai_papat_sisi(g: &TrGaya, s: &tulisan) -> bolean:
+    iki bageyan = _pecah_spasi(s)
+    yen dawa(bageyan) == 0 utawa dawa(bageyan) > 4:
+        mbalekake salah
+    iki jinis: dhaptar<utuh> = []
+    iki isi: dhaptar<pecahan> = []
+    iki i = 0
+    nalika i < dawa(bageyan):
+        yen ora _urai_panjang(&bageyan[i], g.ukuran_aksara):
+            mbalekake salah
+        tambah(jinis, _asil_jinis[0])
+        tambah(isi, _asil_isi[0])
+        i = i + 1
+    yen dawa(jinis) == 1:
+        _sisi_jinis = [jinis[0], jinis[0], jinis[0], jinis[0]]
+        _sisi_isi = [isi[0], isi[0], isi[0], isi[0]]
+    yen dawa(jinis) == 2:
+        _sisi_jinis = [jinis[0], jinis[1], jinis[0], jinis[1]]
+        _sisi_isi = [isi[0], isi[1], isi[0], isi[1]]
+    yen dawa(jinis) == 3:
+        _sisi_jinis = [jinis[0], jinis[1], jinis[2], jinis[1]]
+        _sisi_isi = [isi[0], isi[1], isi[2], isi[1]]
+    yen dawa(jinis) == 4:
+        _sisi_jinis = jinis
+        _sisi_isi = isi
+    mbalekake bener
+
+upomo _trapake_margin_padding(g: &owah TrGaya, sipat: &tulisan, s: &tulisan) -> bolean:
+    yen *sipat == "margin" utawa *sipat == "padding":
+        yen ora _urai_papat_sisi(g, s):
+            mbalekake bener
+        yen *sipat == "margin":
+            g.margin_ndhuwur_jinis = _sisi_jinis[0]
+            g.margin_ndhuwur_isi = _sisi_isi[0]
+            g.margin_tengen_jinis = _sisi_jinis[1]
+            g.margin_tengen_isi = _sisi_isi[1]
+            g.margin_ngisor_jinis = _sisi_jinis[2]
+            g.margin_ngisor_isi = _sisi_isi[2]
+            g.margin_kiwa_jinis = _sisi_jinis[3]
+            g.margin_kiwa_isi = _sisi_isi[3]
+        liyane:
+            g.padding_ndhuwur_jinis = _sisi_jinis[0]
+            g.padding_ndhuwur_isi = _sisi_isi[0]
+            g.padding_tengen_jinis = _sisi_jinis[1]
+            g.padding_tengen_isi = _sisi_isi[1]
+            g.padding_ngisor_jinis = _sisi_jinis[2]
+            g.padding_ngisor_isi = _sisi_isi[2]
+            g.padding_kiwa_jinis = _sisi_jinis[3]
+            g.padding_kiwa_isi = _sisi_isi[3]
+        mbalekake bener
+    yen ora _wiwit_karo(sipat, "margin-") lan ora _wiwit_karo(sipat, "padding-"):
+        mbalekake salah
+    yen ora _urai_panjang(s, g.ukuran_aksara):
+        mbalekake bener
+    iki jinis = _asil_jinis[0]
+    iki isi = _asil_isi[0]
+    yen *sipat == "margin-top":
+        g.margin_ndhuwur_jinis = jinis
+        g.margin_ndhuwur_isi = isi
+    yen *sipat == "margin-right":
+        g.margin_tengen_jinis = jinis
+        g.margin_tengen_isi = isi
+    yen *sipat == "margin-bottom":
+        g.margin_ngisor_jinis = jinis
+        g.margin_ngisor_isi = isi
+    yen *sipat == "margin-left":
+        g.margin_kiwa_jinis = jinis
+        g.margin_kiwa_isi = isi
+    yen *sipat == "padding-top":
+        g.padding_ndhuwur_jinis = jinis
+        g.padding_ndhuwur_isi = isi
+    yen *sipat == "padding-right":
+        g.padding_tengen_jinis = jinis
+        g.padding_tengen_isi = isi
+    yen *sipat == "padding-bottom":
+        g.padding_ngisor_jinis = jinis
+        g.padding_ngisor_isi = isi
+    yen *sipat == "padding-left":
+        g.padding_kiwa_jinis = jinis
+        g.padding_kiwa_isi = isi
+    mbalekake bener
+
+upomo _trapake_wates(g: &owah TrGaya, sipat: &tulisan, s: &tulisan) -> bolean:
+    yen *sipat == "border" utawa *sipat == "border-top" utawa *sipat == "border-right" utawa *sipat == "border-bottom" utawa *sipat == "border-left":
+        iki ambane = 0.0
+        iki ana_ambane = salah
+        iki bageyan = _pecah_spasi(s)
+        iki i = 0
+        nalika i < dawa(bageyan):
+            iki werna = _urai_werna(&bageyan[i])
+            yen werna >= 0:
+                g.werna_wates = werna
+            yen bageyan[i] == "none" utawa bageyan[i] == "hidden":
+                ambane = 0.0
+                ana_ambane = bener
+            yen bageyan[i] == "thin":
+                ambane = 1.0
+                ana_ambane = bener
+            yen bageyan[i] == "medium":
+                ambane = 3.0
+                ana_ambane = bener
+            yen bageyan[i] == "thick":
+                ambane = 5.0
+                ana_ambane = bener
+            yen _urai_panjang(&bageyan[i], g.ukuran_aksara) lan _asil_jinis[0] == TR_UKURAN_PX:
+                ambane = _asil_isi[0]
+                ana_ambane = bener
+            i = i + 1
+        yen ana_ambane:
+            yen *sipat == "border" utawa *sipat == "border-top":
+                g.wates_ndhuwur = ambane
+            yen *sipat == "border" utawa *sipat == "border-right":
+                g.wates_tengen = ambane
+            yen *sipat == "border" utawa *sipat == "border-bottom":
+                g.wates_ngisor = ambane
+            yen *sipat == "border" utawa *sipat == "border-left":
+                g.wates_kiwa = ambane
+        mbalekake bener
+    yen *sipat == "border-width":
+        yen _urai_papat_sisi(g, s):
+            g.wates_ndhuwur = _sisi_isi[0]
+            g.wates_tengen = _sisi_isi[1]
+            g.wates_ngisor = _sisi_isi[2]
+            g.wates_kiwa = _sisi_isi[3]
+        mbalekake bener
+    yen _wiwit_karo(sipat, "border-") lan _pungkasan_karo(sipat, "-width"):
+        yen _urai_panjang(s, g.ukuran_aksara):
+            yen *sipat == "border-top-width":
+                g.wates_ndhuwur = _asil_isi[0]
+            yen *sipat == "border-right-width":
+                g.wates_tengen = _asil_isi[0]
+            yen *sipat == "border-bottom-width":
+                g.wates_ngisor = _asil_isi[0]
+            yen *sipat == "border-left-width":
+                g.wates_kiwa = _asil_isi[0]
+        mbalekake bener
+    yen *sipat == "outline":
+        mbalekake bener
+    mbalekake salah
+
+# --- Pembaca gaya terhitung ------------------------------------------
+# Node di luar jangkauan atau belum dihitung memberi nilai awal.
+upomo _gaya_sah(node: utuh) -> bolean:
+    mbalekake node >= 0 lan node < dawa(_gaya)
+
+upomo tr_gaya_tampilan(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_TAMPILAN_BLOK
+    mbalekake _gaya[node].tampilan
+
+upomo tr_gaya_posisi(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_POSISI_AJEG
+    mbalekake _gaya[node].posisi
+
+upomo tr_gaya_kothak_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].kothak_jinis
+
+upomo tr_gaya_luber_x(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_LUBER_KATON
+    mbalekake _gaya[node].luber_x
+
+upomo tr_gaya_luber_y(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_LUBER_KATON
+    mbalekake _gaya[node].luber_y
+
+upomo tr_gaya_rata_teks(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_RATA_WIWIT
+    mbalekake _gaya[node].rata_teks
+
+upomo tr_gaya_arah_flex(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_ARAH_BARIS
+    mbalekake _gaya[node].arah_flex
+
+upomo tr_gaya_bungkus(node: utuh) -> bolean:
+    yen ora _gaya_sah(node):
+        mbalekake salah
+    mbalekake _gaya[node].bungkus
+
+upomo tr_gaya_rata_isi(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_RATA_MULUR
+    mbalekake _gaya[node].rata_isi
+
+upomo tr_gaya_rata_utama(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_RATA_WIWIT
+    mbalekake _gaya[node].rata_utama
+
+upomo tr_gaya_rata_dhewe(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0 - 1
+    mbalekake _gaya[node].rata_dhewe
+
+upomo tr_gaya_spasi_teks(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].spasi_teks
+
+upomo tr_gaya_katon_gaya(node: utuh) -> bolean:
+    yen ora _gaya_sah(node):
+        mbalekake bener
+    mbalekake _gaya[node].katon_gaya
+
+upomo tr_gaya_miring(node: utuh) -> bolean:
+    yen ora _gaya_sah(node):
+        mbalekake salah
+    mbalekake _gaya[node].miring
+
+upomo tr_gaya_garis_ngisor(node: utuh) -> bolean:
+    yen ora _gaya_sah(node):
+        mbalekake salah
+    mbalekake _gaya[node].garis_ngisor
+
+upomo tr_gaya_z_ana(node: utuh) -> bolean:
+    yen ora _gaya_sah(node):
+        mbalekake salah
+    mbalekake _gaya[node].z_ana
+
+upomo tr_gaya_z(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].z
+
+upomo tr_gaya_ambane_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].ambane_jinis
+
+upomo tr_gaya_ambane_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].ambane_isi
+
+upomo tr_gaya_dhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].dhuwur_jinis
+
+upomo tr_gaya_dhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].dhuwur_isi
+
+upomo tr_gaya_min_ambane_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].min_ambane_jinis
+
+upomo tr_gaya_min_ambane_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].min_ambane_isi
+
+upomo tr_gaya_maks_ambane_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].maks_ambane_jinis
+
+upomo tr_gaya_maks_ambane_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].maks_ambane_isi
+
+upomo tr_gaya_min_dhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].min_dhuwur_jinis
+
+upomo tr_gaya_min_dhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].min_dhuwur_isi
+
+upomo tr_gaya_maks_dhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].maks_dhuwur_jinis
+
+upomo tr_gaya_maks_dhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].maks_dhuwur_isi
+
+upomo tr_gaya_dhasar_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].dhasar_jinis
+
+upomo tr_gaya_dhasar_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].dhasar_isi
+
+upomo tr_gaya_tuwuh(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].tuwuh
+
+upomo tr_gaya_susut(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 1.0
+    mbalekake _gaya[node].susut
+
+upomo tr_gaya_sela_baris(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].sela_baris
+
+upomo tr_gaya_sela_kolom(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].sela_kolom
+
+upomo tr_gaya_margin_ndhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].margin_ndhuwur_jinis
+
+upomo tr_gaya_margin_ndhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].margin_ndhuwur_isi
+
+upomo tr_gaya_margin_tengen_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].margin_tengen_jinis
+
+upomo tr_gaya_margin_tengen_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].margin_tengen_isi
+
+upomo tr_gaya_margin_ngisor_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].margin_ngisor_jinis
+
+upomo tr_gaya_margin_ngisor_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].margin_ngisor_isi
+
+upomo tr_gaya_margin_kiwa_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].margin_kiwa_jinis
+
+upomo tr_gaya_margin_kiwa_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].margin_kiwa_isi
+
+upomo tr_gaya_padding_ndhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].padding_ndhuwur_jinis
+
+upomo tr_gaya_padding_ndhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].padding_ndhuwur_isi
+
+upomo tr_gaya_padding_tengen_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].padding_tengen_jinis
+
+upomo tr_gaya_padding_tengen_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].padding_tengen_isi
+
+upomo tr_gaya_padding_ngisor_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].padding_ngisor_jinis
+
+upomo tr_gaya_padding_ngisor_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].padding_ngisor_isi
+
+upomo tr_gaya_padding_kiwa_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_PX
+    mbalekake _gaya[node].padding_kiwa_jinis
+
+upomo tr_gaya_padding_kiwa_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].padding_kiwa_isi
+
+upomo tr_gaya_wates_ndhuwur(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].wates_ndhuwur
+
+upomo tr_gaya_wates_tengen(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].wates_tengen
+
+upomo tr_gaya_wates_ngisor(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].wates_ngisor
+
+upomo tr_gaya_wates_kiwa(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].wates_kiwa
+
+upomo tr_gaya_ndhuwur_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].ndhuwur_jinis
+
+upomo tr_gaya_ndhuwur_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].ndhuwur_isi
+
+upomo tr_gaya_ngisor_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].ngisor_jinis
+
+upomo tr_gaya_ngisor_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].ngisor_isi
+
+upomo tr_gaya_kiwa_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].kiwa_jinis
+
+upomo tr_gaya_kiwa_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].kiwa_isi
+
+upomo tr_gaya_tengen_jinis(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake TR_UKURAN_OTOMATIS
+    mbalekake _gaya[node].tengen_jinis
+
+upomo tr_gaya_tengen_isi(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].tengen_isi
+
+upomo tr_gaya_werna(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].werna
+
+upomo tr_gaya_werna_latar(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].werna_latar
+
+upomo tr_gaya_werna_wates(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 0
+    mbalekake _gaya[node].werna_wates
+
+upomo tr_gaya_ukuran_aksara(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 16.0
+    mbalekake _gaya[node].ukuran_aksara
+
+upomo tr_gaya_kandel(node: utuh) -> utuh:
+    yen ora _gaya_sah(node):
+        mbalekake 400
+    mbalekake _gaya[node].kandel
+
+upomo tr_gaya_radius(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 0.0
+    mbalekake _gaya[node].radius
+
+upomo tr_gaya_ora_tembus(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 1.0
+    mbalekake _gaya[node].ora_tembus
+
+upomo tr_gaya_kulawarga_aksara(node: utuh) -> tulisan:
+    yen ora _gaya_sah(node):
+        mbalekake ""
+    mbalekake _gaya[node].kulawarga_aksara
+
+# Tinggi baris terhitung dalam px.
+upomo tr_gaya_dhuwur_baris(node: utuh) -> pecahan:
+    yen ora _gaya_sah(node):
+        mbalekake 19.2
+    yen _gaya[node].dhuwur_baris_jinis == 1:
+        mbalekake _gaya[node].dhuwur_baris_isi
+    mbalekake _gaya[node].dhuwur_baris_isi * _gaya[node].ukuran_aksara

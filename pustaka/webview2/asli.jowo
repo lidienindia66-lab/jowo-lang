@@ -1,0 +1,3150 @@
+# asli.jowo — logika backend asli modul webview2 (Tahap 3E
+# v0.10.0): browser Windows Microsoft Edge WebView2 asli lewat COM
+# FFI tulisan tangan dalam bahasa Jowo, tanpa native Rust.
+#
+# Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
+# kompiler memuatnya sebagai runtime Jowo internal hanya bila
+# program memakai modul webview2 (20 upomo, wv2_<nama>) atau
+# modul trapan (13 upomo, tp_<nama> ing ngisor berkas iki) di
+# target Windows x64. Deklarasi API publiknya satu sumber
+# kebenaran di webview2/utama.jowo lan trapan/utama.jowo;
+# berkas ini menyediakan simbol kanggo tiap API
+# dengan parameter dan balikan persis upomo itu (&tulisan
+# menjadi tulisan). Backend Rust tetap memakai
+# native/webview2_windows.rs dengan perilaku, batas, dan pesan
+# galat yang sama sejauh bisa; jalur backend asli tidak memakai
+# berkas native itu.
+#
+# Jujur bab lapisane: iki dudu mesin browser gaweane Jowo, dudu
+# GTK, dudu MSHTML/IE, lan dudu mbukak Edge njaba. Mesine
+# Microsoft Edge WebView2 Runtime Evergreen sing kapasang ing
+# Windows pangguna; sing dibundel Jowo mung WebView2Loader.dll
+# x64 resmi Microsoft, disalin kompiler ing jejere .exe. Berkas
+# iki mung bungkus: siji jendela Win32 mawa toolbar native (Bali,
+# Maju, Momot maneh, Mandheg, kolom alamat, Bukak, bilah kahanan)
+# lan siji kontrol WebView2 ing njerone. Siji jendela browser
+# saben proses, mung ulir UI sing nggawe jendela-ne; ora ana tab,
+# unduhan sing diurus dhewe, ekstensi, skala DPI dhewe, callback
+# Jowo, utawa jendela kapindho, lan mlebu akun sing mbutuhake
+# window.open kapisah bisa rusak amarga popup gestur pangguna
+# dibukak ing jendela sing padha. Ing Winlator Runtime Evergreen
+# ora ana, dadi ing kana program kudu gagal cetha liwat
+# dialog_pesen/galat, dudu diklaim mlaku.
+#
+# Loader dimuat mung saka wadhah .exe dhewe nganggo dalan mutlak
+# (GetModuleFileNameW), ora tau saka wadhah kerja utawa PATH, lan
+# dudu impor statis: .exe tanpa DLL ing jejere tetep mlaku cukup
+# kanggo ngomong DLL-e ilang kanthi cetha. Sadurunge loader
+# ditimbali sepisan, variabel sakubeng WEBVIEW2_BROWSER_
+# EXECUTABLE_FOLDER, WEBVIEW2_USER_DATA_FOLDER, WEBVIEW2_
+# ADDITIONAL_BROWSER_ARGUMENTS, WEBVIEW2_CHANNEL_SEARCH_KIND,
+# lan WEBVIEW2_RELEASE_CHANNELS dibusak saka proses iki dhewe,
+# supaya ora ana Fixed Version, wadhah data, argumen browser,
+# utawa saluran pratinjau sing mlebu meneng-meneng saka
+# sakubeng; kebijakan registry admin dudu sing diklaim bisa
+# dilawan ing kene. Undhakan Runtime sing ngemot beta/dev/canary
+# dianggep Runtime Evergreen ora ketemu, amarga loader gawan
+# bisa mudhun menyang Edge pratinjau. Ora ana additionalBrowser-
+# Arguments, ora ana pelemah sertifikat/CA/MITM, lan kaca web
+# ora entuk dalan menyang kode asli: ing mode browser
+# IsWebMessageEnabled lan AreHostObjectsAllowed kalorone FALSE;
+# ing mode trapan IsWebMessageEnabled TRUE mung kanggo jembatan
+# prentah allowlist saka origin lokal https://trapan.invalid
+# (delengen tp_* ing ngisor), AreHostObjectsAllowed tetep
+# FALSE, lan gagal nyetel kalorone tegese ora dilakokake
+# (fail-closed).
+#
+# COM-e tulisan tangan saka WebView2.idl resmi: slot vtable sing
+# dienggo kacathet ing komentar saben panggilan (Environment
+# CreateController 3/get_BrowserVersionString 5; Controller
+# put_IsVisible 4/put_Bounds 6/MoveFocus 12/NotifyParent 23/
+# Close 24/get_CoreWebView2 25; WebView get_Settings 3/
+# get_Source 4/Navigate 5/NavigateToString 6/add-remove
+# NavigationStarting 7/8, SourceChanged 11/12, HistoryChanged
+# 13/14, NavigationCompleted 15/16, ProcessFailed 25/26,
+# Reload 31, get_CanGoBack 38, get_CanGoForward 39, GoBack 40,
+# GoForward 41, Stop 43, NewWindowRequested 44/45,
+# DocumentTitleChanged 46/47, get_DocumentTitle 48,
+# WindowCloseRequested 59/60; trapan PermissionRequested 23/24,
+# AddScriptToExecuteOnDocumentCreated 27/RemoveScript 28,
+# PostWebMessageAsJson 32, WebMessageReceived 34/35,
+# WebResourceRequested 55/56, AddWebResourceRequestedFilter 57,
+# Environment CreateWebResourceResponse 4; Settings
+# put_IsWebMessageEnabled
+# 6/put_AreHostObjectsAllowed 16; args get_Uri 3,
+# get_IsSuccess 3/get_WebErrorStatus 4, put_Handled 6/
+# get_IsUserInitiated 8, get_ProcessFailedKind 3). HRESULT i32
+# ditandha-extend dhewe, BOOL i32, EventRegistrationToken siji
+# i64 miturut nilai, RECT put_Bounds miturut nilai (ing Win64
+# wangun 16 bita dilewati minangka penunjuk menyang buffer),
+# LPWSTR weton disalin banjur CoTaskMemFree persis sepisan,
+# saben interface dibebasake persis sepisan. Handler obyek
+# mentah: vtable 4 slot [QueryInterface, AddRef, Release,
+# Invoke] ing wiwitan obyek, banjur cacah rujukan lan jinisinge;
+# QueryInterface mung IUnknown lan IID jinisinge dhewe; handler
+# ora tau dibebasake ing Invoke-e dhewe (kabeh disimpen nganti
+# pembersihan jendela). Ulir-e STA (CoInitializeEx
+# APARTMENTTHREADED), ora ana sing ngenteni async kanthi
+# ngalangi, popup lan tutup/pembersihan liwat pesen kustom
+# WM_APP, lan CoUninitialize pungkasan dhewe.
+#
+# Trampolin COM: QueryInterface/AddRef/Release/Invoke kabeh
+# nerusake (this, a, b, 0, 0); Invoke nampa telu isian COM
+# (this, HRESULT/sing ngirim, asil/args) wutuh.
+#
+# Kahanan proses ana ing jembar 26 (blok mentah kaya tabel web
+# ing jembar 21). Geser saka wiwitan blok sawise sirah 32:
+#   0 galat_pungkasan teks   8 undhakan teks    16 loader
+#   24 fn_undhakan          32 fn_environment  40 wis_nggawe
+#   48 wis_mlaku            56 ing_putaran     64 gagal_mlaku
+#   72 ana_jendela          80 id teks         88 judhul teks
+#   96 profil teks         104 ulir           112 hwnd
+#   120 tombol_bali        128 tombol_maju    136 tombol_momot
+#   144 tombol_mandheg     152 isian_alamat   160 tombol_bukak
+#   168 bilah_kahanan      176 environment    184 controller
+#   192 webview            200 token[8]       264 token_ana[8]
+#   328 cacah_handler      336 handler[16]    464 antre_jinis
+#   472 antre teks         480 popup teks     488 alamat teks
+#   496 judhul_kaca teks   504 kahanan teks   512 galat teks
+#   520 lagi_momot         528 bisa_bali      536 bisa_maju
+#   544 siyap              552 ditutup        560 vtable handler
+#   568 galat_windows pungkasan kanggo pesen wadhah profil
+# Mode trapan (v0.18.0, tp_* ing ngisor berkas iki):
+#   576 trapan (0/1)       584 wadhah aset teks
+#   592 cacah prentah      600 prentah[32] x 24 (jeneng teks,
+#                          konteks ffi_daftar, ana) tekan 1368
+#   1368 token_trapan[3]   1392 token_trapan_ana[3]
+#   1416 id skrip teks     1424 antre kadadeyan teks
+#   1432 wis_momot trapan  1440 fn CreateStreamOnHGlobal
+# Kabeh kata teks diinisialisasi "" ing wv2_st(). Ora ana Mutex:
+# backend asli siji ulir UI kanggo COM/Win32 (prentah saka ulir
+# liya ditolak ing wv2_id_bener, tutup saka ulir liya mung
+# PostMessage), lan callback COM mlebu ing ulir STA sing padha.
+
+upomo wv2_st() -> utuh:
+    iki st = __asli_wadah(26)
+    yen st == 0:
+        st = alokasi(32 + 2048, 0)
+        kanggo i ing 0 nganti 255:
+            simpen(st, 32 + i * 8, 0)
+        kanggo i ing 0 nganti 1:
+            simpen(st, 32 + i * 8, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 80, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 88, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 96, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 472, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 480, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 488, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 496, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 504, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 512, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 584, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 1416, __asli_incref(__asli_kata("")))
+        simpen(st, 32 + 1424, __asli_incref(__asli_kata("")))
+        kanggo i ing 0 nganti 31:
+            simpen(st, 32 + 600 + i * 24, __asli_incref(__asli_kata("")))
+        __asli_simpen_wadah(26, st)
+    mbalekake st
+
+upomo wv2_cfg(geser: utuh) -> utuh:
+    mbalekake muat(wv2_st(), 32 + geser)
+
+upomo wv2_atur_cfg(geser: utuh, nilai: utuh) -> kosong:
+    simpen(wv2_st(), 32 + geser, nilai)
+
+upomo wv2_teks_st(geser: utuh) -> tulisan:
+    mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(wv2_st(), 32 + geser)))
+
+upomo wv2_simpen_teks_st(geser: utuh, nilai: tulisan) -> kosong:
+    iki st = wv2_st()
+    decref(muat(st, 32 + geser))
+    simpen(st, 32 + geser, __asli_incref(__asli_kata(nilai)))
+
+# Cathet galat: galat_pungkasan tansah, galat jendela yen ana.
+upomo wv2_catat_galat(pesen: tulisan) -> kosong:
+    wv2_simpen_teks_st(0, pesen)
+    yen wv2_cfg(72) != 0:
+        wv2_simpen_teks_st(512, pesen)
+
+# Jendela sing isih urip (ana lan durung ditutup).
+upomo wv2_urip() -> bolean:
+    mbalekake wv2_cfg(72) != 0 lan wv2_cfg(552) == 0
+
+# ===== Pambiyantu tulisan / angka =====
+
+upomo wv2_ana_nul(t: tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(t) - 1:
+        yen aksara(t, i) == 0:
+            mbalekake bener
+    mbalekake salah
+
+# Tulisan tekan NUL pisanan (kanggo dituduhake ing toolbar).
+upomo wv2_potong_nul(t: tulisan) -> tulisan:
+    kanggo i ing 0 nganti dawa(t) - 1:
+        yen aksara(t, i) == 0:
+            mbalekake potong_tulisan(t, 0, i)
+    mbalekake t
+
+# Pangkas spasi/tab/CR/LF ing pucuk (trim ASCII; alamat lan
+# LOCALAPPDATA ora ngemot spasi Unicode sing sah).
+upomo wv2_resik(t: tulisan) -> tulisan:
+    iki a = 0
+    iki b = dawa(t)
+    nalika a < b lan (aksara(t, a) == 32 utawa aksara(t, a) == 9 utawa aksara(t, a) == 10 utawa aksara(t, a) == 13):
+        a = a + 1
+    nalika b > a lan (aksara(t, b - 1) == 32 utawa aksara(t, b - 1) == 9 utawa aksara(t, b - 1) == 10 utawa aksara(t, b - 1) == 13):
+        b = b - 1
+    mbalekake potong_tulisan(t, a, b)
+
+upomo wv2_cilik(t: tulisan) -> tulisan:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(t) - 1:
+        iki b = aksara(t, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+        liyane:
+            asil = asil + potong_tulisan(t, i, i + 1)
+    mbalekake asil
+
+upomo wv2_gedhe(t: tulisan) -> tulisan:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(t) - 1:
+        iki b = aksara(t, i)
+        yen b >= 97 lan b <= 122:
+            asil = asil + potong_tulisan("ABCDEFGHIJKLMNOPQRSTUVWXYZ", b - 97, b - 96)
+        liyane:
+            asil = asil + potong_tulisan(t, i, i + 1)
+    mbalekake asil
+
+# Indeks wiwitan sub ing t wiwit saka mulai, utawa -1.
+upomo wv2_golek(t: tulisan, sub: tulisan, mulai: utuh) -> utuh:
+    yen dawa(sub) == 0:
+        mbalekake mulai
+    iki i = mulai
+    nalika i + dawa(sub) <= dawa(t):
+        yen potong_tulisan(t, i, i + dawa(sub)) == sub:
+            mbalekake i
+        i = i + 1
+    mbalekake 0 - 1
+
+upomo wv2_ngemot(t: tulisan, sub: tulisan) -> bolean:
+    mbalekake wv2_golek(t, sub, 0) >= 0
+
+upomo wv2_pungkasan_kanthi(t: tulisan, sub: tulisan) -> bolean:
+    yen dawa(t) < dawa(sub):
+        mbalekake salah
+    mbalekake potong_tulisan(t, dawa(t) - dawa(sub), dawa(t)) == sub
+
+upomo wv2_utuh_teks(n: utuh) -> tulisan:
+    yen n == 0:
+        mbalekake "0"
+    iki tandha = ""
+    yen n < 0:
+        tandha = "-"
+        n = 0 - n
+    iki asil = ""
+    nalika n > 0:
+        iki digit = n - n / 10 * 10
+        asil = potong_tulisan("0123456789", digit, digit + 1) + asil
+        n = n / 10
+    mbalekake tandha + asil
+
+# HRESULT minangka 0x%08X persis native.
+upomo wv2_hr_teks(hr: utuh) -> tulisan:
+    iki nilai = __asli_lan(hr, 4294967295)
+    iki asil = "0x"
+    iki geser = 28
+    nalika geser >= 0:
+        iki digit = __asli_lan(__asli_geser_tengen_logis(nilai, geser), 15)
+        asil = asil + potong_tulisan("0123456789ABCDEF", digit, digit + 1)
+        geser = geser - 4
+    mbalekake asil
+
+# Tandha-extend i32 saka balen C (HRESULT/BOOL/GetMessageW).
+upomo wv2_i32(nilai: utuh) -> utuh:
+    iki v = __asli_lan(nilai, 4294967295)
+    yen v >= 2147483648:
+        mbalekake v - 4294967296
+    mbalekake v
+
+# Tulisan C NUL-terminated; 0 yen t ngemot NUL ing tengah.
+upomo wv2_cstr(t: tulisan) -> utuh:
+    yen wv2_ana_nul(t):
+        mbalekake 0
+    mbalekake ffi_cstring_saka(t)
+
+upomo wv2_bebas_cstr(ptr: utuh, t: tulisan) -> kosong:
+    yen ptr != 0:
+        ffi_bebas_cstring(ptr, dawa(t))
+
+# Buffer weton siji tembung (pointer/BOOL/token) ing +32.
+upomo wv2_buf_weton() -> utuh:
+    iki buf = alokasi(64, 0)
+    simpen(buf, 32, 0)
+    mbalekake buf
+
+# LPWSTR weton COM: disalin (wates 65536 aksara amba kaya
+# native) banjur CoTaskMemFree persis sepisan, kalebu yen
+# kosong. Pointer 0 dadi "".
+upomo wv2_jupuk_lpwstr(ptr: utuh) -> tulisan:
+    yen ptr == 0:
+        mbalekake ""
+    iki n = 0
+    nalika n < 65536 lan __asli_lan(muat(ptr, n * 2), 65535) != 0:
+        n = n + 1
+    yen n >= 65536:
+        __asli_simpen_bita(ptr, 131072, 0)
+        __asli_simpen_bita(ptr, 131073, 0)
+    iki teks = win_teks_saka_wide(ptr)
+    __asli_win_CoTaskMemFree(ptr)
+    mbalekake teks
+
+# ===== Validator siji-sijine: alamat lan profil =====
+# Alamat API bukak(), kolom toolbar, lan popup kabeh liwat
+# kene. Navigasi kaca dhewe (NavigationStarting) ORA disaring
+# ing kene: tautan lan pengalihan urusane WebView2, runtime
+# mung nyathet kahanane.
+
+# Jeneng profil: siji bageyan dalan sing aman ing ngisor
+# %LOCALAPPDATA%\jowo\webview2\, dudu dalan. Mung aksara/angka/
+# titik/garis ngisor/tandha gandheng, 1-64, tanpa `..`, tanpa
+# pamisah, tanpa titik ing pucuk, lan dudu jeneng piranti
+# Windows (CON/PRN/AUX/NUL/COM1-9/LPT1-9).
+upomo wv2_profil_sah(profil: tulisan) -> bolean:
+    yen dawa(profil) < 1 utawa dawa(profil) > 64:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(profil) - 1:
+        iki b = aksara(profil, i)
+        iki sah = b >= 48 lan b <= 57
+        sah = sah utawa b >= 65 lan b <= 90
+        sah = sah utawa b >= 97 lan b <= 122
+        sah = sah utawa b == 46 utawa b == 95 utawa b == 45
+        yen ora sah:
+            mbalekake salah
+    yen wv2_ngemot(profil, ".."):
+        mbalekake salah
+    yen aksara(profil, 0) == 46 utawa aksara(profil, dawa(profil) - 1) == 46:
+        mbalekake salah
+    iki titik = wv2_golek(profil, ".", 0)
+    iki dhasar = profil
+    yen titik >= 0:
+        dhasar = potong_tulisan(profil, 0, titik)
+    iki gedhe = wv2_gedhe(dhasar)
+    yen gedhe == "CON" utawa gedhe == "PRN" utawa gedhe == "AUX" utawa gedhe == "NUL":
+        mbalekake salah
+    yen dawa(gedhe) == 4 lan (potong_tulisan(gedhe, 0, 3) == "COM" utawa potong_tulisan(gedhe, 0, 3) == "LPT"):
+        iki digit = aksara(gedhe, 3)
+        yen digit >= 49 lan digit <= 57:
+            mbalekake salah
+    mbalekake bener
+
+# Wadhah host saka authority: tanpa kredensial, tanpa port.
+upomo wv2_host_saka(authority: tulisan) -> tulisan:
+    iki tanpa = authority
+    iki at = 0 - 1
+    kanggo i ing 0 nganti dawa(authority) - 1:
+        yen aksara(authority, i) == 64:
+            at = i
+    yen at >= 0:
+        tanpa = potong_tulisan(authority, at + 1, dawa(authority))
+    yen dawa(tanpa) > 0 lan aksara(tanpa, 0) == 91:
+        iki tutup = wv2_golek(tanpa, "]", 0)
+        yen tutup >= 0:
+            mbalekake potong_tulisan(tanpa, 0, tutup + 1)
+        mbalekake tanpa
+    iki titik_loro = 0 - 1
+    kanggo i ing 0 nganti dawa(tanpa) - 1:
+        yen aksara(tanpa, i) == 58:
+            titik_loro = i
+    yen titik_loro >= 0:
+        mbalekake potong_tulisan(tanpa, 0, titik_loro)
+    mbalekake tanpa
+
+upomo wv2_lokal(host: tulisan) -> bolean:
+    iki h = wv2_cilik(host)
+    mbalekake h == "localhost" utawa wv2_pungkasan_kanthi(h, ".localhost") utawa h == "127.0.0.1" utawa h == "[::1]"
+
+# Priksa authority (host[:port], kredensial oleh kaya browser
+# biyasa): host ora kosong, port yen ana angka 1-65535.
+upomo wv2_authority_sah(authority: tulisan) -> bolean:
+    yen dawa(authority) == 0:
+        mbalekake salah
+    iki host = wv2_host_saka(authority)
+    yen dawa(host) == 0 utawa host == "[]":
+        mbalekake salah
+    iki tanpa = authority
+    iki at = 0 - 1
+    kanggo i ing 0 nganti dawa(authority) - 1:
+        yen aksara(authority, i) == 64:
+            at = i
+    yen at >= 0:
+        tanpa = potong_tulisan(authority, at + 1, dawa(authority))
+    iki sisa = potong_tulisan(tanpa, dawa(host), dawa(tanpa))
+    yen dawa(sisa) == 0:
+        mbalekake bener
+    yen aksara(sisa, 0) != 58:
+        mbalekake salah
+    iki port = potong_tulisan(sisa, 1, dawa(sisa))
+    yen dawa(port) == 0 utawa dawa(port) > 5:
+        mbalekake salah
+    iki nilai = 0
+    kanggo i ing 0 nganti dawa(port) - 1:
+        iki b = aksara(port, i)
+        yen b < 48 utawa b > 57:
+            mbalekake salah
+        nilai = nilai * 10 + b - 48
+    mbalekake nilai >= 1 lan nilai <= 65535
+
+# Authority saka sisa sawise skema utawa alamat wutuh.
+upomo wv2_authority_saka(sisa: tulisan) -> tulisan:
+    iki pungkasan = dawa(sisa)
+    kanggo i ing 0 nganti dawa(sisa) - 1:
+        iki b = aksara(sisa, i)
+        yen (b == 47 utawa b == 63 utawa b == 35) lan i < pungkasan:
+            pungkasan = i
+    mbalekake potong_tulisan(sisa, 0, pungkasan)
+
+# Saring alamat masukan pangguna. Balen (bener, alamat resik)
+# utawa (salah, pesen galat persis native). saka_toolbar mung
+# beda siji: tanpa skema ing toolbar dadi https:// (http://
+# kanggo localhost/loopback), dene API bukak() lan popup kudu
+# http/https cetha. file/data/javascript/about lan skema liya
+# ditolak, NUL/kontrol/spasi ing njero ditolak, lan
+# `localhost:8080` iku host:port, dudu skema `localhost`.
+upomo wv2_saring_alamat(mentah: tulisan, saka_toolbar: bolean) -> (bolean, tulisan):
+    iki alamat = wv2_resik(mentah)
+    yen dawa(alamat) == 0:
+        mbalekake (salah, "alamat kosong")
+    yen dawa(alamat) > 8192:
+        mbalekake (salah, "alamat kedawan (watese 8192 bita)")
+    kanggo i ing 0 nganti dawa(alamat) - 1:
+        iki b = aksara(alamat, i)
+        yen b < 32 utawa b == 127 utawa b == 32:
+            mbalekake (salah, "alamat ngemot aksara kontrol utawa spasi; tulisen alamat sing wis dikode")
+    yen wv2_ngemot(alamat, "\\"):
+        mbalekake (salah, "alamat ngemot garis miring walik (\\); nganggoa / ing alamat web")
+    iki pamisah = wv2_golek(alamat, "://", 0)
+    yen pamisah >= 0:
+        iki skema = wv2_cilik(potong_tulisan(alamat, 0, pamisah))
+        yen skema != "http" lan skema != "https":
+            mbalekake (salah, "skema '" + potong_tulisan(alamat, 0, pamisah) + "' ora diidini: webview2 mung mbukak http:// lan https:// saka masukan pangguna (file/data/javascript/about lan liyane ditolak)")
+        iki sisa = potong_tulisan(alamat, pamisah + 3, dawa(alamat))
+        yen ora wv2_authority_sah(wv2_authority_saka(sisa)):
+            mbalekake (salah, "alamat '" + alamat + "' ora duwe host sing sah")
+        mbalekake (bener, skema + "://" + sisa)
+    # Tanpa ://. Titik loro ing ngarep /?# bisa skema
+    # (javascript:..., data:..., http:tanpa-garis) utawa
+    # host:port; host:port mung yen sawise titik loro angka
+    # port wae. Kurung IPv6 dideleng dhisik.
+    iki sirah = wv2_authority_saka(alamat)
+    iki host_port = salah
+    yen dawa(sirah) > 0 lan aksara(sirah, 0) == 91:
+        host_port = wv2_authority_sah(sirah)
+    liyane:
+        iki titik_loro = 0 - 1
+        kanggo i ing 0 nganti dawa(sirah) - 1:
+            yen aksara(sirah, i) == 58:
+                titik_loro = i
+        yen titik_loro >= 0:
+            iki port = potong_tulisan(sirah, titik_loro + 1, dawa(sirah))
+            iki angka = dawa(port) > 0
+            kanggo i ing 0 nganti dawa(port) - 1:
+                iki b = aksara(port, i)
+                yen b < 48 utawa b > 57:
+                    angka = salah
+            host_port = angka lan wv2_authority_sah(sirah)
+    yen ora host_port:
+        iki titik_loro2 = wv2_golek(sirah, ":", 0)
+        yen titik_loro2 >= 0:
+            iki calon = potong_tulisan(sirah, 0, titik_loro2)
+            iki wangun_skema = dawa(calon) > 0
+            yen wangun_skema:
+                iki pisanan = aksara(calon, 0)
+                wangun_skema = pisanan >= 65 lan pisanan <= 90 utawa pisanan >= 97 lan pisanan <= 122
+            kanggo i ing 0 nganti dawa(calon) - 1:
+                iki b = aksara(calon, i)
+                iki sah = b >= 48 lan b <= 57
+                sah = sah utawa b >= 65 lan b <= 90
+                sah = sah utawa b >= 97 lan b <= 122
+                sah = sah utawa b == 43 utawa b == 45 utawa b == 46
+                yen ora sah:
+                    wangun_skema = salah
+            yen wangun_skema:
+                mbalekake (salah, "skema '" + calon + "' ora diidini: webview2 mung mbukak http:// lan https:// saka masukan pangguna (file/data/javascript/about lan liyane ditolak)")
+            mbalekake (salah, "alamat '" + alamat + "' ora sah")
+    yen ora saka_toolbar:
+        mbalekake (salah, "alamat '" + alamat + "' tanpa skema: bukak() kudu http:// utawa https:// cetha (kolom alamat toolbar sing oleh tanpa skema)")
+    yen ora wv2_authority_sah(wv2_authority_saka(alamat)):
+        mbalekake (salah, "alamat '" + alamat + "' ora duwe host sing sah")
+    iki authority = wv2_authority_saka(alamat)
+    iki skema2 = "https"
+    yen wv2_lokal(wv2_host_saka(authority)):
+        skema2 = "http"
+    mbalekake (bener, skema2 + "://" + alamat)
+
+# ===== Loader resmi ing jejere .exe =====
+
+# Dalan mutlak WebView2Loader.dll ing wadhah .exe iki dhewe,
+# saka GetModuleFileNameW — dudu wadhah kerja, dudu PATH, dudu
+# jeneng wuda sing bisa dicegat DLL liya. Balen (bener, dalan)
+# utawa (salah, pesen galat persis native).
+upomo wv2_dalan_loader() -> (bolean, tulisan):
+    iki buf = alokasi(32 + 65536, 0)
+    iki dawa = __asli_lan(__asli_win_GetModuleFileNameW(0, __asli_tambah_bungkus(buf, 32), 32768), 4294967295)
+    yen dawa == 0 utawa dawa >= 32768:
+        bebas_blok(buf, 32 + 65536)
+        mbalekake (salah, "ora bisa nggoleki dalan .exe dhewe (GetModuleFileNameW gagal)")
+    iki dalan_exe = win_teks_saka_wide(__asli_tambah_bungkus(buf, 32))
+    bebas_blok(buf, 32 + 65536)
+    iki pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(dalan_exe) - 1:
+        iki b = aksara(dalan_exe, i)
+        yen b == 92 utawa b == 47:
+            pungkasan = i
+    yen pungkasan < 0:
+        mbalekake (salah, "dalan .exe ora duwe wadhah")
+    mbalekake (bener, potong_tulisan(dalan_exe, 0, pungkasan + 1) + "WebView2Loader.dll")
+
+# Muat loader sepisan lan jupuk loro ekspor-e. Variabel
+# sakubeng WebView2 dibusak sadurunge loader ditimbali sepisan
+# (delengen sirah berkas). Balen "" yen siyap, utawa pesen
+# galat persis native. Gagal ora di-cache.
+upomo wv2_loader() -> tulisan:
+    yen wv2_cfg(16) != 0:
+        mbalekake ""
+    iki jeneng_env = "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER"
+    kanggo i ing 0 nganti 4:
+        yen i == 1:
+            jeneng_env = "WEBVIEW2_USER_DATA_FOLDER"
+        yen i == 2:
+            jeneng_env = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+        yen i == 3:
+            jeneng_env = "WEBVIEW2_CHANNEL_SEARCH_KIND"
+        yen i == 4:
+            jeneng_env = "WEBVIEW2_RELEASE_CHANNELS"
+        iki wide_env = win_wide_saka_teks(jeneng_env)
+        __asli_win_SetEnvironmentVariableW(__asli_tambah_bungkus(wide_env, 32), 0)
+        win_bebas_buf(wide_env)
+    iki (sah_dalan, dalan) = wv2_dalan_loader()
+    yen ora sah_dalan:
+        mbalekake dalan
+    # INVALID_FILE_ATTRIBUTES: mbedakake ilang saka gagal
+    # dimuat, supaya pesene bisa nuduhake obat sing bener.
+    iki wide_dalan = win_wide_saka_teks(dalan)
+    iki atribut = __asli_lan(__asli_win_GetFileAttributesW(__asli_tambah_bungkus(wide_dalan, 32)), 4294967295)
+    win_bebas_buf(wide_dalan)
+    yen atribut == 4294967295:
+        mbalekake "WebView2Loader.dll ora ketemu ing jejere .exe ('" + dalan + "'); DLL resmi iku disalin kompiler nalika kompile, dadi aja misahake .exe saka WebView2Loader.dll lan lisensine"
+    iki c_dalan = wv2_cstr(dalan)
+    yen c_dalan == 0:
+        mbalekake "WebView2Loader.dll ing '" + dalan + "' ora bisa dimuat (galat Windows 0); priksanen DLL-e x64 resmi lan ora rusak"
+    iki loader = __asli_ffi_bukak(c_dalan)
+    wv2_bebas_cstr(c_dalan, dalan)
+    yen loader == 0:
+        mbalekake "WebView2Loader.dll ing '" + dalan + "' ora bisa dimuat (galat Windows " + wv2_utuh_teks(__asli_ffi_galat()) + "); priksanen DLL-e x64 resmi lan ora rusak"
+    iki c_undhakan = wv2_cstr("GetAvailableCoreWebView2BrowserVersionString")
+    iki fn_undhakan = __asli_ffi_simbol(loader, c_undhakan)
+    wv2_bebas_cstr(c_undhakan, "GetAvailableCoreWebView2BrowserVersionString")
+    iki c_environment = wv2_cstr("CreateCoreWebView2EnvironmentWithOptions")
+    iki fn_environment = __asli_ffi_simbol(loader, c_environment)
+    wv2_bebas_cstr(c_environment, "CreateCoreWebView2EnvironmentWithOptions")
+    yen fn_undhakan == 0 utawa fn_environment == 0:
+        mbalekake "WebView2Loader.dll ing '" + dalan + "' ora duwe ekspor WebView2 sing dibutuhake; kuwi dudu loader resmi sing dibundel Jowo"
+    wv2_atur_cfg(16, loader)
+    wv2_atur_cfg(24, fn_undhakan)
+    wv2_atur_cfg(32, fn_environment)
+    mbalekake ""
+
+# Undhakan Runtime Evergreen sing kapasang. Balen (bener,
+# undhakan) utawa (salah, pesen galat persis native).
+# browserExecutableFolder null tegese Runtime kapasang, dudu
+# Fixed Version; undhakan pratinjau (beta/dev/canary) dianggep
+# ora ketemu.
+upomo wv2_coba_undhakan() -> (bolean, tulisan):
+    iki galat_loader = wv2_loader()
+    yen dawa(galat_loader) > 0:
+        mbalekake (salah, galat_loader)
+    iki buf = wv2_buf_weton()
+    iki hr = wv2_i32(__asli_timbali_c(wv2_cfg(24), 0, __asli_tambah_bungkus(buf, 32)))
+    iki undhakan = wv2_jupuk_lpwstr(muat(buf, 32))
+    bebas_blok(buf, 64)
+    yen hr < 0 utawa dawa(undhakan) == 0:
+        mbalekake (salah, "Microsoft Edge WebView2 Runtime (Evergreen) ora ketemu ing Windows iki (" + wv2_hr_teks(hr) + "); pasangen Runtime resmi Microsoft dhisik, WebView2Loader.dll dhewe dudu mesine")
+    iki cilik = wv2_cilik(undhakan)
+    yen wv2_ngemot(cilik, "beta") utawa wv2_ngemot(cilik, "dev") utawa wv2_ngemot(cilik, "canary"):
+        mbalekake (salah, "Microsoft Edge WebView2 Runtime (Evergreen) ora ketemu: sing ketemu mung pratinjau '" + undhakan + "', lan Jowo ora mlaku ing saluran pratinjau; pasangen Runtime Evergreen resmi Microsoft")
+    wv2_simpen_teks_st(8, undhakan)
+    mbalekake (bener, undhakan)
+
+# ===== Pambiyantu COM =====
+
+# Alamat metode slot ing vtable obyek COM.
+upomo wv2_com_metode(obyek: utuh, slot: utuh) -> utuh:
+    mbalekake muat(muat(obyek, 0), slot * 8)
+
+upomo wv2_com_tambah(obyek: utuh) -> kosong:
+    yen obyek != 0:
+        iki _kosong = __asli_timbali_c(wv2_com_metode(obyek, 1), obyek)
+
+upomo wv2_com_bebas(obyek: utuh) -> kosong:
+    yen obyek != 0:
+        iki _kosong = __asli_timbali_c(wv2_com_metode(obyek, 2), obyek)
+
+# Timbali metode COM tanpa isian liya, balen HRESULT.
+upomo wv2_com_timbali0(obyek: utuh, slot: utuh) -> utuh:
+    mbalekake wv2_i32(__asli_timbali_c(wv2_com_metode(obyek, slot), obyek))
+
+# Timbali metode COM siji isian tembung, balen HRESULT.
+upomo wv2_com_timbali1(obyek: utuh, slot: utuh, a: utuh) -> utuh:
+    mbalekake wv2_i32(__asli_timbali_c(wv2_com_metode(obyek, slot), obyek, a))
+
+# Timbali metode COM loro isian tembung, balen HRESULT.
+upomo wv2_com_timbali2(obyek: utuh, slot: utuh, a: utuh, b: utuh) -> utuh:
+    mbalekake wv2_i32(__asli_timbali_c(wv2_com_metode(obyek, slot), obyek, a, b))
+
+# Waca properti LPWSTR (get_Source lan sakpiturute): disalin
+# lan CoTaskMemFree sepisan liwat wv2_jupuk_lpwstr.
+upomo wv2_com_waca_teks(obyek: utuh, slot: utuh) -> tulisan:
+    iki buf = wv2_buf_weton()
+    iki _hr = wv2_com_timbali1(obyek, slot, __asli_tambah_bungkus(buf, 32))
+    iki teks = wv2_jupuk_lpwstr(muat(buf, 32))
+    bebas_blok(buf, 64)
+    mbalekake teks
+
+# Waca properti BOOL/i32 (get_CanGoBack lan sakpiturute).
+upomo wv2_com_waca_i32(obyek: utuh, slot: utuh) -> utuh:
+    iki buf = wv2_buf_weton()
+    iki _hr = wv2_com_timbali1(obyek, slot, __asli_tambah_bungkus(buf, 32))
+    iki nilai = wv2_i32(muat(buf, 32))
+    bebas_blok(buf, 64)
+    mbalekake nilai
+
+# ===== Jendela lan toolbar Win32 =====
+
+upomo wv2_atur_teks(h: utuh, teks: tulisan) -> kosong:
+    yen h != 0:
+        # Tulisan saka kaca bisa ngemot NUL; sing dituduhake
+        # tekan kana.
+        iki wide = win_wide_saka_teks(wv2_potong_nul(teks))
+        __asli_win_SetWindowTextW(h, __asli_tambah_bungkus(wide, 32))
+        win_bebas_buf(wide)
+
+# Tombol lan bilah kahanan miturut kahanan saiki: sadurunge
+# siyap kabeh mati, Bali/Maju miturut sajarahe, Mandheg mung
+# nalika momot.
+upomo wv2_segarkan_toolbar() -> kosong:
+    yen ora wv2_urip() utawa wv2_cfg(576) != 0:
+        # Trapan tanpa toolbar.
+        mbalekake
+    iki siyap = wv2_cfg(544) != 0
+    __asli_win_EnableWindow(wv2_cfg(120), wv2_bool_utuh(siyap lan wv2_cfg(528) != 0))
+    __asli_win_EnableWindow(wv2_cfg(128), wv2_bool_utuh(siyap lan wv2_cfg(536) != 0))
+    __asli_win_EnableWindow(wv2_cfg(136), wv2_bool_utuh(siyap))
+    __asli_win_EnableWindow(wv2_cfg(144), wv2_bool_utuh(siyap lan wv2_cfg(520) != 0))
+    __asli_win_EnableWindow(wv2_cfg(152), wv2_bool_utuh(siyap))
+    __asli_win_EnableWindow(wv2_cfg(160), wv2_bool_utuh(siyap))
+    wv2_atur_teks(wv2_cfg(168), " " + wv2_teks_st(504))
+
+# bolean dadi 1/0 kanggo API Win32 BOOL.
+upomo wv2_bool_utuh(b: bolean) -> utuh:
+    yen b:
+        mbalekake 1
+    mbalekake 0
+
+# Tata toolbar/bilah kahanan lan put_Bounds yen controller wis
+# ana. Win32 ora duwe tata letak kotak; kolom alamat sing
+# ngembang. Dhuwur toolbar 40, bilah kahanan 22, piksel apa
+# anane (ora ana skala DPI dhewe).
+upomo wv2_tata() -> kosong:
+    yen ora wv2_urip():
+        mbalekake
+    yen wv2_cfg(576) != 0:
+        # Trapan: WebView ngisi kabeh client area.
+        yen wv2_cfg(184) != 0:
+            iki buf_t = alokasi(64, 0)
+            __asli_win_GetClientRect(wv2_cfg(112), __asli_tambah_bungkus(buf_t, 32))
+            iki j_t = wv2_i32(muat(buf_t, 40))
+            iki d_t = wv2_i32(__asli_geser_tengen_logis(muat(buf_t, 40), 32))
+            bebas_blok(buf_t, 64)
+            yen j_t < 0:
+                j_t = 0
+            yen d_t < 0:
+                d_t = 0
+            iki rect_t = alokasi(64, 0)
+            simpen(rect_t, 32, 0)
+            simpen(rect_t, 40, j_t + d_t * 4294967296)
+            iki _hr_t = wv2_com_timbali1(wv2_cfg(184), 6, __asli_tambah_bungkus(rect_t, 32))
+            bebas_blok(rect_t, 64)
+        mbalekake
+    iki buf = alokasi(64, 0)
+    __asli_win_GetClientRect(wv2_cfg(112), __asli_tambah_bungkus(buf, 32))
+    iki jembar = wv2_i32(muat(buf, 40))
+    iki dhuwur = wv2_i32(__asli_geser_tengen_logis(muat(buf, 40), 32))
+    bebas_blok(buf, 64)
+    yen jembar < 0:
+        jembar = 0
+    yen dhuwur < 0:
+        dhuwur = 0
+    iki x = 6
+    kanggo i ing 0 nganti 3:
+        iki h = wv2_cfg(120 + i * 8)
+        iki j = 52
+        yen i == 2:
+            j = 100
+        yen i == 3:
+            j = 72
+        yen h != 0:
+            __asli_win_MoveWindow(h, x, 6, j, 28, 1)
+        x = x + j + 6
+    iki x_bukak = jembar - 6 - 60
+    yen x_bukak < x:
+        x_bukak = x
+    iki jembar_alamat = x_bukak - 6 - x
+    yen jembar_alamat < 40:
+        jembar_alamat = 40
+    yen wv2_cfg(152) != 0:
+        __asli_win_MoveWindow(wv2_cfg(152), x, 6, jembar_alamat, 28, 1)
+    yen wv2_cfg(160) != 0:
+        __asli_win_MoveWindow(wv2_cfg(160), x_bukak, 6, 60, 28, 1)
+    iki y_kahanan = dhuwur - 22
+    yen y_kahanan < 0:
+        y_kahanan = 0
+    yen wv2_cfg(168) != 0:
+        __asli_win_MoveWindow(wv2_cfg(168), 0, y_kahanan, jembar, 22, 1)
+    yen wv2_cfg(184) != 0:
+        # put_Bounds slot 6: RECT {0, 40, jembar, ngisor}
+        # miturut nilai; ing Win64 dilewati minangka penunjuk
+        # menyang buffer 16 bita iki.
+        iki ngisor = dhuwur - 22
+        yen ngisor < 40:
+            ngisor = 40
+        iki rect = alokasi(64, 0)
+        simpen(rect, 32, 40 * 4294967296)
+        simpen(rect, 40, jembar + ngisor * 4294967296)
+        iki _hr = wv2_com_timbali1(wv2_cfg(184), 6, __asli_tambah_bungkus(rect, 32))
+        bebas_blok(rect, 64)
+
+# Navigasi menyang alamat sing wis disaring; controller kudu
+# siyap. Balen "" utawa pesen galat persis native.
+upomo wv2_navigasi(alamat: tulisan) -> tulisan:
+    yen ora wv2_urip():
+        mbalekake "jendela webview2 wis ditutup"
+    yen wv2_cfg(192) == 0:
+        mbalekake "WebView2 durung siyap"
+    yen wv2_ana_nul(alamat):
+        mbalekake "alamat ngemot NUL"
+    iki wide = win_wide_saka_teks(alamat)
+    # Navigate slot 5.
+    iki hr = wv2_com_timbali1(wv2_cfg(192), 5, __asli_tambah_bungkus(wide, 32))
+    win_bebas_buf(wide)
+    yen hr < 0:
+        mbalekake "WebView2 nolak navigasi menyang '" + alamat + "' (" + wv2_hr_teks(hr) + ")"
+    mbalekake ""
+
+upomo wv2_navigasi_html(html: tulisan) -> tulisan:
+    yen ora wv2_urip():
+        mbalekake "jendela webview2 wis ditutup"
+    yen wv2_cfg(192) == 0:
+        mbalekake "WebView2 durung siyap"
+    yen wv2_ana_nul(html):
+        mbalekake "HTML ngemot NUL"
+    iki wide = win_wide_saka_teks(html)
+    # NavigateToString slot 6.
+    iki hr = wv2_com_timbali1(wv2_cfg(192), 6, __asli_tambah_bungkus(wide, 32))
+    win_bebas_buf(wide)
+    yen hr < 0:
+        mbalekake "WebView2 nolak HTML-e (" + wv2_hr_teks(hr) + ")"
+    mbalekake ""
+
+# Prentah navigasi tanpa isian: 0 Bali (GoBack slot 40),
+# 1 Maju (GoForward 41), 2 Momot maneh (Reload 31),
+# 3 Mandheg (Stop 43).
+upomo wv2_prentah(jinis: utuh) -> bolean:
+    yen ora wv2_urip():
+        mbalekake salah
+    yen wv2_cfg(544) == 0 utawa wv2_cfg(192) == 0:
+        wv2_catat_galat("WebView2 durung siyap: ngenteni mlaku() rampung nggawe controller-e")
+        mbalekake salah
+    iki slot = 43
+    yen jinis == 0:
+        slot = 40
+    yen jinis == 1:
+        slot = 41
+    yen jinis == 2:
+        slot = 31
+    iki hr = wv2_com_timbali0(wv2_cfg(192), slot)
+    yen hr < 0:
+        wv2_catat_galat("prentah navigasi WebView2 gagal (" + wv2_hr_teks(hr) + ")")
+        mbalekake salah
+    mbalekake bener
+
+# Kolom alamat toolbar: validator sing padha karo bukak(),
+# mung tanpa skema oleh ing kene.
+upomo wv2_bukak_saka_toolbar() -> kosong:
+    yen ora wv2_urip():
+        mbalekake
+    iki isian = wv2_cfg(152)
+    iki dawa = wv2_i32(__asli_win_GetWindowTextLengthW(isian))
+    yen dawa < 0:
+        dawa = 0
+    yen dawa > 32768:
+        dawa = 32768
+    iki mentah = ""
+    yen dawa > 0:
+        iki buf = alokasi(32 + (dawa + 1) * 2, 0)
+        iki katulis = __asli_win_GetWindowTextW(isian, __asli_tambah_bungkus(buf, 32), dawa + 1)
+        yen katulis > 0:
+            mentah = win_teks_saka_wide(__asli_tambah_bungkus(buf, 32))
+        bebas_blok(buf, 32 + (dawa + 1) * 2)
+    iki (sah, asil) = wv2_saring_alamat(mentah, bener)
+    iki galat = asil
+    yen sah:
+        galat = wv2_navigasi(asil)
+    yen dawa(galat) > 0:
+        wv2_catat_galat(galat)
+        wv2_simpen_teks_st(504, galat)
+        wv2_segarkan_toolbar()
+
+# Gagal async (environment/controller): cathet, tandhani
+# mlaku() gagal, banjur tutup liwat pesen kustom — dudu
+# mbebasake COM ing njero Invoke sing lagi mlaku.
+upomo wv2_gagal_async(pesen: tulisan) -> kosong:
+    wv2_simpen_teks_st(0, pesen)
+    wv2_atur_cfg(64, 1)
+    yen wv2_cfg(72) != 0:
+        wv2_simpen_teks_st(512, pesen)
+        yen wv2_cfg(112) != 0:
+            __asli_win_PostMessageW(wv2_cfg(112), 32770, 0, 0)
+
+# Pembersihan siji-sijine, mung ulir UI lan mung sepisan:
+# copot kadadeyan nganggo token-e, Close controller, bebaskan
+# webview/controller/environment lan rujukan handler, banjur
+# DestroyWindow. Pointer dijupuk metu saka kahanan dhisik
+# supaya mlebu maneh ora tau mbebasake kaping pindho.
+upomo wv2_resikake() -> kosong:
+    yen wv2_cfg(72) == 0 utawa wv2_cfg(552) != 0:
+        mbalekake
+    wv2_atur_cfg(552, 1)
+    wv2_atur_cfg(544, 0)
+    wv2_atur_cfg(520, 0)
+    iki hwnd = wv2_cfg(112)
+    iki environment = wv2_cfg(176)
+    iki controller = wv2_cfg(184)
+    iki webview = wv2_cfg(192)
+    wv2_atur_cfg(176, 0)
+    wv2_atur_cfg(184, 0)
+    wv2_atur_cfg(192, 0)
+    # Urutan token persis dhaptar ing wv2_dhaftar_kadadeyan:
+    # remove slot NavigationStarting 8, NavigationCompleted
+    # 16, SourceChanged 12, HistoryChanged 14,
+    # DocumentTitleChanged 47, NewWindowRequested 45,
+    # ProcessFailed 26, WindowCloseRequested 60. Token i64
+    # miturut nilai.
+    yen webview != 0:
+        # Token trapan: remove PermissionRequested 24,
+        # WebMessageReceived 35, WebResourceRequested 56.
+        kanggo i_t ing 0 nganti 2:
+            yen wv2_cfg(1392 + i_t * 8) != 0:
+                iki slot_t = 56
+                yen i_t == 0:
+                    slot_t = 24
+                yen i_t == 1:
+                    slot_t = 35
+                iki _hr_t = wv2_com_timbali1(webview, slot_t, wv2_cfg(1368 + i_t * 8))
+                wv2_atur_cfg(1392 + i_t * 8, 0)
+        iki id_skrip = wv2_teks_st(1416)
+        yen dawa(id_skrip) > 0:
+            # RemoveScriptToExecuteOnDocumentCreated slot 28.
+            iki wide_skrip = win_wide_saka_teks(id_skrip)
+            iki _hr_s = wv2_com_timbali1(webview, 28, __asli_tambah_bungkus(wide_skrip, 32))
+            win_bebas_buf(wide_skrip)
+            wv2_simpen_teks_st(1416, "")
+        kanggo i ing 0 nganti 7:
+            yen wv2_cfg(264 + i * 8) != 0:
+                iki slot = 60
+                yen i == 0:
+                    slot = 8
+                yen i == 1:
+                    slot = 16
+                yen i == 2:
+                    slot = 12
+                yen i == 3:
+                    slot = 14
+                yen i == 4:
+                    slot = 47
+                yen i == 5:
+                    slot = 45
+                yen i == 6:
+                    slot = 26
+                iki _hr = wv2_com_timbali1(webview, slot, wv2_cfg(200 + i * 8))
+                wv2_atur_cfg(264 + i * 8, 0)
+    yen controller != 0:
+        # Close slot 24.
+        iki _hr2 = wv2_com_timbali0(controller, 24)
+    wv2_com_bebas(webview)
+    wv2_com_bebas(controller)
+    wv2_com_bebas(environment)
+    kanggo i ing 0 nganti 15:
+        iki handler = wv2_cfg(336 + i * 8)
+        wv2_atur_cfg(336 + i * 8, 0)
+        wv2_com_bebas(handler)
+    wv2_atur_cfg(328, 0)
+    yen hwnd != 0:
+        __asli_win_DestroyWindow(hwnd)
+
+# WNDPROC jendela utama, liwat __asli_wndproc_rt("wv2_wndproc").
+# Pesen kustom WM_APP+1 popup, WM_APP+2 tutup.
+upomo wv2_wndproc(hwnd: utuh, pesen: utuh, wparam: utuh, lparam: utuh) -> utuh:
+    yen pesen == 5:
+        # WM_SIZE
+        wv2_tata()
+        mbalekake 0
+    yen pesen == 3:
+        # WM_MOVE: tooltip lan popup WebView2 melu jendela.
+        yen wv2_urip() lan wv2_cfg(184) != 0:
+            # NotifyParentWindowPositionChanged slot 23.
+            iki _hr = wv2_com_timbali0(wv2_cfg(184), 23)
+        mbalekake 0
+    yen pesen == 7:
+        # WM_SETFOCUS ing jendela induk: pasrahake WebView2.
+        yen wv2_urip() lan wv2_cfg(544) != 0 lan wv2_cfg(184) != 0:
+            # MoveFocus slot 12, PROGRAMMATIC = 0.
+            iki _hr2 = wv2_com_timbali1(wv2_cfg(184), 12, 0)
+            mbalekake 0
+        mbalekake __asli_win_DefWindowProcW(hwnd, pesen, wparam, lparam)
+    yen pesen == 36:
+        # WM_GETMINMAXINFO: ptMinTrackSize ing geser 24.
+        yen lparam != 0:
+            yen wv2_cfg(576) != 0:
+                simpen(lparam, 24, 320 + 240 * 4294967296)
+            liyane:
+                simpen(lparam, 24, 560 + 380 * 4294967296)
+        mbalekake 0
+    yen pesen == 273:
+        # WM_COMMAND, BN_CLICKED = 0 ing tembung ndhuwur.
+        yen __asli_lan(__asli_geser_tengen_logis(wparam, 16), 65535) == 0:
+            iki id_kontrol = __asli_lan(wparam, 65535)
+            yen id_kontrol == 1001:
+                iki _asil = wv2_prentah(0)
+                mbalekake 0
+            yen id_kontrol == 1002:
+                iki _asil2 = wv2_prentah(1)
+                mbalekake 0
+            yen id_kontrol == 1003:
+                iki _asil3 = wv2_prentah(2)
+                mbalekake 0
+            yen id_kontrol == 1004:
+                iki _asil4 = wv2_prentah(3)
+                mbalekake 0
+            yen id_kontrol == 1005:
+                wv2_bukak_saka_toolbar()
+                mbalekake 0
+        mbalekake __asli_win_DefWindowProcW(hwnd, pesen, wparam, lparam)
+    yen pesen == 32769:
+        # Popup sing ditundha metu saka Invoke.
+        iki alamat = wv2_teks_st(480)
+        wv2_simpen_teks_st(480, "")
+        yen dawa(alamat) > 0:
+            iki galat = wv2_navigasi(alamat)
+            yen dawa(galat) > 0:
+                wv2_catat_galat(galat)
+        mbalekake 0
+    yen pesen == 32770:
+        wv2_resikake()
+        mbalekake 0
+    yen pesen == 32771:
+        # WM_APP+3: siram antre kadadeyan trapan.
+        tp_siram_kadadeyan()
+        mbalekake 0
+    yen pesen == 16:
+        # WM_CLOSE: pembersihan liwat pesen kustom, dudu ing
+        # kene.
+        __asli_win_PostMessageW(hwnd, 32770, 0, 0)
+        mbalekake 0
+    yen pesen == 2:
+        # WM_DESTROY
+        yen wv2_cfg(56) != 0:
+            __asli_win_PostQuitMessage(0)
+        mbalekake 0
+    mbalekake __asli_win_DefWindowProcW(hwnd, pesen, wparam, lparam)
+
+# ===== Handler COM tulisan tangan =====
+# Jinising handler: 0 environment rampung, 1 controller
+# rampung, 2 NavigationStarting, 3 NavigationCompleted,
+# 4 SourceChanged, 5 HistoryChanged, 6 DocumentTitleChanged,
+# 7 NewWindowRequested, 8 ProcessFailed, 9 WindowCloseRequested,
+# 10 PermissionRequested (trapan), 11 WebMessageReceived (trapan),
+# 12 WebResourceRequested (trapan), 13 AddScript rampung (trapan).
+# Obyek mentah 64 bita: +32 vtable, +40 cacah rujukan (i32 ing
+# tembung ngisor), +48 jinisinge; penunjuk COM = blok + 32,
+# dadi vtable ing geser 0 obyek, rujukan +8, jinisinge +16.
+
+# IID handler jinisinge minangka heksa 32 digit saka IDL resmi.
+upomo wv2_iid_handler(jinis: utuh) -> tulisan:
+    yen jinis == 0:
+        mbalekake "4e8a3389c9d84bd2b6b5124fee6cc14d"
+    yen jinis == 1:
+        mbalekake "6c4819f3c9b742608127c9f5bde7f68c"
+    yen jinis == 2:
+        mbalekake "9adbe429f36d432b9ddcf8881fbd76e3"
+    yen jinis == 3:
+        mbalekake "d33a35bf1c494f9893ab006e0533fe1c"
+    yen jinis == 4:
+        mbalekake "3c067f9f538847728b4879f7ef1ab37c"
+    yen jinis == 5:
+        mbalekake "c79a420cefd9405892953e8b4bcab645"
+    yen jinis == 6:
+        mbalekake "f5f2b923953e40429f95f3a118e1afd4"
+    yen jinis == 7:
+        mbalekake "d4c185fec81c498997af2d3fa7ab5651"
+    yen jinis == 8:
+        mbalekake "79e0aea4990b42d9aa1d0fcc2e5bc7f1"
+    yen jinis == 9:
+        mbalekake "5c19e9e0092f486baffaca8231913039"
+    yen jinis == 10:
+        # 15e1c6a3-c72a-4df3-91d7-d097fbec6bfd
+        mbalekake "15e1c6a3c72a4df391d7d097fbec6bfd"
+    yen jinis == 11:
+        # 57213f19-00e6-49fa-8e07-898ea01ecbd2
+        mbalekake "57213f1900e649fa8e07898ea01ecbd2"
+    yen jinis == 12:
+        # ab00b74c-15f1-4646-80e8-e76341d25d71
+        mbalekake "ab00b74c15f1464680e8e76341d25d71"
+    # b99369f3-9b11-47b5-bc6f-8e7895fcea17
+    mbalekake "b99369f39b1147b5bc6f8e7895fcea17"
+
+# Apa GUID ing penunjuk riid padha karo heksa IID iki? Urutan
+# bita GUID ing memori: Data1/Data2/Data3 little-endian,
+# Data4 apa anane.
+upomo wv2_iid_cocok(riid: utuh, heksa: tulisan) -> bolean:
+    kanggo i ing 0 nganti 15:
+        iki indeks_bita = i
+        yen i < 4:
+            indeks_bita = 3 - i
+        yen i >= 4 lan i < 6:
+            indeks_bita = 9 - i
+        yen i >= 6 lan i < 8:
+            indeks_bita = 13 - i
+        iki digit1 = aksara(heksa, i * 2)
+        iki digit2 = aksara(heksa, i * 2 + 1)
+        iki nilai1 = digit1 - 48
+        yen digit1 >= 97:
+            nilai1 = digit1 - 87
+        iki nilai2 = digit2 - 48
+        yen digit2 >= 97:
+            nilai2 = digit2 - 87
+        yen __asli_muat_bita(riid, indeks_bita) != nilai1 * 16 + nilai2:
+            mbalekake salah
+    mbalekake bener
+
+# Vtable handler bebarengan, digawe sepisan lan ora tau
+# dibebasake (umure proses). Slot Invoke nganggo trampolin
+# QueryInterface amarga varian Invoke mbuwang isian katelu;
+# delengen CATATAN KONTRAK TRAMPOLIN ing sirah berkas.
+upomo wv2_vtable_handler() -> utuh:
+    iki vtable = wv2_cfg(560)
+    yen vtable == 0:
+        iki blok = alokasi(64, 0)
+        simpen(blok, 32, __asli_com_trampolin(0))
+        simpen(blok, 40, __asli_com_trampolin(1))
+        simpen(blok, 48, __asli_com_trampolin(2))
+        simpen(blok, 56, __asli_com_trampolin(3))
+        vtable = __asli_tambah_bungkus(blok, 32)
+        wv2_atur_cfg(560, vtable)
+    mbalekake vtable
+
+# Siji handler anyar mawa siji rujukan duweke runtime; kacathet
+# ing kahanan jendela supaya dibebasake ing pembersihan, ora
+# tau ing Invoke-e dhewe.
+upomo wv2_gawe_handler(jinis: utuh) -> utuh:
+    iki blok = alokasi(64, 0)
+    simpen(blok, 32, wv2_vtable_handler())
+    simpen(blok, 40, 1)
+    simpen(blok, 48, jinis)
+    iki handler = __asli_tambah_bungkus(blok, 32)
+    iki cacah = wv2_cfg(328)
+    yen cacah < 16:
+        wv2_atur_cfg(336 + cacah * 8, handler)
+        wv2_atur_cfg(328, cacah + 1)
+    mbalekake handler
+
+# QueryInterface slot 0. Mung IUnknown lan IID jinisinge
+# dhewe sing ditampa; Invoke slot 3 nganggo trampolin dhewe.
+upomo wv2_com_qi(iki_obyek: utuh, riid: utuh, ppv: utuh, _c: utuh, _d: utuh) -> utuh:
+    yen iki_obyek == 0:
+        mbalekake 2147500035
+    iki jinis = muat(iki_obyek, 16)
+    yen riid == 0 utawa ppv == 0:
+        # E_POINTER
+        mbalekake 2147500035
+    yen wv2_iid_cocok(riid, "0000000000000000c000000000000046") utawa wv2_iid_cocok(riid, wv2_iid_handler(jinis)):
+        simpen(ppv, 0, iki_obyek)
+        iki _tambah = wv2_com_addref(iki_obyek, 0, 0, 0, 0)
+        mbalekake 0
+    simpen(ppv, 0, 0)
+    # E_NOINTERFACE
+    mbalekake 2147500034
+
+# AddRef slot 1. Operasi polos, dudu Interlocked*: handler
+# mung diakses ulir UI (STA, padha karo kabeh state wv2), lan
+# Wine ora ngekspor InterlockedIncrement saka kernel32.
+upomo wv2_com_addref(iki_obyek: utuh, _a: utuh, _b: utuh, _c: utuh, _d: utuh) -> utuh:
+    yen iki_obyek == 0:
+        mbalekake 0
+    iki asil = muat(iki_obyek, 8) + 1
+    simpen(iki_obyek, 8, asil)
+    mbalekake __asli_lan(asil, 4294967295)
+
+# Release slot 2: rujukan pungkasan mbebasake blok handler.
+upomo wv2_com_release(iki_obyek: utuh, _a: utuh, _b: utuh, _c: utuh, _d: utuh) -> utuh:
+    yen iki_obyek == 0:
+        mbalekake 0
+    iki asil = __asli_lan(muat(iki_obyek, 8) - 1, 4294967295)
+    simpen(iki_obyek, 8, asil)
+    yen asil == 0:
+        bebas_blok(__asli_kurang_bungkus(iki_obyek, 32), 64)
+        mbalekake 0
+    mbalekake asil
+
+# Invoke slot 3: a = HRESULT (rampung) utawa sing ngirim
+# (kadadeyan), b = asil utawa args. Tansah mbalekake S_OK.
+upomo wv2_com_invoke(iki_obyek: utuh, a: utuh, b: utuh, _c: utuh, _d: utuh) -> utuh:
+    yen iki_obyek == 0:
+        mbalekake 0
+    iki jinis = muat(iki_obyek, 16)
+    yen jinis == 0:
+        wv2_environment_rampung(wv2_i32(a), b)
+    yen jinis == 1:
+        wv2_controller_rampung(wv2_i32(a), b)
+    yen jinis == 2:
+        wv2_kadadeyan_momot(b)
+    yen jinis == 3:
+        wv2_kadadeyan_rampung(b)
+    yen jinis == 4:
+        wv2_kadadeyan_alamat()
+    yen jinis == 5:
+        wv2_segarkan_sajarah()
+        wv2_segarkan_toolbar()
+    yen jinis == 6:
+        wv2_kadadeyan_judhul()
+    yen jinis == 7:
+        wv2_kadadeyan_jendela_anyar(b)
+    yen jinis == 8:
+        wv2_kadadeyan_proses_gagal(b)
+    yen jinis == 9:
+        yen wv2_urip():
+            __asli_win_PostMessageW(wv2_cfg(112), 32770, 0, 0)
+    yen jinis == 10:
+        tp_kadadeyan_izin(b)
+    yen jinis == 11:
+        tp_kadadeyan_pesen(a, b)
+    yen jinis == 12:
+        tp_kadadeyan_aset(b)
+    yen jinis == 13:
+        tp_skrip_rampung(wv2_i32(a), b)
+    mbalekake 0
+
+# ===== Kadadeyan =====
+
+# CanGoBack slot 38 / CanGoForward slot 39 menyang kahanan.
+upomo wv2_segarkan_sajarah() -> kosong:
+    yen ora wv2_urip() utawa wv2_cfg(192) == 0:
+        mbalekake
+    wv2_atur_cfg(528, wv2_bool_utuh(wv2_com_waca_i32(wv2_cfg(192), 38) != 0))
+    wv2_atur_cfg(536, wv2_bool_utuh(wv2_com_waca_i32(wv2_cfg(192), 39) != 0))
+
+upomo wv2_kadadeyan_momot(args: utuh) -> kosong:
+    # Browser mung kahanan; trapan mbatalake navigasi top-level
+    # njaba origin lokal (put_Cancel slot 8), about:blank oleh.
+    iki uri = ""
+    yen args != 0:
+        # get_Uri slot 3.
+        uri = wv2_com_waca_teks(args, 3)
+    yen wv2_cfg(576) != 0 lan ora tp_uri_oleh(uri):
+        yen args != 0:
+            iki _hr_batal = wv2_com_timbali1(args, 8, 1)
+        wv2_catat_galat("trapan: navigasi menyang '" + uri + "' diblokir (mung aset lokal https://trapan.invalid)")
+        mbalekake
+    yen wv2_cfg(72) != 0:
+        wv2_atur_cfg(520, 1)
+        wv2_simpen_teks_st(512, "")
+        yen dawa(uri) == 0:
+            wv2_simpen_teks_st(504, "Momot…")
+        liyane:
+            wv2_simpen_teks_st(504, "Momot " + uri + "…")
+    wv2_segarkan_toolbar()
+
+# COREWEBVIEW2_WEB_ERROR_STATUS IDL, urut 0..18.
+upomo wv2_galat_web(kode: utuh) -> tulisan:
+    iki pesen = "galat jaringan liyane"
+    yen kode == 0:
+        pesen = "galat jaringan ora dikenal"
+    yen kode == 1:
+        pesen = "sertifikat ora cocog karo jeneng server"
+    yen kode == 2:
+        pesen = "sertifikat wis kadaluwarsa"
+    yen kode == 3:
+        pesen = "sertifikat klien ngemot galat"
+    yen kode == 4:
+        pesen = "sertifikat wis dicabut"
+    yen kode == 5:
+        pesen = "sertifikat ora sah"
+    yen kode == 6:
+        pesen = "server ora bisa ditekani"
+    yen kode == 7:
+        pesen = "wektu entek"
+    yen kode == 8:
+        pesen = "wangsulan HTTP server ora sah"
+    yen kode == 9:
+        pesen = "sambungan dibatalake"
+    yen kode == 10:
+        pesen = "sambungan di-reset"
+    yen kode == 11:
+        pesen = "ora kasambung"
+    yen kode == 12:
+        pesen = "ora bisa nyambung"
+    yen kode == 13:
+        pesen = "jeneng host ora ketemu"
+    yen kode == 14:
+        pesen = "dimandhegake"
+    yen kode == 15:
+        pesen = "pengalihan gagal"
+    yen kode == 16:
+        pesen = "galat ora kaduga"
+    yen kode == 17:
+        pesen = "butuh kredensial mlebu sing sah"
+    yen kode == 18:
+        pesen = "butuh kredensial proxy sing sah"
+    mbalekake pesen + " (WebErrorStatus " + wv2_utuh_teks(kode) + ")"
+
+upomo wv2_kadadeyan_rampung(args: utuh) -> kosong:
+    iki sukses = 0
+    iki kode = 0
+    yen args != 0:
+        # get_IsSuccess slot 3, get_WebErrorStatus slot 4.
+        sukses = wv2_com_waca_i32(args, 3)
+        kode = wv2_com_waca_i32(args, 4)
+    yen wv2_cfg(72) != 0:
+        wv2_atur_cfg(520, 0)
+        yen sukses != 0:
+            wv2_simpen_teks_st(504, "Rampung.")
+        liyane:
+            yen kode == 14:
+                # OperationCanceled: Mandheg dhewe, dudu galat.
+                wv2_simpen_teks_st(504, "Dimandhegake.")
+            liyane:
+                iki pesen = wv2_galat_web(kode)
+                wv2_simpen_teks_st(512, pesen)
+                wv2_simpen_teks_st(504, pesen)
+                wv2_simpen_teks_st(0, pesen)
+    wv2_segarkan_sajarah()
+    wv2_segarkan_toolbar()
+    yen wv2_cfg(576) != 0 lan wv2_cfg(1432) == 0:
+        wv2_atur_cfg(1432, 1)
+        tp_siram_kadadeyan()
+
+upomo wv2_kadadeyan_alamat() -> kosong:
+    yen ora wv2_urip() utawa wv2_cfg(192) == 0:
+        mbalekake
+    # get_Source slot 4.
+    iki alamat = wv2_com_waca_teks(wv2_cfg(192), 4)
+    wv2_simpen_teks_st(488, alamat)
+    wv2_atur_teks(wv2_cfg(152), alamat)
+
+upomo wv2_kadadeyan_judhul() -> kosong:
+    yen ora wv2_urip() utawa wv2_cfg(192) == 0 utawa wv2_cfg(576) != 0:
+        # Judhul trapan tetep saka program.
+        mbalekake
+    # get_DocumentTitle slot 48.
+    iki judhul_kaca = wv2_com_waca_teks(wv2_cfg(192), 48)
+    wv2_simpen_teks_st(496, judhul_kaca)
+    iki judhul_jendela = wv2_teks_st(88)
+    yen dawa(judhul_kaca) > 0:
+        judhul_jendela = judhul_kaca + " — " + judhul_jendela
+    wv2_atur_teks(wv2_cfg(112), judhul_jendela)
+
+# Popup: tansah handled. Gestur pangguna http/https dibukak
+# ing jendela sing padha liwat pesen kustom (ora navigasi ing
+# njero Invoke); liyane diblokir. Jujur: mlebu akun sing
+# mbutuhake window.open kapisah bisa rusak, amarga ora ana
+# jendela kapindho.
+upomo wv2_kadadeyan_jendela_anyar(args: utuh) -> kosong:
+    yen args == 0:
+        mbalekake
+    yen wv2_cfg(576) != 0:
+        # Trapan: popup tansah handled lan ditolak.
+        iki _hr_tolak = wv2_com_timbali1(args, 6, 1)
+        mbalekake
+    # get_Uri slot 3, get_IsUserInitiated slot 8,
+    # put_Handled slot 6.
+    iki uri = wv2_com_waca_teks(args, 3)
+    iki gestur = wv2_com_waca_i32(args, 8)
+    iki _hr = wv2_com_timbali1(args, 6, 1)
+    iki sah = salah
+    iki alamat = ""
+    yen gestur != 0:
+        iki (sah2, asil) = wv2_saring_alamat(uri, salah)
+        sah = sah2
+        alamat = asil
+    yen sah:
+        yen wv2_cfg(72) != 0:
+            wv2_simpen_teks_st(480, alamat)
+            __asli_win_PostMessageW(wv2_cfg(112), 32769, 0, 0)
+    liyane:
+        yen wv2_cfg(72) != 0:
+            wv2_simpen_teks_st(504, "Jendela anyar diblokir (mung gestur pangguna http/https sing dibukak ing jendela iki).")
+        wv2_segarkan_toolbar()
+
+# COREWEBVIEW2_PROCESS_FAILED_KIND IDL, urut 0..9.
+upomo wv2_kadadeyan_proses_gagal(args: utuh) -> kosong:
+    iki kode = 9
+    yen args != 0:
+        # get_ProcessFailedKind slot 3.
+        kode = wv2_com_waca_i32(args, 3)
+    iki jinis = "proses ora dikenal metu"
+    yen kode == 0:
+        jinis = "proses browser metu"
+    yen kode == 1:
+        jinis = "proses render metu"
+    yen kode == 2:
+        jinis = "proses render ora nanggapi"
+    yen kode == 3:
+        jinis = "proses render frame metu"
+    yen kode == 4:
+        jinis = "proses utility metu"
+    yen kode == 5:
+        jinis = "proses sandbox helper metu"
+    yen kode == 6:
+        jinis = "proses GPU metu"
+    yen kode == 7:
+        jinis = "proses plugin PPAPI metu"
+    yen kode == 8:
+        jinis = "proses broker PPAPI metu"
+    iki pesen = "WebView2: " + jinis + " (ProcessFailedKind " + wv2_utuh_teks(kode) + ")"
+    wv2_simpen_teks_st(0, pesen)
+    yen wv2_cfg(72) != 0:
+        wv2_atur_cfg(520, 0)
+        wv2_simpen_teks_st(512, pesen)
+        wv2_simpen_teks_st(504, pesen)
+    wv2_segarkan_toolbar()
+
+# ===== Environment lan controller async =====
+# Asil Invoke iku isian, dudu rujukan sing dipasrahake: sing
+# nyimpen kudu AddRef dhewe. Ora ana sing ngenteni kanthi
+# ngalangi; putaran pesen sing nampa rampunge.
+
+upomo wv2_environment_rampung(hr: utuh, environment: utuh) -> kosong:
+    yen ora wv2_urip():
+        mbalekake
+    yen hr < 0 utawa environment == 0:
+        wv2_gagal_async("ora bisa nggawe environment WebView2 (" + wv2_hr_teks(hr) + "); priksanen Runtime Evergreen lan wadhah profil ing %LOCALAPPDATA%\\jowo\\webview2")
+        mbalekake
+    wv2_com_tambah(environment)
+    yen ora wv2_urip():
+        wv2_com_bebas(environment)
+        mbalekake
+    wv2_atur_cfg(176, environment)
+    # Undhakan sing pancen dienggo environment iki, yen bisa
+    # diwaca. get_BrowserVersionString slot 5.
+    iki undhakan = wv2_com_waca_teks(environment, 5)
+    yen dawa(undhakan) > 0:
+        wv2_simpen_teks_st(8, undhakan)
+    iki handler = wv2_gawe_handler(1)
+    # CreateCoreWebView2Controller slot 3.
+    iki hr2 = wv2_com_timbali2(environment, 3, wv2_cfg(112), handler)
+    yen hr2 < 0:
+        wv2_gagal_async("ora bisa nggawe controller WebView2 (" + wv2_hr_teks(hr2) + ")")
+
+# Dhaftarake wolu kadadeyan, urutane persis token ing kahanan
+# lan dhaptar copot ing wv2_resikake. Balen "" utawa pesen
+# galat persis native.
+upomo wv2_dhaftar_kadadeyan(webview: utuh) -> tulisan:
+    kanggo i ing 0 nganti 7:
+        # add slot: NavigationStarting 7, NavigationCompleted
+        # 15, SourceChanged 11, HistoryChanged 13,
+        # DocumentTitleChanged 46, NewWindowRequested 44,
+        # ProcessFailed 25, WindowCloseRequested 59.
+        iki slot = 59
+        yen i == 0:
+            slot = 7
+        yen i == 1:
+            slot = 15
+        yen i == 2:
+            slot = 11
+        yen i == 3:
+            slot = 13
+        yen i == 4:
+            slot = 46
+        yen i == 5:
+            slot = 44
+        yen i == 6:
+            slot = 25
+        iki handler = wv2_gawe_handler(i + 2)
+        iki buf = wv2_buf_weton()
+        iki hr = wv2_com_timbali2(webview, slot, handler, __asli_tambah_bungkus(buf, 32))
+        iki token = muat(buf, 32)
+        bebas_blok(buf, 64)
+        yen hr < 0:
+            mbalekake "ora bisa ndhaftarake kadadeyan WebView2 kaping " + wv2_utuh_teks(i + 1) + " (" + wv2_hr_teks(hr) + ")"
+        yen wv2_cfg(72) != 0:
+            wv2_atur_cfg(200 + i * 8, token)
+            wv2_atur_cfg(264 + i * 8, 1)
+    mbalekake ""
+
+upomo wv2_controller_rampung(hr: utuh, controller: utuh) -> kosong:
+    yen ora wv2_urip():
+        mbalekake
+    yen hr < 0 utawa controller == 0:
+        wv2_gagal_async("ora bisa nggawe controller WebView2 (" + wv2_hr_teks(hr) + "); priksanen Runtime Evergreen lan profil-e (profil sing padha ora oleh dienggo loro proses mawa pangaturan beda)")
+        mbalekake
+    wv2_com_tambah(controller)
+    yen ora wv2_urip():
+        wv2_com_bebas(controller)
+        mbalekake
+    wv2_atur_cfg(184, controller)
+    iki galat = wv2_siyapake(controller)
+    yen dawa(galat) > 0:
+        wv2_gagal_async(galat)
+
+# Sawise controller dadi: settings aman, kadadeyan, bounds,
+# katon, toolbar, banjur navigasi sing antri. Balen "" utawa
+# pesen galat persis native.
+upomo wv2_siyapake(controller: utuh) -> tulisan:
+    iki buf = wv2_buf_weton()
+    # get_CoreWebView2 slot 25.
+    iki hr = wv2_com_timbali1(controller, 25, __asli_tambah_bungkus(buf, 32))
+    iki webview = muat(buf, 32)
+    bebas_blok(buf, 64)
+    yen hr < 0 utawa webview == 0:
+        mbalekake "controller WebView2 ora menehi ICoreWebView2 (" + wv2_hr_teks(hr) + ")"
+    yen wv2_cfg(72) != 0:
+        wv2_atur_cfg(192, webview)
+    # Settings: kaca web ora entuk dalan menyang kode asli.
+    # Gagal ing kene tegese ora mlaku babar blas, dudu mlaku
+    # tanpa pager. get_Settings slot 3.
+    iki buf2 = wv2_buf_weton()
+    iki hr2 = wv2_com_timbali1(webview, 3, __asli_tambah_bungkus(buf2, 32))
+    iki settings = muat(buf2, 32)
+    bebas_blok(buf2, 64)
+    yen hr2 < 0 utawa settings == 0:
+        mbalekake "ora bisa maca settings WebView2 (" + wv2_hr_teks(hr2) + ")"
+    # put_IsWebMessageEnabled slot 6: TRUE mung mode trapan,
+    # browser lawas FALSE. put_AreHostObjectsAllowed slot 16
+    # tansah FALSE.
+    iki pesen_urip = 0
+    yen wv2_cfg(576) != 0:
+        pesen_urip = 1
+    iki a = wv2_com_timbali1(settings, 6, pesen_urip)
+    iki b = wv2_com_timbali1(settings, 16, 0)
+    wv2_com_bebas(settings)
+    yen a < 0 utawa b < 0:
+        mbalekake "ora bisa nyetel pager pesen web lan host object WebView2 (" + wv2_hr_teks(a) + ", " + wv2_hr_teks(b) + "); ora dilakokake tanpa pager iku"
+    iki galat_dhaftar = wv2_dhaftar_kadadeyan(webview)
+    yen dawa(galat_dhaftar) > 0:
+        mbalekake galat_dhaftar
+    yen wv2_cfg(576) != 0:
+        iki galat_trapan = tp_dhaftar(webview)
+        yen dawa(galat_trapan) > 0:
+            mbalekake galat_trapan
+    wv2_tata()
+    # put_IsVisible slot 4 TRUE.
+    iki hr3 = wv2_com_timbali1(controller, 4, 1)
+    yen hr3 < 0:
+        mbalekake "ora bisa nuduhake kontrol WebView2 (" + wv2_hr_teks(hr3) + ")"
+    iki antre_jinis = 0
+    iki antre_teks = ""
+    yen wv2_cfg(72) != 0:
+        wv2_atur_cfg(544, 1)
+        wv2_simpen_teks_st(504, "Siyap.")
+        antre_jinis = wv2_cfg(464)
+        antre_teks = wv2_teks_st(472)
+        wv2_atur_cfg(464, 0)
+        wv2_simpen_teks_st(472, "")
+    wv2_segarkan_toolbar()
+    yen wv2_cfg(576) != 0:
+        # Fokus WebView dhewe; navigasi index ngenteni AddScript
+        # rampung (tp_skrip_rampung).
+        iki _hr_fokus = wv2_com_timbali1(controller, 12, 0)
+        mbalekake ""
+    yen antre_jinis == 1:
+        iki galat = wv2_navigasi(antre_teks)
+        yen dawa(galat) > 0:
+            wv2_catat_galat(galat)
+    liyane:
+        yen antre_jinis == 2:
+            iki galat2 = wv2_navigasi_html(antre_teks)
+            yen dawa(galat2) > 0:
+                wv2_catat_galat(galat2)
+        liyane:
+            yen wv2_urip():
+                __asli_win_SetFocus(wv2_cfg(152))
+    mbalekake ""
+
+# ===== API publik (blok njero _webview2:) =====
+
+upomo wv2_kasedhiya() -> bolean:
+    iki (sah, asil) = wv2_coba_undhakan()
+    yen ora sah:
+        wv2_catat_galat(asil)
+    mbalekake sah
+
+upomo wv2_nomer_undhakan() -> tulisan:
+    iki ana = wv2_teks_st(8)
+    yen dawa(ana) > 0:
+        mbalekake ana
+    iki (sah, asil) = wv2_coba_undhakan()
+    yen sah:
+        mbalekake asil
+    wv2_catat_galat(asil)
+    mbalekake ""
+
+upomo wv2_galat_pungkasan() -> tulisan:
+    mbalekake wv2_teks_st(0)
+
+# Dialog pesen modal Win32 asli (MessageBoxW, tombol OK, ikon
+# galat), kanggo program browser sing diklik: kegagalan
+# prasyarat (loader/Runtime ora ana) ora oleh mung metu
+# meneng-meneng menyang stderr sing ora katon yen .exe dibukak
+# saka penjelajah berkas/Winlator. Induk-e jendela browser yen
+# isih urip, yen durung ana utawa wis ditutup tanpa induk.
+# Salah yen judhul/pesen ngemot NUL utawa MessageBoxW dhewe
+# gagal.
+upomo wv2_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
+    yen wv2_ana_nul(judhul) utawa wv2_ana_nul(pesen):
+        wv2_catat_galat("dialog_pesen webview2: judhul utawa pesen ngemot NUL")
+        mbalekake salah
+    iki induk = 0
+    yen wv2_urip():
+        induk = wv2_cfg(112)
+    iki wide_judhul = win_wide_saka_teks(judhul)
+    iki wide_pesen = win_wide_saka_teks(pesen)
+    # MB_OK | MB_ICONERROR | MB_SETFOREGROUND; tombol-e basa
+    # Windows dhewe. SETFOREGROUND supaya dialog program sing
+    # diklik ora ndhelik ing mburi jendela liya (kalebu
+    # Winlator).
+    iki asil = __asli_win_MessageBoxW(induk, __asli_tambah_bungkus(wide_pesen, 32), __asli_tambah_bungkus(wide_judhul, 32), 65552)
+    win_bebas_buf(wide_judhul)
+    win_bebas_buf(wide_pesen)
+    mbalekake asil != 0
+
+# Gawe siji kontrol toolbar: mati nganti controller siyap,
+# font GUI gawan. Balen hwnd utawa 0.
+upomo wv2_gawe_kontrol(induk: utuh, kelas: tulisan, teks: tulisan, gaya: utuh, ex: utuh, id_kontrol: utuh) -> utuh:
+    iki wide_kelas = win_wide_saka_teks(kelas)
+    iki wide_teks = win_wide_saka_teks(teks)
+    # WS_CHILD | WS_VISIBLE | gaya.
+    iki h = __asli_win_CreateWindowExW(ex, __asli_tambah_bungkus(wide_kelas, 32), __asli_tambah_bungkus(wide_teks, 32), 1342177280 + gaya, 0, 0, 10, 10, induk, id_kontrol, __asli_win_GetModuleHandleW(0), 0)
+    win_bebas_buf(wide_kelas)
+    win_bebas_buf(wide_teks)
+    yen h != 0:
+        # WM_SETFONT, DEFAULT_GUI_FONT.
+        __asli_win_SendMessageW(h, 48, __asli_win_GetStockObject(17), 1)
+        __asli_win_EnableWindow(h, 0)
+    mbalekake h
+
+# Gawe jendela lan toolbar-e (mati nganti controller siyap ing
+# mlaku()). Siji jendela saben proses; ukuran utuh asli.
+upomo wv2_jendela(id: tulisan, judhul: tulisan, jembar: utuh, dhuwur: utuh, profil: tulisan) -> bolean:
+    iki id_sah = dawa(id) >= 1 lan dawa(id) <= 128
+    kanggo i ing 0 nganti dawa(id) - 1:
+        iki b = aksara(id, i)
+        yen b < 32 utawa b == 127:
+            id_sah = salah
+    yen ora id_sah:
+        wv2_catat_galat("id jendela webview2 kudu 1-128 aksara tanpa kontrol")
+        mbalekake salah
+    yen wv2_ana_nul(judhul):
+        wv2_catat_galat("judhul jendela webview2 ngemot NUL")
+        mbalekake salah
+    yen jembar < 560 utawa jembar > 16384 utawa dhuwur < 380 utawa dhuwur > 16384:
+        wv2_catat_galat("ukuran jendela webview2 " + wv2_utuh_teks(jembar) + "x" + wv2_utuh_teks(dhuwur) + " ing njaba wates 560x380 nganti 16384x16384")
+        mbalekake salah
+    yen ora wv2_profil_sah(profil):
+        wv2_catat_galat("jeneng profil '" + profil + "' ora sah: mung aksara/angka/titik/garis ngisor/tandha gandheng 1-64, tanpa .. utawa pamisah dalan")
+        mbalekake salah
+    yen wv2_cfg(40) != 0:
+        wv2_catat_galat("webview2 mung siji jendela saben proses ing Jowo v0.2.0; jendela kapindho ora digawe")
+        mbalekake salah
+    iki judhul_nyata = judhul
+    yen dawa(judhul_nyata) == 0:
+        judhul_nyata = "Browser Jowo"
+    iki inst = __asli_win_GetModuleHandleW(0)
+    iki kontrol_buf = alokasi(64, 0)
+    # INITCOMMONCONTROLSEX {8, ICC_WIN95_CLASSES}.
+    simpen(kontrol_buf, 32, 8 + 255 * 4294967296)
+    __asli_win_InitCommonControlsEx(__asli_tambah_bungkus(kontrol_buf, 32))
+    bebas_blok(kontrol_buf, 64)
+    iki wide_kelas = win_wide_saka_teks("JowoWebView2")
+    iki kelas_buf = alokasi(32 + 80, 0)
+    # WNDCLASSEXW: cbSize 80, CS_HREDRAW | CS_VREDRAW,
+    # wndproc, hInstance, kursor IDC_ARROW, latar
+    # COLOR_BTNFACE + 1, jeneng kelas.
+    simpen(kelas_buf, 32, 80 + 3 * 4294967296)
+    simpen(kelas_buf, 40, __asli_wndproc_rt("wv2_wndproc"))
+    simpen(kelas_buf, 56, inst)
+    simpen(kelas_buf, 72, __asli_win_LoadCursorW(0, 32512))
+    simpen(kelas_buf, 80, 16)
+    simpen(kelas_buf, 96, __asli_tambah_bungkus(wide_kelas, 32))
+    # Kelas sing wis kadhaptar dudu gagal ing kene;
+    # CreateWindowExW sing mutusake.
+    __asli_win_RegisterClassExW(__asli_tambah_bungkus(kelas_buf, 32))
+    bebas_blok(kelas_buf, 32 + 80)
+    iki wide_judhul = win_wide_saka_teks(judhul_nyata)
+    # WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT.
+    iki hwnd = __asli_win_CreateWindowExW(0, __asli_tambah_bungkus(wide_kelas, 32), __asli_tambah_bungkus(wide_judhul, 32), 47120384, 0 - 2147483648, 0 - 2147483648, jembar, dhuwur, 0, 0, inst, 0)
+    win_bebas_buf(wide_judhul)
+    win_bebas_buf(wide_kelas)
+    yen hwnd == 0:
+        wv2_catat_galat("ora bisa nggawe jendela Win32 (galat Windows " + wv2_utuh_teks(__asli_lan(__asli_win_GetLastError(), 4294967295)) + ")")
+        mbalekake salah
+    # Kontrol toolbar: kabeh mati nganti controller siyap.
+    # WS_TABSTOP kanggo tombol/kolom; bilah kahanan STATIC
+    # urip maneh ing ngisor amarga mung tulisan.
+    iki tombol_bali = wv2_gawe_kontrol(hwnd, "BUTTON", "Bali", 65536, 0, 1001)
+    iki tombol_maju = wv2_gawe_kontrol(hwnd, "BUTTON", "Maju", 65536, 0, 1002)
+    iki tombol_momot = wv2_gawe_kontrol(hwnd, "BUTTON", "Momot maneh", 65536, 0, 1003)
+    iki tombol_mandheg = wv2_gawe_kontrol(hwnd, "BUTTON", "Mandheg", 65536, 0, 1004)
+    # ES_AUTOHSCROLL + WS_EX_CLIENTEDGE.
+    iki isian_alamat = wv2_gawe_kontrol(hwnd, "EDIT", "", 65664, 512, 1006)
+    iki tombol_bukak = wv2_gawe_kontrol(hwnd, "BUTTON", "Bukak", 65536, 0, 1005)
+    # SS_CENTERIMAGE | SS_SUNKEN.
+    iki bilah_kahanan = wv2_gawe_kontrol(hwnd, "STATIC", "", 4608, 0, 1007)
+    yen bilah_kahanan != 0:
+        __asli_win_EnableWindow(bilah_kahanan, 1)
+    yen tombol_bali == 0 utawa tombol_maju == 0 utawa tombol_momot == 0 utawa tombol_mandheg == 0 utawa isian_alamat == 0 utawa tombol_bukak == 0 utawa bilah_kahanan == 0:
+        __asli_win_DestroyWindow(hwnd)
+        wv2_catat_galat("ora bisa nggawe toolbar Win32 webview2")
+        mbalekake salah
+    wv2_atur_cfg(40, 1)
+    wv2_atur_cfg(72, 1)
+    wv2_simpen_teks_st(80, id)
+    wv2_simpen_teks_st(88, judhul_nyata)
+    wv2_simpen_teks_st(96, profil)
+    wv2_atur_cfg(104, __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295))
+    wv2_atur_cfg(112, hwnd)
+    wv2_atur_cfg(120, tombol_bali)
+    wv2_atur_cfg(128, tombol_maju)
+    wv2_atur_cfg(136, tombol_momot)
+    wv2_atur_cfg(144, tombol_mandheg)
+    wv2_atur_cfg(152, isian_alamat)
+    wv2_atur_cfg(160, tombol_bukak)
+    wv2_atur_cfg(168, bilah_kahanan)
+    wv2_simpen_teks_st(504, "Nyiyapake WebView2…")
+    wv2_tata()
+    wv2_segarkan_toolbar()
+    mbalekake bener
+
+# Id kudu jendela siji-sijine iku, lan prentah mung saka ulir
+# UI.
+upomo wv2_id_bener(id: tulisan, prentah: bolean) -> bolean:
+    yen wv2_cfg(72) != 0 lan wv2_teks_st(80) == id:
+        yen prentah lan wv2_cfg(104) != __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295):
+            wv2_catat_galat("webview2 mung oleh ditimbali saka ulir UI sing nggawe jendela-ne (STA)")
+            mbalekake salah
+        mbalekake bener
+    yen wv2_cfg(72) != 0:
+        wv2_catat_galat("ora ana jendela webview2 '" + id + "' (sing ana '" + wv2_teks_st(80) + "'; siji jendela saben proses)")
+        mbalekake salah
+    wv2_catat_galat("durung ana jendela webview2; timbalinen jendela() dhisik")
+    mbalekake salah
+
+# Antreake utawa lakokake navigasi, miturut controller wis
+# siyap. Jinis 1 alamat, 2 HTML; sadurunge siyap mung sing
+# pungkasan sing disimpen.
+upomo wv2_antre_utawa_mlaku(jinis: utuh, teks: tulisan) -> bolean:
+    yen wv2_cfg(552) != 0:
+        wv2_catat_galat("jendela webview2 wis ditutup")
+        mbalekake salah
+    yen wv2_cfg(544) == 0:
+        wv2_atur_cfg(464, jinis)
+        wv2_simpen_teks_st(472, teks)
+        mbalekake bener
+    iki galat = ""
+    yen jinis == 1:
+        galat = wv2_navigasi(teks)
+    liyane:
+        galat = wv2_navigasi_html(teks)
+    yen dawa(galat) > 0:
+        wv2_catat_galat(galat)
+        mbalekake salah
+    mbalekake bener
+
+upomo wv2_bukak(id: tulisan, alamat: tulisan) -> bolean:
+    yen ora wv2_id_bener(id, bener):
+        mbalekake salah
+    iki (sah, asil) = wv2_saring_alamat(alamat, salah)
+    yen ora sah:
+        wv2_catat_galat(asil)
+        mbalekake salah
+    mbalekake wv2_antre_utawa_mlaku(1, asil)
+
+upomo wv2_momot_html(id: tulisan, html: tulisan) -> bolean:
+    yen ora wv2_id_bener(id, bener):
+        mbalekake salah
+    yen wv2_ana_nul(html):
+        wv2_catat_galat("HTML ngemot NUL")
+        mbalekake salah
+    # Wates NavigateToString WebView2 dhewe 2 MB; ditolak ing
+    # kene mawa sebab, dudu gagal COM sing ora cetha.
+    yen dawa(html) > 2000000:
+        wv2_catat_galat("HTML " + wv2_utuh_teks(dawa(html)) + " bita ngliwati wates NavigateToString WebView2 2000000 bita")
+        mbalekake salah
+    mbalekake wv2_antre_utawa_mlaku(2, html)
+
+upomo wv2_bali(id: tulisan) -> bolean:
+    mbalekake wv2_id_bener(id, bener) lan wv2_prentah(0)
+
+upomo wv2_maju(id: tulisan) -> bolean:
+    mbalekake wv2_id_bener(id, bener) lan wv2_prentah(1)
+
+upomo wv2_momot_maneh(id: tulisan) -> bolean:
+    mbalekake wv2_id_bener(id, bener) lan wv2_prentah(2)
+
+upomo wv2_mandheg(id: tulisan) -> bolean:
+    mbalekake wv2_id_bener(id, bener) lan wv2_prentah(3)
+
+# Waca kahanan mung yen id cocog, liyane gawan.
+upomo wv2_waca_bool(id: tulisan, geser: utuh) -> bolean:
+    yen wv2_cfg(72) != 0 lan wv2_teks_st(80) == id:
+        mbalekake wv2_cfg(geser) != 0
+    mbalekake salah
+
+upomo wv2_waca_teks(id: tulisan, geser: utuh) -> tulisan:
+    yen wv2_cfg(72) != 0 lan wv2_teks_st(80) == id:
+        mbalekake wv2_teks_st(geser)
+    mbalekake ""
+
+upomo wv2_bisa_bali(id: tulisan) -> bolean:
+    mbalekake wv2_waca_bool(id, 528)
+
+upomo wv2_bisa_maju(id: tulisan) -> bolean:
+    mbalekake wv2_waca_bool(id, 536)
+
+upomo wv2_lagi_momot(id: tulisan) -> bolean:
+    mbalekake wv2_waca_bool(id, 520)
+
+upomo wv2_alamat(id: tulisan) -> tulisan:
+    mbalekake wv2_waca_teks(id, 488)
+
+upomo wv2_judhul_kaca(id: tulisan) -> tulisan:
+    mbalekake wv2_waca_teks(id, 496)
+
+upomo wv2_kahanan(id: tulisan) -> tulisan:
+    mbalekake wv2_waca_teks(id, 504)
+
+upomo wv2_galat(id: tulisan) -> tulisan:
+    mbalekake wv2_waca_teks(id, 512)
+
+# Gabung bageyan dalan nganggo siji garis miring walik.
+upomo wv2_gabung(dhasar: tulisan, bageyan: tulisan) -> tulisan:
+    yen dawa(dhasar) > 0 lan aksara(dhasar, dawa(dhasar) - 1) == 92:
+        mbalekake dhasar + bageyan
+    mbalekake dhasar + "\\" + bageyan
+
+# Apa dalan ana lan wadhah (FILE_ATTRIBUTE_DIRECTORY)?
+upomo wv2_wadhah_ana(dalan: tulisan) -> bolean:
+    iki wide = win_wide_saka_teks(dalan)
+    iki atribut = __asli_lan(__asli_win_GetFileAttributesW(__asli_tambah_bungkus(wide, 32)), 4294967295)
+    win_bebas_buf(wide)
+    yen atribut == 4294967295:
+        mbalekake salah
+    mbalekake __asli_lan(atribut, 16) != 0
+
+upomo wv2_dalan_ana(dalan: tulisan) -> bolean:
+    iki wide = win_wide_saka_teks(dalan)
+    iki atribut = __asli_lan(__asli_win_GetFileAttributesW(__asli_tambah_bungkus(wide, 32)), 4294967295)
+    win_bebas_buf(wide)
+    mbalekake atribut != 4294967295
+
+# Gawe wadhah lan induke kabeh (create_dir_all). Galat Windows
+# pungkasan disimpen ing geser 568 kanggo pesen.
+upomo wv2_gawe_wadhah(dalan: tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 92 lan i > 2:
+            iki bageyan = potong_tulisan(dalan, 0, i)
+            yen ora wv2_wadhah_ana(bageyan):
+                iki wide = win_wide_saka_teks(bageyan)
+                __asli_win_CreateDirectoryW(__asli_tambah_bungkus(wide, 32), 0)
+                wv2_atur_cfg(568, __asli_lan(__asli_win_GetLastError(), 4294967295))
+                win_bebas_buf(wide)
+    yen ora wv2_wadhah_ana(dalan):
+        iki wide2 = win_wide_saka_teks(dalan)
+        __asli_win_CreateDirectoryW(__asli_tambah_bungkus(wide2, 32), 0)
+        wv2_atur_cfg(568, __asli_lan(__asli_win_GetLastError(), 4294967295))
+        win_bebas_buf(wide2)
+    mbalekake wv2_wadhah_ana(dalan)
+
+# Tutup jendela gui sing isih urip sadurunge putaran trapan
+# miwiti (v0.19.0, gui + trapan berurutan): siji tampilan ing
+# siji wektu, dadi jendela gui ora ditinggal katon ing mburi
+# trapan lan callback-e ora mlaku saka putaran trapan. Destroy-
+# Window ngirim WM_DESTROY menyang gw_wndproc_inti kanthi
+# sinkron: entri lan turunane dibebasake ing kana, lan ora ana
+# PostQuit amarga putaran gui ora mlaku (pemilik jembar 19 dudu
+# 1, dipriksa wv2_mlaku sadurunge). Cegat nalika_arep_tutup ora
+# ditimbali ing dalan ganti tampilan iki; program sing kudu
+# nyimpen kahanan kudu nindakake sadurunge trapan.mlaku().
+# Timer gui tetep muni ing putaran trapan/dialog modal (siji
+# antrian pesen ulir UI). Tata letak blok gui asli_windows:
+# tabel 1024 entri wiwit geser 1024, saben entri 768 bita,
+# jinising ing +8 (1 = jendela), hwnd ing +16.
+upomo wv2_tutup_gui_yen_ana() -> kosong:
+    iki st = __asli_wadah(24)
+    yen st == 0:
+        mbalekake
+    iki dhaptar_hwnd: dhaptar<utuh> = []
+    kanggo i ing 0 nganti 1023:
+        iki mlebu = 1024 + i * 768
+        yen muat(st, mlebu + 8) == 1 lan muat(st, mlebu + 16) != 0:
+            tambah(dhaptar_hwnd, muat(st, mlebu + 16))
+    kanggo j ing 0 nganti dawa(dhaptar_hwnd) - 1:
+        __asli_win_DestroyWindow(dhaptar_hwnd[j])
+
+# COM STA, loader lan Runtime, environment mawa wadhah profil
+# cetha, banjur putaran pesen GetMessageW nganti jendela
+# ditutup. Salah mawa galat_pungkasan yen loader/Runtime/COM/
+# environment/controller gagal; ora ana sing ngenteni async
+# kanthi ngalangi.
+upomo wv2_mlaku() -> bolean:
+    # Putaran gui lagi mlaku (pemilik jembar 19 = 1): mlaku()
+    # trapan saka njero callback gui iku putaran bersarang lan
+    # ditolak cetha sadurunge wis_mlaku kobong, supaya trapan
+    # isih oleh mlaku sawise gui ditutup kanthi urut.
+    yen __asli_wadah(19) == 1:
+        wv2_catat_galat("mlaku() trapan/webview2 ora oleh saka njero putaran gui sing lagi mlaku; gui lan trapan ing Windows mung berurutan, siji putaran pesen ing siji wektu — tutupen gui dhisik (gui.tutup() utawa jendelane), banjur trapan.mlaku()")
+        mbalekake salah
+    yen wv2_cfg(48) != 0:
+        wv2_catat_galat("mlaku() webview2 mung sepisan saben proses")
+        mbalekake salah
+    yen ora wv2_urip():
+        wv2_catat_galat("ora ana jendela webview2 sing urip; timbalinen jendela() dhisik")
+        mbalekake salah
+    yen wv2_cfg(104) != __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295):
+        wv2_catat_galat("mlaku() webview2 kudu saka ulir UI sing nggawe jendela-ne (STA)")
+        mbalekake salah
+    wv2_atur_cfg(48, 1)
+    # COINIT_APARTMENTTHREADED. S_FALSE (wis ana ing ulir iki)
+    # tetep kudu diimbangi CoUninitialize; RPC_E_CHANGED_MODE
+    # tegese ulir iki wis MTA lan WebView2 ora oleh mlaku ing
+    # kene.
+    iki hr = wv2_i32(__asli_win_CoInitializeEx(0, 2))
+    yen hr < 0:
+        wv2_catat_galat("ora bisa miwiti COM STA kanggo WebView2 (" + wv2_hr_teks(hr) + "); ulir UI ora oleh wis dadi MTA")
+        wv2_resikake()
+        mbalekake salah
+    # Priksa loader/Runtime sadurunge nutup jendela gui: yen
+    # trapan pancen ora bisa mlaku (Winlator tanpa Runtime),
+    # jendela gui sing isih urip ora kena dirusak, program oleh
+    # bali menyang gui.mlaku(). wv2_mlaku_njero mriksa maneh
+    # kanthi pesen sing padha; priksa kapindho iki murah amarga
+    # loader wis kamuat.
+    iki galat_loader = wv2_loader()
+    yen dawa(galat_loader) > 0:
+        wv2_catat_galat(galat_loader)
+        wv2_resikake()
+        __asli_win_CoUninitialize()
+        mbalekake salah
+    iki (sah_undhakan, asil_undhakan) = wv2_coba_undhakan()
+    yen ora sah_undhakan:
+        wv2_catat_galat(asil_undhakan)
+        wv2_resikake()
+        __asli_win_CoUninitialize()
+        mbalekake salah
+    wv2_tutup_gui_yen_ana()
+    __asli_simpen_wadah(19, 2)
+    iki asil = wv2_mlaku_njero()
+    # Putaran wis rampung utawa gagal sadurunge: pembersihan
+    # sepisan ing kene yen durung, CoUninitialize pungkasan
+    # dhewe. Pemilik putaran dibebasake supaya gui.mlaku()
+    # sabanjure (tampilan native cadangan) oleh miwiti.
+    wv2_resikake()
+    __asli_simpen_wadah(19, 0)
+    __asli_win_CoUninitialize()
+    mbalekake asil
+
+upomo wv2_mlaku_njero() -> bolean:
+    iki galat_loader = wv2_loader()
+    yen dawa(galat_loader) > 0:
+        wv2_catat_galat(galat_loader)
+        mbalekake salah
+    iki (sah_undhakan, asil_undhakan) = wv2_coba_undhakan()
+    yen ora sah_undhakan:
+        wv2_catat_galat(asil_undhakan)
+        mbalekake salah
+    iki lokal = lingkungan("LOCALAPPDATA")
+    yen dawa(wv2_resik(lokal)) == 0:
+        wv2_catat_galat("LOCALAPPDATA ora ana, dadi wadhah profil WebView2 ora bisa ditemtokake; Jowo ora ngira-ngira wadhah data")
+        mbalekake salah
+    iki wadhah = wv2_gabung(wv2_gabung(wv2_gabung(lokal, "jowo"), "webview2"), wv2_teks_st(96))
+    iki wadhah_lawas = wv2_gabung(wv2_gabung(wv2_gabung(lokal, "wojo"), "webview2"), wv2_teks_st(96))
+    # Profil Wojo v0.1.x dipindhah jenenge mung yen profil Jowo
+    # durung ana; ora tau nimpa. Yen rename gagal, profil anyar
+    # digawe lan profil lawas ditinggal apa anane.
+    yen ora wv2_dalan_ana(wadhah) lan wv2_wadhah_ana(wadhah_lawas):
+        iki induk = wv2_gabung(wv2_gabung(lokal, "jowo"), "webview2")
+        iki _gawe = wv2_gawe_wadhah(induk)
+        iki wide_lawas = win_wide_saka_teks(wadhah_lawas)
+        iki wide_anyar = win_wide_saka_teks(wadhah)
+        __asli_win_MoveFileExW(__asli_tambah_bungkus(wide_lawas, 32), __asli_tambah_bungkus(wide_anyar, 32), 0)
+        win_bebas_buf(wide_lawas)
+        win_bebas_buf(wide_anyar)
+    yen ora wv2_gawe_wadhah(wadhah):
+        wv2_catat_galat("ora bisa nggawe wadhah profil WebView2 '" + wadhah + "': galat Windows " + wv2_utuh_teks(wv2_cfg(568)))
+        mbalekake salah
+    yen wv2_ana_nul(wadhah):
+        wv2_catat_galat("dalan profil WebView2 ngemot NUL")
+        mbalekake salah
+    __asli_win_ShowWindow(wv2_cfg(112), 1)
+    __asli_win_UpdateWindow(wv2_cfg(112))
+    iki handler = wv2_gawe_handler(0)
+    iki wide_wadhah = win_wide_saka_teks(wadhah)
+    # browserExecutableFolder null (Runtime Evergreen
+    # kapasang), userDataFolder cetha, options null: ora ana
+    # argumen browser tambahan lan ora ana saluran pratinjau
+    # sing dijaluk.
+    iki hr = wv2_i32(__asli_timbali_c(wv2_cfg(32), 0, __asli_tambah_bungkus(wide_wadhah, 32), 0, handler))
+    win_bebas_buf(wide_wadhah)
+    yen hr < 0:
+        wv2_catat_galat("ora bisa miwiti environment WebView2 (" + wv2_hr_teks(hr) + ")")
+        mbalekake salah
+    wv2_atur_cfg(56, 1)
+    iki pesen = alokasi(32 + 64, 0)
+    iki terus = bener
+    nalika terus:
+        iki asil = wv2_i32(__asli_win_GetMessageW(__asli_tambah_bungkus(pesen, 32), 0, 0, 0))
+        yen asil <= 0:
+            # WM_QUIT utawa galat.
+            terus = salah
+        liyane:
+            # Enter mung saka kolom alamat: tanpa
+            # IsDialogMessage, Enter ing tombol utawa kaca
+            # tetep urusane dhewe-dhewe. MSG: hwnd +32, pesen
+            # +40, wparam +48.
+            iki mlebu_alamat = salah
+            yen __asli_lan(muat(pesen, 40), 4294967295) == 256 lan muat(pesen, 48) == 13:
+                yen muat(pesen, 32) != 0 lan muat(pesen, 32) == wv2_cfg(152):
+                    mlebu_alamat = bener
+            yen mlebu_alamat:
+                wv2_bukak_saka_toolbar()
+            liyane:
+                __asli_win_TranslateMessage(__asli_tambah_bungkus(pesen, 32))
+                __asli_win_DispatchMessageW(__asli_tambah_bungkus(pesen, 32))
+    bebas_blok(pesen, 32 + 64)
+    wv2_atur_cfg(56, 0)
+    mbalekake wv2_cfg(64) == 0
+
+# Njaluk tutup: ing putaran liwat pesen kustom, sadurunge
+# mlaku() jendelane dirusak langsung ing ulir UI. Saka ulir
+# liya tansah PostMessage supaya pembersihan tetep ing ulir
+# UI.
+upomo wv2_tutup() -> bolean:
+    yen ora wv2_urip():
+        mbalekake salah
+    yen wv2_cfg(104) != __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295) utawa wv2_cfg(56) != 0:
+        mbalekake __asli_win_PostMessageW(wv2_cfg(112), 32770, 0, 0) != 0
+    wv2_resikake()
+    mbalekake bener
+
+# ===== Mode trapan (v0.18.0): tp_* =====
+# Aplikasi desktop HTML/CSS/JS lokal ing WebView2 sing padha,
+# nanging jendela Win32 tanpa toolbar, WebView ngisi client
+# area, lan mung aset saka siji wadhah lokal sing dilayani.
+# Origin sintetis https://trapan.invalid/ dudu server lan dudu
+# DNS: saben panjaluk dicegat WebResourceRequested (filter "*",
+# konteks ALL=0) lan mung GET/HEAD ing ngisor origin iku sing
+# dilayani saka wadhah; liyane 403 kosong (fail-closed).
+# Navigasi top-level njaba origin dibatalake (about:blank
+# wiwitan oleh), popup handled+ditolak, izin browser DENY
+# kabeh (put_State slot 7 = 2). Jembatan
+# window.jowo.timbali/rungokake dipasang
+# AddScriptToExecuteOnDocumentCreated (slot 27) mung yen
+# location.origin persis origin trapan; navigasi index ngenteni
+# handler rampung-e. Host mriksa maneh get_Source() pesen
+# (slot 3 args), TryGetWebMessageAsString (slot 5), wates
+# 256 KiB, lan allowlist prentah. Wangsulan lan kadadeyan
+# liwat PostWebMessageAsJson (slot 32) amplop sing mbedakake
+# balesan Promise (jowo_balesan) lan kadadeyan
+# (jowo_kadadeyan). IsWebMessageEnabled TRUE mung mode iki;
+# AreHostObjectsAllowed tetep FALSE; browser lawas kalorone
+# FALSE lan ora regresi. Siji jendela (browser utawa trapan)
+# saben proses. Profil trapan-<id> ing
+# %LOCALAPPDATA%\jowo\webview2\. Aset biner liwat IStream
+# CreateStreamOnHGlobal (ole32) menyang
+# CreateWebResourceResponse environment slot 4.
+
+upomo tp_id_sah(id: tulisan) -> bolean:
+    yen dawa(id) < 1 utawa dawa(id) > 63:
+        mbalekake salah
+    iki pisanan = aksara(id, 0)
+    yen ora ((pisanan >= 97 lan pisanan <= 122) utawa (pisanan >= 48 lan pisanan <= 57)):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(id) - 1:
+        iki b = aksara(id, i)
+        yen ora ((b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 45 utawa b == 95):
+            mbalekake salah
+    mbalekake bener
+
+upomo tp_jeneng_sah(jeneng: tulisan) -> bolean:
+    yen dawa(jeneng) < 1 utawa dawa(jeneng) > 128:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(jeneng) - 1:
+        iki b = aksara(jeneng, i)
+        yen ora ((b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 95 utawa b == 45 utawa b == 46):
+            mbalekake salah
+    mbalekake bener
+
+upomo tp_wiwitan(t: tulisan, ater: tulisan) -> bolean:
+    mbalekake dawa(t) >= dawa(ater) lan potong_tulisan(t, 0, dawa(ater)) == ater
+
+# URI sing oleh dimuat top-level: dokumen origin lokal dhewe
+# utawa about:blank wiwitan.
+upomo tp_uri_oleh(uri: tulisan) -> bolean:
+    mbalekake uri == "about:blank" utawa uri == "https://trapan.invalid" utawa tp_wiwitan(uri, "https://trapan.invalid/") utawa tp_wiwitan(uri, "https://trapan.invalid?") utawa tp_wiwitan(uri, "https://trapan.invalid#")
+
+# ===== JSON trapan (pengurai dhewe) =====
+# Wangun lan wates padha pengurai JSON runtime: jero wadah
+# 128, nilai 100000, kunci ganda ditolak, utuh njaba i64
+# ditolak, pecahan tanpa wates ditolak. Backend asli Windows
+# ora ngemot data/asli.jowo kanggo trapan, mula pengurai iki
+# manggon ing kene lan ora gumantung __Json. Parameter metu
+# nganggo tuple: dhaptar sing dilebokake upomo runtime
+# dipindah, owahane ora katon ing sing nimbali.
+
+upomo tp_json_spasi(t: tulisan, posisi: utuh) -> utuh:
+    iki i = posisi
+    nalika i < dawa(t) lan (aksara(t, i) == 32 utawa aksara(t, i) == 9 utawa aksara(t, i) == 10 utawa aksara(t, i) == 13):
+        i = i + 1
+    mbalekake i
+
+upomo tp_tambah_utf8(p: dhaptar<utuh>, kode: utuh) -> dhaptar<utuh>:
+    yen kode < 128:
+        p = tambah_bita(p, kode)
+    liyane:
+        yen kode < 2048:
+            p = tambah_bita(p, 192 + kode / 64)
+            p = tambah_bita(p, 128 + kode - kode / 64 * 64)
+        liyane:
+            yen kode < 65536:
+                p = tambah_bita(p, 224 + kode / 4096)
+                p = tambah_bita(p, 128 + (kode / 64) - (kode / 4096) * 64)
+                p = tambah_bita(p, 128 + kode - kode / 64 * 64)
+            liyane:
+                p = tambah_bita(p, 240 + kode / 262144)
+                p = tambah_bita(p, 128 + (kode / 4096) - (kode / 262144) * 64)
+                p = tambah_bita(p, 128 + (kode / 64) - (kode / 4096) * 64)
+                p = tambah_bita(p, 128 + kode - kode / 64 * 64)
+    mbalekake p
+
+# (sah, kode, posisi anyar)
+upomo tp_hex4(t: tulisan, posisi: utuh) -> (bolean, utuh, utuh):
+    iki nilai = 0
+    iki i = posisi
+    kanggo j ing 0 nganti 3:
+        yen i >= dawa(t):
+            mbalekake (salah, 0, i)
+        iki b = aksara(t, i)
+        i = i + 1
+        iki digit = 0 - 1
+        yen b >= 48 lan b <= 57:
+            digit = b - 48
+        yen b >= 97 lan b <= 102:
+            digit = b - 87
+        yen b >= 65 lan b <= 70:
+            digit = b - 55
+        yen digit < 0:
+            mbalekake (salah, 0, i)
+        nilai = nilai * 16 + digit
+    mbalekake (bener, nilai, i)
+
+# Urai tulisan JSON: (sah, tulisan kadekode, posisi anyar).
+# v0.19.1: jalur cepat tanpa escape = potongan langsung;
+# escape digabung per rentang tulisan. Dulu tambah_bita per
+# bita menyalin penyangga dhaptar tiap panggilan (kuadratik
+# kanggo tulisan belasan ribu aksara ing jembatan trapan).
+upomo tp_teks_kode(kode: utuh) -> tulisan:
+    iki p: dhaptar<utuh> = []
+    mbalekake tulisan_saka_bita(tp_tambah_utf8(p, kode))
+
+upomo tp_json_tulisan(t: tulisan, posisi: utuh) -> (bolean, tulisan, utuh):
+    iki i = tp_json_spasi(t, posisi)
+    yen i >= dawa(t) utawa aksara(t, i) != 34:
+        mbalekake (salah, "", i)
+    i = i + 1
+    iki pindai = i
+    nalika pindai < dawa(t):
+        iki b0 = aksara(t, pindai)
+        yen b0 == 34:
+            mbalekake (bener, potong_tulisan(t, i, pindai), pindai + 1)
+        yen b0 == 92 utawa b0 < 32:
+            pindai = dawa(t)
+        liyane:
+            pindai = pindai + 1
+    iki asil = ""
+    iki wiwit_rentang = i
+    nalika bener:
+        yen i >= dawa(t):
+            mbalekake (salah, "", i)
+        iki b = aksara(t, i)
+        yen b == 34:
+            mbalekake (bener, asil + potong_tulisan(t, wiwit_rentang, i), i + 1)
+        yen b < 32:
+            mbalekake (salah, "", i)
+        yen b != 92:
+            i = i + 1
+        liyane:
+            asil = asil + potong_tulisan(t, wiwit_rentang, i)
+            i = i + 1
+            yen i >= dawa(t):
+                mbalekake (salah, "", i)
+            iki e = aksara(t, i)
+            i = i + 1
+            yen e == 34:
+                asil = asil + "\""
+            yen e == 92:
+                asil = asil + "\\"
+            yen e == 47:
+                asil = asil + "/"
+            yen e == 98:
+                asil = asil + tp_teks_kode(8)
+            yen e == 102:
+                asil = asil + tp_teks_kode(12)
+            yen e == 110:
+                asil = asil + "\n"
+            yen e == 114:
+                asil = asil + "\r"
+            yen e == 116:
+                asil = asil + "\t"
+            yen e == 117:
+                iki (ok_hex, kode, i_hex) = tp_hex4(t, i)
+                yen ora ok_hex:
+                    mbalekake (salah, "", i_hex)
+                i = i_hex
+                yen kode >= 55296 lan kode <= 56319:
+                    yen i + 1 >= dawa(t) utawa aksara(t, i) != 92 utawa aksara(t, i + 1) != 117:
+                        mbalekake (salah, "", i)
+                    iki (ok_ngisor, ngisor, i_ngisor) = tp_hex4(t, i + 2)
+                    yen ora ok_ngisor:
+                        mbalekake (salah, "", i_ngisor)
+                    i = i_ngisor
+                    yen ngisor < 56320 utawa ngisor > 57343:
+                        mbalekake (salah, "", i)
+                    kode = 65536 + (kode - 55296) * 1024 + (ngisor - 56320)
+                liyane:
+                    yen kode >= 56320 lan kode <= 57343:
+                        mbalekake (salah, "", i)
+                asil = asil + tp_teks_kode(kode)
+            yen e != 34 lan e != 92 lan e != 47 lan e != 98 lan e != 102 lan e != 110 lan e != 114 lan e != 116 lan e != 117:
+                mbalekake (salah, "", i)
+            wiwit_rentang = i
+
+# Token utuh JSON dadi i64 persis: (sah, nilai).
+upomo tp_token_utuh(token: tulisan) -> (bolean, utuh):
+    iki negatif = salah
+    iki i = 0
+    yen dawa(token) > 0 lan aksara(token, 0) == 45:
+        negatif = bener
+        i = 1
+    yen i >= dawa(token):
+        mbalekake (salah, 0)
+    iki nilai = 0
+    nalika i < dawa(token):
+        iki b = aksara(token, i)
+        yen b < 48 utawa b > 57:
+            mbalekake (salah, 0)
+        iki digit = b - 48
+        yen nilai < 0 - 922337203685477580 utawa (nilai == 0 - 922337203685477580 lan digit > 8):
+            mbalekake (salah, 0)
+        nilai = nilai * 10 - digit
+        i = i + 1
+    yen negatif:
+        mbalekake (bener, nilai)
+    yen nilai == 0 - 9223372036854775807 - 1:
+        mbalekake (salah, 0)
+    mbalekake (bener, 0 - nilai)
+
+# Priksa angka JSON: (sah, posisi anyar).
+upomo tp_json_angka(t: tulisan, posisi: utuh) -> (bolean, utuh):
+    iki i = posisi
+    yen i < dawa(t) lan aksara(t, i) == 45:
+        i = i + 1
+    yen i < dawa(t) lan aksara(t, i) == 48:
+        i = i + 1
+    liyane:
+        yen i >= dawa(t) utawa aksara(t, i) < 49 utawa aksara(t, i) > 57:
+            mbalekake (salah, i)
+        nalika i < dawa(t) lan aksara(t, i) >= 48 lan aksara(t, i) <= 57:
+            i = i + 1
+    iki pecahan = salah
+    yen i < dawa(t) lan aksara(t, i) == 46:
+        pecahan = bener
+        i = i + 1
+        yen i >= dawa(t) utawa aksara(t, i) < 48 utawa aksara(t, i) > 57:
+            mbalekake (salah, i)
+        nalika i < dawa(t) lan aksara(t, i) >= 48 lan aksara(t, i) <= 57:
+            i = i + 1
+    yen i < dawa(t) lan (aksara(t, i) == 101 utawa aksara(t, i) == 69):
+        pecahan = bener
+        i = i + 1
+        yen i < dawa(t) lan (aksara(t, i) == 43 utawa aksara(t, i) == 45):
+            i = i + 1
+        yen i >= dawa(t) utawa aksara(t, i) < 48 utawa aksara(t, i) > 57:
+            mbalekake (salah, i)
+        nalika i < dawa(t) lan aksara(t, i) >= 48 lan aksara(t, i) <= 57:
+            i = i + 1
+    iki token = potong_tulisan(t, posisi, i)
+    yen pecahan:
+        iki x = tulisan_dadi_pecahan(token)
+        yen x - x != 0.0:
+            mbalekake (salah, i)
+    liyane:
+        iki (ok_utuh, _nilai) = tp_token_utuh(token)
+        yen ora ok_utuh:
+            mbalekake (salah, i)
+    mbalekake (bener, i)
+
+upomo tp_json_kata(t: tulisan, posisi: utuh, kata: tulisan) -> (bolean, utuh):
+    yen posisi + dawa(kata) > dawa(t):
+        mbalekake (salah, posisi)
+    yen potong_tulisan(t, posisi, posisi + dawa(kata)) != kata:
+        mbalekake (salah, posisi)
+    mbalekake (bener, posisi + dawa(kata))
+
+# Priksa siji nilai JSON: (sah, posisi anyar, cacah anyar).
+upomo tp_json_nilai(t: tulisan, posisi: utuh, jerone: utuh, cacah: utuh) -> (bolean, utuh, utuh):
+    iki i = tp_json_spasi(t, posisi)
+    iki cacah2 = cacah + 1
+    yen cacah2 > 100000 utawa i >= dawa(t):
+        mbalekake (salah, i, cacah2)
+    iki b = aksara(t, i)
+    yen b == 123:
+        yen jerone >= 128:
+            mbalekake (salah, i, cacah2)
+        i = tp_json_spasi(t, i + 1)
+        yen i < dawa(t) lan aksara(t, i) == 125:
+            mbalekake (bener, i + 1, cacah2)
+        iki kunci_kabeh: dhaptar<tulisan> = []
+        iki terus = bener
+        nalika terus:
+            iki (ok_kunci, kunci, i_kunci) = tp_json_tulisan(t, i)
+            yen ora ok_kunci:
+                mbalekake (salah, i_kunci, cacah2)
+            i = i_kunci
+            kanggo j ing 0 nganti dawa(kunci_kabeh) - 1:
+                yen kunci_kabeh[j] == kunci:
+                    mbalekake (salah, i, cacah2)
+            tambah(kunci_kabeh, kunci)
+            i = tp_json_spasi(t, i)
+            yen i >= dawa(t) utawa aksara(t, i) != 58:
+                mbalekake (salah, i, cacah2)
+            iki (ok_nilai, i_nilai, cacah_nilai) = tp_json_nilai(t, i + 1, jerone + 1, cacah2)
+            yen ora ok_nilai:
+                mbalekake (salah, i_nilai, cacah_nilai)
+            i = tp_json_spasi(t, i_nilai)
+            cacah2 = cacah_nilai
+            yen i < dawa(t) lan aksara(t, i) == 125:
+                i = i + 1
+                terus = salah
+            liyane:
+                yen i >= dawa(t) utawa aksara(t, i) != 44:
+                    mbalekake (salah, i, cacah2)
+                i = i + 1
+        mbalekake (bener, i, cacah2)
+    yen b == 91:
+        yen jerone >= 128:
+            mbalekake (salah, i, cacah2)
+        i = tp_json_spasi(t, i + 1)
+        yen i < dawa(t) lan aksara(t, i) == 93:
+            mbalekake (bener, i + 1, cacah2)
+        iki terus2 = bener
+        nalika terus2:
+            iki (ok_nilai2, i_nilai2, cacah_nilai2) = tp_json_nilai(t, i, jerone + 1, cacah2)
+            yen ora ok_nilai2:
+                mbalekake (salah, i_nilai2, cacah_nilai2)
+            i = tp_json_spasi(t, i_nilai2)
+            cacah2 = cacah_nilai2
+            yen i < dawa(t) lan aksara(t, i) == 93:
+                i = i + 1
+                terus2 = salah
+            liyane:
+                yen i >= dawa(t) utawa aksara(t, i) != 44:
+                    mbalekake (salah, i, cacah2)
+                i = i + 1
+        mbalekake (bener, i, cacah2)
+    yen b == 34:
+        iki (ok_teks, _teks, i_teks) = tp_json_tulisan(t, i)
+        mbalekake (ok_teks, i_teks, cacah2)
+    yen b == 116:
+        iki (ok_kata, i_kata) = tp_json_kata(t, i, "true")
+        mbalekake (ok_kata, i_kata, cacah2)
+    yen b == 102:
+        iki (ok_kata2, i_kata2) = tp_json_kata(t, i, "false")
+        mbalekake (ok_kata2, i_kata2, cacah2)
+    yen b == 110:
+        iki (ok_kata3, i_kata3) = tp_json_kata(t, i, "null")
+        mbalekake (ok_kata3, i_kata3, cacah2)
+    yen b == 45 utawa (b >= 48 lan b <= 57):
+        iki (ok_angka, i_angka) = tp_json_angka(t, i)
+        mbalekake (ok_angka, i_angka, cacah2)
+    mbalekake (salah, i, cacah2)
+
+upomo tp_json_sah(t: tulisan) -> bolean:
+    yen dawa(t) > 8388608:
+        mbalekake salah
+    iki (ok, i, _cacah) = tp_json_nilai(t, 0, 0, 0)
+    yen ora ok:
+        mbalekake salah
+    mbalekake tp_json_spasi(t, i) == dawa(t)
+
+# Objek ndhuwur: (sah lan wangun objek, nilai mentah kunci
+# jeneng, ketemu, cacah kunci).
+upomo tp_json_objek(t: tulisan, jeneng: tulisan) -> (bolean, tulisan, bolean, utuh):
+    yen dawa(t) > 8388608:
+        mbalekake (salah, "", salah, 0)
+    iki i = tp_json_spasi(t, 0)
+    yen i >= dawa(t) utawa aksara(t, i) != 123:
+        mbalekake (salah, "", salah, 0)
+    i = tp_json_spasi(t, i + 1)
+    yen i < dawa(t) lan aksara(t, i) == 125:
+        mbalekake (tp_json_spasi(t, i + 1) == dawa(t), "", salah, 0)
+    iki cacah = 1
+    iki kunci_kabeh: dhaptar<tulisan> = []
+    iki mentah = ""
+    iki ketemu = salah
+    iki terus = bener
+    nalika terus:
+        iki (ok_kunci, kunci, i_kunci) = tp_json_tulisan(t, i)
+        yen ora ok_kunci:
+            mbalekake (salah, "", salah, 0)
+        i = i_kunci
+        kanggo j ing 0 nganti dawa(kunci_kabeh) - 1:
+            yen kunci_kabeh[j] == kunci:
+                mbalekake (salah, "", salah, 0)
+        tambah(kunci_kabeh, kunci)
+        i = tp_json_spasi(t, i)
+        yen i >= dawa(t) utawa aksara(t, i) != 58:
+            mbalekake (salah, "", salah, 0)
+        iki wiwit = tp_json_spasi(t, i + 1)
+        iki (ok_nilai, i_nilai, cacah_nilai) = tp_json_nilai(t, wiwit, 1, cacah)
+        yen ora ok_nilai:
+            mbalekake (salah, "", salah, 0)
+        cacah = cacah_nilai
+        yen kunci == jeneng:
+            mentah = potong_tulisan(t, wiwit, i_nilai)
+            ketemu = bener
+        i = tp_json_spasi(t, i_nilai)
+        yen i < dawa(t) lan aksara(t, i) == 125:
+            i = i + 1
+            terus = salah
+        liyane:
+            yen i >= dawa(t) utawa aksara(t, i) != 44:
+                mbalekake (salah, "", salah, 0)
+            i = i + 1
+    mbalekake (tp_json_spasi(t, i) == dawa(t), mentah, ketemu, dawa(kunci_kabeh))
+
+# Tulis maneh nilai JSON kanthi wangun baku (tanpa spasi):
+# (sah, asil, posisi anyar, cacah anyar).
+upomo tp_json_tulis_nilai(t: tulisan, posisi: utuh, jerone: utuh, cacah: utuh) -> (bolean, tulisan, utuh, utuh):
+    iki i = tp_json_spasi(t, posisi)
+    iki cacah2 = cacah + 1
+    yen cacah2 > 100000 utawa i >= dawa(t):
+        mbalekake (salah, "", i, cacah2)
+    iki b = aksara(t, i)
+    yen b == 123 utawa b == 91:
+        yen jerone >= 128:
+            mbalekake (salah, "", i, cacah2)
+        iki tutup = 125
+        yen b == 91:
+            tutup = 93
+        iki asil = potong_tulisan(t, i, i + 1)
+        i = tp_json_spasi(t, i + 1)
+        yen i < dawa(t) lan aksara(t, i) == tutup:
+            mbalekake (bener, asil + potong_tulisan(t, i, i + 1), i + 1, cacah2)
+        iki pisanan = bener
+        iki terus = bener
+        nalika terus:
+            yen ora pisanan:
+                asil = asil + ","
+            pisanan = salah
+            yen b == 123:
+                iki (ok_kunci, kunci, i_kunci) = tp_json_tulisan(t, i)
+                yen ora ok_kunci:
+                    mbalekake (salah, "", i_kunci, cacah2)
+                asil = asil + "\"" + json_lolos(kunci) + "\":"
+                i = tp_json_spasi(t, i_kunci)
+                yen i >= dawa(t) utawa aksara(t, i) != 58:
+                    mbalekake (salah, "", i, cacah2)
+                i = i + 1
+            iki (ok_nilai, asil_nilai, i_nilai, cacah_nilai) = tp_json_tulis_nilai(t, i, jerone + 1, cacah2)
+            yen ora ok_nilai:
+                mbalekake (salah, "", i_nilai, cacah_nilai)
+            asil = asil + asil_nilai
+            i = tp_json_spasi(t, i_nilai)
+            cacah2 = cacah_nilai
+            yen i < dawa(t) lan aksara(t, i) == tutup:
+                asil = asil + potong_tulisan(t, i, i + 1)
+                i = i + 1
+                terus = salah
+            liyane:
+                yen i >= dawa(t) utawa aksara(t, i) != 44:
+                    mbalekake (salah, "", i, cacah2)
+                i = i + 1
+        mbalekake (bener, asil, i, cacah2)
+    yen b == 34:
+        iki (ok_teks, teks, i_teks) = tp_json_tulisan(t, i)
+        yen ora ok_teks:
+            mbalekake (salah, "", i_teks, cacah2)
+        mbalekake (bener, "\"" + json_lolos(teks) + "\"", i_teks, cacah2)
+    yen b == 116:
+        iki (ok_kata, i_kata) = tp_json_kata(t, i, "true")
+        mbalekake (ok_kata, "true", i_kata, cacah2)
+    yen b == 102:
+        iki (ok_kata2, i_kata2) = tp_json_kata(t, i, "false")
+        mbalekake (ok_kata2, "false", i_kata2, cacah2)
+    yen b == 110:
+        iki (ok_kata3, i_kata3) = tp_json_kata(t, i, "null")
+        mbalekake (ok_kata3, "null", i_kata3, cacah2)
+    yen b == 45 utawa (b >= 48 lan b <= 57):
+        iki (ok_angka, i_angka) = tp_json_angka(t, i)
+        yen ora ok_angka:
+            mbalekake (salah, "", i_angka, cacah2)
+        iki token = potong_tulisan(t, i, i_angka)
+        yen wv2_ngemot(token, ".") utawa wv2_ngemot(token, "e") utawa wv2_ngemot(token, "E"):
+            iki x = tulisan_dadi_pecahan(token)
+            yen x == pecahan_utuh(x) lan x < 9000000000000000.0 lan x > 0.0 - 9000000000000000.0:
+                mbalekake (bener, utuh_dadi_teks(pecahan_utuh(x)), i_angka, cacah2)
+            mbalekake (bener, dadi_tulisan(__asli_pecahan_bita(x), __asli_wadah(7), 0), i_angka, cacah2)
+        iki (ok_utuh, nilai_utuh) = tp_token_utuh(token)
+        yen ora ok_utuh:
+            mbalekake (salah, "", i_angka, cacah2)
+        mbalekake (bener, utuh_dadi_teks(nilai_utuh), i_angka, cacah2)
+    mbalekake (salah, "", i, cacah2)
+
+upomo tp_json_tulis(t: tulisan) -> tulisan:
+    iki (ok, asil, i, _cacah) = tp_json_tulis_nilai(t, 0, 0, 0)
+    yen ora ok utawa tp_json_spasi(t, i) != dawa(t):
+        mbalekake "null"
+    mbalekake asil
+
+# (ketemu ing objek sah, nilai mentah)
+upomo tp_isi_mentah(data: tulisan, jeneng: tulisan) -> (bolean, tulisan):
+    iki (sah, mentah, ketemu, _cacah) = tp_json_objek(data, jeneng)
+    mbalekake (sah lan ketemu, mentah)
+
+upomo tp_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
+    iki (ketemu, mentah) = tp_isi_mentah(data, jeneng)
+    yen ora ketemu:
+        mbalekake ""
+    iki (ok, teks, _i) = tp_json_tulisan(mentah, 0)
+    yen ora ok:
+        mbalekake ""
+    mbalekake teks
+
+upomo tp_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
+    iki (ketemu, token) = tp_isi_mentah(data, jeneng)
+    yen ora ketemu:
+        mbalekake 0
+    yen wv2_ngemot(token, ".") utawa wv2_ngemot(token, "e") utawa wv2_ngemot(token, "E"):
+        iki x = tulisan_dadi_pecahan(token)
+        yen x - x == 0.0 lan x < 9223372036854775808.0 lan x >= 0.0 - 9223372036854775808.0:
+            mbalekake pecahan_utuh(x)
+        mbalekake 0
+    iki (ok, nilai) = tp_token_utuh(token)
+    yen ok:
+        mbalekake nilai
+    mbalekake 0
+
+upomo tp_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
+    iki (ketemu, token) = tp_isi_mentah(data, jeneng)
+    yen ora ketemu:
+        mbalekake 0.0
+    yen dawa(token) > 0 lan (aksara(token, 0) == 45 utawa (aksara(token, 0) >= 48 lan aksara(token, 0) <= 57)):
+        mbalekake tulisan_dadi_pecahan(token)
+    mbalekake 0.0
+
+upomo tp_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
+    iki (ketemu, mentah) = tp_isi_mentah(data, jeneng)
+    mbalekake ketemu lan mentah == "true"
+
+upomo tp_isi_json(data: tulisan, jeneng: tulisan) -> tulisan:
+    iki (ketemu, mentah) = tp_isi_mentah(data, jeneng)
+    yen ora ketemu:
+        mbalekake "null"
+    mbalekake tp_json_tulis(mentah)
+
+# ===== Wadhah aset trapan =====
+
+# Wadhah relatif: saka wadhah binari dhisik, banjur cwd;
+# calon mung ditampa yen index.html ana. Balen (sah, oyot
+# kanonik utawa pesen galat).
+upomo tp_wadhah(wadhah_mentah: tulisan) -> (bolean, tulisan):
+    # wadhah_gawan Windows bisa menehi awalan \\?\ lan
+    # pamisah campuran / lan \; normalisasi dhisik.
+    iki wadhah = ""
+    kanggo i_norm ing 0 nganti dawa(wadhah_mentah) - 1:
+        yen aksara(wadhah_mentah, i_norm) == 47:
+            wadhah = wadhah + "\\"
+        liyane:
+            wadhah = wadhah + potong_tulisan(wadhah_mentah, i_norm, i_norm + 1)
+    yen tp_wiwitan(wadhah, "\\\\?\\UNC\\"):
+        wadhah = "\\\\" + potong_tulisan(wadhah, 8, dawa(wadhah))
+    liyane:
+        yen tp_wiwitan(wadhah, "\\\\?\\"):
+            wadhah = potong_tulisan(wadhah, 4, dawa(wadhah))
+    iki calon: dhaptar<tulisan> = []
+    iki label: dhaptar<tulisan> = []
+    iki mutlak = salah
+    yen dawa(wadhah) >= 1 lan aksara(wadhah, 0) == 92:
+        mutlak = bener
+    yen dawa(wadhah) >= 3 lan aksara(wadhah, 1) == 58 lan (aksara(wadhah, 2) == 92 utawa aksara(wadhah, 2) == 47):
+        mutlak = bener
+    yen mutlak:
+        tambah(calon, wadhah)
+        tambah(label, "kaya sing diwenehi")
+    liyane:
+        iki binari = sis_wadhah_binari()
+        yen binari != "":
+            tambah(calon, wv2_gabung(binari, wadhah))
+            tambah(label, "relatif wadhah binari")
+        tambah(calon, wv2_gabung(sis_wadhah_saiki(), wadhah))
+        tambah(label, "relatif wadhah saiki (cwd)")
+    kanggo i ing 0 nganti dawa(calon) - 1:
+        iki kanonik = sis_dalan_kanonik(calon[i])
+        yen kanonik != "" lan sis_iku_wadhah(kanonik) lan berkas_ana(wv2_gabung(kanonik, "index.html")):
+            mbalekake (bener, kanonik)
+    iki digoleki = ""
+    kanggo i2 ing 0 nganti dawa(calon) - 1:
+        yen i2 > 0:
+            digoleki = digoleki + "\n"
+        digoleki = digoleki + "  - " + calon[i2] + "\\index.html (" + label[i2] + ")"
+    mbalekake (salah, "wadhah trapan '" + wadhah + "' ora ketemu utawa ora ana index.html. Sing digoleki:\n" + digoleki + "\nCara ndandani: selehna binari ing wadhah trapan, lakokake saka wadhah trapan, utawa wenehana dalan mutlak (tuladhane asil wadhah_gawan(\"index.html\"))")
+
+upomo tp_mime(dalan: tulisan) -> tulisan:
+    iki titik = 0 - 1
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 46:
+            titik = i
+    iki ext = ""
+    yen titik >= 0:
+        ext = wv2_cilik(potong_tulisan(dalan, titik + 1, dawa(dalan)))
+    yen ext == "html" utawa ext == "htm":
+        mbalekake "text/html; charset=utf-8"
+    yen ext == "css":
+        mbalekake "text/css; charset=utf-8"
+    yen ext == "js" utawa ext == "mjs":
+        mbalekake "text/javascript; charset=utf-8"
+    yen ext == "json":
+        mbalekake "application/json; charset=utf-8"
+    yen ext == "txt" utawa ext == "md":
+        mbalekake "text/plain; charset=utf-8"
+    yen ext == "svg":
+        mbalekake "image/svg+xml"
+    yen ext == "png":
+        mbalekake "image/png"
+    yen ext == "jpg" utawa ext == "jpeg":
+        mbalekake "image/jpeg"
+    yen ext == "gif":
+        mbalekake "image/gif"
+    yen ext == "webp":
+        mbalekake "image/webp"
+    yen ext == "ico":
+        mbalekake "image/x-icon"
+    yen ext == "pdf":
+        mbalekake "application/pdf"
+    yen ext == "wasm":
+        mbalekake "application/wasm"
+    yen ext == "mp3":
+        mbalekake "audio/mpeg"
+    yen ext == "wav":
+        mbalekake "audio/wav"
+    yen ext == "mp4":
+        mbalekake "video/mp4"
+    yen ext == "webm":
+        mbalekake "video/webm"
+    yen ext == "woff":
+        mbalekake "font/woff"
+    yen ext == "woff2":
+        mbalekake "font/woff2"
+    yen ext == "ttf":
+        mbalekake "font/ttf"
+    yen ext == "otf":
+        mbalekake "font/otf"
+    mbalekake "application/octet-stream"
+
+# Dekode persen dalan URI: (sah, asil). %XX kudu heksa sah,
+# asile UTF-8 sah, tanpa NUL/kontrol/garis miring walik.
+upomo tp_dekode_persen(mentah: tulisan) -> (bolean, tulisan):
+    iki p: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(mentah):
+        iki b = aksara(mentah, i)
+        yen b == 37:
+            yen i + 2 >= dawa(mentah):
+                mbalekake (salah, "")
+            iki nilai = 0
+            kanggo j ing 1 nganti 2:
+                iki h = aksara(mentah, i + j)
+                iki digit = 0 - 1
+                yen h >= 48 lan h <= 57:
+                    digit = h - 48
+                yen h >= 97 lan h <= 102:
+                    digit = h - 87
+                yen h >= 65 lan h <= 70:
+                    digit = h - 55
+                yen digit < 0:
+                    mbalekake (salah, "")
+                nilai = nilai * 16 + digit
+            p = tambah_bita(p, nilai)
+            i = i + 3
+        liyane:
+            p = tambah_bita(p, b)
+            i = i + 1
+    iki teks = tulisan_saka_bita(p)
+    yen ora utf8_sah(__asli_tambah_bungkus(__asli_kata(teks), 32), dawa(teks)):
+        mbalekake (salah, "")
+    kanggo k ing 0 nganti dawa(teks) - 1:
+        iki b2 = aksara(teks, k)
+        yen b2 < 32 utawa b2 == 127 utawa b2 == 92:
+            mbalekake (salah, "")
+    mbalekake (bener, teks)
+
+# Wangsulan aset: (status, sebab, jinis isi, awak, dawa
+# kanggo Content-Length; HEAD awak kosong nanging dawane
+# tenan). Fail-closed: mung GET/HEAD origin trapan, komponen
+# lumrah ora ndhelik, berkas ing njero wadhah kanonik,
+# <= 32 MiB.
+upomo tp_aset(uri: tulisan, cara: tulisan) -> (utuh, tulisan, tulisan, tulisan, utuh):
+    yen cara != "GET" lan cara != "HEAD":
+        mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+    yen ora tp_uri_oleh(uri) utawa uri == "about:blank":
+        mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+    iki sisa = potong_tulisan(uri, 22, dawa(uri))
+    iki pungkasan = dawa(sisa)
+    kanggo i ing 0 nganti dawa(sisa) - 1:
+        iki b = aksara(sisa, i)
+        yen (b == 63 utawa b == 35) lan i < pungkasan:
+            pungkasan = i
+    iki mentah = potong_tulisan(sisa, 0, pungkasan)
+    iki (ok_dekode, dalan) = tp_dekode_persen(mentah)
+    yen ora ok_dekode:
+        mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+    iki oyot = wv2_teks_st(584)
+    yen oyot == "":
+        mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+    iki target = oyot
+    iki wiwit = 0
+    iki terus = bener
+    nalika terus:
+        iki pucuk = wiwit
+        nalika pucuk < dawa(dalan) lan aksara(dalan, pucuk) != 47:
+            pucuk = pucuk + 1
+        iki bageyan = potong_tulisan(dalan, wiwit, pucuk)
+        yen dawa(bageyan) > 0:
+            yen aksara(bageyan, 0) == 46 utawa aksara(bageyan, dawa(bageyan) - 1) == 46 utawa aksara(bageyan, dawa(bageyan) - 1) == 32:
+                mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+            kanggo j ing 0 nganti dawa(bageyan) - 1:
+                iki c = aksara(bageyan, j)
+                yen c == 58 utawa c == 42 utawa c == 63 utawa c == 34 utawa c == 60 utawa c == 62 utawa c == 124:
+                    mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+            iki titik = wv2_golek(bageyan, ".", 0)
+            iki dhasar = bageyan
+            yen titik >= 0:
+                dhasar = potong_tulisan(bageyan, 0, titik)
+            iki gedhe = wv2_gedhe(dhasar)
+            yen gedhe == "CON" utawa gedhe == "PRN" utawa gedhe == "AUX" utawa gedhe == "NUL":
+                mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+            yen dawa(gedhe) == 4 lan (potong_tulisan(gedhe, 0, 3) == "COM" utawa potong_tulisan(gedhe, 0, 3) == "LPT"):
+                iki digit = aksara(gedhe, 3)
+                yen digit >= 49 lan digit <= 57:
+                    mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+            target = wv2_gabung(target, bageyan)
+        yen pucuk >= dawa(dalan):
+            terus = salah
+        liyane:
+            wiwit = pucuk + 1
+    yen sis_iku_wadhah(target):
+        target = wv2_gabung(target, "index.html")
+    iki kanonik = sis_dalan_kanonik(target)
+    yen kanonik == "":
+        mbalekake (404, "Not Found", "text/plain; charset=utf-8", "", 0)
+    iki oyot_cilik = wv2_cilik(oyot)
+    yen dawa(oyot_cilik) > 3 lan aksara(oyot_cilik, dawa(oyot_cilik) - 1) == 92:
+        oyot_cilik = potong_tulisan(oyot_cilik, 0, dawa(oyot_cilik) - 1)
+    iki kanonik_cilik = wv2_cilik(kanonik)
+    yen kanonik_cilik != oyot_cilik lan ora tp_wiwitan(kanonik_cilik, oyot_cilik + "\\"):
+        # Symlink/junction metu wadhah.
+        mbalekake (403, "Forbidden", "text/plain; charset=utf-8", "", 0)
+    iki (asil_stat, mode, ukuran) = stat_dalan(kanonik, bener)
+    yen asil_stat != 0 utawa __asli_lan(mode, 61440) != 32768:
+        mbalekake (404, "Not Found", "text/plain; charset=utf-8", "", 0)
+    yen ukuran > 33554432:
+        mbalekake (413, "Payload Too Large", "text/plain; charset=utf-8", "", 0)
+    yen cara == "HEAD":
+        mbalekake (200, "OK", tp_mime(kanonik), "", ukuran)
+    iki isi = waca_berkas(kanonik)
+    yen dawa(isi) != ukuran:
+        mbalekake (404, "Not Found", "text/plain; charset=utf-8", "", 0)
+    mbalekake (200, "OK", tp_mime(kanonik), isi, ukuran)
+
+# IStream memori saka bita: CreateStreamOnHGlobal (ole32,
+# fDeleteOnRelease TRUE). Balen pointer stream utawa 0.
+upomo tp_stream(isi: tulisan) -> utuh:
+    iki fn_stream = wv2_cfg(1440)
+    yen fn_stream == 0:
+        iki c_dll = wv2_cstr("ole32.dll")
+        yen c_dll == 0:
+            mbalekake 0
+        iki dll = __asli_ffi_bukak(c_dll)
+        wv2_bebas_cstr(c_dll, "ole32.dll")
+        yen dll == 0:
+            mbalekake 0
+        iki c_jeneng = wv2_cstr("CreateStreamOnHGlobal")
+        fn_stream = __asli_ffi_simbol(dll, c_jeneng)
+        wv2_bebas_cstr(c_jeneng, "CreateStreamOnHGlobal")
+        yen fn_stream == 0:
+            mbalekake 0
+        wv2_atur_cfg(1440, fn_stream)
+    iki ukuran = dawa(isi)
+    yen ukuran < 1:
+        ukuran = 1
+    # GMEM_MOVEABLE | GMEM_ZEROINIT = 2 | 64: awak kosong
+    # (403/HEAD) tetep siji bita nol, dudu sampah memori.
+    iki h = __asli_win_GlobalAlloc(66, ukuran)
+    yen h == 0:
+        mbalekake 0
+    iki kunci = __asli_win_GlobalLock(h)
+    yen kunci == 0:
+        __asli_win_GlobalFree(h)
+        mbalekake 0
+    iki kata = __asli_kata(isi)
+    kanggo i ing 0 nganti dawa(isi) / 8 - 1:
+        simpen(kunci, i * 8, muat(kata, 32 + i * 8))
+    kanggo j ing dawa(isi) / 8 * 8 nganti dawa(isi) - 1:
+        __asli_simpen_bita(kunci, j, aksara(isi, j))
+    __asli_win_GlobalUnlock(h)
+    iki buf = wv2_buf_weton()
+    iki hr = wv2_i32(__asli_timbali_c(fn_stream, h, 1, __asli_tambah_bungkus(buf, 32)))
+    iki stream = muat(buf, 32)
+    bebas_blok(buf, 64)
+    yen hr < 0 utawa stream == 0:
+        __asli_win_GlobalFree(h)
+        mbalekake 0
+    mbalekake stream
+
+upomo tp_kadadeyan_izin(args: utuh) -> kosong:
+    yen args != 0:
+        # put_State slot 7, DENY = 2: kabeh izin ditolak.
+        iki _hr = wv2_com_timbali1(args, 7, 2)
+
+upomo tp_kadadeyan_aset(args: utuh) -> kosong:
+    yen args == 0:
+        mbalekake
+    iki buf = wv2_buf_weton()
+    # get_Request slot 3.
+    iki hr = wv2_com_timbali1(args, 3, __asli_tambah_bungkus(buf, 32))
+    iki panjaluk = muat(buf, 32)
+    bebas_blok(buf, 64)
+    iki uri = ""
+    iki cara = ""
+    yen hr >= 0 lan panjaluk != 0:
+        # get_Uri slot 3, get_Method slot 5.
+        uri = wv2_com_waca_teks(panjaluk, 3)
+        cara = wv2_com_waca_teks(panjaluk, 5)
+        wv2_com_bebas(panjaluk)
+    iki (status, sebab, jinis_isi, awak, dawa_awak) = tp_aset(uri, cara)
+    iki environment = wv2_cfg(176)
+    yen environment == 0:
+        wv2_catat_galat("trapan: environment WebView2 ora ana kanggo wangsulan aset")
+        mbalekake
+    iki sirah = "Content-Type: " + jinis_isi + "\r\nContent-Length: " + utuh_dadi_teks(dawa_awak) + "\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'\r\nCache-Control: no-store\r\n"
+    # Awak kosong (403/404/413/HEAD): stream NULL, dudu bita
+    # gawanan sing ora cocog Content-Length.
+    iki stream = 0
+    yen dawa(awak) > 0:
+        stream = tp_stream(awak)
+    iki wide_sebab = win_wide_saka_teks(sebab)
+    iki wide_sirah = win_wide_saka_teks(sirah)
+    iki buf2 = wv2_buf_weton()
+    # CreateWebResourceResponse environment slot 4.
+    iki hr2 = wv2_i32(__asli_timbali_c(wv2_com_metode(environment, 4), environment, stream, status, __asli_tambah_bungkus(wide_sebab, 32), __asli_tambah_bungkus(wide_sirah, 32), __asli_tambah_bungkus(buf2, 32)))
+    iki wangsulan = muat(buf2, 32)
+    bebas_blok(buf2, 64)
+    win_bebas_buf(wide_sebab)
+    win_bebas_buf(wide_sirah)
+    yen stream != 0:
+        wv2_com_bebas(stream)
+    yen hr2 < 0 utawa wangsulan == 0:
+        wv2_catat_galat("trapan: ora bisa nggawe wangsulan aset (" + wv2_hr_teks(hr2) + ")")
+        mbalekake
+    # put_Response slot 5.
+    iki _hr3 = wv2_com_timbali1(args, 5, wangsulan)
+    wv2_com_bebas(wangsulan)
+
+# ===== Jembatan JS <-> Jowo =====
+
+upomo tp_jembatan_js() -> tulisan:
+    iki js = "(function () {\n"
+    js = js + "  if (location.origin !== \"https://trapan.invalid\") return;\n"
+    js = js + "  if (window.jowo) return;\n"
+    js = js + "  var cacah = 0;\n"
+    js = js + "  var ngenteni = Object.create(null);\n"
+    js = js + "  var singRungokake = Object.create(null);\n"
+    js = js + "  window.chrome.webview.addEventListener(\"message\", function (e) {\n"
+    js = js + "    var m = e.data;\n"
+    js = js + "    if (!m || typeof m !== \"object\") return;\n"
+    js = js + "    if (m.jowo_balesan === 1) {\n"
+    js = js + "      var p = ngenteni[m.id];\n"
+    js = js + "      if (!p) return;\n"
+    js = js + "      delete ngenteni[m.id];\n"
+    js = js + "      if (typeof m.galat === \"string\" && m.galat) p.reject(new Error(m.galat));\n"
+    js = js + "      else p.resolve(m.asil === undefined ? null : m.asil);\n"
+    js = js + "    } else if (m.jowo_kadadeyan === 1) {\n"
+    js = js + "      (singRungokake[m.jeneng] || []).slice().forEach(function (f) {\n"
+    js = js + "        try { f(m.data); } catch (err) { console.error(err); }\n"
+    js = js + "      });\n"
+    js = js + "    }\n"
+    js = js + "  });\n"
+    js = js + "  window.jowo = Object.freeze({\n"
+    js = js + "    timbali: function (jeneng, data) {\n"
+    js = js + "      return new Promise(function (resolve, reject) {\n"
+    js = js + "        var id = ++cacah;\n"
+    js = js + "        ngenteni[id] = { resolve: resolve, reject: reject };\n"
+    js = js + "        try {\n"
+    js = js + "          window.chrome.webview.postMessage(JSON.stringify({\n"
+    js = js + "            id: id, jeneng: String(jeneng),\n"
+    js = js + "            data: data === undefined ? null : data }));\n"
+    js = js + "        } catch (err) { delete ngenteni[id]; reject(err); }\n"
+    js = js + "      });\n"
+    js = js + "    },\n"
+    js = js + "    rungokake: function (jeneng, upomo) {\n"
+    js = js + "      (singRungokake[jeneng] = singRungokake[jeneng] || []).push(upomo);\n"
+    js = js + "    }\n"
+    js = js + "  });\n"
+    js = js + "  window.wojo = window.jowo;\n"
+    js = js + "})();\n"
+    mbalekake js
+
+# Kirim amplop JSON menyang kaca (PostWebMessageAsJson 32).
+upomo tp_kirim_amplop(amplop: tulisan) -> bolean:
+    yen ora wv2_urip() utawa wv2_cfg(576) == 0 utawa wv2_cfg(192) == 0:
+        mbalekake salah
+    yen wv2_ana_nul(amplop):
+        mbalekake salah
+    iki wide = win_wide_saka_teks(amplop)
+    iki hr = wv2_com_timbali1(wv2_cfg(192), 32, __asli_tambah_bungkus(wide, 32))
+    win_bebas_buf(wide)
+    mbalekake hr >= 0
+
+upomo tp_bales_galat(id: utuh, pesen: tulisan) -> kosong:
+    iki _kirim = tp_kirim_amplop("{\"jowo_balesan\":1,\"id\":" + utuh_dadi_teks(id) + ",\"galat\":\"" + json_lolos(pesen) + "\"}")
+
+upomo tp_kadadeyan_pesen(saka: utuh, args: utuh) -> kosong:
+    yen args == 0 utawa wv2_cfg(576) == 0:
+        mbalekake
+    # get_Source slot 3: URI dokumen sing ngirim.
+    iki sumber = wv2_com_waca_teks(args, 3)
+    iki buf = wv2_buf_weton()
+    # TryGetWebMessageAsString slot 5.
+    iki hr = wv2_com_timbali1(args, 5, __asli_tambah_bungkus(buf, 32))
+    iki teks_ptr = muat(buf, 32)
+    bebas_blok(buf, 64)
+    yen hr < 0:
+        iki _buwang = wv2_jupuk_lpwstr(teks_ptr)
+        mbalekake
+    iki teks = wv2_jupuk_lpwstr(teks_ptr)
+    yen saka != 0 lan saka != wv2_cfg(192):
+        mbalekake
+    yen sumber != "https://trapan.invalid" lan ora tp_wiwitan(sumber, "https://trapan.invalid/"):
+        mbalekake
+    yen dawa(teks) > 4194304:
+        mbalekake
+    iki (sah_id, mentah_id, ketemu_id, cacah_kunci) = tp_json_objek(teks, "id")
+    yen ora sah_id utawa ora ketemu_id:
+        mbalekake
+    iki (ok_id, id) = tp_token_utuh(mentah_id)
+    yen ora ok_id utawa id <= 0:
+        mbalekake
+    yen dawa(teks) > 262144:
+        tp_bales_galat(id, "pesen kegedhen (wates 256 KiB)")
+        mbalekake
+    yen cacah_kunci != 3:
+        tp_bales_galat(id, "pesen kudu {id, jeneng, data}")
+        mbalekake
+    iki (sah_jeneng, mentah_jeneng, ketemu_jeneng, _cacah_jeneng) = tp_json_objek(teks, "jeneng")
+    iki (sah_data, mentah_data, ketemu_data, _cacah_data) = tp_json_objek(teks, "data")
+    yen ora sah_jeneng utawa ora ketemu_jeneng utawa ora sah_data utawa ora ketemu_data:
+        tp_bales_galat(id, "pesen kudu {id, jeneng, data}")
+        mbalekake
+    iki (ok_jeneng, jeneng, _i_jeneng) = tp_json_tulisan(mentah_jeneng, 0)
+    yen ora ok_jeneng:
+        tp_bales_galat(id, "pesen kudu {id, jeneng, data}")
+        mbalekake
+    yen ora tp_jeneng_sah(jeneng):
+        tp_bales_galat(id, "jeneng prentah ora sah")
+        mbalekake
+    iki konteks = 0
+    kanggo i ing 0 nganti 31:
+        iki mlebu = 600 + i * 24
+        yen wv2_cfg(mlebu + 16) != 0 lan wv2_teks_st(mlebu) == jeneng:
+            konteks = wv2_cfg(mlebu + 8)
+    yen konteks == 0:
+        tp_bales_galat(id, "prentah '" + jeneng + "' ora dikenal")
+        mbalekake
+    # Data mentah sing wis divalidasi tp_json_objek diterusake
+    # apa anane, ora ditulis ulang wangun baku (v0.19.1).
+    iki data_json = mentah_data
+    iki kata_argumen = __asli_incref(__asli_kata(data_json))
+    # BungkusTeks kompiler aritase 2 (cekelan, tulisan).
+    iki kata_asil = __asli_timbali_alamat_aman(muat(konteks, 16), muat(konteks, 8), kata_argumen)
+    decref(kata_argumen)
+    yen kata_asil == 0:
+        tp_bales_galat(id, "prentah '" + jeneng + "' ambruk ing Jowo")
+        mbalekake
+    iki asil = __asli_tulisan_saka_kata(__asli_incref(kata_asil))
+    decref(kata_asil)
+    yen dawa(asil) > 262144:
+        tp_bales_galat(id, "wangsulan prentah kegedhen (wates 256 KiB)")
+        mbalekake
+    yen wv2_resik(asil) == "":
+        asil = "null"
+    yen ora tp_json_sah(asil):
+        tp_bales_galat(id, "wangsulan prentah dudu JSON sing sah")
+        mbalekake
+    iki galat = tp_isi_tulisan(asil, "galat")
+    yen galat != "":
+        tp_bales_galat(id, galat)
+        mbalekake
+    # Wangsulan wis divalidasi tp_json_sah; ditempel mentah
+    # ing amplop, ora ditulis ulang (v0.19.1).
+    iki _kirim = tp_kirim_amplop("{\"jowo_balesan\":1,\"id\":" + utuh_dadi_teks(id) + ",\"asil\":" + asil + "}")
+
+# Dhaftarake kadadeyan trapan lan pasang jembatan. Balen ""
+# utawa pesen galat: trapan ora mlaku tanpa pager-e.
+upomo tp_dhaftar(webview: utuh) -> tulisan:
+    kanggo i ing 0 nganti 2:
+        iki slot = 55
+        iki jinis = 12
+        iki jeneng = "WebResourceRequested"
+        yen i == 0:
+            slot = 23
+            jinis = 10
+            jeneng = "PermissionRequested"
+        yen i == 1:
+            slot = 34
+            jinis = 11
+            jeneng = "WebMessageReceived"
+        iki handler = wv2_gawe_handler(jinis)
+        iki buf = wv2_buf_weton()
+        iki hr = wv2_com_timbali2(webview, slot, handler, __asli_tambah_bungkus(buf, 32))
+        iki token = muat(buf, 32)
+        bebas_blok(buf, 64)
+        yen hr < 0:
+            mbalekake "ora bisa ndhaftarake kadadeyan trapan " + jeneng + " (" + wv2_hr_teks(hr) + ")"
+        yen wv2_cfg(72) != 0:
+            wv2_atur_cfg(1368 + i * 8, token)
+            wv2_atur_cfg(1392 + i * 8, 1)
+    # AddWebResourceRequestedFilter slot 57, filter "*"
+    # konteks ALL (0): kabeh panjaluk dicegat fail-closed.
+    iki wide_filter = win_wide_saka_teks("*")
+    iki hr_filter = wv2_com_timbali2(webview, 57, __asli_tambah_bungkus(wide_filter, 32), 0)
+    win_bebas_buf(wide_filter)
+    yen hr_filter < 0:
+        mbalekake "ora bisa masang saringan aset trapan (" + wv2_hr_teks(hr_filter) + ")"
+    iki handler_skrip = wv2_gawe_handler(13)
+    iki wide_skrip = win_wide_saka_teks(tp_jembatan_js())
+    # AddScriptToExecuteOnDocumentCreated slot 27.
+    iki hr_skrip = wv2_com_timbali2(webview, 27, __asli_tambah_bungkus(wide_skrip, 32), handler_skrip)
+    win_bebas_buf(wide_skrip)
+    yen hr_skrip < 0:
+        mbalekake "ora bisa masang jembatan trapan (" + wv2_hr_teks(hr_skrip) + ")"
+    mbalekake ""
+
+# AddScript rampung: simpen id, banjur lagi navigasi index.
+upomo tp_skrip_rampung(hr: utuh, id_ptr: utuh) -> kosong:
+    yen wv2_cfg(576) == 0 utawa ora wv2_urip():
+        mbalekake
+    yen hr < 0:
+        wv2_gagal_async("ora bisa masang jembatan trapan (" + wv2_hr_teks(hr) + ")")
+        mbalekake
+    yen id_ptr != 0:
+        wv2_simpen_teks_st(1416, win_teks_saka_wide(id_ptr))
+    iki galat = wv2_navigasi("https://trapan.invalid/index.html")
+    yen dawa(galat) > 0:
+        wv2_gagal_async(galat)
+
+# Siram antre kadadeyan (wangun "dawa:amplop" urut) yen kaca
+# wis siyap nampa.
+upomo tp_siram_kadadeyan() -> kosong:
+    yen ora wv2_urip() utawa wv2_cfg(576) == 0 utawa wv2_cfg(544) == 0 utawa wv2_cfg(1432) == 0:
+        mbalekake
+    iki antre = wv2_teks_st(1424)
+    yen dawa(antre) == 0:
+        mbalekake
+    wv2_simpen_teks_st(1424, "")
+    iki i = 0
+    nalika i < dawa(antre):
+        iki titik = wv2_golek(antre, ":", i)
+        yen titik < 0:
+            mbalekake
+        iki dawa_amplop = 0
+        kanggo j ing i nganti titik - 1:
+            dawa_amplop = dawa_amplop * 10 + aksara(antre, j) - 48
+        iki wiwit = titik + 1
+        yen wiwit + dawa_amplop > dawa(antre):
+            mbalekake
+        iki _kirim = tp_kirim_amplop(potong_tulisan(antre, wiwit, wiwit + dawa_amplop))
+        i = wiwit + dawa_amplop
+
+# ===== API publik trapan (blok njero _trapan:) =====
+
+upomo tp_jendela(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
+    yen ora tp_id_sah(id):
+        wv2_catat_galat("id trapan '" + id + "' ora sah: kudu 1-63 aksara a-z 0-9 - _ lan diawali huruf cilik utawa angka")
+        mbalekake salah
+    yen wv2_ana_nul(judhul):
+        wv2_catat_galat("judhul jendela trapan ngemot NUL")
+        mbalekake salah
+    yen jembar < 320 utawa jembar > 16384 utawa dhuwur < 240 utawa dhuwur > 16384:
+        wv2_catat_galat("ukuran jendela trapan " + wv2_utuh_teks(jembar) + "x" + wv2_utuh_teks(dhuwur) + " ing njaba wates 320x240 nganti 16384x16384")
+        mbalekake salah
+    iki (ok_wadhah, oyot_wadhah) = tp_wadhah(wadhah)
+    yen ora ok_wadhah:
+        wv2_catat_galat(oyot_wadhah)
+        mbalekake salah
+    yen wv2_cfg(40) != 0:
+        wv2_catat_galat("trapan mung siji jendela saben proses ing Windows; jendela kapindho ora digawe")
+        mbalekake salah
+    iki judhul_nyata = judhul
+    yen dawa(judhul_nyata) == 0:
+        judhul_nyata = "Trapan Jowo"
+    iki profil = "trapan-" + id
+    yen ora wv2_profil_sah(profil):
+        wv2_catat_galat("jeneng profil trapan '" + profil + "' ora sah")
+        mbalekake salah
+    iki inst = __asli_win_GetModuleHandleW(0)
+    iki kontrol_buf = alokasi(64, 0)
+    simpen(kontrol_buf, 32, 8 + 255 * 4294967296)
+    __asli_win_InitCommonControlsEx(__asli_tambah_bungkus(kontrol_buf, 32))
+    bebas_blok(kontrol_buf, 64)
+    iki wide_kelas = win_wide_saka_teks("JowoWebView2")
+    iki kelas_buf = alokasi(32 + 80, 0)
+    simpen(kelas_buf, 32, 80 + 3 * 4294967296)
+    simpen(kelas_buf, 40, __asli_wndproc_rt("wv2_wndproc"))
+    simpen(kelas_buf, 56, inst)
+    simpen(kelas_buf, 72, __asli_win_LoadCursorW(0, 32512))
+    simpen(kelas_buf, 80, 16)
+    simpen(kelas_buf, 96, __asli_tambah_bungkus(wide_kelas, 32))
+    __asli_win_RegisterClassExW(__asli_tambah_bungkus(kelas_buf, 32))
+    bebas_blok(kelas_buf, 32 + 80)
+    iki wide_judhul = win_wide_saka_teks(judhul_nyata)
+    # Tanpa toolbar: mung jendela Win32, WebView ngisi klien.
+    iki hwnd = __asli_win_CreateWindowExW(0, __asli_tambah_bungkus(wide_kelas, 32), __asli_tambah_bungkus(wide_judhul, 32), 47120384, 0 - 2147483648, 0 - 2147483648, jembar, dhuwur, 0, 0, inst, 0)
+    win_bebas_buf(wide_judhul)
+    win_bebas_buf(wide_kelas)
+    yen hwnd == 0:
+        wv2_catat_galat("ora bisa nggawe jendela Win32 trapan (galat Windows " + wv2_utuh_teks(__asli_lan(__asli_win_GetLastError(), 4294967295)) + ")")
+        mbalekake salah
+    wv2_atur_cfg(40, 1)
+    wv2_atur_cfg(72, 1)
+    wv2_atur_cfg(576, 1)
+    wv2_simpen_teks_st(80, id)
+    wv2_simpen_teks_st(88, judhul_nyata)
+    wv2_simpen_teks_st(96, profil)
+    wv2_simpen_teks_st(584, oyot_wadhah)
+    wv2_atur_cfg(104, __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295))
+    wv2_atur_cfg(112, hwnd)
+    wv2_simpen_teks_st(504, "Nyiyapake WebView2…")
+    wv2_tata()
+    mbalekake bener
+
+upomo tp_id_bener(id: tulisan) -> bolean:
+    yen wv2_cfg(72) != 0 lan wv2_cfg(576) != 0 lan wv2_teks_st(80) == id:
+        mbalekake bener
+    yen wv2_cfg(72) != 0 lan wv2_cfg(576) != 0:
+        wv2_catat_galat("ora ana jendela trapan '" + id + "' (sing ana '" + wv2_teks_st(80) + "'; siji jendela saben proses ing Windows)")
+        mbalekake salah
+    yen wv2_cfg(72) != 0:
+        wv2_catat_galat("jendela sing ana dudu trapan (browser webview2); trapan lan webview2 ora oleh bebarengan ing Windows")
+        mbalekake salah
+    wv2_catat_galat("durung ana jendela trapan; timbalinen jendela() dhisik")
+    mbalekake salah
+
+upomo tp_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
+    yen ora tp_jeneng_sah(jeneng):
+        wv2_catat_galat("jeneng prentah trapan '" + jeneng + "' ora sah: kudu 1-128 aksara aksara/angka/_/-/.")
+        mbalekake salah
+    yen ora tp_id_bener(id):
+        mbalekake salah
+    iki slot = 0 - 1
+    kanggo i ing 0 nganti 31:
+        iki mlebu = 600 + i * 24
+        yen wv2_cfg(mlebu + 16) != 0 lan wv2_teks_st(mlebu) == jeneng:
+            slot = i
+    yen slot < 0:
+        kanggo i2 ing 0 nganti 31:
+            yen slot < 0 lan wv2_cfg(600 + i2 * 24 + 16) == 0:
+                slot = i2
+    yen slot < 0:
+        wv2_catat_galat("prentah trapan wis 32, ora bisa nambah maneh")
+        mbalekake salah
+    iki mlebu2 = 600 + slot * 24
+    wv2_simpen_teks_st(mlebu2, jeneng)
+    # Ndhaftarake jeneng sing padha ngganti pangolah lawas.
+    wv2_atur_cfg(mlebu2 + 8, ffi_daftar(cekelan, bungkus))
+    wv2_atur_cfg(mlebu2 + 16, 1)
+    mbalekake bener
+
+upomo tp_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bolean:
+    yen ora tp_id_bener(id):
+        mbalekake salah
+    yen ora tp_jeneng_sah(jeneng):
+        wv2_catat_galat("jeneng kadadeyan trapan '" + jeneng + "' ora sah: kudu 1-128 aksara aksara/angka/_/-/.")
+        mbalekake salah
+    yen dawa(data_json) > 262144:
+        wv2_catat_galat("data kadadeyan trapan kegedhen (wates 256 KiB)")
+        mbalekake salah
+    yen ora tp_json_sah(data_json):
+        wv2_catat_galat("data kadadeyan trapan dudu JSON sing sah")
+        mbalekake salah
+    yen wv2_cfg(552) != 0:
+        wv2_catat_galat("jendela trapan wis ditutup")
+        mbalekake salah
+    iki amplop = "{\"jowo_kadadeyan\":1,\"jeneng\":\"" + json_lolos(jeneng) + "\",\"data\":" + tp_json_tulis(data_json) + "}"
+    iki langsung = wv2_cfg(544) != 0 lan wv2_cfg(1432) != 0 lan wv2_cfg(104) == __asli_lan(__asli_win_GetCurrentThreadId(), 4294967295)
+    yen langsung:
+        yen tp_kirim_amplop(amplop):
+            mbalekake bener
+        wv2_catat_galat("ora bisa ngirim kadadeyan trapan menyang kaca")
+        mbalekake salah
+    iki antre = wv2_teks_st(1424)
+    yen dawa(antre) + dawa(amplop) > 16777216:
+        wv2_catat_galat("antre kadadeyan trapan kebak")
+        mbalekake salah
+    wv2_simpen_teks_st(1424, antre + utuh_dadi_teks(dawa(amplop)) + ":" + amplop)
+    yen wv2_cfg(112) != 0:
+        __asli_win_PostMessageW(wv2_cfg(112), 32771, 0, 0)
+    mbalekake bener
+
+upomo tp_galat_pungkasan() -> tulisan:
+    mbalekake wv2_galat_pungkasan()
+
+upomo tp_kasedhiya() -> bolean:
+    mbalekake wv2_kasedhiya()
+
+upomo tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
+    mbalekake wv2_dialog_pesen(judhul, pesen)
+
+upomo tp_mlaku() -> bolean:
+    yen wv2_cfg(72) == 0:
+        wv2_catat_galat("ora ana jendela trapan sing urip; timbalinen jendela() dhisik")
+        mbalekake salah
+    yen wv2_cfg(576) == 0:
+        wv2_catat_galat("jendela sing ana dudu trapan (browser webview2); trapan lan webview2 ora oleh bebarengan ing Windows")
+        mbalekake salah
+    # Loader/Runtime ora ana: galat_pungkasan kebak, dialog
+    # dituduhake conto siap klik.
+    mbalekake wv2_mlaku()
+
+upomo tp_tutup() -> bolean:
+    yen wv2_cfg(72) == 0 utawa wv2_cfg(576) == 0:
+        mbalekake salah
+    mbalekake wv2_tutup()

@@ -1,0 +1,960 @@
+# platform_windows.jowo — lapisan jendela tipis raster trapan
+# untuk Windows (v0.35): Win32 murni lewat FFI user32/gdi32/
+# kernel32/msvcrt yang ditulis dalam Jowo sendiri. Tidak ada
+# wrapper C, WebView2, GTK, atau SDL. Piksel bingkai BGRA
+# ditempel dengan SetDIBitsToDevice (StretchDIBits 13
+# parameter ngluwihi wates FFI Jowo 12 parameter; presentasi
+# raster 1:1, dadi ora butuh skala); kejadian diambil dari antrean
+# pesan utas (PeekMessageW/MsgWaitForMultipleObjects).
+#
+# Berkas ini BUKAN modul publik dan tidak diimpor bersama
+# platform_linux.jowo: keduanya mendefinisikan API yang sama
+# persis (awalan tr_platform_) dan impor keduanya sekaligus
+# pasti tabrakan nama; selain itu njero "libc.so.6" di berkas
+# Linux ditolak Hansip untuk target Windows. Integrasi memilih
+# tepat satu berkas menurut target, misalnya renderer raster
+# mengimpor berkas ini dengan alias di Windows:
+#   nganggo "platform_windows.jowo" dadi platform
+# lalu memanggil platform.tr_platform_buka(...) dan seterusnya.
+# Cara integrasi persis untuk kompiler/modul trapan dilaporkan
+# terpisah; API di bawah ini kontraknya dan sama di Linux.
+#
+# Kontrak API (satu jendela per proses) sama persis dengan
+# platform_linux.jowo:
+#   tr_platform_buka(judhul, jembar, dhuwur) -> bolean
+#   tr_platform_tutup() -> bolean
+#   tr_platform_kabukak() -> bolean
+#   tr_platform_jembar() -> utuh   (lebar area klien sekarang)
+#   tr_platform_dhuwur() -> utuh   (tinggi area klien sekarang)
+#   tr_platform_tampil(piksel, jembar, dhuwur,
+#                      reged_x, reged_y, reged_jembar,
+#                      reged_dhuwur) -> bolean
+#     piksel: &dhaptar<utuh> kemasan BGRA raster (satu utuh per
+#     piksel, nilai A*16777216 + R*65536 + G*256 + B).
+#     Daerah kotor <= 0 berarti seluruh bingkai; gambar
+#     ditempel 1:1 di pojok kiri atas area klien.
+#   tr_platform_poll() -> kejadian (tanpa menunggu)
+#   tr_platform_tunggu(wates_ms) -> kejadian
+#     wates_ms < 0 menunggu tanpa batas, 0 sama dengan poll.
+#   tr_platform_clipboard_tulis(teks) -> bolean
+#   tr_platform_clipboard_waca() -> tulisan ("" bila kosong/
+#     gagal; bedakan lewat tr_platform_galat())
+#   tr_platform_galat() -> tulisan (galat terakhir, Indonesia)
+#
+# Kejadian adalah tuple 7 unsur:
+#   (kode, x, y, tombol, kunci, pangowah, teks)
+# Kode: 0 kosong, 1 mouse gerak, 2 mouse tekan, 3 mouse cul,
+# 4 mouse gulung (tombol +1 naik/-1 turun, kunci 1 mendatar),
+# 5 tombol tekan, 6 tombol cul, 7 teks (teks UTF-8, kunci
+# kodepoint pertama), 8 owah ukuran (x lebar baru, y tinggi
+# baru), 9 katon maneh/expose (x,y pojok, tombol lebar, kunci
+# tinggi), 10 fokus mlebu, 11 fokus metu, 12 tutup (pengguna
+# meminta jendela ditutup; jendela tetap ada sampai tutup()),
+# 13 mouse mlebu, 14 mouse metu. Mouse mlebu/metu di Windows
+# disimpulkan dari gerak mouse pertama/terakhir yang terlihat
+# antrean pesan, bukan TrackMouseEvent.
+# Tombol mouse: 1 kiri, 2 tengah, 3 kanan, 4/5 tambahan.
+# Pangowah bitmask: 1 Shift, 2 Ctrl, 4 Alt, 8 Super/Win,
+# 16 mouse kiri tertekan, 32 kanan, 64 tengah, 128 pengulangan
+# tombol. Kode tombol (kunci): huruf ASCII besar, angka/tanda
+# ASCII tanpa Shift, spasi 32, Enter 13, Tab 9, Escape 27,
+# Backspace 8, Delete 127, panah 1001..1004, Home 1005,
+# End 1006, PageUp 1007, PageDown 1008, Insert 1009,
+# F1..F12 1011..1022,
+# Shift 1031, Ctrl 1032, Alt 1033, Super 1034, CapsLock 1035.
+# Mengetik menghasilkan tombol tekan lalu teks (WM_CHAR).
+#
+# Cara kerja jendela: FFI pengguna Jowo hanya bisa mendaftarkan
+# callback C berparameter paling banyak dua penunjuk, jadi
+# WndProc sendiri (empat parameter) tidak bisa ditulis di
+# lapisan ini. Karena itu dipakai kelas jendela bawaan STATIC
+# (SS_OWNERDRAW supaya tidak menggambar teksnya sendiri)
+# dengan gaya jendela tumpang tindih biasa, dan semua pesan
+# masukan dicegat dari antrean utas sebelum DispatchMessage:
+# klik/ketik/roda dibaca lapisan ini, WM_SYSCOMMAND SC_CLOSE
+# (tombol X, Alt+F4) menjadi kejadian tutup tanpa menghancurkan
+# jendela, WM_PAINT divalidasi sendiri menjadi kejadian katon
+# maneh. Pesan terkirim (sent) tetap ditangani prosedur STATIC
+# bawaan (hit-test, kursor, bingkai). Ukuran dan fokus dipantau
+# tiap pompa kejadian karena WM_SIZE/WM_SETFOCUS adalah pesan
+# terkirim, bukan antrean. Bila jendela dihancurkan dari luar
+# (misalnya WM_CLOSE terkirim), kejadian tutup dilaporkan
+# sekali dan tampil berikutnya gagal jelas.
+# Clipboard dibaca langsung CF_UNICODETEXT/CF_TEXT; menulis
+# clipboard memakai kontrol EDIT tersembunyi (WM_SETTEXT +
+# EM_SETSEL + WM_COPY) karena GlobalAlloc dilarang Hansip
+# untuk FFI pengguna, sedangkan SetClipboardData menuntut
+# HGLOBAL dari GlobalAlloc. Teks clipboard tetap milik sistem
+# sesudah proses ditutup, beda dengan selection X11.
+# Batas: satu jendela, tanpa IME komposisi (WM_CHAR dasar dan
+# pasangan surrogate saja), tanpa skala HiDPI/tema sistem.
+
+iki TR_PLATFORM_KOSONG = 0
+iki TR_PLATFORM_MOUSE_GERAK = 1
+iki TR_PLATFORM_MOUSE_TEKAN = 2
+iki TR_PLATFORM_MOUSE_CUL = 3
+iki TR_PLATFORM_MOUSE_GULUNG = 4
+iki TR_PLATFORM_TOMBOL_TEKAN = 5
+iki TR_PLATFORM_TOMBOL_CUL = 6
+iki TR_PLATFORM_TEKS = 7
+iki TR_PLATFORM_OWAH_UKURAN = 8
+iki TR_PLATFORM_KATON_MANEH = 9
+iki TR_PLATFORM_FOKUS_MLEBU = 10
+iki TR_PLATFORM_FOKUS_METU = 11
+iki TR_PLATFORM_TUTUP = 12
+iki TR_PLATFORM_MOUSE_MLEBU = 13
+iki TR_PLATFORM_MOUSE_METU = 14
+# Kode yang sama dengan platform Linux untuk sambungan layar
+# pedhot; platform Windows tidak pernah mengirimkannya.
+iki TR_PLATFORM_PEDHOT = 15
+
+# --- Keadaan global (satu jendela per proses) ---
+# HWND disimpan sebagai utuh (utuh_saka_penunjuk) karena
+# jembar hanya menerima jinising aman, bukan penunjuk.
+wadah _trp_hwnd: utuh = 0
+wadah _trp_edit: utuh = 0
+wadah _trp_kabukak: bolean = salah
+wadah _trp_rusak: bolean = salah
+wadah _trp_galat: tulisan = ""
+wadah _trp_jembar: utuh = 0
+wadah _trp_dhuwur: utuh = 0
+wadah _trp_fokus: bolean = salah
+wadah _trp_mouse_njero: bolean = salah
+wadah _trp_tutup_diantre: bolean = salah
+wadah _trp_surrogate: utuh = 0
+wadah _trp_pesen: dhaptar<utuh> = []
+wadah _trp_antre: dhaptar<utuh> = []
+wadah _trp_antre_teks: dhaptar<tulisan> = []
+wadah _trp_antre_sirah: utuh = 0
+
+njero dinamis "user32.dll":
+    upomo _trp_c_CreateWindowExW(ex: utuh, kelas: penunjuk, judhul: penunjuk, gaya: utuh, x: utuh, y: utuh, jembar: utuh32, dhuwur: utuh32, induk: penunjuk, menu: penunjuk, conto: penunjuk, param: penunjuk) -> penunjuk simbol "CreateWindowExW"
+    upomo _trp_c_ShowWindow(hwnd: penunjuk, perintah: utuh32) -> utuh32 simbol "ShowWindow"
+    upomo _trp_c_UpdateWindow(hwnd: penunjuk) -> utuh32 simbol "UpdateWindow"
+    upomo _trp_c_DestroyWindow(hwnd: penunjuk) -> utuh32 simbol "DestroyWindow"
+    upomo _trp_c_IsWindow(hwnd: penunjuk) -> utuh32 simbol "IsWindow"
+    upomo _trp_c_GetClientRect(hwnd: penunjuk, rect: &owah utuh) -> utuh32 simbol "GetClientRect"
+    upomo _trp_c_AdjustWindowRectEx(rect: &owah utuh, gaya: utuh, menu: utuh32, ex: utuh32) -> utuh32 simbol "AdjustWindowRectEx"
+    upomo _trp_c_PeekMessageW(pesen: &owah utuh, hwnd: penunjuk, sithik: utuh32, akeh: utuh32, busak: utuh32) -> utuh32 simbol "PeekMessageW"
+    upomo _trp_c_TranslateMessage(pesen: &owah utuh) -> utuh32 simbol "TranslateMessage"
+    upomo _trp_c_DispatchMessageW(pesen: &owah utuh) -> utuh simbol "DispatchMessageW"
+    upomo _trp_c_MsgWait(cacah: utuh32, cekelan: penunjuk, kabeh: utuh32, wates: utuh32, topeng: utuh32) -> utuh32 simbol "MsgWaitForMultipleObjects"
+    upomo _trp_c_GetDC(hwnd: penunjuk) -> penunjuk simbol "GetDC"
+    upomo _trp_c_ReleaseDC(hwnd: penunjuk, dc: penunjuk) -> utuh32 simbol "ReleaseDC"
+    upomo _trp_c_SetFocus(hwnd: penunjuk) -> penunjuk simbol "SetFocus"
+    upomo _trp_c_GetFocus() -> penunjuk simbol "GetFocus"
+    upomo _trp_c_ValidateRect(hwnd: penunjuk, rect: penunjuk) -> utuh32 simbol "ValidateRect"
+    upomo _trp_c_SetCapture(hwnd: penunjuk) -> penunjuk simbol "SetCapture"
+    upomo _trp_c_ReleaseCapture() -> utuh32 simbol "ReleaseCapture"
+    upomo _trp_c_ScreenToClient(hwnd: penunjuk, titik: &owah utuh) -> utuh32 simbol "ScreenToClient"
+    upomo _trp_c_GetKeyState(tombol: utuh32) -> utuh32 simbol "GetKeyState"
+    upomo _trp_c_OpenClipboard(hwnd: penunjuk) -> utuh32 simbol "OpenClipboard"
+    upomo _trp_c_CloseClipboard() -> utuh32 simbol "CloseClipboard"
+    upomo _trp_c_GetClipboardData(format: utuh32) -> penunjuk simbol "GetClipboardData"
+    upomo _trp_c_IsClipboardFormatAvailable(format: utuh32) -> utuh32 simbol "IsClipboardFormatAvailable"
+    upomo _trp_c_SendMessageW(hwnd: penunjuk, pesen: utuh32, wparam: utuh, lparam: utuh) -> utuh simbol "SendMessageW"
+
+njero dinamis "gdi32.dll":
+    # SetDIBitsToDevice (12 parameter) tinimbang StretchDIBits
+    # (13 parameter): FFI Jowo mbatesi 12 parameter tetep, lan
+    # presentasi raster pancen 1:1 tanpa skala.
+    upomo _trp_c_SetDIBitsToDevice(dc: penunjuk, x: utuh32, y: utuh32, jembar: utuh32, dhuwur: utuh32, x_sumber: utuh32, y_sumber: utuh32, garis_wiwit: utuh32, garis_cacah: utuh32, bita: &dhaptar<utuh>, info: &dhaptar<utuh>, panganggo: utuh32) -> utuh32 simbol "SetDIBitsToDevice"
+
+njero dinamis "kernel32.dll":
+    upomo _trp_c_GetModuleHandleW(jeneng: penunjuk) -> penunjuk simbol "GetModuleHandleW"
+    upomo _trp_c_GlobalLock(cekelan: penunjuk) -> penunjuk simbol "GlobalLock"
+    upomo _trp_c_GlobalUnlock(cekelan: penunjuk) -> utuh32 simbol "GlobalUnlock"
+    upomo _trp_c_GetTickCount64() -> utuh simbol "GetTickCount64"
+    upomo _trp_c_GetLastError() -> utuh32 simbol "GetLastError"
+
+# memchr dinyatakan dua rupa: mengembalikan tulisan_c untuk
+# mengubah daftar bita UTF-8 menjadi tulisan, dan penunjuk
+# untuk mengambil alamat buffer kata yang kita miliki sendiri
+# (alamat unsur dhaptar<utuh> pertama) bagi parameter penunjuk
+# Win32 seperti nama kelas/judhul UTF-16.
+njero dinamis "msvcrt.dll":
+    upomo _trp_c_memchr_teks(buf: &dhaptar<utuh>, aksara: utuh32, cacah: utuh) -> tulisan_c simbol "memchr"
+    upomo _trp_c_memchr_alamat(buf: &owah utuh, aksara: utuh32, cacah: utuh) -> penunjuk simbol "memchr"
+
+upomo _trp_galat_atur(pesen: tulisan) -> kosong:
+    _trp_galat = pesen
+
+upomo tr_platform_galat() -> tulisan:
+    mbalekake _trp_galat
+
+upomo _trp_saiki_ms() -> utuh:
+    bebaya:
+        mbalekake _trp_c_GetTickCount64()
+
+upomo _trp_galat_win(pesen: tulisan) -> kosong:
+    bebaya:
+        iki kode = utuh32_dadi_utuh(_trp_c_GetLastError())
+        _trp_galat_atur(pesen + " (GetLastError " + dadi_tulisan(kode) + ")")
+
+# --- Pembantu bita (daftar bita little-endian) ---
+
+upomo _trp_b8(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
+    tambah(*buf, nilai % 256)
+
+upomo _trp_b32(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
+    iki v = nilai % 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    tambah(*buf, v % 256)
+    tambah(*buf, v / 256 % 256)
+    tambah(*buf, v / 65536 % 256)
+    tambah(*buf, v / 16777216)
+
+upomo _trp_bita_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
+    iki resik: dhaptar<utuh> = []
+    kanggo i ing 0 nganti cacah - 1:
+        iki b = (*bita)[wiwit + i]
+        yen b != 0:
+            tambah(resik, b)
+    yen dawa(resik) == 0:
+        mbalekake ""
+    # Terminator NUL: salinan tulisan_c maca nganti NUL.
+    tambah(resik, 0)
+    bebaya:
+        mbalekake _trp_c_memchr_teks(&resik, dadi_utuh32(resik[0]), dawa(resik))
+
+upomo _trp_tambah_utf8(buf: &owah dhaptar<utuh>, kode: utuh) -> kosong:
+    yen kode < 128:
+        tambah(*buf, kode)
+        mbalekake
+    yen kode < 2048:
+        tambah(*buf, 192 + kode / 64)
+        tambah(*buf, 128 + kode % 64)
+        mbalekake
+    yen kode < 65536:
+        tambah(*buf, 224 + kode / 4096)
+        tambah(*buf, 128 + kode / 64 % 64)
+        tambah(*buf, 128 + kode % 64)
+        mbalekake
+    tambah(*buf, 240 + kode / 262144)
+    tambah(*buf, 128 + kode / 4096 % 64)
+    tambah(*buf, 128 + kode / 64 % 64)
+    tambah(*buf, 128 + kode % 64)
+
+upomo _trp_kode_dadi_teks(kode: utuh) -> tulisan:
+    iki buf: dhaptar<utuh> = []
+    _trp_tambah_utf8(&owah buf, kode)
+    mbalekake _trp_bita_dadi_teks(&buf, 0, dawa(buf))
+
+# Tulisan UTF-8 dadi buffer kata UTF-16 ber-NUL (papat unit
+# saben unsur dhaptar 8 bita, little-endian), siap diwenehake
+# menyang Win32 W.
+upomo _trp_wide(teks: &tulisan) -> dhaptar<utuh>:
+    iki unit: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(*teks):
+        iki b0 = aksara(*teks, i)
+        iki kode = b0
+        iki dawa_utf8 = 1
+        yen b0 >= 240 lan i + 3 < dawa(*teks):
+            kode = (b0 % 8) * 262144 + (aksara(*teks, i + 1) % 64) * 4096 + (aksara(*teks, i + 2) % 64) * 64 + aksara(*teks, i + 3) % 64
+            dawa_utf8 = 4
+        liyane:
+            yen b0 >= 224 lan i + 2 < dawa(*teks):
+                kode = (b0 % 16) * 4096 + (aksara(*teks, i + 1) % 64) * 64 + aksara(*teks, i + 2) % 64
+                dawa_utf8 = 3
+            liyane:
+                yen b0 >= 192 lan i + 1 < dawa(*teks):
+                    kode = (b0 % 32) * 64 + aksara(*teks, i + 1) % 64
+                    dawa_utf8 = 2
+        i = i + dawa_utf8
+        yen kode > 65535:
+            iki sisa = kode - 65536
+            tambah(unit, 55296 + sisa / 1024)
+            tambah(unit, 56320 + sisa % 1024)
+        liyane:
+            tambah(unit, kode)
+    tambah(unit, 0)
+    # Kemas papat unit saben unsur dhaptar (unsur iku 8 bita).
+    # Separuh ndhuwur sing bit tandhane murup dibangun minangka
+    # nilai negatif supaya ora luwih wates utuh i64.
+    iki kata: dhaptar<utuh> = []
+    iki j = 0
+    nalika j < dawa(unit):
+        iki u0 = unit[j]
+        iki u1 = 0
+        iki u2 = 0
+        iki u3 = 0
+        yen j + 1 < dawa(unit):
+            u1 = unit[j + 1]
+        yen j + 2 < dawa(unit):
+            u2 = unit[j + 2]
+        yen j + 3 < dawa(unit):
+            u3 = unit[j + 3]
+        iki ngisor = u0 + u1 * 65536
+        iki ndhuwur = u2 + u3 * 65536
+        yen ndhuwur >= 2147483648:
+            tambah(kata, ngisor + (ndhuwur - 4294967296) * 4294967296)
+        liyane:
+            tambah(kata, ngisor + ndhuwur * 4294967296)
+        j = j + 4
+    mbalekake kata
+
+# Alamat penunjuk buffer kata sing diduweni dhewe.
+upomo _trp_alamat_kata(buf: &owah dhaptar<utuh>) -> penunjuk:
+    iki bita_kapisan = (*buf)[0] % 256
+    bebaya:
+        mbalekake _trp_c_memchr_alamat(&owah (*buf)[0], dadi_utuh32(bita_kapisan), 1)
+
+# --- Antrean kejadian ---
+
+upomo _trp_antre_ana() -> bolean:
+    mbalekake _trp_antre_sirah * 6 < dawa(_trp_antre)
+
+upomo _trp_antre_tambah(kode: utuh, x: utuh, y: utuh, tombol: utuh, kunci: utuh, pangowah: utuh, teks: tulisan) -> kosong:
+    iki cacah = dawa(_trp_antre) / 6
+    yen cacah > _trp_antre_sirah:
+        iki buntut = (cacah - 1) * 6
+        yen kode == TR_PLATFORM_MOUSE_GERAK lan _trp_antre[buntut] == kode:
+            _trp_antre[buntut + 1] = x
+            _trp_antre[buntut + 2] = y
+            _trp_antre[buntut + 5] = pangowah
+            mbalekake
+        yen kode == TR_PLATFORM_KATON_MANEH lan _trp_antre[buntut] == kode:
+            iki x0 = _trp_antre[buntut + 1]
+            iki y0 = _trp_antre[buntut + 2]
+            iki x1 = x0 + _trp_antre[buntut + 3]
+            iki y1 = y0 + _trp_antre[buntut + 4]
+            yen x < x0:
+                x0 = x
+            yen y < y0:
+                y0 = y
+            yen x + tombol > x1:
+                x1 = x + tombol
+            yen y + kunci > y1:
+                y1 = y + kunci
+            _trp_antre[buntut + 1] = x0
+            _trp_antre[buntut + 2] = y0
+            _trp_antre[buntut + 3] = x1 - x0
+            _trp_antre[buntut + 4] = y1 - y0
+            mbalekake
+    tambah(_trp_antre, kode)
+    tambah(_trp_antre, x)
+    tambah(_trp_antre, y)
+    tambah(_trp_antre, tombol)
+    tambah(_trp_antre, kunci)
+    tambah(_trp_antre, pangowah)
+    tambah(_trp_antre_teks, teks)
+
+upomo _trp_antre_jupuk() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+    iki dhasar = _trp_antre_sirah * 6
+    iki asil = (_trp_antre[dhasar], _trp_antre[dhasar + 1], _trp_antre[dhasar + 2], _trp_antre[dhasar + 3], _trp_antre[dhasar + 4], _trp_antre[dhasar + 5], _trp_antre_teks[_trp_antre_sirah])
+    _trp_antre_sirah = _trp_antre_sirah + 1
+    yen ora _trp_antre_ana():
+        _trp_antre = []
+        _trp_antre_teks = []
+        _trp_antre_sirah = 0
+    mbalekake asil
+
+# Medan i32 saka kata kemasan (ngisor utawa ndhuwur).
+upomo _trp_i32_ngisor(kata: utuh) -> utuh:
+    iki v = kata % 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    yen v >= 2147483648:
+        mbalekake v - 4294967296
+    mbalekake v
+
+upomo _trp_i32_ndhuwur(kata: utuh) -> utuh:
+    iki ngisor = kata % 4294967296
+    yen ngisor < 0:
+        ngisor = ngisor + 4294967296
+    iki v = (kata - ngisor) / 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    yen v >= 2147483648:
+        mbalekake v - 4294967296
+    mbalekake v
+
+upomo _trp_u32(kata: utuh) -> utuh:
+    iki v = kata % 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    mbalekake v
+
+# Anyari ukuran area klien; bali bener yen owah.
+upomo _trp_anyari_ukuran() -> bolean:
+    iki rect: dhaptar<utuh> = [0, 0]
+    bebaya:
+        yen utuh32_dadi_utuh(_trp_c_GetClientRect(penunjuk_saka_utuh(_trp_hwnd), &owah rect[0])) == 0:
+            mbalekake salah
+    iki jembar_anyar = _trp_i32_ngisor(rect[1]) - _trp_i32_ngisor(rect[0])
+    iki dhuwur_anyar = _trp_i32_ndhuwur(rect[1]) - _trp_i32_ndhuwur(rect[0])
+    yen jembar_anyar < 0:
+        jembar_anyar = 0
+    yen dhuwur_anyar < 0:
+        dhuwur_anyar = 0
+    yen jembar_anyar != _trp_jembar utawa dhuwur_anyar != _trp_dhuwur:
+        _trp_jembar = jembar_anyar
+        _trp_dhuwur = dhuwur_anyar
+        mbalekake bener
+    mbalekake salah
+
+upomo _trp_tombol_kapencet(vk: utuh) -> bolean:
+    bebaya:
+        mbalekake utuh32_dadi_utuh(_trp_c_GetKeyState(dadi_utuh32(vk))) < 0
+
+# Bitmask pangowah saiki saka GetKeyState.
+upomo _trp_pangowah() -> utuh:
+    iki asil = 0
+    yen _trp_tombol_kapencet(16):
+        asil = asil + 1
+    yen _trp_tombol_kapencet(17):
+        asil = asil + 2
+    yen _trp_tombol_kapencet(18):
+        asil = asil + 4
+    yen _trp_tombol_kapencet(91) utawa _trp_tombol_kapencet(92):
+        asil = asil + 8
+    yen _trp_tombol_kapencet(1):
+        asil = asil + 16
+    yen _trp_tombol_kapencet(2):
+        asil = asil + 32
+    yen _trp_tombol_kapencet(4):
+        asil = asil + 64
+    mbalekake asil
+
+# Kode tombol virtual Windows dadi kode seragam.
+upomo _trp_vk_kunci(vk: utuh) -> utuh:
+    yen vk >= 65 lan vk <= 90:
+        mbalekake vk
+    yen vk >= 48 lan vk <= 57:
+        mbalekake vk
+    yen vk >= 96 lan vk <= 105:
+        mbalekake 48 + vk - 96
+    yen vk == 32 utawa vk == 13 utawa vk == 9 utawa vk == 27 utawa vk == 8:
+        mbalekake vk
+    yen vk == 46:
+        mbalekake 127
+    yen vk == 37:
+        mbalekake 1001
+    yen vk == 39:
+        mbalekake 1002
+    yen vk == 38:
+        mbalekake 1003
+    yen vk == 40:
+        mbalekake 1004
+    yen vk == 36:
+        mbalekake 1005
+    yen vk == 35:
+        mbalekake 1006
+    yen vk == 33:
+        mbalekake 1007
+    yen vk == 34:
+        mbalekake 1008
+    yen vk == 45:
+        mbalekake 1009
+    yen vk >= 112 lan vk <= 123:
+        mbalekake 1011 + vk - 112
+    yen vk == 16 utawa vk == 160 utawa vk == 161:
+        mbalekake 1031
+    yen vk == 17 utawa vk == 162 utawa vk == 163:
+        mbalekake 1032
+    yen vk == 18 utawa vk == 164 utawa vk == 165:
+        mbalekake 1033
+    yen vk == 91 utawa vk == 92:
+        mbalekake 1034
+    yen vk == 20:
+        mbalekake 1035
+    yen vk == 186:
+        mbalekake 59
+    yen vk == 187:
+        mbalekake 61
+    yen vk == 188:
+        mbalekake 44
+    yen vk == 189:
+        mbalekake 45
+    yen vk == 190:
+        mbalekake 46
+    yen vk == 191:
+        mbalekake 47
+    yen vk == 192:
+        mbalekake 96
+    yen vk == 219:
+        mbalekake 91
+    yen vk == 220:
+        mbalekake 92
+    yen vk == 221:
+        mbalekake 93
+    yen vk == 222:
+        mbalekake 39
+    yen vk == 106:
+        mbalekake 42
+    yen vk == 107:
+        mbalekake 43
+    yen vk == 109:
+        mbalekake 45
+    yen vk == 110:
+        mbalekake 46
+    yen vk == 111:
+        mbalekake 47
+    mbalekake 0
+
+# Pompa kabeh pesan antrean dadi antrean kejadian, banjur
+# priksa ukuran/fokus/kahanan jendela sing ora teka liwat
+# antrean (pesan terkirim).
+upomo _trp_pompa() -> kosong:
+    yen ora _trp_kabukak:
+        mbalekake
+    nalika dawa(_trp_pesen) < 6:
+        tambah(_trp_pesen, 0)
+    iki ana_pesen = bener
+    nalika ana_pesen:
+        bebaya:
+            iki asil = utuh32_dadi_utuh(_trp_c_PeekMessageW(&owah _trp_pesen[0], penunjuk_kosong(), 0, 0, 1))
+            yen asil == 0:
+                ana_pesen = salah
+            liyane:
+                # TranslateMessage ngirim WM_CHAR menyang
+                # antrean kanggo tombol aksara.
+                iki _terjemah = _trp_c_TranslateMessage(&owah _trp_pesen[0])
+        yen ana_pesen:
+            _trp_olah_pesen()
+    # Jendela dihancurkan saka njaba?
+    bebaya:
+        yen _trp_hwnd != 0 lan utuh32_dadi_utuh(_trp_c_IsWindow(penunjuk_saka_utuh(_trp_hwnd))) == 0:
+            yen ora _trp_rusak:
+                _trp_rusak = bener
+                yen ora _trp_tutup_diantre:
+                    _trp_tutup_diantre = bener
+                    _trp_antre_tambah(TR_PLATFORM_TUTUP, 0, 0, 0, 0, 0, "")
+            mbalekake
+    yen _trp_anyari_ukuran():
+        _trp_antre_tambah(TR_PLATFORM_OWAH_UKURAN, _trp_jembar, _trp_dhuwur, 0, 0, 0, "")
+    iki fokus_saiki = salah
+    bebaya:
+        fokus_saiki = utuh_saka_penunjuk(_trp_c_GetFocus()) == _trp_hwnd
+    yen fokus_saiki lan ora _trp_fokus:
+        _trp_fokus = bener
+        _trp_antre_tambah(TR_PLATFORM_FOKUS_MLEBU, 0, 0, 0, 0, 0, "")
+    yen ora fokus_saiki lan _trp_fokus:
+        _trp_fokus = salah
+        _trp_antre_tambah(TR_PLATFORM_FOKUS_METU, 0, 0, 0, 0, 0, "")
+
+wadah _trp_gulung_sisa: utuh = 0
+wadah _trp_gulung_sisa_mendatar: utuh = 0
+
+upomo _trp_i16(nilai: utuh) -> utuh:
+    iki v = nilai % 65536
+    yen v < 0:
+        v = v + 65536
+    yen v >= 32768:
+        mbalekake v - 65536
+    mbalekake v
+
+# Olah satu MSG ing _trp_pesen. Pesan masukan dicegat (ora
+# di-dispatch menyang prosedur STATIC), liyane diterusake.
+upomo _trp_olah_pesen() -> kosong:
+    iki pesen = _trp_u32(_trp_pesen[1])
+    iki wparam = _trp_pesen[2]
+    iki lparam = _trp_pesen[3]
+    iki lparam_u32 = _trp_u32(lparam)
+    yen pesen == 18:
+        # WM_QUIT
+        yen ora _trp_tutup_diantre:
+            _trp_tutup_diantre = bener
+            _trp_antre_tambah(TR_PLATFORM_TUTUP, 0, 0, 0, 0, 0, "")
+        mbalekake
+    yen pesen == 15:
+        # WM_PAINT: validasi dhewe, lapur katon maneh sak
+        # area klien (renderer nggambar ulang daerah kotore).
+        bebaya:
+            iki _sah = _trp_c_ValidateRect(penunjuk_saka_utuh(_trp_hwnd), penunjuk_kosong())
+        iki _owah = _trp_anyari_ukuran()
+        _trp_antre_tambah(TR_PLATFORM_KATON_MANEH, 0, 0, _trp_jembar, _trp_dhuwur, 0, "")
+        mbalekake
+    yen pesen == 274:
+        # WM_SYSCOMMAND; SC_CLOSE = 61536 ing 12 bit ndhuwur.
+        yen _trp_u32(wparam) / 16 * 16 == 61536:
+            _trp_antre_tambah(TR_PLATFORM_TUTUP, 0, 0, 0, 0, 0, "")
+            mbalekake
+    yen pesen == 16:
+        # WM_CLOSE sing diantreake (dudu terkirim).
+        _trp_antre_tambah(TR_PLATFORM_TUTUP, 0, 0, 0, 0, 0, "")
+        mbalekake
+    yen pesen == 512 utawa pesen == 513 utawa pesen == 514 utawa pesen == 516 utawa pesen == 517 utawa pesen == 519 utawa pesen == 520 utawa pesen == 523 utawa pesen == 524:
+        # Gerak lan tombol mouse; koordinat klien ing lparam.
+        iki x = _trp_i16(lparam_u32)
+        iki y = _trp_i16(lparam_u32 / 65536)
+        iki pangowah = _trp_pangowah()
+        iki njero = x >= 0 lan y >= 0 lan x < _trp_jembar lan y < _trp_dhuwur
+        yen njero lan ora _trp_mouse_njero:
+            _trp_mouse_njero = bener
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_MLEBU, x, y, 0, 0, pangowah, "")
+        yen ora njero lan _trp_mouse_njero lan pangowah / 16 % 8 == 0:
+            _trp_mouse_njero = salah
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_METU, x, y, 0, 0, pangowah, "")
+        yen pesen == 512:
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_GERAK, x, y, 0, 0, pangowah, "")
+            mbalekake
+        iki tombol = 1
+        yen pesen == 516 utawa pesen == 517:
+            tombol = 3
+        yen pesen == 519 utawa pesen == 520:
+            tombol = 2
+        yen pesen == 523 utawa pesen == 524:
+            tombol = 3 + _trp_u32(wparam) / 65536
+        iki kapencet = pesen == 513 utawa pesen == 516 utawa pesen == 519 utawa pesen == 523
+        yen kapencet:
+            bebaya:
+                iki _cekel = _trp_c_SetCapture(penunjuk_saka_utuh(_trp_hwnd))
+                iki _fokus = _trp_c_SetFocus(penunjuk_saka_utuh(_trp_hwnd))
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_TEKAN, x, y, tombol, 0, pangowah, "")
+        liyane:
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_CUL, x, y, tombol, 0, pangowah, "")
+            yen pangowah / 16 % 8 == 0:
+                bebaya:
+                    iki _cul = _trp_c_ReleaseCapture()
+        mbalekake
+    yen pesen == 522 utawa pesen == 526:
+        # WM_MOUSEWHEEL / WM_MOUSEHWHEEL; delta ing tembung
+        # ndhuwur wparam, koordinat layar ing lparam.
+        iki delta = _trp_i16(_trp_u32(wparam) / 65536)
+        iki titik: dhaptar<utuh> = [lparam_u32]
+        bebaya:
+            iki _owah_titik = _trp_c_ScreenToClient(penunjuk_saka_utuh(_trp_hwnd), &owah titik[0])
+        iki x = _trp_i32_ngisor(titik[0])
+        iki y = _trp_i32_ndhuwur(titik[0])
+        iki mendatar = 0
+        iki langkah = 0
+        yen pesen == 526:
+            mendatar = 1
+            _trp_gulung_sisa_mendatar = _trp_gulung_sisa_mendatar + delta
+            langkah = _trp_gulung_sisa_mendatar / 120
+            _trp_gulung_sisa_mendatar = _trp_gulung_sisa_mendatar - langkah * 120
+        liyane:
+            _trp_gulung_sisa = _trp_gulung_sisa + delta
+            langkah = _trp_gulung_sisa / 120
+            _trp_gulung_sisa = _trp_gulung_sisa - langkah * 120
+        yen langkah != 0:
+            _trp_antre_tambah(TR_PLATFORM_MOUSE_GULUNG, x, y, langkah, mendatar, _trp_pangowah(), "")
+        mbalekake
+    yen pesen == 256 utawa pesen == 260 utawa pesen == 257 utawa pesen == 261:
+        # WM_KEYDOWN/WM_SYSKEYDOWN/WM_KEYUP/WM_SYSKEYUP.
+        iki vk = _trp_u32(wparam) % 256
+        iki kunci = _trp_vk_kunci(vk)
+        iki pangowah = _trp_pangowah()
+        yen pesen == 256 utawa pesen == 260:
+            yen lparam_u32 / 1073741824 % 2 == 1:
+                pangowah = pangowah + 128
+            _trp_antre_tambah(TR_PLATFORM_TOMBOL_TEKAN, 0, 0, 0, kunci, pangowah, "")
+        liyane:
+            _trp_antre_tambah(TR_PLATFORM_TOMBOL_CUL, 0, 0, 0, kunci, pangowah, "")
+        mbalekake
+    yen pesen == 258:
+        # WM_CHAR: unit UTF-16, pasangan surrogate digabung.
+        iki unit = _trp_u32(wparam) % 65536
+        iki kode = unit
+        yen unit >= 55296 lan unit <= 56319:
+            _trp_surrogate = unit
+            mbalekake
+        yen unit >= 56320 lan unit <= 57343:
+            yen _trp_surrogate != 0:
+                kode = 65536 + (_trp_surrogate - 55296) * 1024 + unit - 56320
+                _trp_surrogate = 0
+            liyane:
+                mbalekake
+        yen kode >= 32 lan kode != 127:
+            _trp_antre_tambah(TR_PLATFORM_TEKS, 0, 0, 0, kode, _trp_pangowah(), _trp_kode_dadi_teks(kode))
+        mbalekake
+    yen pesen == 262:
+        # WM_SYSCHAR dicegat supaya ora muni beep; Alt+tombol
+        # wis dilapurake minangka tombol tekan.
+        mbalekake
+    # Pesan liya diterusake menyang prosedur jendela bawaan.
+    bebaya:
+        iki _asil = _trp_c_DispatchMessageW(&owah _trp_pesen[0])
+
+upomo tr_platform_kabukak() -> bolean:
+    mbalekake _trp_kabukak
+
+upomo tr_platform_jembar() -> utuh:
+    mbalekake _trp_jembar
+
+upomo tr_platform_dhuwur() -> utuh:
+    mbalekake _trp_dhuwur
+
+upomo tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
+    yen _trp_kabukak:
+        _trp_galat_atur("jendela raster wis kabukak; siji jendela saben proses")
+        mbalekake salah
+    yen jembar < 1 utawa dhuwur < 1 utawa jembar > 16384 utawa dhuwur > 16384:
+        _trp_galat_atur("ukuran jendela kudu 1..16384 saben sisi")
+        mbalekake salah
+    _trp_galat = ""
+    _trp_rusak = salah
+    _trp_antre = []
+    _trp_antre_teks = []
+    _trp_antre_sirah = 0
+    _trp_tutup_diantre = salah
+    _trp_fokus = salah
+    _trp_mouse_njero = salah
+    _trp_surrogate = 0
+    # Gaya: WS_OVERLAPPEDWINDOW + WS_VISIBLE + SS_OWNERDRAW +
+    # SS_NOTIFY. Rect njaba diitung supaya area klien persis
+    # ukuran sing dijaluk.
+    iki gaya = 282001677
+    iki rect: dhaptar<utuh> = [0, jembar + dhuwur * 4294967296]
+    bebaya:
+        iki _sah_rect = _trp_c_AdjustWindowRectEx(&owah rect[0], gaya, 0, 0)
+    iki jembar_njaba = _trp_i32_ngisor(rect[1]) - _trp_i32_ngisor(rect[0])
+    iki dhuwur_njaba = _trp_i32_ndhuwur(rect[1]) - _trp_i32_ndhuwur(rect[0])
+    iki kelas_teks = "STATIC"
+    iki kelas_wide = _trp_wide(&kelas_teks)
+    iki judhul_wide = _trp_wide(&judhul)
+    iki hwnd: utuh = 0
+    bebaya:
+        iki conto = _trp_c_GetModuleHandleW(penunjuk_kosong())
+        iki cekelan = _trp_c_CreateWindowExW(0, _trp_alamat_kata(&owah kelas_wide), _trp_alamat_kata(&owah judhul_wide), gaya, -2147483648, -2147483648, dadi_utuh32(jembar_njaba), dadi_utuh32(dhuwur_njaba), penunjuk_kosong(), penunjuk_kosong(), conto, penunjuk_kosong())
+        hwnd = utuh_saka_penunjuk(cekelan)
+    yen hwnd == 0:
+        _trp_galat_win("ora bisa nggawe jendela Win32")
+        mbalekake salah
+    _trp_hwnd = hwnd
+    _trp_jembar = jembar
+    _trp_dhuwur = dhuwur
+    bebaya:
+        iki _tampil = _trp_c_ShowWindow(penunjuk_saka_utuh(_trp_hwnd), 5)
+        iki _anyar = _trp_c_UpdateWindow(penunjuk_saka_utuh(_trp_hwnd))
+        iki _fokus = _trp_c_SetFocus(penunjuk_saka_utuh(_trp_hwnd))
+    _trp_kabukak = bener
+    iki _owah_ukuran = _trp_anyari_ukuran()
+    bebaya:
+        yen utuh_saka_penunjuk(_trp_c_GetFocus()) == _trp_hwnd:
+            _trp_fokus = bener
+            _trp_antre_tambah(TR_PLATFORM_FOKUS_MLEBU, 0, 0, 0, 0, 0, "")
+    mbalekake bener
+
+upomo tr_platform_tutup() -> bolean:
+    yen ora _trp_kabukak lan _trp_hwnd == 0:
+        mbalekake bener
+    bebaya:
+        yen _trp_edit != 0 lan utuh32_dadi_utuh(_trp_c_IsWindow(penunjuk_saka_utuh(_trp_edit))) != 0:
+            iki _rusak_edit = _trp_c_DestroyWindow(penunjuk_saka_utuh(_trp_edit))
+        yen _trp_hwnd != 0 lan utuh32_dadi_utuh(_trp_c_IsWindow(penunjuk_saka_utuh(_trp_hwnd))) != 0:
+            iki _rusak = _trp_c_DestroyWindow(penunjuk_saka_utuh(_trp_hwnd))
+    _trp_hwnd = 0
+    _trp_edit = 0
+    _trp_kabukak = salah
+    _trp_rusak = salah
+    _trp_fokus = salah
+    mbalekake bener
+
+# Tempel daerah kotor bingkai BGRA nganggo SetDIBitsToDevice
+# 32 bita top-down (dhuwur negatif ing BITMAPINFOHEADER).
+upomo tr_platform_tampil(piksel: &dhaptar<utuh>, jembar: utuh, dhuwur: utuh, reged_x: utuh, reged_y: utuh, reged_jembar: utuh, reged_dhuwur: utuh) -> bolean:
+    yen ora _trp_kabukak utawa _trp_rusak:
+        _trp_galat_atur("jendela durung kabukak utawa wis rusak")
+        mbalekake salah
+    yen jembar < 1 utawa dhuwur < 1 utawa dawa(*piksel) < jembar * dhuwur:
+        _trp_galat_atur("bingkai piksel ora cocog karo ukuran sing diwenehi")
+        mbalekake salah
+    iki x0 = reged_x
+    iki y0 = reged_y
+    iki x1 = reged_x + reged_jembar
+    iki y1 = reged_y + reged_dhuwur
+    yen reged_jembar <= 0 utawa reged_dhuwur <= 0:
+        x0 = 0
+        y0 = 0
+        x1 = jembar
+        y1 = dhuwur
+    yen x0 < 0:
+        x0 = 0
+    yen y0 < 0:
+        y0 = 0
+    yen x1 > jembar:
+        x1 = jembar
+    yen y1 > dhuwur:
+        y1 = dhuwur
+    yen x1 <= x0 utawa y1 <= y0:
+        mbalekake bener
+    iki jembar_reged = x1 - x0
+    iki dhuwur_reged = y1 - y0
+    iki bita: dhaptar<utuh> = []
+    kanggo yy ing y0 nganti y1 - 1:
+        iki dhasar = yy * jembar + x0
+        kanggo xx ing 0 nganti jembar_reged - 1:
+            iki px = (*piksel)[dhasar + xx]
+            tambah(bita, px % 256)
+            tambah(bita, px / 256 % 256)
+            tambah(bita, px / 65536 % 256)
+            tambah(bita, px / 16777216 % 256)
+    iki info: dhaptar<utuh> = []
+    _trp_b32(&owah info, 40)
+    _trp_b32(&owah info, jembar_reged)
+    _trp_b32(&owah info, 0 - dhuwur_reged)
+    tambah(info, 1)
+    tambah(info, 0)
+    tambah(info, 32)
+    tambah(info, 0)
+    _trp_b32(&owah info, 0)
+    _trp_b32(&owah info, jembar_reged * dhuwur_reged * 4)
+    _trp_b32(&owah info, 2835)
+    _trp_b32(&owah info, 2835)
+    _trp_b32(&owah info, 0)
+    _trp_b32(&owah info, 0)
+    iki asil: utuh = 0
+    bebaya:
+        iki dc = _trp_c_GetDC(penunjuk_saka_utuh(_trp_hwnd))
+        yen ora penunjuk_ana(dc):
+            _trp_galat_win("ora bisa njupuk DC jendela")
+            mbalekake salah
+        asil = utuh32_dadi_utuh(_trp_c_SetDIBitsToDevice(dc, dadi_utuh32(x0), dadi_utuh32(y0), dadi_utuh32(jembar_reged), dadi_utuh32(dhuwur_reged), 0, 0, 0, dadi_utuh32(dhuwur_reged), &bita, &info, 0))
+        iki _cul_dc = _trp_c_ReleaseDC(penunjuk_saka_utuh(_trp_hwnd), dc)
+    yen asil == 0 utawa asil == -1:
+        _trp_galat_win("SetDIBitsToDevice gagal")
+        mbalekake salah
+    mbalekake bener
+
+# Entuk kejadian sabanjure; wates_ms < 0 tanpa batas.
+# Pompa diulang paling ora saben 50 ms supaya owah ukuran,
+# fokus, lan jendela rusak saka njaba tetep ketok sanajan
+# ora ana pesan antrean.
+upomo tr_platform_tunggu(wates_ms: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+    yen _trp_antre_ana():
+        mbalekake _trp_antre_jupuk()
+    yen ora _trp_kabukak:
+        mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
+    iki tenggat: utuh = -1
+    yen wates_ms >= 0:
+        tenggat = _trp_saiki_ms() + wates_ms
+    nalika bener:
+        _trp_pompa()
+        yen _trp_antre_ana():
+            mbalekake _trp_antre_jupuk()
+        iki sisa: utuh = 50
+        yen tenggat >= 0:
+            sisa = tenggat - _trp_saiki_ms()
+            yen sisa <= 0:
+                mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
+            yen sisa > 50:
+                sisa = 50
+        bebaya:
+            # QS_ALLINPUT = 1279; tangi yen ana pesan utawa
+            # wektu entek kanggo mriksa ukuran/fokus maneh.
+            iki _tangi = _trp_c_MsgWait(0, penunjuk_kosong(), 0, dadi_utuh32(sisa), 1279)
+    mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
+
+upomo tr_platform_poll() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+    mbalekake tr_platform_tunggu(0)
+
+# --- Clipboard ---
+
+# Unit UTF-16 saka penunjuk clipboard dadi tulisan.
+upomo _trp_unit_dadi_teks(unit: &dhaptar<utuh>) -> tulisan:
+    iki bita: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < dawa(*unit):
+        iki u = (*unit)[i]
+        iki kode = u
+        yen u >= 55296 lan u <= 56319 lan i + 1 < dawa(*unit):
+            iki u2 = (*unit)[i + 1]
+            yen u2 >= 56320 lan u2 <= 57343:
+                kode = 65536 + (u - 55296) * 1024 + u2 - 56320
+                i = i + 1
+        _trp_tambah_utf8(&owah bita, kode)
+        i = i + 1
+    mbalekake _trp_bita_dadi_teks(&bita, 0, dawa(bita))
+
+upomo tr_platform_clipboard_waca() -> tulisan:
+    yen ora _trp_kabukak:
+        _trp_galat_atur("jendela durung kabukak")
+        mbalekake ""
+    iki unit: dhaptar<utuh> = []
+    iki bita_ansi: dhaptar<utuh> = []
+    iki ketemu = salah
+    bebaya:
+        yen utuh32_dadi_utuh(_trp_c_OpenClipboard(penunjuk_saka_utuh(_trp_hwnd))) == 0:
+            _trp_galat_win("ora bisa mbukak clipboard Windows")
+            mbalekake ""
+        yen utuh32_dadi_utuh(_trp_c_IsClipboardFormatAvailable(13)) != 0:
+            iki cekelan = _trp_c_GetClipboardData(13)
+            yen penunjuk_ana(cekelan):
+                iki ptr = _trp_c_GlobalLock(cekelan)
+                yen penunjuk_ana(ptr):
+                    iki i = 0
+                    iki rampung = salah
+                    nalika ora rampung lan i < 8388608:
+                        iki u = utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(ptr, i * 2))) + utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(ptr, i * 2 + 1))) * 256
+                        yen u == 0:
+                            rampung = bener
+                        liyane:
+                            tambah(unit, u)
+                            i = i + 1
+                    ketemu = bener
+                    iki _cul_kunci = _trp_c_GlobalUnlock(cekelan)
+        liyane:
+            yen utuh32_dadi_utuh(_trp_c_IsClipboardFormatAvailable(1)) != 0:
+                iki cekelan_ansi = _trp_c_GetClipboardData(1)
+                yen penunjuk_ana(cekelan_ansi):
+                    iki ptr_ansi = _trp_c_GlobalLock(cekelan_ansi)
+                    yen penunjuk_ana(ptr_ansi):
+                        iki j = 0
+                        iki rampung_ansi = salah
+                        nalika ora rampung_ansi lan j < 16777216:
+                            iki b = utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(ptr_ansi, j)))
+                            yen b == 0:
+                                rampung_ansi = bener
+                            liyane:
+                                tambah(bita_ansi, b)
+                                j = j + 1
+                        ketemu = bener
+                        iki _cul_kunci_ansi = _trp_c_GlobalUnlock(cekelan_ansi)
+        iki _tutup_clip = _trp_c_CloseClipboard()
+    yen ora ketemu:
+        _trp_galat_atur("clipboard Windows kosong utawa dudu teks")
+        mbalekake ""
+    _trp_galat = ""
+    yen dawa(bita_ansi) > 0:
+        mbalekake _trp_bita_dadi_teks(&bita_ansi, 0, dawa(bita_ansi))
+    mbalekake _trp_unit_dadi_teks(&unit)
+
+# Gawe kontrol EDIT tersembunyi kanggo nulis clipboard.
+upomo _trp_siapke_edit() -> bolean:
+    yen _trp_edit != 0:
+        bebaya:
+            yen utuh32_dadi_utuh(_trp_c_IsWindow(penunjuk_saka_utuh(_trp_edit))) != 0:
+                mbalekake bener
+        _trp_edit = 0
+    iki kelas_teks = "EDIT"
+    iki kelas_wide = _trp_wide(&kelas_teks)
+    iki kosong_teks = ""
+    iki kosong_wide = _trp_wide(&kosong_teks)
+    iki edit: utuh = 0
+    bebaya:
+        iki conto = _trp_c_GetModuleHandleW(penunjuk_kosong())
+        # WS_CHILD + ES_MULTILINE, tanpa WS_VISIBLE.
+        iki cekelan = _trp_c_CreateWindowExW(0, _trp_alamat_kata(&owah kelas_wide), _trp_alamat_kata(&owah kosong_wide), 1073741828, 0, 0, 10, 10, penunjuk_saka_utuh(_trp_hwnd), penunjuk_saka_utuh(1), conto, penunjuk_kosong())
+        edit = utuh_saka_penunjuk(cekelan)
+    yen edit == 0:
+        _trp_galat_win("ora bisa nggawe kontrol EDIT kanggo clipboard")
+        mbalekake salah
+    _trp_edit = edit
+    bebaya:
+        # EM_LIMITTEXT: wates teks gedhe kanggo clipboard.
+        iki _wates = _trp_c_SendMessageW(penunjuk_saka_utuh(_trp_edit), 197, 16777216, 0)
+    mbalekake bener
+
+upomo tr_platform_clipboard_tulis(teks: tulisan) -> bolean:
+    yen ora _trp_kabukak utawa _trp_rusak:
+        _trp_galat_atur("jendela durung kabukak utawa wis rusak")
+        mbalekake salah
+    yen ora _trp_siapke_edit():
+        mbalekake salah
+    iki wide = _trp_wide(&teks)
+    bebaya:
+        iki alamat = _trp_alamat_kata(&owah wide)
+        # WM_SETTEXT, EM_SETSEL kabeh, WM_COPY: sistem sing
+        # ngalokasi HGLOBAL clipboard dhewe.
+        iki _set = _trp_c_SendMessageW(penunjuk_saka_utuh(_trp_edit), 12, 0, utuh_saka_penunjuk(alamat))
+        iki _pilih = _trp_c_SendMessageW(penunjuk_saka_utuh(_trp_edit), 177, 0, -1)
+        iki _salin = _trp_c_SendMessageW(penunjuk_saka_utuh(_trp_edit), 769, 0, 0)
+        yen utuh32_dadi_utuh(_trp_c_IsClipboardFormatAvailable(13)) == 0:
+            _trp_galat_atur("nulis clipboard Windows gagal: format teks ora ana sawise WM_COPY")
+            mbalekake salah
+    _trp_galat = ""
+    mbalekake bener

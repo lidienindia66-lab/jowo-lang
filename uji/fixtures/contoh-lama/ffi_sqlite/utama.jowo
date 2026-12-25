@@ -1,0 +1,37 @@
+# SQLite lewat FFI dinamis (dlopen saat pertama dipanggil).
+# Butuh libsqlite3.so.0. Bind selalu berparameter, bukan format string.
+# Kompile: jowo --backend=asli contoh/ffi_sqlite/utama.jowo -o ffi_sqlite
+njero dinamis "libsqlite3.so.0":
+    upomo sqlite3_libversion() -> tulisan_c
+    upomo sqlite3_open(nama: &tulisan, db: &owah penunjuk) -> utuh32
+    upomo sqlite3_prepare_v2(db: penunjuk, sql: &tulisan, n: utuh32, stmt: &owah penunjuk, buntut: penunjuk) -> utuh32
+    upomo sqlite3_bind_text(stmt: penunjuk, i: utuh32, teks: &tulisan, n: utuh32, rusak: penunjuk) -> utuh32
+    upomo sqlite3_bind_int64(stmt: penunjuk, i: utuh32, nilai: utuh) -> utuh32
+    upomo sqlite3_step(stmt: penunjuk) -> utuh32
+    upomo sqlite3_column_text(stmt: penunjuk, i: utuh32) -> mbokmenawa<tulisan>
+    upomo sqlite3_column_int64(stmt: penunjuk, i: utuh32) -> utuh
+    upomo sqlite3_finalize(stmt: penunjuk) -> utuh32
+    upomo sqlite3_close(db: penunjuk) -> utuh32
+
+iki db: penunjuk = penunjuk_kosong()
+tulis(sqlite3_libversion())
+tulis(sqlite3_open(":memory:", &owah db))
+iki stmt: penunjuk = penunjuk_kosong()
+tulis(sqlite3_prepare_v2(db, "CREATE TABLE t (jeneng TEXT, umur INTEGER)", -1, &owah stmt, penunjuk_kosong()))
+tulis(sqlite3_step(stmt))
+tulis(sqlite3_finalize(stmt))
+tulis(sqlite3_prepare_v2(db, "INSERT INTO t VALUES (?, ?)", -1, &owah stmt, penunjuk_kosong()))
+tulis(sqlite3_bind_text(stmt, 1, "Arin", -1, penunjuk_saka_utuh(-1)))
+tulis(sqlite3_bind_int64(stmt, 2, 17))
+tulis(sqlite3_step(stmt))
+tulis(sqlite3_finalize(stmt))
+tulis(sqlite3_prepare_v2(db, "SELECT jeneng, umur FROM t", -1, &owah stmt, penunjuk_kosong()))
+tulis(sqlite3_step(stmt))
+cocogake sqlite3_column_text(stmt, 0):
+    Ana(jeneng):
+        tulis(jeneng)
+    OraAna:
+        tulis("kosong")
+tulis(sqlite3_column_int64(stmt, 1))
+tulis(sqlite3_finalize(stmt))
+tulis(sqlite3_close(db))

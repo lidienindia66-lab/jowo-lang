@@ -1,0 +1,274 @@
+# javascript — naskah browser sing digawe saka Jowo (v0.21.0; wiwit v0.22.0 berkas njero
+# framework pustaka/web/utama.jowo — pangguna cukup nganggo web, jeneng
+# lawas tetep liwat shim pustaka/lawas/javascript.jowo).
+#
+# Berkas iki Jowo WUTUH: ora ana extension native Rust ing
+# mburine. Deklarasi ing kene mbalekake potongan JavaScript, lan
+# naskah([...]) nggabung dadi siji naskah mawa dhasar-e dhewe (IIFE,
+# 'use strict') sing dipasang html.kaca. Potongan ing njaba naskah(...)
+# ora mlaku dhewe: dhasar J mung ana ing njero naskah iku.
+#
+#   nganggo javascript dadi js
+#   iki naskah = js.naskah([js.saring_tabel("golek", "tabel-absensi"), js.kirim_formulir_json("formulir-absen", "/api/absensi", "status", "Absensi tersimpan.", bener)])
+#
+# WATES, cetha: iki DUDU transpiler Jowo menyang JavaScript lan
+# dudu basa browser anyar. Sing ana mung tumindak sing wis dirancang
+# ing ngisor — klik, ngowahi tulisan/isi, nuduhake/ndhelikake, pesen,
+# fetch JSON GET/POST, ngisi lan nyaring tabel, mriksa formulir,
+# mesthekake, alih kaca. Ora ana variabel, puteran, etungan, utawa
+# upomo dhewe ing browser; logika panggonan tetep ing server
+# Jowo, lan kaca kudu tetep bisa dienggo sanajan naskah mati
+# (formulir biyasa sing ngirim menyang server). Sing butuh JavaScript
+# ngluwihi iki nulis JavaScript dhewe, tuladhane liwat modul jagad_maya
+# lawas utawa mentah_ora_aman ing kene mawa tanggung jawabe dhewe.
+#
+# Paugeran keamanan:
+# - Saben tulisan Jowo sing mlebu naskah dikode tulisan_js(...):
+#   kutip, garis miring walik, aksara kontrol, < > & ', lan U+2028/
+#   U+2029 kabeh dadi escape JSON, dadi dhata kaya </script> utawa
+#   ";alert(1);// ora bisa metu saka tulisane. Ora ana tempelan mentah.
+# - Dhata saka server dipasang nganggo textContent, ora tau innerHTML.
+# - Alamat fetch lan alih liwat html.alamat_aman (javascript: lan
+#   skema liya sing mbebayani dadi "#").
+# - POST ngirim JSON, credentials same-origin, lan tandha CSRF saka
+#   isian ndhelik jeneng tandha_csrf yen ana ing kaca, minangka sirah
+#   X-Tandha-CSRF (sing diwaca layanan.csrf_bener; tandha ing awak
+#   JSON wae ora diwaca kana).
+# - Galat fetch (jaringan, HTTP dudu 2xx) dadi pesen ing panggon status:
+#   isian galat utawa pesen saka JSON server yen ana, yen ora "HTTP <kode>".
+#   Ora ana sing gagal meneng-meneng.
+# - mentah_ora_aman siji-sijine dalan JavaScript mentah; aja tau isine
+#   dhata pangguna.
+#
+# API:
+#   tulisan_js(s) naskah(bageyan) mentah_ora_aman(s)
+#   nalika_klik(id, tumindak)
+#   atur_tulisan(id, isine) atur_isi(id, isine)
+#   tuduhake(id) ndhelikake(id) ganti_katon(id)
+#   tambah_kelas(id, kelas) busak_kelas(id, kelas)
+#   pesen(id, isine, galat) alih(alamat)
+#   muat_json(alamat, kunci, id_tujuwan, id_status)
+#   isi_tabel_json(alamat, id_tabel, kunci_kolom, pesen_kosong, id_status)
+#   kirim_formulir_json(id_formulir, alamat, id_status, pesen_sukses, momot_maneh)
+#   kirim_json_klik(id_tombol, alamat, dhata, id_status, pesen_sukses, momot_maneh)
+#   priksa_formulir(id_formulir, id_status, pesen_galat)
+#   mesthekake_formulir(id_formulir, pitakon)
+#   saring_tabel(id_isian, id_tabel)
+# Deklarasi diwiwiti _ iku njero modul, dudu API.
+nganggo "html.jowo" dadi html
+
+upomo _heksa(n: utuh) -> tulisan:
+    mbalekake potong_tulisan("0123456789abcdef", n, n + 1)
+
+# Tulisan Jowo dadi literal tulisan JavaScript/JSON sing wutuh,
+# kalebu kutip-e. Sing diescape: " \ kontrol < > & ' lan U+2028/2029.
+upomo tulisan_js(s: &tulisan) -> tulisan:
+    iki asil = "\""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        iki ganti = ""
+        iki jembar = 1
+        yen b == 34:
+            ganti = "\\\""
+        yen b == 92:
+            ganti = "\\\\"
+        yen b == 10:
+            ganti = "\\n"
+        yen b == 13:
+            ganti = "\\r"
+        yen b == 9:
+            ganti = "\\t"
+        yen b == 8:
+            ganti = "\\b"
+        yen b == 12:
+            ganti = "\\f"
+        yen b == 60:
+            ganti = "\\u003c"
+        yen b == 62:
+            ganti = "\\u003e"
+        yen b == 38:
+            ganti = "\\u0026"
+        yen b == 39:
+            ganti = "\\u0027"
+        yen ganti == "" lan (b < 32 utawa b == 127):
+            ganti = "\\u00" + _heksa(b / 16) + _heksa(b % 16)
+        yen b == 226 lan aksara(*s, i + 1) == 128 lan aksara(*s, i + 2) == 168:
+            ganti = "\\u2028"
+            jembar = 3
+        yen b == 226 lan aksara(*s, i + 1) == 128 lan aksara(*s, i + 2) == 169:
+            ganti = "\\u2029"
+            jembar = 3
+        yen ganti != "":
+            asil = asil + potong_tulisan(*s, wiwit, i) + ganti
+            i = i + jembar
+            wiwit = i
+        liyane:
+            i = i + 1
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s)) + "\""
+
+upomo _bolean_js(x: bolean) -> tulisan:
+    yen x:
+        mbalekake "true"
+    mbalekake "false"
+
+upomo _dhasar_siji() -> tulisan:
+    iki asil = "var J={\n"
+    asil = asil + "el:function(id){return document.getElementById(id);},\n"
+    asil = asil + "pesen:function(id,t,galat){var e=J.el(id);if(!e)return;e.textContent=t;e.className='jowo-pesen '+(galat?'jowo-pesen-galat':'jowo-pesen-sukses');e.hidden=!t;},\n"
+    asil = asil + "tulisan:function(id,t){var e=J.el(id);if(e)e.textContent=t;},\n"
+    asil = asil + "isi:function(id,t){var e=J.el(id);if(e)e.value=t;},\n"
+    asil = asil + "katon:function(id,katon){var e=J.el(id);if(e)e.hidden=!katon;},\n"
+    asil = asil + "gantiKaton:function(id){var e=J.el(id);if(e)e.hidden=!e.hidden;},\n"
+    asil = asil + "kelas:function(id,k,tambah){var e=J.el(id);if(!e)return;k.split(' ').forEach(function(s){if(s)e.classList[tambah?'add':'remove'](s);});},\n"
+    asil = asil + "klik:function(id,f){var e=J.el(id);if(e)e.addEventListener('click',f);},\n"
+    asil = asil + "tulisanDhata:function(v){if(v===null||v===undefined)return '';if(typeof v==='object')return JSON.stringify(v);return String(v);},\n"
+    asil = asil + "jupuk:async function(alamat,pilihan){\n"
+    asil = asil + "var sirah={'Accept':'application/json'};\n"
+    asil = asil + "var csrf=document.querySelector('input[name=tandha_csrf]');\n"
+    asil = asil + "if(csrf&&csrf.value)sirah['X-Tandha-CSRF']=csrf.value;\n"
+    asil = asil + "if(pilihan&&pilihan.body)sirah['Content-Type']='application/json';\n"
+    asil = asil + "var w=await fetch(alamat,Object.assign({credentials:'same-origin',headers:sirah},pilihan||{}));\n"
+    asil = asil + "var t=await w.text();var d=null;\n"
+    asil = asil + "if(t){try{d=JSON.parse(t);}catch(e){d=null;}}\n"
+    asil = asil + "if(!w.ok)throw new Error((d&&(d.galat||d.pesen))||('HTTP '+w.status));\n"
+    asil = asil + "return d;},\n"
+    mbalekake asil
+
+upomo _dhasar_loro() -> tulisan:
+    iki asil = "muatJson:async function(alamat,kunci,tujuwan,status){\n"
+    asil = asil + "try{var d=await J.jupuk(alamat);var v=kunci?(d?d[kunci]:null):d;J.tulisan(tujuwan,J.tulisanDhata(v));}\n"
+    asil = asil + "catch(e){J.pesen(status,e.message,true);}},\n"
+    asil = asil + "isiTabel:async function(alamat,id,kunci,kosong,status){\n"
+    asil = asil + "try{var d=await J.jupuk(alamat);var baris=Array.isArray(d)?d:((d&&(d.dhata||d.data))||[]);\n"
+    asil = asil + "var t=J.el(id);if(!t||!t.tBodies||!t.tBodies[0])return;var awak=t.tBodies[0];awak.textContent='';\n"
+    asil = asil + "if(!baris.length){var r0=document.createElement('tr');var c0=document.createElement('td');c0.className='jowo-kosong';c0.colSpan=Math.max(1,kunci.length);c0.textContent=kosong;r0.appendChild(c0);awak.appendChild(r0);return;}\n"
+    asil = asil + "baris.forEach(function(siji){var r=document.createElement('tr');kunci.forEach(function(k){var c=document.createElement('td');c.textContent=J.tulisanDhata(siji?siji[k]:null);r.appendChild(c);});awak.appendChild(r);});}\n"
+    asil = asil + "catch(e){J.pesen(status,e.message,true);}},\n"
+    asil = asil + "dhataFormulir:function(f){var d={};for(var i=0;i<f.elements.length;i++){var e=f.elements[i];if(!e.name||e.disabled)continue;if((e.type==='checkbox'||e.type==='radio')&&!e.checked)continue;if(e.type==='submit'||e.type==='button')continue;d[e.name]=e.value;}return d;},\n"
+    asil = asil + "kirimJson:async function(alamat,dhata,status,sukses,momot){\n"
+    asil = asil + "try{var d=await J.jupuk(alamat,{method:'POST',body:JSON.stringify(dhata)});\n"
+    asil = asil + "J.pesen(status,(d&&d.pesen)||sukses,false);if(momot)location.reload();return true;}\n"
+    asil = asil + "catch(e){J.pesen(status,e.message,true);return false;}},\n"
+    asil = asil + "formulirJson:function(id,alamat,status,sukses,momot){var f=J.el(id);if(!f)return;\n"
+    asil = asil + "f.addEventListener('submit',function(e){e.preventDefault();\n"
+    asil = asil + "if(f.checkValidity&&!f.checkValidity()){if(f.reportValidity)f.reportValidity();return;}\n"
+    asil = asil + "J.kirimJson(alamat,J.dhataFormulir(f),status,sukses,momot);});},\n"
+    mbalekake asil
+
+upomo _dhasar_telu() -> tulisan:
+    iki asil = "priksaFormulir:function(id,status,pesen){var f=J.el(id);if(!f)return;\n"
+    asil = asil + "f.addEventListener('submit',function(e){for(var i=0;i<f.elements.length;i++){var s=f.elements[i];\n"
+    asil = asil + "if(s.required&&!String(s.value||'').trim()){e.preventDefault();J.pesen(status,pesen,true);if(s.focus)s.focus();return;}}});},\n"
+    asil = asil + "mesthekake:function(id,pitakon){var f=J.el(id);if(!f)return;\n"
+    asil = asil + "f.addEventListener('submit',function(e){if(!confirm(pitakon))e.preventDefault();});},\n"
+    asil = asil + "saringTabel:function(idIsian,idTabel){var s=J.el(idIsian);var t=J.el(idTabel);if(!s||!t)return;\n"
+    asil = asil + "s.addEventListener('input',function(){var q=String(s.value||'').toLowerCase();\n"
+    asil = asil + "var awak=t.tBodies&&t.tBodies[0];if(!awak)return;\n"
+    asil = asil + "for(var i=0;i<awak.rows.length;i++){var r=awak.rows[i];r.hidden=q!==''&&r.textContent.toLowerCase().indexOf(q)<0;}});}\n"
+    asil = asil + "};\n"
+    mbalekake asil
+
+# Siji naskah wutuh saka potongan upomo ing ngisor.
+upomo naskah(bageyan: &dhaptar<tulisan>) -> tulisan:
+    iki asil = "(function(){\n'use strict';\n" + _dhasar_siji() + _dhasar_loro() + _dhasar_telu()
+    kanggo siji ing *bageyan:
+        asil = asil + siji + "\n"
+    mbalekake asil + "})();\n"
+
+# JavaScript mentah apa anane. Mung kode sing ditulis dhewe lan
+# dipercaya; dhata pangguna ing kene iku bolongan XSS.
+upomo mentah_ora_aman(s: &tulisan) -> tulisan:
+    mbalekake *s
+
+# Tumindak (potongan upomo modul iki) nalika unsur id diklik.
+upomo nalika_klik(id: &tulisan, tumindak: &dhaptar<tulisan>) -> tulisan:
+    iki asil = "J.klik(" + tulisan_js(id) + ",function(){"
+    kanggo siji ing *tumindak:
+        asil = asil + siji
+    mbalekake asil + "});"
+
+upomo atur_tulisan(id: &tulisan, isine: &tulisan) -> tulisan:
+    mbalekake "J.tulisan(" + tulisan_js(id) + "," + tulisan_js(isine) + ");"
+
+upomo atur_isi(id: &tulisan, isine: &tulisan) -> tulisan:
+    mbalekake "J.isi(" + tulisan_js(id) + "," + tulisan_js(isine) + ");"
+
+upomo tuduhake(id: &tulisan) -> tulisan:
+    mbalekake "J.katon(" + tulisan_js(id) + ",true);"
+
+upomo ndhelikake(id: &tulisan) -> tulisan:
+    mbalekake "J.katon(" + tulisan_js(id) + ",false);"
+
+upomo ganti_katon(id: &tulisan) -> tulisan:
+    mbalekake "J.gantiKaton(" + tulisan_js(id) + ");"
+
+upomo tambah_kelas(id: &tulisan, kelas: &tulisan) -> tulisan:
+    mbalekake "J.kelas(" + tulisan_js(id) + "," + tulisan_js(kelas) + ",true);"
+
+upomo busak_kelas(id: &tulisan, kelas: &tulisan) -> tulisan:
+    mbalekake "J.kelas(" + tulisan_js(id) + "," + tulisan_js(kelas) + ",false);"
+
+# Pesen ing panggon html.panggon_pesen; galat bener tegese rupa galat.
+upomo pesen(id: &tulisan, isine: &tulisan, galat: bolean) -> tulisan:
+    mbalekake "J.pesen(" + tulisan_js(id) + "," + tulisan_js(isine) + "," + _bolean_js(galat) + ");"
+
+upomo alih(alamat: &tulisan) -> tulisan:
+    mbalekake "location.assign(" + tulisan_js(html.alamat_aman(alamat)) + ");"
+
+# GET JSON; isian kunci ("" tegese wutuh) dadi tulisan ing id_tujuwan
+# liwat textContent. Galat dadi pesen ing id_status.
+upomo muat_json(alamat: &tulisan, kunci: &tulisan, id_tujuwan: &tulisan, id_status: &tulisan) -> tulisan:
+    mbalekake "J.muatJson(" + tulisan_js(html.alamat_aman(alamat)) + "," + tulisan_js(kunci) + "," + tulisan_js(id_tujuwan) + "," + tulisan_js(id_status) + ");"
+
+# GET JSON dhaptar (utawa {dhata: [...]} / {data: [...]}) banjur ngisi
+# awak tabel html.tabel: siji baris saben isi, siji kothak saben
+# kunci_kolom, kabeh textContent. Kosong dadi baris pesen_kosong.
+upomo isi_tabel_json(alamat: &tulisan, id_tabel: &tulisan, kunci_kolom: &dhaptar<tulisan>, pesen_kosong: &tulisan, id_status: &tulisan) -> tulisan:
+    iki kunci = "["
+    iki kapisan = bener
+    kanggo siji ing *kunci_kolom:
+        yen ora kapisan:
+            kunci = kunci + ","
+        kapisan = salah
+        kunci = kunci + tulisan_js(siji)
+    kunci = kunci + "]"
+    mbalekake "J.isiTabel(" + tulisan_js(html.alamat_aman(alamat)) + "," + tulisan_js(id_tabel) + "," + kunci + "," + tulisan_js(pesen_kosong) + "," + tulisan_js(id_status) + ");"
+
+# Formulir dikirim minangka POST JSON (isian mawa jeneng; centhang
+# sing ora dicenthang ora melu), tanpa momot kaca maneh kajaba
+# momot_maneh bener sawise sukses. Pamriksa required biyasa browser
+# tetep mlaku dhisik. Pesen sukses saka isian pesen server yen ana.
+# Tanpa naskah, formulire tetep ngirim biyasa menyang action-e.
+upomo kirim_formulir_json(id_formulir: &tulisan, alamat: &tulisan, id_status: &tulisan, pesen_sukses: &tulisan, momot_maneh: bolean) -> tulisan:
+    mbalekake "J.formulirJson(" + tulisan_js(id_formulir) + "," + tulisan_js(html.alamat_aman(alamat)) + "," + tulisan_js(id_status) + "," + tulisan_js(pesen_sukses) + "," + _bolean_js(momot_maneh) + ");"
+
+# Tombol sing nge-POST JSON ajeg pasangan (kunci, isi tulisan),
+# tuladhane tombol Absen Masuk mawa id karyawan.
+upomo kirim_json_klik(id_tombol: &tulisan, alamat: &tulisan, dhata: &dhaptar<(tulisan, tulisan)>, id_status: &tulisan, pesen_sukses: &tulisan, momot_maneh: bolean) -> tulisan:
+    iki awak = "{"
+    iki kapisan = bener
+    kanggo pasangan ing *dhata:
+        yen ora kapisan:
+            awak = awak + ","
+        kapisan = salah
+        awak = awak + tulisan_js(pasangan.0) + ":" + tulisan_js(pasangan.1)
+    awak = awak + "}"
+    mbalekake "J.klik(" + tulisan_js(id_tombol) + ",function(){J.kirimJson(" + tulisan_js(html.alamat_aman(alamat)) + "," + awak + "," + tulisan_js(id_status) + "," + tulisan_js(pesen_sukses) + "," + _bolean_js(momot_maneh) + ");});"
+
+# Pamriksa formulir biyasa (dudu JSON): isian wajib sing kosong utawa
+# mung spasi nyegat kiriman, nuduhake pesen_galat, lan fokus kana.
+# Aja digabung karo kirim_formulir_json ing formulir sing padha;
+# sing kana wis mriksa required dhewe.
+upomo priksa_formulir(id_formulir: &tulisan, id_status: &tulisan, pesen_galat: &tulisan) -> tulisan:
+    mbalekake "J.priksaFormulir(" + tulisan_js(id_formulir) + "," + tulisan_js(id_status) + "," + tulisan_js(pesen_galat) + ");"
+
+# Takon dhisik (confirm) sadurunge formulir dikirim, tuladhane mbusak.
+upomo mesthekake_formulir(id_formulir: &tulisan, pitakon: &tulisan) -> tulisan:
+    mbalekake "J.mesthekake(" + tulisan_js(id_formulir) + "," + tulisan_js(pitakon) + ");"
+
+# Isian golekan nyaring baris tabel nalika diketik (tulisan baris
+# wutuh, ora mbedakake aksara gedhe/cilik).
+upomo saring_tabel(id_isian: &tulisan, id_tabel: &tulisan) -> tulisan:
+    mbalekake "J.saringTabel(" + tulisan_js(id_isian) + "," + tulisan_js(id_tabel) + ");"

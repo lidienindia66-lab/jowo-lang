@@ -1,0 +1,112 @@
+# Backend jangkep: dalan, pitakon, sirah, JSON, isian,
+# berkas ajeg sing kasimpen, alihan, lan thread saben sambungan.
+# Berkas ajeg ing statis/ iku berkas gawan (wadhah_gawan), dadi
+# binari oleh dipindhah lan dilakokake saka cwd ngendi wae anggere
+# wadhah conto iki isih ana, lan paket sing dipindhah bebarengan ing
+# panggonan relatif sing padha kaya nalika dikompile ketemu gawane
+# ing mesin liya. Cathetan sing ditulis pangguna dudu gawan:
+# bawaane data/catatan.json ing cwd, kaya biyen.
+# Port bisa diowahi liwat sakubeng PORT; dhata liwat DATA_JOWO,
+# berkas ajeg liwat STATIS_JOWO (dalan sakubeng apa anane).
+# Dalan, jeneng sakubeng, lan kunci JSON iku prajanjen API, dadi tetep.
+
+upomo jalur_cathetan() -> tulisan:
+    iki saka_sakubeng = sakubeng("DATA_JOWO")
+    yen saka_sakubeng == "":
+        saka_sakubeng = sakubeng("DATA_WOJO")
+    yen saka_sakubeng == "":
+        mbalekake "data/catatan.json"
+    mbalekake saka_sakubeng
+
+upomo wadhah_ajeg() -> asil<tulisan, tulisan>:
+    iki saka_sakubeng = sakubeng("STATIS_JOWO")
+    yen saka_sakubeng == "":
+        saka_sakubeng = sakubeng("STATIS_WOJO")
+    yen saka_sakubeng != "":
+        mbalekake Kasil(saka_sakubeng)
+    iki oyod = wadhah_gawan("statis/halo.txt")?
+    mbalekake Kasil(oyod + "/statis")
+
+upomo nangani(klien: sambungan, p: panjaluk):
+    cocogake wadhah_ajeg():
+        Kasil(wadhah):
+            yen layani_ajeg(klien, p, wadhah, "/statis"):
+                mbalekake
+        Kliru(e):
+            kirim_json(klien, 500, "{\"galat\":\"berkas gawan ora ketemu\"}")
+            mbalekake
+
+    yen dalan_cocog(p, "GET", "/"):
+        kirim_http(klien, 200, "<h1>Backend Jowo</h1><p>Coba /api/salam?nama=Arin</p>")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/api/salam"):
+        iki jeneng = isi_pitakon(p, "nama")
+        yen jeneng == "":
+            jeneng = "donya"
+        kirim_json(klien, 200, "{\"pesan\":\"Halo, " + json_lolos(jeneng) + "!\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/api/panganggo/:id"):
+        iki id = isi_dalan(p, "/api/panganggo/:id", "id")
+        kirim_json(klien, 200, "{\"id\":\"" + json_lolos(id) + "\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/api/header"):
+        kirim_json(klien, 200, "{\"x_jowo\":\"" + json_lolos(sirah_http(p, "x-jowo")) + "\",\"sesi\":\"" + json_lolos(titipan_http(p, "sesi")) + "\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/api/json"):
+        yen ora json_bener(p):
+            kirim_json(klien, 400, "{\"galat\":\"JSON ora bener\"}")
+            mbalekake
+        kirim_json(klien, 200, "{\"nama\":\"" + json_lolos(json_tulisan(p, "nama")) + "\",\"umur\":" + json_utuh(p, "umur") + ",\"aktif\":" + json_bolean(p, "aktif") + ",\"dawa_isi\":" + dawa(isi_http(p)) + "}")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/api/form"):
+        kirim_json(klien, 200, "{\"nama\":\"" + json_lolos(isian_http(p, "nama")) + "\",\"kutha\":\"" + json_lolos(isian_http(p, "kutha")) + "\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "POST", "/api/catatan"):
+        yen ora json_bener(p):
+            kirim_json(klien, 400, "{\"galat\":\"JSON ora bener\"}")
+            mbalekake
+        iki isi = "{\"nama\":\"" + json_lolos(json_tulisan(p, "nama")) + "\",\"pesan\":\"" + json_lolos(json_tulisan(p, "pesan")) + "\"}"
+        yen nulis_berkas(jalur_cathetan(), isi):
+            kirim_json(klien, 201, isi)
+        liyane:
+            kirim_json(klien, 500, "{\"galat\":\"ora bisa nyimpen\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/api/catatan"):
+        yen berkas_ana(jalur_cathetan()):
+            kirim_json(klien, 200, waca_berkas(jalur_cathetan()))
+        liyane:
+            kirim_json(klien, 404, "{\"galat\":\"durung ana catatan\"}")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/lambat"):
+        turu(1)
+        kirim_tulisan(klien, 200, "rampung\n")
+        mbalekake
+
+    yen dalan_cocog(p, "GET", "/alih"):
+        alih_http(klien, 302, "/api/salam?nama=Arin")
+        mbalekake
+
+    yen jalur_cocog(p, "/api/json") utawa jalur_cocog(p, "/api/form") utawa jalur_cocog(p, "/api/salam"):
+        kirim_json(klien, 405, "{\"galat\":\"cara ora diidini\"}")
+        mbalekake
+
+    kirim_json(klien, 404, "{\"galat\":\"ora ketemu\"}")
+
+# Gawane dipriksa sadurunge ngladeni, dudu lagi ketemu ing panjaluk
+# kapisan minangka 404 sing ora cetha.
+cocogake wadhah_ajeg():
+    Kliru(e):
+        nulis_galat("Galat: " + e)
+        metu(1)
+    Kasil(wadhah):
+        iki port = sakubeng_utuh("PORT", 8080)
+        nulis "Backend Jowo mlaku ing port", port
+        layani_http(port, nangani)

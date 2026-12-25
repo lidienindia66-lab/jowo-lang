@@ -1,0 +1,1791 @@
+# ts_asli.jowo — logika ts_ backend asli (Tahap 3C v0.8.0).
+#
+# Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
+# kompiler memuatnya sebagai runtime Jowo internal sesudah runtime
+# inti, pustaka/sistem/asli.jowo, pustaka/media/asli.jowo, dan
+# pustaka/web/asli.jowo (koordinator), sebelum overlay Windows.
+# Nama upomo di sini kontrak internal kompiler berawalan
+# `web_ts_`, bukan API publik `web`. Titik masuknya:
+# web_ts_kasedhiya, web_ts_alat, web_ts_kompile, web_ts_bangun,
+# web_ts_lakokake, dan web_ts_bukak. Logika HTTP `layani` TIDAK di
+# berkas ini (itu koordinator web).
+#
+# Isinya port logika ts_ dari native/web.rs: deteksi alat
+# TypeScript, transpile satu berkas, bangun folder situs statis,
+# jalankan berkas JS/TS sisi server, dan validasi URL browser.
+# Alatnya Node.js dulu (require("node:module").stripTypeScriptTypes
+# mode "transform", diprobe sungguhan, bukan hanya dicari di PATH),
+# Bun (Bun.Transpiler) sebagai cadangan. Node/Bun program EKSTERNAL
+# di PATH, TIDAK dibundel; tidak butuh tsc/esbuild/paket npm. Di
+# Termux cukup: pkg install nodejs
+#
+# PENTING, batasan jujur: ini TRANSPILE SAJA, bukan type-check.
+# Tipe, interface, dan generic dibuang/diubah tanpa diperiksa
+# kebenarannya; program dengan tipe yang salah tetap lolos selama
+# sintaksnya benar. JSX/TSX tidak didukung, begitu juga bundling,
+# minify, source map, resolusi node_modules, alias jalur (mis.
+# "@/..."), dan tsconfig. Import paket telanjang (mis. "react")
+# dibiarkan apa adanya, jadi situs yang dihasilkan hanya cocok
+# untuk modul relatif milik sendiri. Konvensi sumber: import
+# relatif memakai ekstensi .ts (mis. "./lib.ts"), karena Node bisa
+# menjalankan itu langsung; saat transpile ekstensinya ditulis
+# ulang jadi .js supaya browser bisa memuat hasilnya.
+#
+# Program luar selalu dipanggil TANPA shell lewat primitif proses
+# OS yang sama dengan sistem (sis_mulai_proses/pros_os_priksa:
+# argumen terpisah, grup proses Linux/Job Object Windows dibunuh
+# utuh saat timeout). Kode TypeScript dikirim lewat stdin ke skrip
+# node -e / bun -e kecil, tidak ditulis ke berkas sementara. Jalur
+# relatif yang diawali '-' diberi awalan "./" supaya tidak ditafsir
+# sebagai opsi. Pembukaan browser sendiri primitif koordinator
+# web_os_bukak_browser; berkas ini hanya memvalidasi URL-nya.
+#
+# Operasi berkas mengembalikan "" bila sukses dan pesan jelas
+# berbahasa Indonesia (termasuk pesan alat) bila gagal, sama
+# seperti native/web.rs. Output ditulis ke berkas/folder sementara
+# dulu lalu di-rename hanya bila seluruhnya sukses, jadi kegagalan
+# tidak meninggalkan hasil setengah jadi dan tidak merusak tujuan
+# lama. Batas sama native: sumber TS 16 MiB, hasil transpile
+# 32 MiB, situs 5000 berkas / total 256 MiB / satu berkas 128 MiB,
+# stdout jalankan 1 MiB, stderr 64 KiB.
+#
+# Catatan port yang disadari (bukan diam-diam):
+# - Nama berkas/folder bukan UTF-8 dilewati pros_os_isi_mentah
+#   (native Rust menyalinnya apa adanya); nama UTF-8 normal sama.
+# - Bunyi galat OS memakai pros_os_galat_teks, bentuknya sama
+#   "pesan (os error N)" seperti Display galat io Rust.
+# - Pemotongan keluaran proses di batas bita bisa mengganti bita
+#   UTF-8 yang terbelah di titik potong dengan U+FFFD lebih awal
+#   daripada native; isi selebihnya sama.
+# - Hapus folder rekursif berhenti di galat pertama; native
+#   remove_dir_all berusaha menghapus sisanya juga.
+
+# ------------------------------------------------------------ umum
+
+upomo web_ts_pecahan_teks(x: pecahan) -> tulisan:
+    # Sama pola med_pecahan_teks: dadi_tulisan satu argumen tidak
+    # aman di konteks runtime (tabrakan upomo tiga argumen).
+    mbalekake dadi_tulisan(__asli_pecahan_bita(x), __asli_wadah(7), 0)
+
+upomo web_ts_pesen_tanpa_alat() -> tulisan:
+    yen pros_os_ing_windows():
+        mbalekake "alat TypeScript tidak ada: pasang Node.js versi baru atau Bun untuk Windows dan pastikan ada di PATH, lalu coba lagi"
+    mbalekake "alat TypeScript tidak ada: pasang Node.js versi baru (Termux: pkg install nodejs) atau Bun, lalu coba lagi"
+
+upomo web_ts_jalur_aman(jalur: tulisan) -> tulisan:
+    yen dawa(jalur) > 0 lan aksara(jalur, 0) == 45:
+        mbalekake "./" + jalur
+    mbalekake jalur
+
+upomo web_ts_berakhir(t: tulisan, buntut: tulisan) -> bolean:
+    yen dawa(buntut) > dawa(t):
+        mbalekake salah
+    mbalekake potong_tulisan(t, dawa(t) - dawa(buntut), dawa(t)) == buntut
+
+upomo web_ts_ngandhut_bita(t: tulisan, b: utuh) -> bolean:
+    kanggo i ing 0 nganti dawa(t) - 1:
+        yen aksara(t, i) == b:
+            mbalekake bener
+    mbalekake salah
+
+# UTF-8 sah persis: sis_kode_ing menolak overlong, surrogate, dan
+# urutan terpotong, sama seperti String::from_utf8.
+upomo web_ts_utf8_sah(t: tulisan) -> bolean:
+    iki i = 0
+    nalika i < dawa(t):
+        iki (kode, dawa_kode) = sis_kode_ing(t, i)
+        yen kode < 0:
+            mbalekake salah
+        i = i + dawa_kode
+    mbalekake bener
+
+# __web_teks_potong: lossy, trim, ambil paling banyak batas_huruf
+# aksara (bukan bita), tambah "..." bila masih ada sisa.
+upomo web_ts_teks_potong(mentah: tulisan, batas_huruf: utuh) -> tulisan:
+    iki teks = sis_resik_unicode(sis_lossy(mentah))
+    iki i = 0
+    iki cacah = 0
+    nalika i < dawa(teks) lan cacah < batas_huruf:
+        iki (_kode, dawa_kode) = sis_kode_ing(teks, i)
+        i = i + dawa_kode
+        cacah = cacah + 1
+    yen i < dawa(teks):
+        mbalekake potong_tulisan(teks, 0, i) + "..."
+    mbalekake teks
+
+# Gabung potongan dengan bagi-dua supaya keluaran besar (hasil
+# transpile sampai 32 MiB, potongan pipa 8 KiB) tidak kuadratik.
+upomo web_ts_gabung_range(potongan: dhaptar<tulisan>, awal: utuh, akhir: utuh) -> tulisan:
+    yen akhir - awal <= 0:
+        mbalekake ""
+    yen akhir - awal == 1:
+        mbalekake potongan[awal]
+    iki tengah = awal + (akhir - awal) / 2
+    mbalekake web_ts_gabung_range(potongan, awal, tengah) + web_ts_gabung_range(potongan, tengah, akhir)
+
+upomo web_ts_gabung_potongan(potongan: dhaptar<tulisan>) -> tulisan:
+    mbalekake web_ts_gabung_range(potongan, 0, dawa(potongan))
+
+# ---------------------------------------------------------- proses
+
+# Tambah satu potongan pipa ke akumulator berbatas. Balikake
+# (total_baru, terpotong); potongan yang melewati batas dipotong
+# dan sisanya dibuang, tetapi pipa tetap dikuras pemanggil supaya
+# proses tidak terkunci pipa penuh.
+upomo web_ts_tambah_potongan(akumulator: dhaptar<tulisan>, total: utuh, potongan: tulisan, batas: utuh) -> (dhaptar<tulisan>, utuh, bolean):
+    yen dawa(potongan) == 0:
+        mbalekake (akumulator, total, salah)
+    iki sisa = batas - total
+    yen sisa < 0:
+        sisa = 0
+    yen dawa(potongan) <= sisa:
+        tambah(akumulator, potongan)
+        mbalekake (akumulator, total + dawa(potongan), salah)
+    yen sisa > 0:
+        tambah(akumulator, potong_tulisan(potongan, 0, sisa))
+    mbalekake (akumulator, batas, bener)
+
+# __web_jalankan_proses: tanpa shell, stdin opsional, timeout
+# sungguhan (grup proses/Job Object dibunuh lewat pros_os_pateni),
+# keluaran dibatasi dan ditandai terpotong. Balikake (galat_mulai,
+# kode, sinyal, timeout, potongan_stdout, stdout_terpotong,
+# potongan_stderr, stderr_terpotong); galat_mulai tidak kosong
+# berarti proses tidak bisa dimulai sama sekali. Sukses berarti
+# sinyal == 0, kode == 0, dan tidak timeout.
+upomo web_ts_jalankan_proses(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, ana_isian: bolean, wates_ms: utuh, batas_weton: utuh, batas_galat: utuh) -> (tulisan, utuh, utuh, bolean, dhaptar<tulisan>, bolean, dhaptar<tulisan>, bolean):
+    iki mlebu_kosong = ora ana_isian
+    iki (pegangan, sebab) = sis_mulai_proses(program, argumen, isian, "", mlebu_kosong)
+    iki weton: dhaptar<tulisan> = []
+    iki galat: dhaptar<tulisan> = []
+    yen pegangan == 0:
+        mbalekake (program + " tidak bisa dijalankan: " + sebab, 0, 0, salah, weton, salah, galat, salah)
+    iki total_weton = 0
+    iki total_galat = 0
+    iki weton_terpotong = salah
+    iki galat_terpotong = salah
+    iki kode = 0
+    iki sinyal = 0
+    iki wis_rampung = salah
+    iki timeout = salah
+    iki rampung_ms = 0
+    iki wiwit = pros_os_saiki_ms()
+    iki rampung = salah
+    nalika ora rampung:
+        iki ngenteni = 10
+        yen wis_rampung:
+            ngenteni = 10
+        liyane:
+            iki liwat = pros_os_saiki_ms() - wiwit
+            yen liwat >= wates_ms:
+                ngenteni = 0
+            liyane:
+                yen wates_ms - liwat < ngenteni:
+                    ngenteni = wates_ms - liwat
+        iki (rampung_anyar, kode_anyar, sinyal_anyar, potongan_weton, potongan_galat, weton_eof, galat_eof) = pros_os_priksa(pegangan, ngenteni)
+        iki (weton_anyar, total_weton_anyar, potong_weton) = web_ts_tambah_potongan(weton, total_weton, potongan_weton, batas_weton)
+        weton = weton_anyar
+        total_weton = total_weton_anyar
+        weton_terpotong = weton_terpotong utawa potong_weton
+        iki (galat_anyar, total_galat_anyar, potong_galat) = web_ts_tambah_potongan(galat, total_galat, potongan_galat, batas_galat)
+        galat = galat_anyar
+        total_galat = total_galat_anyar
+        galat_terpotong = galat_terpotong utawa potong_galat
+        yen rampung_anyar lan ora wis_rampung:
+            wis_rampung = bener
+            kode = kode_anyar
+            sinyal = sinyal_anyar
+            rampung_ms = pros_os_saiki_ms()
+        yen wis_rampung:
+            # Proses sudah mati; beri pipa waktu singkat menelan
+            # sisa, tetapi jangan gantung bila cucu proses masih
+            # memegang pipa (native: tenggat 1 detik).
+            yen weton_eof lan galat_eof:
+                rampung = bener
+            liyane:
+                yen pros_os_saiki_ms() - rampung_ms >= 1000:
+                    rampung = bener
+        liyane:
+            yen pros_os_saiki_ms() - wiwit >= wates_ms:
+                timeout = bener
+                pros_os_pateni(pegangan)
+                iki enteni_rampung = salah
+                nalika ora enteni_rampung:
+                    iki (rampung_pateni, kode_pateni, sinyal_pateni, potongan_weton2, potongan_galat2, _weton_eof2, _galat_eof2) = pros_os_priksa(pegangan, 10)
+                    iki (weton_anyar2, total_weton_anyar2, potong_weton2) = web_ts_tambah_potongan(weton, total_weton, potongan_weton2, batas_weton)
+                    weton = weton_anyar2
+                    total_weton = total_weton_anyar2
+                    weton_terpotong = weton_terpotong utawa potong_weton2
+                    iki (galat_anyar2, total_galat_anyar2, potong_galat2) = web_ts_tambah_potongan(galat, total_galat, potongan_galat2, batas_galat)
+                    galat = galat_anyar2
+                    total_galat = total_galat_anyar2
+                    galat_terpotong = galat_terpotong utawa potong_galat2
+                    yen rampung_pateni:
+                        wis_rampung = bener
+                        kode = kode_pateni
+                        sinyal = sinyal_pateni
+                        rampung_ms = pros_os_saiki_ms()
+                        enteni_rampung = bener
+    pros_os_bebas(pegangan)
+    mbalekake ("", kode, sinyal, timeout, weton, weton_terpotong, galat, galat_terpotong)
+
+# ------------------------------------------------------ deteksi alat
+
+# Cache probe di jembar 22 (slot 21 state web koordinator, 18-20
+# trap, 23 bebas): sirah blok 32, lalu 32 wis_probe, 40 node_ana,
+# 48 node_ts, 56 bun_ana, 64 bun_ts, 72 kata versi node, 80 kata
+# versi bun, 88 urut nama sementara.
+upomo web_ts_cache() -> utuh:
+    iki tabel = __asli_wadah(22)
+    yen tabel == 0:
+        tabel = alokasi(128, 0)
+        simpen(tabel, 32, 0)
+        simpen(tabel, 40, 0)
+        simpen(tabel, 48, 0)
+        simpen(tabel, 56, 0)
+        simpen(tabel, 64, 0)
+        simpen(tabel, 72, __asli_incref(__asli_kata("")))
+        simpen(tabel, 80, __asli_incref(__asli_kata("")))
+        simpen(tabel, 88, 0)
+        __asli_simpen_wadah(22, tabel)
+    mbalekake tabel
+
+upomo web_ts_cache_versi(geser: utuh) -> tulisan:
+    iki tabel = web_ts_cache()
+    mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(tabel, geser)))
+
+upomo web_ts_cache_simpen_versi(geser: utuh, versi: tulisan) -> kosong:
+    iki tabel = web_ts_cache()
+    decref(muat(tabel, geser))
+    simpen(tabel, geser, __asli_incref(__asli_kata(versi)))
+
+# Probe satu alat: skrip mencetak "<versi>\n<1 bila transpile enum
+# jalan>". Balikake (ana, versi, bisa_ts); alat yang ada tetapi
+# tidak bisa mentranspile (Node lama) ana=bener, bisa_ts=salah.
+upomo web_ts_probe(program: tulisan, argumen: dhaptar<tulisan>) -> (bolean, tulisan, bolean):
+    iki (galat_mulai, kode, sinyal, timeout, weton, _weton_terpotong, _galat, _galat_terpotong) = web_ts_jalankan_proses(program, argumen, "", salah, 10000, 4096, 4096)
+    yen dawa(galat_mulai) > 0 utawa timeout utawa sinyal != 0 utawa kode != 0:
+        mbalekake (salah, "", salah)
+    iki teks = web_ts_gabung_potongan(weton)
+    yen ora web_ts_utf8_sah(teks):
+        mbalekake (salah, "", salah)
+    iki garis = 0 - 1
+    kanggo i ing 0 nganti dawa(teks) - 1:
+        yen aksara(teks, i) == 10 lan garis < 0:
+            garis = i
+    iki baris_versi = teks
+    iki baris_ts = ""
+    yen garis >= 0:
+        baris_versi = potong_tulisan(teks, 0, garis)
+        baris_ts = potong_tulisan(teks, garis + 1, dawa(teks))
+    iki versi = sis_resik_unicode(baris_versi)
+    yen dawa(versi) == 0 utawa dawa(versi) > 32:
+        mbalekake (salah, "", salah)
+    kanggo i ing 0 nganti dawa(versi) - 1:
+        iki b = aksara(versi, i)
+        iki sah = (b >= 48 lan b <= 57) utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa b == 46 utawa b == 45 utawa b == 43
+        yen ora sah:
+            mbalekake (salah, "", salah)
+    iki bisa_ts = sis_resik_unicode(baris_ts) == "1"
+    mbalekake (bener, versi, bisa_ts)
+
+upomo web_ts_pastikan_probe() -> kosong:
+    iki tabel = web_ts_cache()
+    yen muat(tabel, 32) != 0:
+        mbalekake
+    # stripTypeScriptTypes harus fungsi DAN benar-benar
+    # mentranspile enum; sekadar ada di PATH tidak cukup.
+    iki skrip_node = "var ts=0;try{var m=require(\"node:module\");if(m&&typeof m.stripTypeScriptTypes===\"function\"){var o=m.stripTypeScriptTypes(\"enum __E{A}\",{mode:\"transform\"});if(typeof o===\"string\"&&o.indexOf(\"__E\")>=0)ts=1;}}catch(e){}process.stdout.write(process.version+\"\\n\"+ts);"
+    iki argumen_node: dhaptar<tulisan> = ["--no-warnings", "-e", skrip_node]
+    iki (node_ana, node_versi, node_ts) = web_ts_probe("node", argumen_node)
+    yen node_ana:
+        simpen(tabel, 40, 1)
+        web_ts_cache_simpen_versi(72, node_versi)
+    yen node_ts:
+        simpen(tabel, 48, 1)
+    iki skrip_bun = "var ts=0;try{var r=new Bun.Transpiler({loader:\"ts\"}).transformSync(\"enum __E{A}\");var o=typeof r===\"string\"?r:(r&&r.code);if(typeof o===\"string\"&&o.indexOf(\"__E\")>=0)ts=1;}catch(e){}process.stdout.write(String(Bun.version)+\"\\n\"+ts);"
+    iki argumen_bun: dhaptar<tulisan> = ["-e", skrip_bun]
+    iki (bun_ana, bun_versi, bun_ts) = web_ts_probe("bun", argumen_bun)
+    yen bun_ana:
+        simpen(tabel, 56, 1)
+        web_ts_cache_simpen_versi(80, bun_versi)
+    yen bun_ts:
+        simpen(tabel, 64, 1)
+    simpen(tabel, 32, 1)
+
+# Alat untuk TypeScript: Node dulu, Bun cadangan.
+# 0 tidak ada, 1 node, 2 bun.
+upomo web_ts_alat_ts() -> utuh:
+    web_ts_pastikan_probe()
+    iki tabel = web_ts_cache()
+    yen muat(tabel, 40) != 0 lan muat(tabel, 48) != 0:
+        mbalekake 1
+    yen muat(tabel, 56) != 0 lan muat(tabel, 64) != 0:
+        mbalekake 2
+    mbalekake 0
+
+# True bila ada alat yang sungguhan bisa mentranspile TypeScript:
+# Node.js dengan stripTypeScriptTypes, atau Bun.
+upomo web_ts_kasedhiya() -> bolean:
+    mbalekake web_ts_alat_ts() != 0
+
+# Alat TypeScript yang akan dipakai, mis. "node v24.22.1" atau
+# "bun 1.4.4"; "" bila tidak ada.
+upomo web_ts_alat() -> tulisan:
+    iki alat = web_ts_alat_ts()
+    yen alat == 1:
+        mbalekake "node " + web_ts_cache_versi(72)
+    yen alat == 2:
+        mbalekake "bun " + web_ts_cache_versi(80)
+    mbalekake ""
+
+# --------------------------------------------------------- transpile
+
+# Transpile satu sumber lewat stdin alat. Balikake (hasil, galat);
+# galat kosong berarti hasil sah UTF-8 dan tidak terpotong.
+upomo web_ts_transpile(alat: utuh, sumber: tulisan, jeneng: tulisan) -> (tulisan, tulisan):
+    iki program = "node"
+    iki argumen: dhaptar<tulisan> = []
+    yen alat == 2:
+        program = "bun"
+        # transformSync Bun 1.4.4 mengembalikan string langsung;
+        # versi lain {code}. Keduanya ditangani.
+        iki skrip_bun = "try{const s=await new Response(Bun.stdin.stream()).text();const r=new Bun.Transpiler({loader:\"ts\"}).transformSync(s);process.stdout.write(typeof r===\"string\"?r:String((r&&r.code)||\"\"));}catch(e){process.stderr.write(e&&e.message?String(e.message):String(e));process.exit(1);}"
+        argumen = ["-e", skrip_bun]
+    liyane:
+        iki skrip_node = "var p=[];process.stdin.on(\"data\",function(c){p.push(c)});process.stdin.on(\"end\",function(){try{var m=require(\"node:module\");var s=Buffer.concat(p).toString(\"utf8\");process.stdout.write(m.stripTypeScriptTypes(s,{mode:\"transform\"}));}catch(e){process.stderr.write(e&&e.message?String(e.message):String(e));process.exitCode=1;}});"
+        argumen = ["--no-warnings", "-e", skrip_node]
+    iki (galat_mulai, kode, sinyal, timeout, weton, weton_terpotong, galat, _galat_terpotong) = web_ts_jalankan_proses(program, argumen, sumber, bener, 120000, 33554432, 65536)
+    yen dawa(galat_mulai) > 0:
+        mbalekake ("", galat_mulai)
+    yen timeout:
+        mbalekake ("", "transpile " + jeneng + " timeout sesudah 120 detik, proses " + program + " dibunuh")
+    yen sinyal != 0 utawa kode != 0:
+        iki pesen = web_ts_teks_potong(web_ts_gabung_potongan(galat), 1200)
+        yen dawa(pesen) == 0:
+            mbalekake ("", "TypeScript di " + jeneng + " gagal ditranspile oleh " + program)
+        mbalekake ("", "TypeScript di " + jeneng + " gagal ditranspile: " + pesen)
+    yen weton_terpotong:
+        mbalekake ("", "hasil transpile " + jeneng + " melebihi batas 32 MiB")
+    iki asil = web_ts_gabung_potongan(weton)
+    yen ora web_ts_utf8_sah(asil):
+        mbalekake ("", "hasil transpile " + jeneng + " bukan UTF-8")
+    mbalekake (asil, "")
+
+# ----------------------------------- pemindai JavaScript (specifier)
+#
+# Penulisan ulang specifier BUKAN regex: ini pemindai token kecil
+# yang menghormati komentar // dan /* */, string '...' "..."
+# dengan escape, template literal termasuk ${...} bersarang
+# (dynamic import di dalam substitusi tetap ditemukan), dan regex
+# literal (ditebak dari token sebelumnya, termasuk kurung kontrol
+# if/for/... dan kurawal objek vs blok). Yang ditulis ulang hanya
+# literal string yang sungguhan jadi specifier: sesudah `from`
+# pada klausa import/export, sesudah `import` side-effect, atau
+# argumen pertama import("..."). String biasa seperti
+# const s = "from \"./x.ts\""; dan obj.from("./x.ts") tidak
+# berubah. Batasan: specifier yang mengandung escape, query (?),
+# atau fragmen (#) dibiarkan apa adanya; begitu juga
+# require("./x.ts") dan import template.
+#
+# Token: jenis 0 habis, 1 jeneng, 2 teks (awal/akhir isi tanpa
+# kutip), 3 nilai (angka/regex/template), 4 tanda. Token
+# sebelumnya untuk tebakan regex: 0 awal, 1 jeneng, 2 nilai,
+# 3 tanda, 4 tutup objek, 5 tutup blok, 6 tutup kontrol (')'
+# milik if/for/while/... : regex boleh menyusul). Daftar ganti
+# tiga dhaptar sejajar (awal, akhir, teks_anyar) diteruskan dan
+# dikembalikan tiap upomo pemindai karena template bersarang
+# memindai rekursif.
+
+upomo web_ts_bita_spasi_ascii(b: utuh) -> bolean:
+    mbalekake b == 32 utawa b == 9 utawa b == 10 utawa b == 12 utawa b == 13
+
+upomo web_ts_bita_digit(b: utuh) -> bolean:
+    mbalekake b >= 48 lan b <= 57
+
+upomo web_ts_bita_huruf(b: utuh) -> bolean:
+    mbalekake (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122)
+
+upomo web_ts_regex_oleh(sadurunge_jenis: utuh, sadurunge_teks: tulisan) -> bolean:
+    yen sadurunge_jenis == 0 utawa sadurunge_jenis == 5 utawa sadurunge_jenis == 6:
+        mbalekake bener
+    yen sadurunge_jenis == 2 utawa sadurunge_jenis == 4:
+        mbalekake salah
+    yen sadurunge_jenis == 1:
+        mbalekake sadurunge_teks == "return" utawa sadurunge_teks == "typeof" utawa sadurunge_teks == "instanceof" utawa sadurunge_teks == "in" utawa sadurunge_teks == "of" utawa sadurunge_teks == "new" utawa sadurunge_teks == "delete" utawa sadurunge_teks == "void" utawa sadurunge_teks == "do" utawa sadurunge_teks == "else" utawa sadurunge_teks == "case" utawa sadurunge_teks == "throw" utawa sadurunge_teks == "await" utawa sadurunge_teks == "yield" utawa sadurunge_teks == "extends"
+    mbalekake ora (sadurunge_teks == ")" utawa sadurunge_teks == "]" utawa sadurunge_teks == "++" utawa sadurunge_teks == "--")
+
+upomo web_ts_lewati_kosong(kode: tulisan, i: utuh) -> utuh:
+    iki rampung = salah
+    nalika ora rampung:
+        yen i >= dawa(kode):
+            rampung = bener
+        liyane:
+            iki b = aksara(kode, i)
+            yen web_ts_bita_spasi_ascii(b):
+                i = i + 1
+            liyane:
+                yen i == 0 lan b == 239 lan aksara(kode, 1) == 187 lan aksara(kode, 2) == 191:
+                    # BOM di awal berkas.
+                    i = i + 3
+                liyane:
+                    yen i == 0 lan b == 35 lan aksara(kode, 1) == 33:
+                        # Hashbang di awal berkas.
+                        nalika i < dawa(kode) lan aksara(kode, i) != 10:
+                            i = i + 1
+                    liyane:
+                        yen b == 47 lan aksara(kode, i + 1) == 47:
+                            nalika i < dawa(kode) lan aksara(kode, i) != 10:
+                                i = i + 1
+                        liyane:
+                            yen b == 47 lan aksara(kode, i + 1) == 42:
+                                i = i + 2
+                                nalika i < dawa(kode) lan ora (aksara(kode, i) == 42 lan aksara(kode, i + 1) == 47):
+                                    i = i + 1
+                                i = i + 2
+                                yen i > dawa(kode):
+                                    i = dawa(kode)
+                            liyane:
+                                rampung = bener
+    mbalekake i
+
+# Balikake (awal_isi, akhir_isi, i_sabanjure).
+upomo web_ts_pindai_teks(kode: tulisan, i: utuh) -> (utuh, utuh, utuh):
+    iki kutip = aksara(kode, i)
+    i = i + 1
+    iki awal = i
+    iki rampung = salah
+    nalika i < dawa(kode) lan ora rampung:
+        iki b = aksara(kode, i)
+        yen b == 92:
+            i = i + 2
+            yen i > dawa(kode):
+                i = dawa(kode)
+        liyane:
+            yen b == kutip:
+                iki akhir = i
+                mbalekake (awal, akhir, i + 1)
+            liyane:
+                yen b == 10:
+                    # String rusak: berhenti, jangan telan berkas.
+                    rampung = bener
+                liyane:
+                    i = i + 1
+    mbalekake (awal, i, i)
+
+upomo web_ts_pindai_regex(kode: tulisan, i: utuh) -> utuh:
+    i = i + 1
+    iki ing_kelas = salah
+    iki rampung = salah
+    nalika i < dawa(kode) lan ora rampung:
+        iki b = aksara(kode, i)
+        yen b == 92:
+            i = i + 2
+            yen i > dawa(kode):
+                i = dawa(kode)
+        liyane:
+            yen b == 10:
+                rampung = bener
+            liyane:
+                yen b == 91:
+                    ing_kelas = bener
+                    i = i + 1
+                liyane:
+                    yen b == 93:
+                        ing_kelas = salah
+                        i = i + 1
+                    liyane:
+                        yen b == 47 lan ora ing_kelas:
+                            i = i + 1
+                            nalika i < dawa(kode) lan (web_ts_bita_huruf(aksara(kode, i)) utawa web_ts_bita_digit(aksara(kode, i)) utawa aksara(kode, i) >= 128):
+                                i = i + 1
+                            rampung = bener
+                        liyane:
+                            i = i + 1
+    mbalekake i
+
+upomo web_ts_catet_specifier(kode: tulisan, awal: utuh, akhir: utuh, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    iki isi = potong_tulisan(kode, awal, akhir)
+    yen web_ts_ngandhut_bita(isi, 92) utawa web_ts_ngandhut_bita(isi, 63) utawa web_ts_ngandhut_bita(isi, 35):
+        mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+    yen wiwitan(isi, "//"):
+        mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+    yen ora (wiwitan(isi, "./") utawa wiwitan(isi, "../") utawa wiwitan(isi, "/")):
+        mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+    iki lawas_dhaptar: dhaptar<tulisan> = [".mts", ".cts", ".ts"]
+    iki anyar_dhaptar: dhaptar<tulisan> = [".mjs", ".cjs", ".js"]
+    kanggo k ing 0 nganti 2:
+        iki lawas = lawas_dhaptar[k]
+        yen web_ts_berakhir(isi, lawas):
+            # Deklarasi tipe tidak punya berkas runtime.
+            yen web_ts_berakhir(potong_tulisan(isi, 0, dawa(isi) - dawa(lawas)), ".d"):
+                mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+            tambah(ganti_awal, akhir - dawa(lawas))
+            tambah(ganti_akhir, akhir)
+            tambah(ganti_anyar, anyar_dhaptar[k])
+            mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+    mbalekake (ganti_awal, ganti_akhir, ganti_anyar)
+
+# Template literal; substitusi ${...} dipindai sebagai kode.
+# Balikake (i_sabanjure, ganti_awal, ganti_akhir, ganti_anyar).
+upomo web_ts_pindai_templat(kode: tulisan, i: utuh, jeru_templat: utuh, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (utuh, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    i = i + 1
+    iki rampung = salah
+    nalika i < dawa(kode) lan ora rampung:
+        iki b = aksara(kode, i)
+        yen b == 92:
+            i = i + 2
+            yen i > dawa(kode):
+                i = dawa(kode)
+        liyane:
+            yen b == 96:
+                i = i + 1
+                rampung = bener
+            liyane:
+                yen b == 36 lan aksara(kode, i + 1) == 123:
+                    i = i + 2
+                    yen jeru_templat < 128:
+                        iki (i_anyar, ga, gb, gc) = web_ts_pindai_kode(kode, i, bener, jeru_templat + 1, ganti_awal, ganti_akhir, ganti_anyar)
+                        i = i_anyar
+                        ganti_awal = ga
+                        ganti_akhir = gb
+                        ganti_anyar = gc
+                    liyane:
+                        # Terlalu bersarang untuk dipindai aman:
+                        # lewati sampai kurawal seimbang kasar.
+                        iki jeru = 1
+                        nalika jeru > 0 lan i < dawa(kode):
+                            yen aksara(kode, i) == 123:
+                                jeru = jeru + 1
+                            liyane:
+                                yen aksara(kode, i) == 125:
+                                    jeru = jeru - 1
+                            i = i + 1
+                liyane:
+                    i = i + 1
+    mbalekake (i, ganti_awal, ganti_akhir, ganti_anyar)
+
+# Balikake (jenis, awal, akhir, teks, i_sabanjure, ganti_awal,
+# ganti_akhir, ganti_anyar).
+upomo web_ts_token_sabanjure(kode: tulisan, i: utuh, sadurunge_jenis: utuh, sadurunge_teks: tulisan, jeru_templat: utuh, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (utuh, utuh, utuh, tulisan, utuh, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    i = web_ts_lewati_kosong(kode, i)
+    yen i >= dawa(kode):
+        mbalekake (0, i, i, "", i, ganti_awal, ganti_akhir, ganti_anyar)
+    iki b = aksara(kode, i)
+    yen b == 34 utawa b == 39:
+        iki (awal, akhir, i_anyar) = web_ts_pindai_teks(kode, i)
+        mbalekake (2, awal, akhir, "", i_anyar, ganti_awal, ganti_akhir, ganti_anyar)
+    yen b == 96:
+        iki (i_anyar, ga, gb, gc) = web_ts_pindai_templat(kode, i, jeru_templat, ganti_awal, ganti_akhir, ganti_anyar)
+        mbalekake (3, i, i_anyar, "", i_anyar, ga, gb, gc)
+    yen b == 47 lan web_ts_regex_oleh(sadurunge_jenis, sadurunge_teks):
+        iki i_anyar = web_ts_pindai_regex(kode, i)
+        mbalekake (3, i, i_anyar, "", i_anyar, ganti_awal, ganti_akhir, ganti_anyar)
+    yen web_ts_bita_digit(b) utawa (b == 46 lan web_ts_bita_digit(aksara(kode, i + 1))):
+        iki rampung = salah
+        nalika i < dawa(kode) lan ora rampung:
+            iki c = aksara(kode, i)
+            yen web_ts_bita_huruf(c) utawa web_ts_bita_digit(c) utawa c == 95:
+                i = i + 1
+                # Eksponen: 1e+5 / 1E-5 satu token.
+                yen (c == 101 utawa c == 69) lan (aksara(kode, i) == 43 utawa aksara(kode, i) == 45):
+                    i = i + 1
+            liyane:
+                yen c == 46 lan web_ts_bita_digit(aksara(kode, i + 1)):
+                    i = i + 1
+                liyane:
+                    rampung = bener
+        mbalekake (3, i, i, "", i, ganti_awal, ganti_akhir, ganti_anyar)
+    yen web_ts_bita_huruf(b) utawa b == 95 utawa b == 36 utawa b >= 128 utawa (b == 92 lan aksara(kode, i + 1) == 117):
+        iki awal = i
+        iki rampung = salah
+        nalika i < dawa(kode) lan ora rampung:
+            iki c = aksara(kode, i)
+            yen web_ts_bita_huruf(c) utawa web_ts_bita_digit(c) utawa c == 95 utawa c == 36 utawa c >= 128:
+                i = i + 1
+            liyane:
+                yen c == 92 lan aksara(kode, i + 1) == 117:
+                    i = i + 2
+                    yen aksara(kode, i) == 123:
+                        nalika i < dawa(kode) lan aksara(kode, i) != 125:
+                            i = i + 1
+                        i = i + 1
+                        yen i > dawa(kode):
+                            i = dawa(kode)
+                    liyane:
+                        i = i + 4
+                        yen i > dawa(kode):
+                            i = dawa(kode)
+                liyane:
+                    rampung = bener
+        mbalekake (1, awal, i, potong_tulisan(kode, awal, i), i, ganti_awal, ganti_akhir, ganti_anyar)
+    # Tanda baca, kecocokan terpanjang dulu (supaya ++ bukan dua +).
+    iki tanda_dhaptar: dhaptar<tulisan> = [">>>=", "...", "**=", "&&=", "||=", "??=", "<<=", ">>=", ">>>", "===", "!==", "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**"]
+    kanggo k ing 0 nganti dawa(tanda_dhaptar) - 1:
+        iki tanda = tanda_dhaptar[k]
+        # a?.5:3 adalah ternary, bukan optional chaining.
+        iki ternary = tanda == "?." lan web_ts_bita_digit(aksara(kode, i + 2))
+        yen ora ternary lan potong_tulisan(kode, i, i + dawa(tanda)) == tanda:
+            mbalekake (4, i, i + dawa(tanda), tanda, i + dawa(tanda), ganti_awal, ganti_akhir, ganti_anyar)
+    mbalekake (4, i, i + 1, potong_tulisan(kode, i, i + 1), i + 1, ganti_awal, ganti_akhir, ganti_anyar)
+
+# Satu token pada mesin keadaan specifier (kahanan 1/3/4/5).
+upomo web_ts_pindai_kahanan(kode: tulisan, jenis: utuh, awal: utuh, akhir: utuh, teks: tulisan, kahanan: utuh, jeru_klausa: utuh, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (bolean, utuh, utuh, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    # Mesin keadaan specifier. Token yang tidak cocok
+    # mengembalikan ke ora lalu tetap dinilai sebagai awal
+    # kemungkinan baru (dinilai = salah).
+    iki dinilai = bener
+    yen kahanan == 0:
+        dinilai = salah
+    liyane:
+        yen kahanan == 1 lan jenis == 2:
+            iki (ga2, gb2, gc2) = web_ts_catet_specifier(kode, awal, akhir, ganti_awal, ganti_akhir, ganti_anyar)
+            ganti_awal = ga2
+            ganti_akhir = gb2
+            ganti_anyar = gc2
+            kahanan = 0
+        liyane:
+            yen kahanan == 1 lan jenis == 4 lan teks == "(":
+                kahanan = 5
+            liyane:
+                yen kahanan == 1 lan jenis == 4 lan teks == ".":
+                    kahanan = 0
+                liyane:
+                    yen kahanan == 1:
+                        kahanan = 2
+                        jeru_klausa = 0
+                        dinilai = salah
+                    liyane:
+                        yen kahanan == 5 lan jenis == 2:
+                            iki (ga3, gb3, gc3) = web_ts_catet_specifier(kode, awal, akhir, ganti_awal, ganti_akhir, ganti_anyar)
+                            ganti_awal = ga3
+                            ganti_akhir = gb3
+                            ganti_anyar = gc3
+                            kahanan = 0
+                        liyane:
+                            yen kahanan == 5:
+                                kahanan = 0
+                                dinilai = salah
+                            liyane:
+                                yen kahanan == 4 lan jenis == 4 lan (teks == "{" utawa teks == "*"):
+                                    kahanan = 2
+                                    jeru_klausa = 0
+                                    yen teks == "{":
+                                        jeru_klausa = 1
+                                liyane:
+                                    yen kahanan == 4:
+                                        kahanan = 0
+                                        dinilai = salah
+                                    liyane:
+                                        yen kahanan == 3 lan jenis == 2:
+                                            iki (ga4, gb4, gc4) = web_ts_catet_specifier(kode, awal, akhir, ganti_awal, ganti_akhir, ganti_anyar)
+                                            ganti_awal = ga4
+                                            ganti_akhir = gb4
+                                            ganti_anyar = gc4
+                                            kahanan = 0
+                                        liyane:
+                                            yen kahanan == 3 lan jenis == 1 lan teks == "from":
+                                                # import from from "./x.ts":
+                                                # from pertama nama binding.
+                                                iki _tetep = 0
+                                            liyane:
+                                                yen kahanan == 3:
+                                                    kahanan = 2
+                                                    dinilai = salah
+                                                liyane:
+                                                    yen kahanan == 2:
+                                                        dinilai = salah
+    mbalekake (dinilai, kahanan, jeru_klausa, ganti_awal, ganti_akhir, ganti_anyar)
+
+# Token yang belum dinilai: lacak klausa import/export
+# (kahanan 2) atau kenali awal import/export baru.
+upomo web_ts_pindai_klausa(jenis: utuh, teks: tulisan, properti: bolean, dinilai: bolean, kahanan: utuh, jeru_klausa: utuh) -> (utuh, utuh):
+    yen ora dinilai:
+        yen kahanan == 2:
+            yen jenis == 4 lan teks == "{":
+                jeru_klausa = jeru_klausa + 1
+            liyane:
+                yen jenis == 4 lan teks == "}":
+                    jeru_klausa = jeru_klausa - 1
+                liyane:
+                    yen jenis == 4 lan teks == ";":
+                        kahanan = 0
+                    liyane:
+                        yen jenis == 1 lan teks == "from" lan jeru_klausa == 0:
+                            kahanan = 3
+        liyane:
+            yen ora properti:
+                yen jenis == 1 lan teks == "import":
+                    kahanan = 1
+                liyane:
+                    yen jenis == 1 lan teks == "export":
+                        kahanan = 4
+    mbalekake (kahanan, jeru_klausa)
+
+# Lacak kurawal/kurung dan token sebelumnya satu token,
+# untuk regex vs bagi pada token berikutnya.
+upomo web_ts_pindai_lacak(jenis: utuh, teks: tulisan, sadurunge_jenis: utuh, sadurunge_teks: tulisan, kurawal: dhaptar<utuh>, kurawal_cacah: utuh, kurung: dhaptar<utuh>, kurung_cacah: utuh) -> (utuh, tulisan, dhaptar<utuh>, utuh, dhaptar<utuh>, utuh):
+    # Lacak kurung/kurawal dan token sebelumnya untuk
+    # regex vs bagi.
+    yen jenis == 1:
+        sadurunge_jenis = 1
+        sadurunge_teks = teks
+    liyane:
+        yen jenis == 2 utawa jenis == 3:
+            sadurunge_jenis = 2
+            sadurunge_teks = ""
+        liyane:
+            yen teks == "{":
+                iki objek = 0
+                yen sadurunge_jenis == 1:
+                    yen sadurunge_teks == "return" utawa sadurunge_teks == "typeof" utawa sadurunge_teks == "case" utawa sadurunge_teks == "throw" utawa sadurunge_teks == "void" utawa sadurunge_teks == "delete" utawa sadurunge_teks == "in" utawa sadurunge_teks == "of" utawa sadurunge_teks == "instanceof" utawa sadurunge_teks == "await" utawa sadurunge_teks == "yield":
+                        objek = 1
+                liyane:
+                    yen sadurunge_jenis == 3:
+                        yen ora (sadurunge_teks == ")" utawa sadurunge_teks == "]" utawa sadurunge_teks == ";" utawa sadurunge_teks == "{" utawa sadurunge_teks == "=>" utawa sadurunge_teks == "++" utawa sadurunge_teks == "--"):
+                            objek = 1
+                yen kurawal_cacah == dawa(kurawal):
+                    tambah(kurawal, objek)
+                liyane:
+                    kurawal[kurawal_cacah] = objek
+                kurawal_cacah = kurawal_cacah + 1
+                sadurunge_jenis = 3
+                sadurunge_teks = "{"
+            liyane:
+                yen teks == "}":
+                    iki objek_tutup = 0
+                    yen kurawal_cacah > 0:
+                        kurawal_cacah = kurawal_cacah - 1
+                        objek_tutup = kurawal[kurawal_cacah]
+                    yen objek_tutup != 0:
+                        sadurunge_jenis = 4
+                    liyane:
+                        sadurunge_jenis = 5
+                    sadurunge_teks = ""
+                liyane:
+                    yen teks == "(":
+                        iki kontrol = 0
+                        yen sadurunge_jenis == 1 lan (sadurunge_teks == "if" utawa sadurunge_teks == "for" utawa sadurunge_teks == "while" utawa sadurunge_teks == "with" utawa sadurunge_teks == "switch" utawa sadurunge_teks == "catch"):
+                            kontrol = 1
+                        yen kurung_cacah == dawa(kurung):
+                            tambah(kurung, kontrol)
+                        liyane:
+                            kurung[kurung_cacah] = kontrol
+                        kurung_cacah = kurung_cacah + 1
+                        sadurunge_jenis = 3
+                        sadurunge_teks = "("
+                    liyane:
+                        yen teks == ")":
+                            iki kontrol_tutup = 0
+                            yen kurung_cacah > 0:
+                                kurung_cacah = kurung_cacah - 1
+                                kontrol_tutup = kurung[kurung_cacah]
+                            yen kontrol_tutup != 0:
+                                sadurunge_jenis = 6
+                                sadurunge_teks = ""
+                            liyane:
+                                sadurunge_jenis = 3
+                                sadurunge_teks = ")"
+                        liyane:
+                            sadurunge_jenis = 3
+                            sadurunge_teks = teks
+    mbalekake (sadurunge_jenis, sadurunge_teks, kurawal, kurawal_cacah, kurung, kurung_cacah)
+
+# Pindai kode sampai habis, atau (di dalam ${...}) sampai '}'
+# penutup substitusi, yang ikut dimakan. Kahanan: 0 ora,
+# 1 impor_awal, 2 klausa import/export, 3 sawise from,
+# 4 ekspor_awal, 5 dinamis (baru saja import().
+# Balikake (i_sabanjure, ganti_awal, ganti_akhir, ganti_anyar).
+upomo web_ts_pindai_kode(kode: tulisan, i: utuh, ing_substitusi: bolean, jeru_templat: utuh, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (utuh, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    iki kahanan = 0
+    iki jeru_klausa = 0
+    iki sadurunge_jenis = 0
+    iki sadurunge_teks = ""
+    iki kurawal: dhaptar<utuh> = []
+    iki kurawal_cacah = 0
+    iki kurung: dhaptar<utuh> = []
+    iki kurung_cacah = 0
+    iki rampung = salah
+    nalika ora rampung:
+        iki (jenis, awal, akhir, teks, i_anyar, ga, gb, gc) = web_ts_token_sabanjure(kode, i, sadurunge_jenis, sadurunge_teks, jeru_templat, ganti_awal, ganti_akhir, ganti_anyar)
+        i = i_anyar
+        ganti_awal = ga
+        ganti_akhir = gb
+        ganti_anyar = gc
+        yen jenis == 0:
+            rampung = bener
+        liyane:
+            yen ing_substitusi lan kurawal_cacah == 0 lan jenis == 4 lan teks == "}":
+                mbalekake (i, ganti_awal, ganti_akhir, ganti_anyar)
+            iki properti = sadurunge_jenis == 3 lan (sadurunge_teks == "." utawa sadurunge_teks == "?.")
+            iki (dinilai, kahanan_anyar, jeru_anyar, ga2, gb2, gc2) = web_ts_pindai_kahanan(kode, jenis, awal, akhir, teks, kahanan, jeru_klausa, ganti_awal, ganti_akhir, ganti_anyar)
+            kahanan = kahanan_anyar
+            jeru_klausa = jeru_anyar
+            ganti_awal = ga2
+            ganti_akhir = gb2
+            ganti_anyar = gc2
+            iki (kahanan_klausa, jeru_klausa_anyar) = web_ts_pindai_klausa(jenis, teks, properti, dinilai, kahanan, jeru_klausa)
+            kahanan = kahanan_klausa
+            jeru_klausa = jeru_klausa_anyar
+            iki (sj, st, kw, kwc, kr, krc) = web_ts_pindai_lacak(jenis, teks, sadurunge_jenis, sadurunge_teks, kurawal, kurawal_cacah, kurung, kurung_cacah)
+            sadurunge_jenis = sj
+            sadurunge_teks = st
+            kurawal = kw
+            kurawal_cacah = kwc
+            kurung = kr
+            kurung_cacah = krc
+    mbalekake (i, ganti_awal, ganti_akhir, ganti_anyar)
+
+upomo web_ts_rakit_ganti(teks: tulisan, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki posisi = 0
+    kanggo k ing 0 nganti dawa(ganti_awal) - 1:
+        tambah(potongan, potong_tulisan(teks, posisi, ganti_awal[k]))
+        tambah(potongan, ganti_anyar[k])
+        posisi = ganti_akhir[k]
+    tambah(potongan, potong_tulisan(teks, posisi, dawa(teks)))
+    mbalekake web_ts_gabung_potongan(potongan)
+
+upomo web_ts_tulis_ulang_specifier(kode: tulisan) -> tulisan:
+    iki ganti_awal: dhaptar<utuh> = []
+    iki ganti_akhir: dhaptar<utuh> = []
+    iki ganti_anyar: dhaptar<tulisan> = []
+    iki (_i, ga, gb, gc) = web_ts_pindai_kode(kode, 0, salah, 0, ganti_awal, ganti_akhir, ganti_anyar)
+    mbalekake web_ts_rakit_ganti(kode, ga, gb, gc)
+
+# ------------------------------------------------------ pemindai HTML
+#
+# Hanya atribut src/href pada tag sungguhan yang ditulis ulang.
+# Komentar <!-- -->, kutip atribut, dan isi mentah
+# script/style/textarea/title dihormati, jadi teks seperti
+# <img src="./x.ts"> di dalam string JavaScript atau komentar
+# tidak berubah. Nilai absolut (skema:, //, #) dan yang
+# berquery/fragmen dibiarkan. Sesuai native, .cts TIDAK ditulis
+# ulang di HTML (hanya .mts -> .mjs dan .ts -> .js).
+
+upomo web_ts_html_ana_skema(nilai: tulisan) -> bolean:
+    iki titik_dua = 0 - 1
+    kanggo i ing 0 nganti dawa(nilai) - 1:
+        yen aksara(nilai, i) == 58 lan titik_dua < 0:
+            titik_dua = i
+    yen titik_dua <= 0:
+        mbalekake salah
+    yen ora web_ts_bita_huruf(aksara(nilai, 0)):
+        mbalekake salah
+    kanggo i ing 0 nganti titik_dua - 1:
+        iki b = aksara(nilai, i)
+        yen ora (web_ts_bita_huruf(b) utawa web_ts_bita_digit(b) utawa b == 43 utawa b == 45 utawa b == 46):
+            mbalekake salah
+    mbalekake bener
+
+# Atribut satu tag sampai '>': catat src/href relatif .ts/.mts
+# yang harus ditulis ulang. Balikake (j, mandhiri, ganti_*).
+upomo web_ts_html_atribut(html: tulisan, n: utuh, j: utuh, tutup: bolean, ganti_awal: dhaptar<utuh>, ganti_akhir: dhaptar<utuh>, ganti_anyar: dhaptar<tulisan>) -> (utuh, bolean, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>):
+    iki mandhiri = salah
+    # Atribut sampai '>' (kutip dihormati).
+    nalika j < n lan aksara(html, j) != 62:
+        yen web_ts_bita_spasi_ascii(aksara(html, j)):
+            j = j + 1
+        liyane:
+            yen aksara(html, j) == 47:
+                mandhiri = aksara(html, j + 1) == 62
+                j = j + 1
+            liyane:
+                iki awal_atribut = j
+                nalika j < n lan ora web_ts_bita_spasi_ascii(aksara(html, j)) lan aksara(html, j) != 61 lan aksara(html, j) != 62 lan aksara(html, j) != 47:
+                    j = j + 1
+                iki atribut = pros_cilik_ascii(potong_tulisan(html, awal_atribut, j))
+                nalika j < n lan web_ts_bita_spasi_ascii(aksara(html, j)):
+                    j = j + 1
+                yen aksara(html, j) != 61:
+                    # Atribut tanpa nilai; j tetap,
+                    # putaran menilai ulang di sini.
+                    iki _tanpa_nilai = 0
+                liyane:
+                    j = j + 1
+                    nalika j < n lan web_ts_bita_spasi_ascii(aksara(html, j)):
+                        j = j + 1
+                    iki awal_nilai = j
+                    iki akhir_nilai = j
+                    yen aksara(html, j) == 34 utawa aksara(html, j) == 39:
+                        iki kutip = aksara(html, j)
+                        j = j + 1
+                        awal_nilai = j
+                        nalika j < n lan aksara(html, j) != kutip:
+                            j = j + 1
+                        akhir_nilai = j
+                        j = j + 1
+                        yen j > n:
+                            j = n
+                    liyane:
+                        awal_nilai = j
+                        nalika j < n lan ora web_ts_bita_spasi_ascii(aksara(html, j)) lan aksara(html, j) != 62:
+                            j = j + 1
+                        akhir_nilai = j
+                    yen ora tutup lan (atribut == "src" utawa atribut == "href"):
+                        iki nilai = potong_tulisan(html, awal_nilai, akhir_nilai)
+                        yen dawa(nilai) > 0 lan ora wiwitan(nilai, "//") lan ora wiwitan(nilai, "#") lan ora web_ts_ngandhut_bita(nilai, 63) lan ora web_ts_ngandhut_bita(nilai, 35) lan ora web_ts_html_ana_skema(nilai):
+                            iki lawas_dhaptar: dhaptar<tulisan> = [".mts", ".ts"]
+                            iki anyar_dhaptar: dhaptar<tulisan> = [".mjs", ".js"]
+                            iki wis_ganti = salah
+                            kanggo k ing 0 nganti 1:
+                                iki lawas = lawas_dhaptar[k]
+                                yen ora wis_ganti lan web_ts_berakhir(nilai, lawas) lan ora web_ts_berakhir(potong_tulisan(nilai, 0, dawa(nilai) - dawa(lawas)), ".d"):
+                                    tambah(ganti_awal, akhir_nilai - dawa(lawas))
+                                    tambah(ganti_akhir, akhir_nilai)
+                                    tambah(ganti_anyar, anyar_dhaptar[k])
+                                    wis_ganti = bener
+    mbalekake (j, mandhiri, ganti_awal, ganti_akhir, ganti_anyar)
+
+upomo web_ts_tulis_ulang_html(html: tulisan) -> tulisan:
+    iki ganti_awal: dhaptar<utuh> = []
+    iki ganti_akhir: dhaptar<utuh> = []
+    iki ganti_anyar: dhaptar<tulisan> = []
+    iki n = dawa(html)
+    iki i = 0
+    nalika i < n:
+        yen aksara(html, i) != 60:
+            i = i + 1
+        liyane:
+            yen potong_tulisan(html, i, i + 4) == "<!--":
+                i = i + 4
+                nalika i < n lan potong_tulisan(html, i, i + 3) != "-->":
+                    i = i + 1
+                i = i + 3
+                yen i > n:
+                    i = n
+            liyane:
+                yen potong_tulisan(html, i, i + 2) == "<!" utawa potong_tulisan(html, i, i + 2) == "<?":
+                    nalika i < n lan aksara(html, i) != 62:
+                        i = i + 1
+                    i = i + 1
+                    yen i > n:
+                        i = n
+                liyane:
+                    iki tutup = aksara(html, i + 1) == 47
+                    iki awal_jeneng = i + 1
+                    yen tutup:
+                        awal_jeneng = i + 2
+                    yen ora web_ts_bita_huruf(aksara(html, awal_jeneng)):
+                        i = i + 1
+                    liyane:
+                        iki j = awal_jeneng
+                        nalika j < n lan (web_ts_bita_huruf(aksara(html, j)) utawa web_ts_bita_digit(aksara(html, j)) utawa aksara(html, j) == 45):
+                            j = j + 1
+                        iki jeneng = pros_cilik_ascii(potong_tulisan(html, awal_jeneng, j))
+                        iki (j_anyar, mandhiri, ga, gb, gc) = web_ts_html_atribut(html, n, j, tutup, ganti_awal, ganti_akhir, ganti_anyar)
+                        j = j_anyar
+                        ganti_awal = ga
+                        ganti_akhir = gb
+                        ganti_anyar = gc
+                        i = j + 1
+                        yen i > n:
+                            i = n
+                        # Isi mentah: lompat ke tag penutupnya.
+                        yen ora tutup lan ora mandhiri lan (jeneng == "script" utawa jeneng == "style" utawa jeneng == "textarea" utawa jeneng == "title"):
+                            iki penutup = "</" + jeneng
+                            iki ketemu = salah
+                            nalika i < n lan ora ketemu:
+                                yen pros_cilik_ascii(potong_tulisan(html, i, i + dawa(penutup))) == penutup:
+                                    iki sabanjure = aksara(html, i + dawa(penutup))
+                                    yen i + dawa(penutup) >= n utawa web_ts_bita_spasi_ascii(sabanjure) utawa sabanjure == 62 utawa sabanjure == 47:
+                                        ketemu = bener
+                                    liyane:
+                                        i = i + 1
+                                liyane:
+                                    i = i + 1
+    mbalekake web_ts_rakit_ganti(html, ganti_awal, ganti_akhir, ganti_anyar)
+
+# ------------------------------------------------------------ jalur umum
+
+# Ekstensi huruf kecil tanpa titik; berkas tersembunyi ".ts" tidak
+# dihitung punya ekstensi, ".app.ts" punya. Persis native: titik
+# terakhir di seluruh teks yang diberikan.
+upomo web_ts_ekstensi(jeneng: tulisan) -> tulisan:
+    iki titik = 0 - 1
+    kanggo i ing 0 nganti dawa(jeneng) - 1:
+        yen aksara(jeneng, i) == 46:
+            titik = i
+    yen titik <= 0 utawa titik == dawa(jeneng) - 1:
+        mbalekake ""
+    mbalekake pros_cilik_ascii(potong_tulisan(jeneng, titik + 1, dawa(jeneng)))
+
+upomo web_ts_upomo(jeneng: tulisan) -> bolean:
+    iki cilik = pros_cilik_ascii(jeneng)
+    yen dawa(cilik) > 5 lan web_ts_berakhir(cilik, ".d.ts"):
+        mbalekake bener
+    yen dawa(cilik) > 6 lan web_ts_berakhir(cilik, ".d.mts"):
+        mbalekake bener
+    yen dawa(cilik) > 6 lan web_ts_berakhir(cilik, ".d.cts"):
+        mbalekake bener
+    mbalekake salah
+
+# Galat jelas untuk berkas yang memang tidak didukung, "" bila
+# .ts/.mts/.cts.
+upomo web_ts_cek_ekstensi_ts(jeneng: tulisan) -> tulisan:
+    yen web_ts_upomo(jeneng):
+        mbalekake jeneng + " adalah berkas upomo tipe (.d.ts), tidak ada kode untuk ditranspile"
+    iki ekstensi = web_ts_ekstensi(jeneng)
+    yen ekstensi == "ts" utawa ekstensi == "mts" utawa ekstensi == "cts":
+        mbalekake ""
+    yen ekstensi == "tsx" utawa ekstensi == "jsx":
+        mbalekake jeneng + " memakai JSX/TSX, yang tidak didukung transpile bawaan Node/Bun di sini; tulis tanpa JSX atau pakai bundler sendiri"
+    mbalekake jeneng + " bukan berkas TypeScript (.ts, .mts, atau .cts)"
+
+# Pecah jalur jadi (ana_induk, induk, jeneng): induk "" dan
+# ana_induk salah bila tidak ada pemisah. Pemisah buntut dibuang
+# dulu (kecuali oyod), jadi "dir/" berjeneng "dir".
+upomo web_ts_pecah_pungkasan(dalan: tulisan) -> (bolean, tulisan, tulisan):
+    yen pros_os_ing_windows() lan dawa(dalan) == 3 lan aksara(dalan, 1) == 58 lan sis_pamisah(aksara(dalan, 2)):
+        # Oyod drive "C:\" tidak punya induk/komponen.
+        mbalekake (salah, "", dalan)
+    iki pungkasan = dawa(dalan)
+    nalika pungkasan > 1 lan sis_pamisah(aksara(dalan, pungkasan - 1)):
+        pungkasan = pungkasan - 1
+    iki resik = potong_tulisan(dalan, 0, pungkasan)
+    iki pamisah_pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(resik) - 1:
+        yen sis_pamisah(aksara(resik, i)):
+            pamisah_pungkasan = i
+    yen pamisah_pungkasan < 0:
+        mbalekake (salah, "", resik)
+    iki jeneng = potong_tulisan(resik, pamisah_pungkasan + 1, dawa(resik))
+    yen pamisah_pungkasan == 0:
+        mbalekake (bener, potong_tulisan(resik, 0, 1), jeneng)
+    iki induk = potong_tulisan(resik, 0, pamisah_pungkasan)
+    yen pros_os_ing_windows() lan dawa(induk) == 2 lan aksara(induk, 1) == 58:
+        induk = induk + "\\"
+    mbalekake (bener, induk, jeneng)
+
+upomo web_ts_iku_berkas(dalan: tulisan) -> bolean:
+    iki (asil_stat, mode, _ukuran) = stat_dalan(dalan, bener)
+    mbalekake asil_stat == 0 lan __asli_lan(mode, 61440) == 32768
+
+upomo web_ts_iku_wadhah(dalan: tulisan) -> bolean:
+    iki (asil_stat, mode, _ukuran) = stat_dalan(dalan, bener)
+    mbalekake asil_stat == 0 lan __asli_lan(mode, 61440) == 16384
+
+# create_dir_all dengan pesan menampilkan `tampil` (native kadang
+# menampilkan jalur relatif, bukan jalur fisik sementara).
+upomo web_ts_gawe_wadhah_kabeh(induk: tulisan, tampil: tulisan) -> tulisan:
+    yen sis_iku_wadhah(induk):
+        mbalekake ""
+    iki dalan = induk
+    yen pros_os_ing_windows():
+        iki (sah_verbatim, tanpa) = sis_windows_tanpa_verbatim(dalan)
+        yen sah_verbatim:
+            dalan = tanpa
+    iki perangan = sis_pecah_dalan(dalan)
+    iki saiki = ""
+    yen pros_os_ing_windows():
+        iki (mutlak, oyod, sisa) = sis_windows_pecah_mutlak(dalan)
+        yen mutlak:
+            saiki = oyod
+            perangan = sisa
+        liyane:
+            yen dawa(dalan) >= 2 lan aksara(dalan, 1) == 58:
+                saiki = potong_tulisan(dalan, 0, 2)
+                perangan = sis_pecah_dalan(potong_tulisan(dalan, 2, dawa(dalan)))
+            liyane:
+                yen dawa(dalan) > 0 lan sis_pamisah(aksara(dalan, 0)):
+                    saiki = "\\"
+    liyane:
+        yen dawa(dalan) > 0 lan aksara(dalan, 0) == 47:
+            saiki = "/"
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        iki siji = perangan[i]
+        yen dawa(siji) > 0 lan siji != ".":
+            yen dawa(saiki) == 0:
+                saiki = siji
+            liyane:
+                saiki = sis_gabung_dalan(saiki, siji)
+            yen ora sis_iku_wadhah(saiki):
+                iki asil = pros_os_gawe_wadhah(saiki)
+                yen asil != 0 lan ora sis_iku_wadhah(saiki):
+                    mbalekake "tidak bisa membuat folder " + tampil + ": " + pros_os_galat_teks(asil)
+    yen sis_iku_wadhah(induk):
+        mbalekake ""
+    iki asil_pungkasan = pros_os_gawe_wadhah(induk)
+    yen asil_pungkasan != 0:
+        mbalekake "tidak bisa membuat folder " + tampil + ": " + pros_os_galat_teks(asil_pungkasan)
+    mbalekake ""
+
+# Jalur mutlak yang sudah menyelesaikan symlink pada bagian yang
+# ada dan menormalkan ./.. pada bagian yang belum ada, TANPA
+# membuat apa pun. Ini yang membuat cek "tujuan di dalam sumber"
+# aman sebelum mkdir. Balikake (jalur_nyata, galat).
+upomo web_ts_jalur_nyata(jalur: tulisan) -> (tulisan, tulisan):
+    iki mutlak = jalur
+    yen pros_os_ing_windows():
+        iki (sah_verbatim, tanpa) = sis_windows_tanpa_verbatim(jalur)
+        yen sah_verbatim:
+            mutlak = tanpa
+        iki (wis_mutlak, _oyod, _perangan) = sis_windows_pecah_mutlak(mutlak)
+        yen ora wis_mutlak:
+            yen dawa(mutlak) > 0 lan sis_pamisah(aksara(mutlak, 0)):
+                mutlak = sis_dalan_mutlak(mutlak)
+            liyane:
+                yen dawa(mutlak) >= 2 lan aksara(mutlak, 1) == 58:
+                    mutlak = sis_dalan_mutlak(mutlak)
+                liyane:
+                    iki saiki = pros_os_wadhah_saiki()
+                    yen dawa(saiki) == 0:
+                        mbalekake ("", "folder kerja tidak bisa dibaca: " + pros_os_galat_teks(5))
+                    mutlak = sis_gabung_dalan(saiki, mutlak)
+    liyane:
+        yen ora (dawa(mutlak) > 0 lan aksara(mutlak, 0) == 47):
+            iki saiki = pros_os_wadhah_saiki()
+            yen dawa(saiki) == 0:
+                mbalekake ("", "folder kerja tidak bisa dibaca: " + pros_os_galat_teks(5))
+            mutlak = sis_gabung_dalan(saiki, mutlak)
+    iki ana = mutlak
+    iki sisa: dhaptar<tulisan> = []
+    iki rampung = salah
+    nalika ora rampung:
+        iki (asil_stat, _mode, _ukuran) = stat_dalan(ana, bener)
+        yen asil_stat == 0:
+            rampung = bener
+        liyane:
+            iki (ana_induk, induk, jeneng) = web_ts_pecah_pungkasan(ana)
+            yen ora ana_induk utawa dawa(jeneng) == 0:
+                mbalekake ("", "jalur tidak valid: " + jalur)
+            tambah(sisa, jeneng)
+            ana = induk
+            yen dawa(sisa) > 256:
+                mbalekake ("", "jalur terlalu dalam: " + jalur)
+    iki asil = sis_dalan_kanonik(ana)
+    yen dawa(asil) == 0:
+        mbalekake ("", "jalur " + ana + " tidak bisa dibaca: " + pros_os_galat_teks(5))
+    iki k = dawa(sisa) - 1
+    nalika k >= 0:
+        iki bagean = sisa[k]
+        yen bagean == "..":
+            iki (ana_induk2, induk2, _jeneng2) = web_ts_pecah_pungkasan(asil)
+            yen ana_induk2 lan dawa(_jeneng2) > 0:
+                asil = induk2
+        liyane:
+            yen bagean != ".":
+                asil = sis_gabung_dalan(asil, bagean)
+        k = k - 1
+    mbalekake (asil, "")
+
+# Apakah anak sama dengan induk atau di dalamnya (per komponen,
+# bukan awalan teks mentah). Windows tidak peka huruf besar/kecil.
+upomo web_ts_ing_njero(anak: tulisan, induk: tulisan) -> bolean:
+    iki a = anak
+    iki b = induk
+    yen pros_os_ing_windows():
+        a = sis_cilik_unicode(a)
+        b = sis_cilik_unicode(b)
+    yen a == b:
+        mbalekake bener
+    yen dawa(b) > 0 lan sis_pamisah(aksara(b, dawa(b) - 1)):
+        mbalekake wiwitan(a, b)
+    yen pros_os_ing_windows():
+        mbalekake wiwitan(a, b + "\\")
+    mbalekake wiwitan(a, b + "/")
+
+upomo web_ts_dalan_padha_teks(a: tulisan, b: tulisan) -> bolean:
+    yen pros_os_ing_windows():
+        mbalekake sis_cilik_unicode(a) == sis_cilik_unicode(b)
+    mbalekake a == b
+
+# Nama sementara yang belum dipakai di folder itu.
+# Balikake (jalur, galat).
+upomo web_ts_jeneng_sementara(induk: tulisan, buntut: tulisan) -> (tulisan, tulisan):
+    kanggo nyoba ing 0 nganti 99:
+        iki tabel = web_ts_cache()
+        iki urut = muat(tabel, 88)
+        simpen(tabel, 88, urut + 1)
+        iki jeneng = ".jowo-web-" + wektu_angka_teks(pros_os_pid()) + "-" + wektu_angka_teks(urut) + buntut
+        iki jalur = sis_gabung_dalan(induk, jeneng)
+        iki (asil_stat, _mode, _ukuran) = stat_dalan(jalur, salah)
+        yen asil_stat != 0:
+            mbalekake (jalur, "")
+    mbalekake ("", "tidak bisa membuat nama sementara di " + induk)
+
+# Tulis isi ke berkas biasa (menimpa). Balikake kode galat OS
+# (0 sukses) supaya pemanggil merangkai pesannya sendiri.
+upomo web_ts_tulis_biasa(jalur: tulisan, isi: tulisan) -> utuh:
+    iki fd = bukak_dalan(jalur, 577, 438)
+    yen fd < 0:
+        mbalekake fd
+    iki asil = nulis_fd_teks(fd, isi)
+    __asli_syscall(4, fd)
+    mbalekake asil
+
+# Tulis ke berkas sementara di folder tujuan, lalu rename.
+upomo web_ts_tulis_atomik(tujuan: tulisan, isi: tulisan) -> tulisan:
+    iki (ana_induk, induk, _jeneng) = web_ts_pecah_pungkasan(tujuan)
+    yen ora ana_induk:
+        induk = "."
+    iki (sementara, galat_jeneng) = web_ts_jeneng_sementara(induk, ".sementara")
+    yen dawa(galat_jeneng) > 0:
+        mbalekake galat_jeneng
+    iki asil_tulis = web_ts_tulis_biasa(sementara, isi)
+    yen asil_tulis != 0:
+        pros_os_busak_berkas(sementara)
+        mbalekake "tidak bisa menulis " + tujuan + ": " + pros_os_galat_teks(asil_tulis)
+    iki asil_ganti = pros_os_ganti_jeneng(sementara, tujuan)
+    yen asil_ganti != 0:
+        pros_os_busak_berkas(sementara)
+        mbalekake "tidak bisa menulis " + tujuan + ": " + pros_os_galat_teks(asil_ganti)
+    mbalekake ""
+
+# Baca berkas mentah sampai batas+1 bita (untuk mendeteksi tumbuh
+# melewati batas). Balikake (isi, kode_galat); isi dipotong di
+# batas+1, pemanggil memeriksa dawa(isi) terhadap batas/ukuran.
+upomo web_ts_waca_mentah(jalur: tulisan, batas: utuh) -> (tulisan, utuh):
+    iki fd = bukak_dalan(jalur, 0, 0)
+    yen fd < 0:
+        mbalekake ("", fd)
+    iki potongan: dhaptar<tulisan> = []
+    iki total = 0
+    iki rampung = salah
+    nalika ora rampung:
+        iki njaluk = batas + 1 - total
+        yen njaluk > 65536:
+            njaluk = 65536
+        yen njaluk <= 0:
+            rampung = bener
+        liyane:
+            iki bita = waca_fd_bita(fd, njaluk)
+            yen dawa(bita) == 0:
+                rampung = bener
+            liyane:
+                tambah(potongan, tulisan_saka_bita(bita))
+                total = total + dawa(bita)
+    __asli_syscall(4, fd)
+    mbalekake (web_ts_gabung_potongan(potongan), 0)
+
+upomo web_ts_waca_ts(jalur: tulisan, jeneng: tulisan) -> (tulisan, tulisan):
+    iki (asil_stat, _mode, ukuran) = stat_dalan(jalur, bener)
+    yen asil_stat != 0:
+        mbalekake ("", "berkas " + jeneng + " tidak bisa dibaca: " + pros_os_galat_teks(asil_stat))
+    yen ukuran > 16777216:
+        mbalekake ("", jeneng + " terlalu besar (" + wektu_angka_teks(ukuran / 1048576) + " MiB, batas 16 MiB)")
+    iki (isi, kode_galat) = web_ts_waca_mentah(jalur, 16777216)
+    yen kode_galat != 0:
+        mbalekake ("", jeneng + " tidak bisa dibaca sebagai teks UTF-8: " + pros_os_galat_teks(kode_galat))
+    yen dawa(isi) > 16777216:
+        mbalekake ("", jeneng + " terlalu besar (" + wektu_angka_teks(dawa(isi) / 1048576) + " MiB, batas 16 MiB)")
+    yen ora web_ts_utf8_sah(isi):
+        mbalekake ("", jeneng + " tidak bisa dibaca sebagai teks UTF-8: stream did not contain valid UTF-8")
+    mbalekake (isi, "")
+
+upomo web_ts_transpile_berkas(alat: utuh, jalur: tulisan, jeneng: tulisan) -> (tulisan, tulisan):
+    iki (sumber, galat_waca) = web_ts_waca_ts(jalur, jeneng)
+    yen dawa(galat_waca) > 0:
+        mbalekake ("", galat_waca)
+    iki (asil, galat) = web_ts_transpile(alat, sumber, jeneng)
+    yen dawa(galat) > 0:
+        mbalekake ("", galat)
+    mbalekake (web_ts_tulis_ulang_specifier(asil), "")
+
+# Transpile satu berkas .ts/.mts/.cts jadi JavaScript (tanpa
+# type-check), dengan specifier relatif .ts/.mts/.cts ditulis
+# ulang ke .js/.mjs/.cjs. Folder induk output dibuat bila belum
+# ada. "" bila sukses; kegagalan tidak merusak output lama dan
+# tidak meninggalkan output baru.
+upomo web_ts_kompile(saka: tulisan, tujuan: tulisan) -> tulisan:
+    yen dawa(saka) == 0 utawa sis_ngandhut_nul(saka):
+        mbalekake "jalur input kosong atau tidak valid"
+    yen dawa(tujuan) == 0 utawa sis_ngandhut_nul(tujuan):
+        mbalekake "jalur output kosong atau tidak valid"
+    yen ora web_ts_iku_berkas(saka):
+        iki (asil_stat, _mode, _ukuran) = stat_dalan(saka, bener)
+        yen asil_stat == 0:
+            mbalekake "input bukan berkas: " + saka
+        mbalekake "berkas input tidak ada: " + saka
+    iki galat_ekstensi = web_ts_cek_ekstensi_ts(saka)
+    yen dawa(galat_ekstensi) > 0:
+        mbalekake galat_ekstensi
+    yen web_ts_iku_wadhah(tujuan):
+        mbalekake "output adalah folder: " + tujuan
+    iki (mlebu_nyata, galat_mlebu) = web_ts_jalur_nyata(saka)
+    yen dawa(galat_mlebu) > 0:
+        mbalekake galat_mlebu
+    iki (tujuan_nyata, galat_tujuan) = web_ts_jalur_nyata(tujuan)
+    yen dawa(galat_tujuan) > 0:
+        mbalekake galat_tujuan
+    yen web_ts_dalan_padha_teks(mlebu_nyata, tujuan_nyata):
+        mbalekake "output tidak boleh berkas yang sama dengan input"
+    iki alat = web_ts_alat_ts()
+    yen alat == 0:
+        mbalekake web_ts_pesen_tanpa_alat()
+    iki (asil, galat_transpile) = web_ts_transpile_berkas(alat, saka, saka)
+    yen dawa(galat_transpile) > 0:
+        mbalekake galat_transpile
+    # Folder induk baru dibuat sesudah transpile sukses.
+    iki (ana_induk, induk, _jeneng) = web_ts_pecah_pungkasan(tujuan)
+    yen ana_induk lan dawa(induk) > 0:
+        iki galat_wadhah = web_ts_gawe_wadhah_kabeh(induk, induk)
+        yen dawa(galat_wadhah) > 0:
+            mbalekake galat_wadhah
+    mbalekake web_ts_tulis_atomik(tujuan, asil)
+
+# ----------------------------------------------------------- bangun situs
+
+# Hapus berkas/folder rekursif, TIDAK mengikuti symlink (symlink
+# dihapus sebagai symlink). "" bila sukses, teks galat OS bila
+# gagal. Isi folder dibaca sis_isi_wadhah (maks 2000 sekali baca,
+# folder ditandai buntut "/") dan diulang sampai kosong, jadi
+# folder berisi lebih dari 2000 tetap habis.
+upomo web_ts_busak_rekursif(dalan: tulisan) -> tulisan:
+    iki (asil_stat, mode, _ukuran) = stat_dalan(dalan, salah)
+    yen asil_stat != 0:
+        mbalekake pros_os_galat_teks(asil_stat)
+    yen __asli_lan(mode, 61440) != 16384:
+        iki asil_busak = pros_os_busak_berkas(dalan)
+        yen asil_busak != 0:
+            mbalekake pros_os_galat_teks(asil_busak)
+        mbalekake ""
+    iki rampung = salah
+    nalika ora rampung:
+        iki isi = sis_isi_wadhah(dalan)
+        yen dawa(isi) == 0:
+            rampung = bener
+        liyane:
+            kanggo i ing 0 nganti dawa(isi) - 1:
+                iki jeneng = isi[i]
+                yen dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) == 47:
+                    jeneng = potong_tulisan(jeneng, 0, dawa(jeneng) - 1)
+                iki galat_anak = web_ts_busak_rekursif(sis_gabung_dalan(dalan, jeneng))
+                yen dawa(galat_anak) > 0:
+                    mbalekake galat_anak
+    # Rmdir: unlinkat AT_REMOVEDIR (512), diterjemahkan overlay
+    # Windows menjadi RemoveDirectoryW.
+    iki c = dalan_cstring(dalan)
+    yen c == 0:
+        mbalekake pros_os_galat_teks(22)
+    iki asil = __asli_syscall(12, -100, __asli_tambah_bungkus(c, 32), 512)
+    bebas_dalan(c, dalan)
+    yen asil != 0:
+        mbalekake pros_os_galat_teks(asil)
+    mbalekake ""
+
+# Salin berkas biner apa adanya. Balikake kode galat OS (0 sukses).
+upomo web_ts_salin_berkas(saka: tulisan, tujuan: tulisan, ukuran: utuh) -> utuh:
+    iki fd_saka = bukak_dalan(saka, 0, 0)
+    yen fd_saka < 0:
+        mbalekake fd_saka
+    iki fd_tujuan = bukak_dalan(tujuan, 577, 438)
+    yen fd_tujuan < 0:
+        __asli_syscall(4, fd_saka)
+        mbalekake fd_tujuan
+    iki asil = salin_fd(fd_saka, fd_tujuan, ukuran)
+    yen asil == 0:
+        # Berkas bisa tumbuh sesudah direncanakan; salin sisanya
+        # juga, sama seperti fs::copy native.
+        iki rampung = salah
+        nalika ora rampung:
+            iki bita = waca_fd_bita(fd_saka, 65536)
+            yen dawa(bita) == 0:
+                rampung = bener
+            liyane:
+                asil = nulis_fd_bita(fd_tujuan, bita)
+                yen asil != 0:
+                    rampung = bener
+    __asli_syscall(4, fd_saka)
+    __asli_syscall(4, fd_tujuan)
+    mbalekake asil
+
+upomo web_ts_ganti_ekstensi(relatif: tulisan, anyar: tulisan) -> tulisan:
+    iki titik = 0 - 1
+    kanggo i ing 0 nganti dawa(relatif) - 1:
+        yen aksara(relatif, i) == 46:
+            titik = i
+    yen titik < 0:
+        mbalekake relatif + "." + anyar
+    mbalekake potong_tulisan(relatif, 0, titik + 1) + anyar
+
+# Rencana bangun: lima dhaptar sejajar (sumber, relatif, tujuan
+# relatif, jenis 1 ts / 2 html / 3 salin, ukuran) plus dhaptar
+# folder relatif, jumlah berkas, dan total bita. Semua diteruskan
+# dan dikembalikan karena pindai rekursif.
+upomo web_ts_pindai_folder(oyot: tulisan, relatif: tulisan, jeru: utuh, rencana_sumber: dhaptar<tulisan>, rencana_relatif: dhaptar<tulisan>, rencana_tujuan: dhaptar<tulisan>, rencana_jenis: dhaptar<utuh>, rencana_ukuran: dhaptar<utuh>, folder: dhaptar<tulisan>, jumlah: utuh, total: utuh) -> (tulisan, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<utuh>, dhaptar<tulisan>, utuh, utuh):
+    yen jeru > 64:
+        mbalekake ("folder terlalu dalam: " + relatif, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+    iki saiki = oyot
+    yen dawa(relatif) > 0:
+        saiki = sis_gabung_dalan(oyot, relatif)
+    # pros_os_isi_mentah, bukan sis_isi_wadhah: yang terakhir
+    # memotong diam-diam di 2000 nama, padahal situs boleh 5000
+    # berkas. Diurutkan supaya rencana dan galat pertama sama
+    # urutannya dengan native.
+    yen ora pros_os_ing_windows():
+        # pros_os_isi_mentah mengembalikan [] juga bila folder
+        # tidak bisa dibuka; bedakan dari folder kosong sungguhan.
+        iki fd_wadhah = bukak_dalan(saiki, 0, 0)
+        yen fd_wadhah < 0:
+            mbalekake ("folder " + saiki + " tidak bisa dibaca: " + pros_os_galat_teks(fd_wadhah), rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+        __asli_syscall(4, fd_wadhah)
+    iki isi = sis_urutake(pros_os_isi_mentah(saiki))
+    yen dawa(isi) == 0 lan ora web_ts_iku_wadhah(saiki):
+        mbalekake ("folder " + saiki + " tidak bisa dibaca: " + pros_os_galat_teks(5), rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+    kanggo i ing 0 nganti dawa(isi) - 1:
+        iki jeneng = isi[i]
+        # .git dan node_modules dilewati utuh, tidak diperiksa
+        # isinya.
+        yen jeneng != ".git" lan jeneng != "node_modules":
+            iki relatif_anak = sis_gabung_dalan(relatif, jeneng)
+            iki jalur = sis_gabung_dalan(oyot, relatif_anak)
+            iki (asil_stat, mode, ukuran) = stat_dalan(jalur, salah)
+            yen asil_stat != 0:
+                mbalekake (jalur + " tidak bisa dibaca: " + pros_os_galat_teks(asil_stat), rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+            iki jinis = __asli_lan(mode, 61440)
+            yen jinis == 40960:
+                mbalekake ("symlink tidak diizinkan di dalam sumber: " + relatif_anak + " (bisa menunjuk keluar folder); salin berkas aslinya", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+            yen jinis == 16384:
+                tambah(folder, relatif_anak)
+                iki (galat_anak, rs, rr, rt, rj, ru, fo, jumlah_anyar, total_anyar) = web_ts_pindai_folder(oyot, relatif_anak, jeru + 1, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                rencana_sumber = rs
+                rencana_relatif = rr
+                rencana_tujuan = rt
+                rencana_jenis = rj
+                rencana_ukuran = ru
+                folder = fo
+                jumlah = jumlah_anyar
+                total = total_anyar
+                yen dawa(galat_anak) > 0:
+                    mbalekake (galat_anak, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+            liyane:
+                yen jinis != 32768:
+                    mbalekake ("bukan berkas biasa: " + relatif_anak, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                jumlah = jumlah + 1
+                yen jumlah > 5000:
+                    mbalekake ("situs lebih dari 5000 berkas; periksa apakah folder sumbernya benar", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                yen ora web_ts_upomo(jeneng):
+                    yen ukuran > 134217728:
+                        mbalekake (relatif_anak + " terlalu besar (" + wektu_angka_teks(ukuran / 1048576) + " MiB, batas 128 MiB per berkas)", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                    total = total + ukuran
+                    yen total > 268435456:
+                        mbalekake ("situs lebih dari 256 MiB; periksa apakah folder sumbernya benar", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                    iki ekstensi = web_ts_ekstensi(jeneng)
+                    iki jenis = 3
+                    iki tujuan = relatif_anak
+                    yen ekstensi == "ts":
+                        jenis = 1
+                        tujuan = web_ts_ganti_ekstensi(relatif_anak, "js")
+                    liyane:
+                        yen ekstensi == "mts":
+                            jenis = 1
+                            tujuan = web_ts_ganti_ekstensi(relatif_anak, "mjs")
+                        liyane:
+                            yen ekstensi == "cts":
+                                jenis = 1
+                                tujuan = web_ts_ganti_ekstensi(relatif_anak, "cjs")
+                            liyane:
+                                yen ekstensi == "tsx" utawa ekstensi == "jsx":
+                                    mbalekake (relatif_anak + " memakai JSX/TSX, yang tidak didukung transpile bawaan Node/Bun di sini; tulis tanpa JSX atau pakai bundler sendiri", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+                                liyane:
+                                    yen ekstensi == "html" utawa ekstensi == "htm":
+                                        jenis = 2
+                    tambah(rencana_sumber, jalur)
+                    tambah(rencana_relatif, relatif_anak)
+                    tambah(rencana_tujuan, tujuan)
+                    tambah(rencana_jenis, jenis)
+                    tambah(rencana_ukuran, ukuran)
+    mbalekake ("", rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, jumlah, total)
+
+# Isi folder sementara sesuai rencana; "" bila sukses, teks
+# galat pertama bila gagal (sementara dibuang pemanggil).
+upomo web_ts_bangun_isi(sementara: tulisan, alat: utuh, folder: dhaptar<tulisan>, rencana_sumber: dhaptar<tulisan>, rencana_relatif: dhaptar<tulisan>, rencana_tujuan: dhaptar<tulisan>, rencana_jenis: dhaptar<utuh>, rencana_ukuran: dhaptar<utuh>) -> tulisan:
+    iki galat_bangun = ""
+    iki asil_gawe = pros_os_gawe_wadhah(sementara)
+    yen asil_gawe != 0:
+        galat_bangun = "tidak bisa membuat folder sementara: " + pros_os_galat_teks(asil_gawe)
+    yen dawa(galat_bangun) == 0:
+        kanggo i ing 0 nganti dawa(folder) - 1:
+            yen dawa(galat_bangun) == 0:
+                galat_bangun = web_ts_gawe_wadhah_kabeh(sis_gabung_dalan(sementara, folder[i]), folder[i])
+    yen dawa(galat_bangun) == 0:
+        kanggo i ing 0 nganti dawa(rencana_sumber) - 1:
+            yen dawa(galat_bangun) == 0:
+                iki metu = sis_gabung_dalan(sementara, rencana_tujuan[i])
+                iki (ana_induk_metu, induk_metu, _jeneng_metu) = web_ts_pecah_pungkasan(metu)
+                yen ana_induk_metu:
+                    galat_bangun = web_ts_gawe_wadhah_kabeh(induk_metu, induk_metu)
+                yen dawa(galat_bangun) == 0:
+                    yen rencana_jenis[i] == 1:
+                        iki (asil_ts, galat_ts) = web_ts_transpile_berkas(alat, rencana_sumber[i], rencana_relatif[i])
+                        yen dawa(galat_ts) > 0:
+                            galat_bangun = galat_ts
+                        liyane:
+                            iki asil_tulis = web_ts_tulis_biasa(metu, asil_ts)
+                            yen asil_tulis != 0:
+                                galat_bangun = "tidak bisa menulis " + rencana_tujuan[i] + ": " + pros_os_galat_teks(asil_tulis)
+                    liyane:
+                        yen rencana_jenis[i] == 2:
+                            iki (isi_html, kode_waca) = web_ts_waca_mentah(rencana_sumber[i], 134217728)
+                            yen kode_waca != 0:
+                                galat_bangun = rencana_relatif[i] + " tidak bisa dibaca: " + pros_os_galat_teks(kode_waca)
+                            liyane:
+                                iki isi_metu = isi_html
+                                yen web_ts_utf8_sah(isi_html):
+                                    isi_metu = web_ts_tulis_ulang_html(isi_html)
+                                iki asil_tulis_html = web_ts_tulis_biasa(metu, isi_metu)
+                                yen asil_tulis_html != 0:
+                                    galat_bangun = "tidak bisa menulis " + rencana_tujuan[i] + ": " + pros_os_galat_teks(asil_tulis_html)
+                        liyane:
+                            iki asil_salin = web_ts_salin_berkas(rencana_sumber[i], metu, rencana_ukuran[i])
+                            yen asil_salin != 0:
+                                galat_bangun = "tidak bisa menyalin " + rencana_relatif[i] + ": " + pros_os_galat_teks(asil_salin)
+    mbalekake galat_bangun
+
+# Pasang folder sementara jadi tujuan, ganti tujuan lama.
+upomo web_ts_bangun_tukar(sementara: tulisan, tujuan_nyata: tulisan, tujuan: tulisan, induk: tulisan) -> tulisan:
+    # Tukar: tujuan lama digeser, bangunan masuk, lama dihapus.
+    # Bila bangunan gagal masuk, tujuan lama dikembalikan.
+    iki (asil_ana_tujuan, _mode_ana_tujuan, _ukuran_ana_tujuan) = stat_dalan(tujuan_nyata, bener)
+    yen asil_ana_tujuan == 0:
+        iki (cadangan, galat_cadangan) = web_ts_jeneng_sementara(induk, ".lawas")
+        yen dawa(galat_cadangan) > 0:
+            web_ts_busak_rekursif(sementara)
+            mbalekake galat_cadangan
+        iki asil_geser = pros_os_ganti_jeneng(tujuan_nyata, cadangan)
+        yen asil_geser != 0:
+            web_ts_busak_rekursif(sementara)
+            mbalekake "tujuan lama " + tujuan + " tidak bisa digeser: " + pros_os_galat_teks(asil_geser)
+        iki asil_pasang = pros_os_ganti_jeneng(sementara, tujuan_nyata)
+        yen asil_pasang != 0:
+            iki asil_bali = pros_os_ganti_jeneng(cadangan, tujuan_nyata)
+            web_ts_busak_rekursif(sementara)
+            yen asil_bali == 0:
+                mbalekake "hasil bangunan tidak bisa dipasang ke " + tujuan + ": " + pros_os_galat_teks(asil_pasang)
+            mbalekake "hasil bangunan tidak bisa dipasang ke " + tujuan + " (" + pros_os_galat_teks(asil_pasang) + "), dan tujuan lama gagal dikembalikan (" + pros_os_galat_teks(asil_bali) + ") — isinya masih ada di " + cadangan
+        iki galat_busak_lawas = web_ts_busak_rekursif(cadangan)
+        yen dawa(galat_busak_lawas) > 0:
+            mbalekake "situs " + tujuan + " sudah jadi, tetapi folder lama sementara " + cadangan + " gagal dihapus: " + galat_busak_lawas
+        mbalekake ""
+    iki asil_pasang_anyar = pros_os_ganti_jeneng(sementara, tujuan_nyata)
+    yen asil_pasang_anyar != 0:
+        web_ts_busak_rekursif(sementara)
+        mbalekake "hasil bangunan tidak bisa dipasang ke " + tujuan + ": " + pros_os_galat_teks(asil_pasang_anyar)
+    mbalekake ""
+
+# Bangun folder situs: .ts/.mts/.cts ditranspile jadi
+# .js/.mjs/.cjs (specifier relatif ditulis ulang), .d.ts
+# dilewati, .html/.htm disalin dengan src/href relatif .ts/.mts
+# ditulis ulang, berkas lain disalin biner apa adanya, folder
+# kosong dipertahankan, .git dan node_modules dilewati. HTML yang
+# bukan UTF-8 disalin apa adanya tanpa penulisan ulang. Situs
+# tanpa TypeScript tidak butuh Node/Bun.
+#
+# TUJUAN LAMA DIGANTI SELURUHNYA: seluruh isi folder tujuan
+# sebelumnya hilang, termasuk berkas yang tidak ada di sumber.
+# Bangunan dibuat dulu di folder sementara di samping tujuan dan
+# hanya ditukar bila seluruhnya sukses, jadi kegagalan tidak
+# merusak tujuan lama dan tidak meninggalkan hasil setengah
+# jadi. "" bila sukses.
+upomo web_ts_bangun(saka: tulisan, tujuan: tulisan) -> tulisan:
+    yen dawa(saka) == 0 utawa sis_ngandhut_nul(saka) utawa dawa(tujuan) == 0 utawa sis_ngandhut_nul(tujuan):
+        mbalekake "jalur sumber/tujuan kosong atau tidak valid"
+    yen ora web_ts_iku_wadhah(saka):
+        iki (asil_stat, _mode, _ukuran) = stat_dalan(saka, bener)
+        yen asil_stat == 0:
+            mbalekake "sumber bukan folder: " + saka
+        mbalekake "folder sumber tidak ada: " + saka
+    iki (asil_tujuan, mode_tujuan, _ukuran_tujuan) = stat_dalan(tujuan, salah)
+    yen asil_tujuan == 0:
+        yen __asli_lan(mode_tujuan, 61440) == 40960:
+            mbalekake "tujuan adalah symlink, ditolak demi keamanan: " + tujuan
+        yen __asli_lan(mode_tujuan, 61440) != 16384:
+            mbalekake "tujuan ada tetapi bukan folder: " + tujuan
+    iki (sumber_nyata, galat_sumber) = web_ts_jalur_nyata(saka)
+    yen dawa(galat_sumber) > 0:
+        mbalekake galat_sumber
+    iki (tujuan_nyata, galat_tujuan) = web_ts_jalur_nyata(tujuan)
+    yen dawa(galat_tujuan) > 0:
+        mbalekake galat_tujuan
+    yen web_ts_dalan_padha_teks(sumber_nyata, tujuan_nyata):
+        mbalekake "tujuan tidak boleh folder yang sama dengan sumber"
+    yen web_ts_ing_njero(tujuan_nyata, sumber_nyata):
+        mbalekake "tujuan " + tujuan + " di dalam sumber " + saka
+    yen web_ts_ing_njero(sumber_nyata, tujuan_nyata):
+        mbalekake "sumber " + saka + " di dalam tujuan " + tujuan + " (tujuan diganti seluruhnya, sumber akan ikut hilang)"
+    # Rencana lengkap dulu: semua galat bentuk ketahuan sebelum
+    # menulis.
+    iki rencana_sumber: dhaptar<tulisan> = []
+    iki rencana_relatif: dhaptar<tulisan> = []
+    iki rencana_tujuan: dhaptar<tulisan> = []
+    iki rencana_jenis: dhaptar<utuh> = []
+    iki rencana_ukuran: dhaptar<utuh> = []
+    iki folder: dhaptar<tulisan> = []
+    iki (galat_rencana, rs, rr, rt, rj, ru, fo, _jumlah, _total) = web_ts_pindai_folder(sumber_nyata, "", 0, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran, folder, 0, 0)
+    rencana_sumber = rs
+    rencana_relatif = rr
+    rencana_tujuan = rt
+    rencana_jenis = rj
+    rencana_ukuran = ru
+    folder = fo
+    yen dawa(galat_rencana) > 0:
+        mbalekake galat_rencana
+    kanggo i ing 0 nganti dawa(rencana_tujuan) - 1:
+        kanggo j ing 0 nganti dawa(folder) - 1:
+            yen web_ts_dalan_padha_teks(rencana_tujuan[i], folder[j]):
+                mbalekake "tabrakan hasil: " + rencana_relatif[i] + " jadi " + rencana_tujuan[i] + ", tetapi " + rencana_tujuan[i] + " juga folder di sumber"
+        kanggo j ing 0 nganti i - 1:
+            yen web_ts_dalan_padha_teks(rencana_tujuan[i], rencana_tujuan[j]):
+                mbalekake "tabrakan hasil: " + rencana_relatif[j] + " dan " + rencana_relatif[i] + " sama-sama jadi " + rencana_tujuan[i] + "; hapus atau ganti nama salah satu"
+    iki ana_ts = salah
+    kanggo i ing 0 nganti dawa(rencana_jenis) - 1:
+        yen rencana_jenis[i] == 1:
+            ana_ts = bener
+    iki alat = 0
+    yen ana_ts:
+        alat = web_ts_alat_ts()
+        yen alat == 0:
+            mbalekake web_ts_pesen_tanpa_alat()
+    iki (ana_induk, induk, _jeneng_tujuan) = web_ts_pecah_pungkasan(tujuan_nyata)
+    yen ora ana_induk:
+        mbalekake "jalur tujuan tidak valid: " + tujuan
+    iki galat_induk = web_ts_gawe_wadhah_kabeh(induk, induk)
+    yen dawa(galat_induk) > 0:
+        mbalekake galat_induk
+    iki (sementara, galat_jeneng) = web_ts_jeneng_sementara(induk, ".situs")
+    yen dawa(galat_jeneng) > 0:
+        mbalekake galat_jeneng
+    iki galat_bangun = web_ts_bangun_isi(sementara, alat, folder, rencana_sumber, rencana_relatif, rencana_tujuan, rencana_jenis, rencana_ukuran)
+    yen dawa(galat_bangun) > 0:
+        web_ts_busak_rekursif(sementara)
+        mbalekake galat_bangun
+    mbalekake web_ts_bangun_tukar(sementara, tujuan_nyata, tujuan, induk)
+
+# ------------------------------------------------------------- jalankan
+
+# Jalankan berkas .js/.mjs/.cjs/.ts/.mts/.cts sisi server: Node
+# dulu (TypeScript dengan --experimental-transform-types, jadi
+# import relatif harus berekstensi .ts), Bun cadangan. Tanpa
+# shell, tanpa argumen tambahan, stdin kosong.
+#
+# Sukses (kode keluar 0): stdout apa adanya; bila stderr tidak
+# kosong, ditambah di belakang sesudah penanda "[stderr]". Gagal,
+# timeout, berkas hilang, alat tidak ada, atau detik tidak valid:
+# teks diawali "GALAT: " termasuk stderr yang dipotong. Timeout
+# sungguhan (grup proses dibunuh). Stdout yang dikembalikan
+# dibatasi 1 MiB dan stderr 64 KiB, dengan catatan bila
+# terpotong. Ini menjalankan kode berkas itu dengan hak program
+# ini — bukan sandbox.
+upomo web_ts_lakokake(jalur: tulisan, detik: pecahan) -> tulisan:
+    yen detik - detik != 0.0 utawa detik <= 0.0 utawa detik > 3600.0:
+        mbalekake "GALAT: detik harus lebih dari 0 dan paling banyak 3600, bukan " + web_ts_pecahan_teks(detik)
+    yen dawa(jalur) == 0 utawa sis_ngandhut_nul(jalur):
+        mbalekake "GALAT: jalur kosong atau tidak valid"
+    yen ora web_ts_iku_berkas(jalur):
+        iki (asil_stat, _mode, _ukuran) = stat_dalan(jalur, bener)
+        yen asil_stat == 0:
+            mbalekake "GALAT: bukan berkas: " + jalur
+        mbalekake "GALAT: berkas tidak ada: " + jalur
+    yen web_ts_upomo(jalur):
+        mbalekake "GALAT: " + jalur + " adalah berkas upomo tipe (.d.ts), tidak bisa dijalankan"
+    iki ekstensi = web_ts_ekstensi(jalur)
+    iki ts = salah
+    yen ekstensi == "ts" utawa ekstensi == "mts" utawa ekstensi == "cts":
+        ts = bener
+    liyane:
+        yen ekstensi == "js" utawa ekstensi == "mjs" utawa ekstensi == "cjs":
+            ts = salah
+        liyane:
+            yen ekstensi == "tsx" utawa ekstensi == "jsx":
+                mbalekake "GALAT: " + jalur + " memakai JSX/TSX, yang tidak didukung di sini"
+            mbalekake "GALAT: " + jalur + " bukan berkas .js, .mjs, .cjs, .ts, .mts, atau .cts"
+    iki alat = 0
+    yen ts:
+        alat = web_ts_alat_ts()
+    liyane:
+        web_ts_pastikan_probe()
+        iki tabel = web_ts_cache()
+        yen muat(tabel, 40) != 0:
+            alat = 1
+        liyane:
+            yen muat(tabel, 56) != 0:
+                alat = 2
+    yen alat == 0:
+        yen ts:
+            mbalekake "GALAT: " + web_ts_pesen_tanpa_alat()
+        yen pros_os_ing_windows():
+            mbalekake "GALAT: Node.js dan Bun sama-sama tidak ada; pasang Node.js untuk Windows dulu dan pastikan ada di PATH"
+        mbalekake "GALAT: Node.js dan Bun sama-sama tidak ada; pasang Node.js dulu (Termux: pkg install nodejs)"
+    iki aman = web_ts_jalur_aman(jalur)
+    iki program = "bun"
+    iki argumen: dhaptar<tulisan> = [aman]
+    yen alat == 1:
+        program = "node"
+        yen ts:
+            argumen = ["--no-warnings", "--experimental-transform-types", "--", aman]
+        liyane:
+            argumen = ["--", aman]
+    iki wates_ms = dadi_utuh(detik * 1000.0)
+    yen wates_ms < 1:
+        wates_ms = 1
+    iki (galat_mulai, kode, sinyal, timeout, weton, weton_terpotong, galat, galat_terpotong) = web_ts_jalankan_proses(program, argumen, "", salah, wates_ms, 1048576, 65536)
+    yen dawa(galat_mulai) > 0:
+        mbalekake "GALAT: " + galat_mulai
+    iki stdout = sis_lossy(web_ts_gabung_potongan(weton))
+    iki stderr = sis_lossy(web_ts_gabung_potongan(galat))
+    yen sinyal == 0 lan kode == 0 lan ora timeout:
+        iki metu = stdout
+        yen weton_terpotong:
+            yen dawa(metu) > 0 lan aksara(metu, dawa(metu) - 1) != 10:
+                metu = metu + "\n"
+            metu = metu + "[stdout dipotong pada 1 MiB]\n"
+        yen dawa(sis_resik_unicode(stderr)) > 0:
+            yen dawa(metu) > 0 lan aksara(metu, dawa(metu) - 1) != 10:
+                metu = metu + "\n"
+            metu = metu + "[stderr]\n" + stderr
+            yen galat_terpotong:
+                yen dawa(metu) > 0 lan aksara(metu, dawa(metu) - 1) != 10:
+                    metu = metu + "\n"
+                metu = metu + "[stderr dipotong pada 64 KiB]\n"
+        mbalekake metu
+    iki metu_gagal = ""
+    yen timeout:
+        metu_gagal = "GALAT: " + jalur + " timeout sesudah " + web_ts_pecahan_teks(detik) + " detik, proses dibunuh"
+    liyane:
+        iki kode_teks = "sinyal"
+        yen sinyal == 0:
+            kode_teks = wektu_angka_teks(kode)
+        metu_gagal = "GALAT: " + jalur + " gagal di " + program + " (kode " + kode_teks + ")"
+    iki stderr_potong = web_ts_teks_potong(web_ts_gabung_potongan(galat), 4000)
+    yen dawa(stderr_potong) > 0:
+        metu_gagal = metu_gagal + ": " + stderr_potong
+        yen galat_terpotong:
+            metu_gagal = metu_gagal + "\n[stderr dipotong pada 64 KiB]"
+    yen dawa(sis_resik_unicode(stdout)) > 0:
+        metu_gagal = metu_gagal + "\n[stdout]\n" + web_ts_teks_potong(web_ts_gabung_potongan(weton), 4000)
+        yen weton_terpotong:
+            metu_gagal = metu_gagal + "\n[stdout dipotong pada 1 MiB]"
+    mbalekake metu_gagal
+
+# -------------------------------------------------------------- browser
+
+# Buka URL http:// atau https:// di browser. Validasi persis
+# native/web.rs di sini; pembukaan OS-nya primitif koordinator
+# web_os_bukak_browser(url) -> tulisan ("" sukses), yang
+# menangani termux-open-url/xdg-open di Linux dan ShellExecuteW
+# di Windows tanpa shell. Skema lain (file://, javascript:, ...)
+# ditolak.
+upomo web_ts_bukak(url: tulisan) -> tulisan:
+    iki i = 0
+    nalika i < dawa(url):
+        iki (kode, dawa_kode) = sis_kode_ing(url, i)
+        yen kode < 0 utawa sis_spasi_unicode(kode) utawa kode < 32 utawa (kode >= 127 lan kode <= 159) utawa kode == 92:
+            mbalekake "URL tidak boleh mengandung spasi, karakter kontrol, atau backslash"
+        i = i + dawa_kode
+    iki cilik = pros_cilik_ascii(url)
+    iki sisa = ""
+    yen wiwitan(cilik, "http://"):
+        sisa = potong_tulisan(cilik, 7, dawa(cilik))
+    liyane:
+        yen wiwitan(cilik, "https://"):
+            sisa = potong_tulisan(cilik, 8, dawa(cilik))
+        liyane:
+            mbalekake "hanya URL http:// atau https:// yang boleh dibuka: " + url
+    iki akhir_tuan = dawa(sisa)
+    kanggo j ing 0 nganti dawa(sisa) - 1:
+        iki b = aksara(sisa, j)
+        yen (b == 47 utawa b == 63 utawa b == 35) lan akhir_tuan == dawa(sisa):
+            akhir_tuan = j
+    yen akhir_tuan == 0:
+        mbalekake "URL tanpa nama host: " + url
+    mbalekake web_os_bukak_browser(url)

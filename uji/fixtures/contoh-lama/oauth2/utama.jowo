@@ -1,0 +1,70 @@
+# Klien OAuth2 portabel layanan, tanpa rahasia tertanam: kabeh
+# pangaturan saka sakubeng, token ora tau dicithak.
+#   ./jowo contoh/oauth2/utama.jowo -o oauth2
+#   OAUTH2_TITIK_IDIN=https://panyedhiya.contoh/oauth/authorize \
+#   OAUTH2_TITIK_TOKEN=https://panyedhiya.contoh/oauth/token \
+#   OAUTH2_TITIK_PIRANTI=https://panyedhiya.contoh/oauth/device \
+#   OAUTH2_KLIEN_ID=klienku OAUTH2_ALIH=http://127.0.0.1:8765/callback \
+#   ./oauth2
+# OAUTH2_RAHASIA mung yen panyedhiya njaluk (klien rahasia);
+# OAUTH2_RUANG oleh kosong. Titik kudu https, http mung loopback.
+#
+# Conto iki: (1) nggawe URL idin Authorization Code + PKCE S256 —
+# verifier lan kahanan disimpen ing memori proses iki wae lan ora
+# dicithak; aplikasi tenan nyimpen kalorone ing sesi, nampa alihan,
+# mriksa nganggo oauth2_urai_alih, banjur oauth2_tukar_kode.
+# (2) Device Flow nganti rampung: tampilake kode pangguna, polling
+# manut interval, token mung dilaporake anane.
+nganggo layanan
+
+upomo saka_sakubeng(jeneng: tulisan) -> asil<tulisan, tulisan>:
+    iki nilai = sakubeng(jeneng)
+    yen nilai == "":
+        mbalekake Kliru("sakubeng " + jeneng + " durung disetel")
+    mbalekake Kasil(nilai)
+
+upomo mlaku() -> asil<utuh, tulisan>:
+    iki titik_idin = saka_sakubeng("OAUTH2_TITIK_IDIN")?
+    iki titik_token = saka_sakubeng("OAUTH2_TITIK_TOKEN")?
+    iki titik_piranti = saka_sakubeng("OAUTH2_TITIK_PIRANTI")?
+    iki klien_id = saka_sakubeng("OAUTH2_KLIEN_ID")?
+    iki alih = saka_sakubeng("OAUTH2_ALIH")?
+    iki rahasia = sakubeng("OAUTH2_RAHASIA")
+    iki ruang = sakubeng("OAUTH2_RUANG")
+
+    iki verifier = layanan.oauth2_pkce_verifier_anyar()?
+    iki kahanan = layanan.oauth2_kahanan_anyar()?
+    iki nonce = layanan.oauth2_nonce_anyar()?
+    iki url = layanan.oauth2_url_idin(titik_idin, klien_id, alih, ruang, kahanan, layanan.oauth2_pkce_tantangan(verifier)?, nonce)?
+    nulis "bukak URL idin iki ing browser:"
+    nulis url
+    nulis "(verifier/kahanan/nonce disimpen ing memori, ora dicithak)"
+
+    iki wiwit = layanan.oauth2_piranti_wiwit(titik_piranti, klien_id, rahasia, ruang)?
+    nulis "bukak", layanan.oauth2_isi(wiwit, "verification_uri"), "banjur lebokake kode", layanan.oauth2_isi(wiwit, "user_code")
+    iki kode_piranti = layanan.oauth2_isi(wiwit, "device_code")
+    iki interval = layanan.oauth2_isi_utuh(wiwit, "interval")
+    yen interval < 1:
+        interval = 5
+    iki nyoba = 0
+    nalika nyoba < 120:
+        turu(utuh_dadi_pecahan(interval))
+        cocogake layanan.oauth2_piranti_takon(titik_token, klien_id, rahasia, kode_piranti):
+            Kasil(token):
+                nulis "token ditampa, jinis =", layanan.oauth2_isi(token, "token_type"), "umur dhetik =", layanan.oauth2_isi_utuh(token, "expires_in")
+                mbalekake Kasil(0)
+            Kliru(e):
+                yen wiwitan(e, "authorization_pending"):
+                    nulis "ngenteni idin pangguna..."
+                liyane:
+                    yen wiwitan(e, "slow_down"):
+                        interval = interval + 5
+                        nulis "server njaluk luwih alon, interval saiki", interval
+                    liyane:
+                        mbalekake Kliru(e)
+        nyoba = nyoba + 1
+    mbalekake Kliru("device flow ora rampung ing wates nyoba")
+
+cocogake mlaku():
+    Kasil(n): nulis "rampung"
+    Kliru(e): nulis "galat:", e

@@ -1,0 +1,32 @@
+# Klien WebSocket portabel layanan: ws:// mung loopback lokal,
+# wss:// TLS sing kaverifikasi. Server echo sing cocog ana ing
+# contoh/layanan_aman (dalan /ws, teks "bali:<pesen>").
+#   ./jowo contoh/websocket_klien/utama.jowo -o websocket_klien
+#   WS_JOWO_URL=wss://localhost:8443/ws ./websocket_klien
+# Gawan ws://127.0.0.1:8765/ws kanggo server pangembangan lokal.
+# Wangun waca: "teks:...", "bita:<base64url>", "tutup:<kode>".
+nganggo layanan
+
+upomo mlaku() -> asil<utuh, tulisan>:
+    iki url = sakubeng("WS_JOWO_URL")
+    yen url == "":
+        url = "ws://127.0.0.1:8765/ws"
+    iki tandha = layanan.websocket_nyambung(url, 10000)?
+    nulis "nyambung menyang", url
+
+    iki a = layanan.websocket_klien_kirim_teks(tandha, "halo saka klien Jowo")?
+    nulis "wangsulan =", layanan.websocket_klien_waca(tandha, 10000)?
+
+    iki b = layanan.websocket_klien_kirim_bita(tandha, layanan.base64url_saka_teks("bita"))?
+    nulis "wangsulan biner =", layanan.websocket_klien_waca(tandha, 10000)?
+
+    iki c = layanan.websocket_klien_ping(tandha, layanan.base64url_saka_teks("ping"))?
+    nulis "ping dikirim; pong diabaikan nalika waca sabanjure"
+
+    iki d = layanan.websocket_klien_tutup(tandha, 1000)?
+    nulis "ditutup kanthi rapi"
+    mbalekake Kasil(0)
+
+cocogake mlaku():
+    Kasil(n): nulis "rampung"
+    Kliru(e): nulis "galat:", e

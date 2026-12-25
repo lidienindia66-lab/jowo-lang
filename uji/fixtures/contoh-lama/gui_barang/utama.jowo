@@ -1,0 +1,145 @@
+# Barang Toko — aplikasi desktop native (pandeleng wiwit v0.17.0):
+# kode sing padha GTK3 ing Linux, Win32 ing Windows; mung API gui
+# sing mlaku ing loro-lorone sing dienggo ing kene.
+# Ora ana WebKit, ora ana HTML/CSS/JS: bilah menu, tabel, pilihan,
+# isian angka, papan tulisan, tandha maju, lan dialog berkas kabeh
+# widget native sistem, mula entheng kanggo mesin cilik.
+#
+# Dhata urip ing tabel dhewe; Berkas > Simpen CSV / Bukak CSV nyimpen
+# lan mbukak maneh liwat dialog berkas sistem. Butuh desktop + layar
+# (ing Linux runtime GTK3); conto GUI loro target sing luwih cetha
+# ana ing contoh/gui_jowo/.
+nganggo pandeleng
+nganggo dhata
+
+upomo anyarake_kahanan():
+    iki cacah = pandeleng.cacah_baris_tabel("tabel")
+    iki stok = 0
+    iki kasedhiya = 0
+    iki i = 0
+    nalika i < cacah:
+        iki s = tulisan_dadi_utuh(pandeleng.kothak_tabel("tabel", i, 2))
+        stok = stok + s
+        yen s > 0:
+            kasedhiya = kasedhiya + 1
+        i = i + 1
+    yen cacah > 0:
+        pandeleng.atur_maju("maju", utuh_dadi_pecahan(kasedhiya) / utuh_dadi_pecahan(cacah))
+    liyane:
+        pandeleng.atur_maju("maju", 0)
+    pandeleng.atur_isi("kahanan", dadi_tulisan(cacah) + " barang, stok gunggung " + dadi_tulisan(stok) + ", " + dadi_tulisan(kasedhiya) + " isih kasedhiya")
+
+upomo kapilih_owah():
+    iki baris = pandeleng.baris_kapilih("tabel")
+    yen baris >= 0:
+        pandeleng.atur_isi("kahanan", "Kapilih: " + pandeleng.kothak_tabel("tabel", baris, 0))
+
+upomo tambah_barang():
+    iki jeneng = pandeleng.isine("jeneng")
+    yen jeneng == "":
+        pandeleng.dialog_pesen("utama", "Jeneng isih kosong", "Tulisana jeneng barange dhisik, lagi pencet Tambah.")
+        mbalekake
+    pandeleng.nambah_baris_tabel("tabel", [jeneng, pandeleng.isine("kategori"), dadi_tulisan(pecahan_dadi_utuh(pandeleng.isine_angka("stok"))), dadi_tulisan(pecahan_dadi_utuh(pandeleng.isine_angka("rega"))), pandeleng.isine("cathetan")])
+    pandeleng.atur_isi("jeneng", "")
+    pandeleng.atur_isi("cathetan", "")
+    anyarake_kahanan()
+
+upomo busak_kapilih():
+    iki baris = pandeleng.baris_kapilih("tabel")
+    yen baris < 0:
+        pandeleng.atur_isi("kahanan", "Pilihen baris ing tabel dhisik")
+        mbalekake
+    iki jeneng = pandeleng.kothak_tabel("tabel", baris, 0)
+    yen pandeleng.dialog_takon("utama", "Busak barang", "Busak \"" + jeneng + "\" saka dhaptar?"):
+        pandeleng.busak_baris_tabel("tabel", baris)
+        anyarake_kahanan()
+
+upomo simpen_csv():
+    iki dalan = pandeleng.dialog_simpen_berkas("utama", "Simpen dhaptar barang", "barang.csv")
+    yen dalan == "":
+        mbalekake
+    iki isi = "jeneng,kategori,stok,rega,cathetan\n"
+    iki i = 0
+    nalika i < pandeleng.cacah_baris_tabel("tabel"):
+        isi = isi + dhata.kothak_csv(pandeleng.kothak_tabel("tabel", i, 0)) + "," + dhata.kothak_csv(pandeleng.kothak_tabel("tabel", i, 1)) + "," + dhata.kothak_csv(pandeleng.kothak_tabel("tabel", i, 2)) + "," + dhata.kothak_csv(pandeleng.kothak_tabel("tabel", i, 3)) + "," + dhata.kothak_csv(pandeleng.kothak_tabel("tabel", i, 4)) + "\n"
+        i = i + 1
+    yen nulis_berkas(dalan, isi):
+        pandeleng.atur_isi("kahanan", "Kasimpen menyang " + dalan)
+    liyane:
+        pandeleng.dialog_pesen("utama", "Galat", "Ora bisa nulis menyang " + dalan)
+
+upomo bukak_csv():
+    iki dalan = pandeleng.dialog_bukak_berkas("utama", "Bukak dhaptar barang")
+    yen dalan == "":
+        mbalekake
+    iki t = dhata.waca_csv(dalan)
+    yen ora dhata.bener(t):
+        pandeleng.dialog_pesen("utama", "Galat", "Berkas ora bisa diwaca: " + dhata.galat(t))
+        mbalekake
+    pandeleng.kosongake_tabel("tabel")
+    iki i = 0
+    nalika i < dhata.akeh_baris(t):
+        pandeleng.nambah_baris_tabel("tabel", [dhata.kothak(t, i, "jeneng"), dhata.kothak(t, i, "kategori"), dhata.kothak(t, i, "stok"), dhata.kothak(t, i, "rega"), dhata.kothak(t, i, "cathetan")])
+        i = i + 1
+    anyarake_kahanan()
+
+upomo bab():
+    pandeleng.dialog_pesen("utama", "Bab Barang Toko", "Aplikasi native saka Jowo (GTK3 ing Linux, Win32 ing Windows): menu, tabel, pilihan, isian angka, papan tulisan, lan dialog berkas, tanpa WebKit.")
+
+upomo metu_aksi():
+    pandeleng.tutup()
+
+pandeleng.gaya("peteng")
+pandeleng.jendela("utama", "Barang Toko", 780, 560)
+
+pandeleng.bilah_menu("utama", "bilah")
+pandeleng.menu("bilah", "menu_berkas", "Berkas")
+pandeleng.menu_tumindak("menu_berkas", "bukak", "Bukak CSV...", bukak_csv)
+pandeleng.menu_tumindak("menu_berkas", "simpen", "Simpen CSV...", simpen_csv)
+pandeleng.pamisah_menu("menu_berkas")
+pandeleng.menu_tumindak("menu_berkas", "metu", "Metu", metu_aksi)
+pandeleng.menu("bilah", "menu_pitulung", "Pitulung")
+pandeleng.menu_tumindak("menu_pitulung", "bab", "Bab aplikasi iki", bab)
+
+pandeleng.judhul("utama", "judhul", "Barang Toko")
+pandeleng.baris("utama", "isi")
+pandeleng.atur_ngembang("isi", bener)
+
+# Formulir ing kiwa
+pandeleng.kolom("isi", "formulir")
+pandeleng.atur_ukuran("formulir", 230, -1)
+pandeleng.tandha("formulir", "tandha_jeneng", "Jeneng barang")
+pandeleng.isian("formulir", "jeneng", "")
+pandeleng.pituduh("jeneng", "Tuladha: Kopi tubruk")
+pandeleng.tandha("formulir", "tandha_kategori", "Kategori")
+pandeleng.pilihan("formulir", "kategori", ["Panganan", "Omben", "Kabutuhan omah", "Liyane"])
+pandeleng.tandha("formulir", "tandha_stok", "Stok")
+pandeleng.isian_angka("formulir", "stok", 0, 9999, 10)
+pandeleng.tandha("formulir", "tandha_rega", "Rega (Rp)")
+pandeleng.isian_angka("formulir", "rega", 0, 10000000, 15000)
+pandeleng.tandha("formulir", "tandha_cathetan", "Cathetan")
+pandeleng.gulung("formulir", "gulung_cathetan")
+pandeleng.atur_ukuran("gulung_cathetan", -1, 72)
+pandeleng.papan_tulisan("gulung_cathetan", "cathetan", "")
+pandeleng.tombol("formulir", "tambah", "Tambah", tambah_barang)
+pandeleng.tombol("formulir", "busak", "Busak kapilih", busak_kapilih)
+
+# Tabel lan kahanan ing tengen
+pandeleng.kolom("isi", "tengen")
+pandeleng.atur_ngembang("tengen", bener)
+pandeleng.gulung("tengen", "gulung_tabel")
+pandeleng.tabel("gulung_tabel", "tabel", ["Jeneng", "Kategori", "Stok", "Rega", "Cathetan"])
+pandeleng.nalika_owah("tabel", kapilih_owah)
+pandeleng.tandha("tengen", "tandha_maju_judhul", "Barang isih kasedhiya")
+pandeleng.tandha_maju("tengen", "maju")
+pandeleng.tandha("tengen", "kahanan", "Siap")
+
+pandeleng.nambah_baris_tabel("tabel", ["Kopi tubruk", "Omben", "24", "18000", "Saka Temanggung"])
+pandeleng.nambah_baris_tabel("tabel", ["Teh melati", "Omben", "40", "9000", ""])
+pandeleng.nambah_baris_tabel("tabel", ["Beras 5 kg", "Panganan", "12", "68000", "Stok anyar"])
+pandeleng.nambah_baris_tabel("tabel", ["Gula pasir 1 kg", "Panganan", "0", "17000", "Entek, pesen maneh"])
+pandeleng.nambah_baris_tabel("tabel", ["Sabun cuci", "Kabutuhan omah", "31", "12500", ""])
+anyarake_kahanan()
+
+yen ora pandeleng.mlaku():
+    nulis "Galat: pandeleng ora bisa mlaku (butuh desktop + layar)"

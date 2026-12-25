@@ -1,0 +1,86 @@
+# Contoh Tahap 3D — layanan (Jowo v0.9.0).
+#
+# Deterministik, tanpa internet dan tanpa rahasia sungguhan:
+# memeriksa kripto (SHA/HMAC/AES-256-GCM/base64url/heksa), SQLite
+# berkas sementara, PKCE OAuth2, formulir HTTP, dan lolos HTML,
+# lalu mencetak "HASIL: LULUS" atau "HASIL: GAGAL ..." dan keluar
+# sendiri. Argon2id dan SQLite yang pustaka sistemnya tidak ada
+# dilewati berlabel (bukan dianggap lulus): di Windows backend
+# asli Argon2id belum ada pustaka sistemnya, dan SQLite butuh
+# sqlite3.dll x64 resmi di samping .exe.
+#
+# Kompile backend asli Linux:
+#   jowo --backend=asli -o tahap3d_layanan contoh/tahap3d_layanan/utama.jowo
+#   ./tahap3d_layanan
+# Kompile backend asli Windows:
+#   jowo --backend=asli --target x86_64-pc-windows-gnu -o tahap3d_layanan.exe contoh/tahap3d_layanan/utama.jowo
+# Backend Rust (Linux) juga bisa: jowo contoh/tahap3d_layanan/utama.jowo
+nganggo layanan
+
+upomo priksa(jeneng: tulisan, kahanan: bolean) -> utuh:
+    yen kahanan:
+        nulis "lulus:", jeneng
+        mbalekake 0
+    nulis "GAGAL:", jeneng
+    mbalekake 1
+
+upomo mlaku() -> asil<utuh, tulisan>:
+    iki gagal = 0
+    # Vektor SHA yang dikenal umum.
+    gagal = gagal + priksa("sha256 abc", layanan.kripto_sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    gagal = gagal + priksa("sha512 abc", layanan.kripto_sha512("abc") == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+    iki kunci_hmac = layanan.base64url_saka_teks("kunci-hmac-uji-123456")
+    gagal = gagal + priksa("hmac ajeg", layanan.kripto_hmac_sha256(kunci_hmac, "pesen")? == layanan.kripto_hmac_sha256(kunci_hmac, "pesen")? lan dawa(layanan.kripto_hmac_sha256(kunci_hmac, "pesen")?) == 64)
+
+    # Base64url dan heksa dua arah.
+    iki b64 = layanan.base64url_saka_teks("Halo, Jowo!")
+    gagal = gagal + priksa("base64url bali", layanan.teks_saka_base64url(b64)? == "Halo, Jowo!")
+    gagal = gagal + priksa("heksa bali", layanan.teks_saka_heksa(layanan.heksa_saka_teks("Halo"))? == "Halo")
+    gagal = gagal + priksa("padha ajeg", layanan.padha_ajeg("abc", "abc") lan ora layanan.padha_ajeg("abc", "abd"))
+
+    # AES-256-GCM: kunci anyar acak, kotak format jowo1.
+    iki kunci = layanan.kripto_kunci_anyar()?
+    iki kotak = layanan.kripto_enkripsi(kunci, "cathetan uji")?
+    gagal = gagal + priksa("gcm format", potong_tulisan(kotak, 0, 6) == "jowo1.")
+    gagal = gagal + priksa("gcm bali", layanan.kripto_dekripsi(kunci, kotak)? == "cathetan uji")
+    iki kotak_konteks = layanan.kripto_enkripsi_konteks(kunci, "isi", "uji:1")?
+    cocogake layanan.kripto_dekripsi_konteks(kunci, kotak_konteks, "uji:2"):
+        Kasil(x): priksa("gcm konteks kliru ditolak", salah)
+        Kliru(e): priksa("gcm konteks kliru ditolak", bener)
+
+    # PKCE S256 vektor RFC 7636.
+    iki tantangan = layanan.oauth2_pkce_tantangan("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")?
+    gagal = gagal + priksa("pkce s256", tantangan == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    gagal = gagal + priksa("http form", layanan.http_form(["jeneng", "Arin Cantik", "kutha", "Solo"])? == "jeneng=Arin%20Cantik&kutha=Solo")
+    gagal = gagal + priksa("lolos html", layanan.lolos_html("<b>\"x\"</b>") == "&lt;b&gt;&quot;x&quot;&lt;/b&gt;")
+
+    # SQLite berkas sementara di folder kerja.
+    iki dalan_db = "tahap3d-uji.db"
+    cocogake layanan.bukak_panyimpen(dalan_db):
+        Kasil(db):
+            iki _gawe = layanan.lakokake(db, "CREATE TABLE IF NOT EXISTS barang (jeneng TEXT, rega INTEGER)", [])?
+            iki _resik = layanan.lakokake(db, "DELETE FROM barang", [])?
+            iki _lebok = layanan.lakokake(db, "INSERT INTO barang (jeneng, rega) VALUES (?1, ?2)", ["kopi", "15000"])?
+            iki baris = layanan.takon_panyimpen(db, "SELECT jeneng, rega FROM barang", [])?
+            gagal = gagal + priksa("sqlite isi", dawa(baris) == 1 lan baris[0][0] == "kopi" lan baris[0][1] == "15000")
+        Kliru(e):
+            nulis "lewati: sqlite ora kasedhiya -", e
+
+    # Argon2id: Linux libargon2; Windows backend asli dilewati berlabel.
+    cocogake layanan.sandi_digawe("sandi-uji-dudu-rahasia"):
+        Kasil(cithakan):
+            gagal = gagal + priksa("argon2id cocog", layanan.sandi_cocog("sandi-uji-dudu-rahasia", cithakan))
+            gagal = gagal + priksa("argon2id kliru", ora layanan.sandi_cocog("sandi-liya", cithakan))
+        Kliru(e):
+            nulis "lewati: argon2id ora kasedhiya -", e
+
+    mbalekake Kasil(gagal)
+
+cocogake mlaku():
+    Kasil(n):
+        yen n == 0:
+            nulis "HASIL: LULUS"
+        liyane:
+            nulis "HASIL: GAGAL", n
+    Kliru(e):
+        nulis "HASIL: GAGAL galat:", e

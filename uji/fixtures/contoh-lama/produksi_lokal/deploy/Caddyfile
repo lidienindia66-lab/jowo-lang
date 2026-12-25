@@ -1,0 +1,37 @@
+# Reverse proxy Caddy contoh untuk contoh/produksi_lokal.
+# Aplikasi tetap bind 127.0.0.1:8767 saja; hanya Caddy yang
+# menghadap jaringan. "localhost" di bawah memakai sertifikat lokal
+# Caddy; untuk server sungguhan ganti dengan domainmu sendiri dan
+# Caddy mengurus HTTPS publiknya — HTTP polos Jowo sendiri
+# tidak untuk internet publik (PRODUKSI.md).
+#
+# Jujur soal batasnya:
+# - Contoh lokal ini tanpa login/sesi/CSRF penuh. Proxy TIDAK mengubah
+#   itu; jangan terbitkan apa adanya. Tambahkan sesi/CSRF modul
+#   layanan dulu untuk aplikasi sungguhan.
+# - Batas per-IP runtime melihat alamat proxy, jadi semua pengguna
+#   berbagi satu ember (bawaan 16 bersamaan / 600 per menit). Naikkan
+#   lewat web.rute_atur_wates di aplikasimu bila itu memotong
+#   pengguna sah, dan andalkan batas di proxy untuk per-klien.
+# - Header Origin yang diteruskan Caddy adalah asal publik, jadi
+#   penolakan Origin asing di contoh lokal akan menolak POST dari
+#   browser lewat proxy. Itu disengaja untuk contoh lokal; aplikasi
+#   di belakang proxy harus memeriksa asal publiknya sendiri.
+localhost {
+	# Sama dengan UNGGAHAN_MAKS_BITA bawaan contoh (16 MiB).
+	request_body {
+		max_size 16MB
+	}
+
+	# Metrik adalah keterangan operasional: tetap lokal, tidak lewat
+	# proxy. Pantau dari mesin yang sama: curl http://127.0.0.1:8767/metrik
+	@metrik path /metrik
+	respond @metrik 404
+
+	reverse_proxy 127.0.0.1:8767 {
+		# /sehat 200 selama siap, 503 begitu mandheg rapi dimulai.
+		health_uri /sehat
+		health_interval 10s
+		health_timeout 2s
+	}
+}

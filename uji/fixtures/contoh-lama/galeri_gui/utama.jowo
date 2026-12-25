@@ -1,0 +1,252 @@
+# Galeri GUI Jowo — widget anyar v0.24.0 ing siji aplikasi.
+#
+# Kabeh GTK3/Cairo asli, ora ana WebKit: wit berkas sing dimuat malas
+# lan menu konteks klik tengen, panel sing bisa diseret, tab dinamis
+# kanthi tombol tutup lan penanda durung kasimpen, grid, slider,
+# saklar, kalender, pilihan warna, popover, tooltip, dialog berkas
+# kanthi saringan ekstensi, clipboard, seret-culake berkas saka
+# pangatur berkas, tabel sing kothake bisa diowahi ing panggone,
+# kanvas Cairo sing bisa digambar nganggo mouse, animasi luntur, lan
+# proses latar sing ora ngalangi jendela.
+#
+# Wit ing kiwa mbukak wadhah gaweyan saiki. Coba: klik tengen ing wit,
+# seret pamisah panel, klik pindho kothak tabel, gambar ing kanvas,
+# lan culake berkas saka pangatur berkas menyang jendela iki.
+# Butuh Linux desktop + runtime GTK3; dudu kanggo Termux/Android.
+nganggo gui
+nganggo sistem
+
+wadah cacah_catatan: utuh = 0
+wadah gaweyan: utuh = 0
+wadah mouse_x: utuh = 0
+wadah mouse_y: utuh = 0
+wadah animasi_katon: bolean = bener
+
+upomo status(teks: tulisan):
+    gui.atur_isi("status", teks)
+
+upomo wit_kapilih():
+    iki dalan = gui.dalan_wit_kapilih("wit")
+    yen dalan != "":
+        status(dalan)
+
+upomo wit_aktif():
+    status("Dibuka: " + gui.dalan_wit_kapilih("wit"))
+
+upomo konteks_salin():
+    iki dalan = gui.dalan_wit_kapilih("wit")
+    gui.salin_clipboard(salinan(dalan))
+    status("Jalur disalin: " + dalan)
+
+upomo konteks_anyarake():
+    yen gui.anyarake_wit("wit"):
+        status("Pohon berkas dimuat ulang")
+
+upomo berkas_teka():
+    kanggo dalan ing gui.berkas_diseret():
+        status("Berkas diterima: " + dalan)
+
+upomo arep_tutup():
+    iki id = gui.kaca_arep_tutup()
+    yen gui.cacah_tab("tab") <= 1:
+        status("Tab terakhir tidak ditutup")
+        mbalekake
+    gui.tutup_kaca_tab(salinan(id))
+    status("Tab ditutup")
+
+upomo tambah_catatan():
+    cacah_catatan = cacah_catatan + 1
+    iki id = "catatan_" + dadi_tulisan(cacah_catatan)
+    gui.kaca_tab_bisa_tutup("tab", salinan(id), "Catatan " + dadi_tulisan(cacah_catatan), arep_tutup)
+    gui.gulung(salinan(id), "gulung_" + salinan(id))
+    gui.papan_kode("gulung_" + salinan(id), "papan_" + salinan(id), "# Catatan anyar\n\nTulis ing kene, banjur tutup tab-e nganggo tombol x.\n")
+    gui.atur_reged_tab(salinan(id), bener)
+    gui.pilih_kaca_tab(salinan(id))
+    status("Tab catatan baru, ditandai belum tersimpan")
+
+upomo slider_owah():
+    gui.atur_isi("nilai_slider", "Nilai: " + dadi_tulisan(pecahan_dadi_utuh(gui.isine_angka("slider"))))
+
+upomo saklar_owah():
+    yen gui.saklar_urip("saklar"):
+        status("Saklar hidup")
+    liyane:
+        status("Saklar mati")
+
+upomo kalender_owah():
+    status("Tanggal dipilih: " + gui.tanggal_kalender("kalender"))
+
+upomo warna_owah():
+    iki warna = gui.warna_kapilih("warna")
+    gui.atur_warna_kanvas("kanvas", salinan(warna))
+    status("Warna kanvas: " + warna)
+
+upomo bukak_popover():
+    gui.tampilake_popover("popover")
+
+upomo salin_status():
+    gui.salin_clipboard(gui.isine("status"))
+    status("Status disalin ke clipboard")
+
+upomo tempel_status():
+    iki isi = gui.isi_clipboard()
+    yen isi == "":
+        status("Clipboard kosong")
+    liyane:
+        status("Clipboard: " + isi)
+
+upomo bukak_berkas():
+    iki dalan = gui.dialog_bukak_berkas_saringan("utama", "Buka berkas Jowo", ["jowo", "txt"])
+    yen dalan != "":
+        status("Dipilih: " + dalan)
+
+upomo animasi_aksi():
+    animasi_katon = ora animasi_katon
+    gui.animasi_katon("tandha_animasi", animasi_katon, 450)
+
+upomo kothak_owah():
+    iki baris = gui.baris_kothak_owah("tabel")
+    iki kolom = gui.kolom_kothak_owah("tabel")
+    status("Sel diubah: " + gui.kothak_tabel("tabel", baris, kolom))
+
+upomo mouse_aksi():
+    iki jinising = gui.kadadeyan_mouse_kanvas("kanvas")
+    iki x = gui.mouse_kanvas_x("kanvas")
+    iki y = gui.mouse_kanvas_y("kanvas")
+    yen jinising == "seret":
+        gui.garis_kanvas("kanvas", mouse_x, mouse_y, x, y)
+    mouse_x = pecahan_dadi_utuh(x)
+    mouse_y = pecahan_dadi_utuh(y)
+
+upomo resiki_kanvas():
+    gui.kosongake_kanvas("kanvas")
+    gambar_kanvas_awal()
+
+upomo gambar_kanvas_awal():
+    gui.atur_warna_kanvas("kanvas", "#6a58e8")
+    gui.kothak_kanvas("kanvas", 28, 28, 130, 76, bener)
+    gui.atur_warna_kanvas("kanvas", "#12a594")
+    gui.bunder_kanvas("kanvas", 238, 66, 40, bener)
+    gui.atur_warna_kanvas("kanvas", "#f0a020")
+    gui.atur_kandel_kanvas("kanvas", 4)
+    gui.kothak_kanvas("kanvas", 322, 28, 104, 76, salah)
+    gui.atur_warna_kanvas("kanvas", "#e8ecff")
+    gui.tulisan_kanvas("kanvas", 28, 150, "Gambar bebas dengan mouse di sini", 18)
+    gui.atur_warna_kanvas("kanvas", gui.warna_kapilih("warna"))
+    gui.atur_kandel_kanvas("kanvas", 4)
+
+upomo priksa_proses():
+    iki kode = sistem.priksa_latar(gaweyan)
+    yen kode != -3:
+        gui.mandheg_saben("priksa_proses")
+        status("Proses latar selesai (" + dadi_tulisan(kode) + "): " + sistem.weton_latar(gaweyan))
+        sistem.busak_latar(gaweyan)
+        gaweyan = 0
+
+upomo proses_aksi():
+    yen gaweyan != 0:
+        status("Proses latar masih berjalan")
+        mbalekake
+    iki program = sistem.golek_program("uname")
+    yen program == "":
+        status("uname tidak ditemukan di mesin ini")
+        mbalekake
+    gaweyan = sistem.lakokake_latar(salinan(program), ["-a"], "", "", 20, 65536)
+    yen gaweyan < 0:
+        status("Proses gagal: " + sistem.galat_pungkasan())
+        gaweyan = 0
+        mbalekake
+    status("Proses latar berjalan, jendela tetap bisa dipakai")
+    gui.saben("priksa_proses", 80, priksa_proses)
+
+gui.gaya("peteng")
+gui.jendela("utama", "Galeri GUI Jowo", 880, 580)
+gui.atur_pinggir("utama", 0)
+gui.atur_jarak("utama", 0)
+gui.gaya_css("box.sirah{background-color:#1d2230;padding:10px 14px;} label.judhul-galeri{font-size:19px;font-weight:bold;color:#ffffff;} label.status{background-color:#222836;color:#aeb8cc;padding:7px 12px;font-size:12px;} treeview.jowo-wit{background-color:#1a1f2b;color:#eef2ff;font-size:13px;} treeview.jowo-wit:selected{background-color:#5b4bdb;color:#ffffff;} button.cilik{padding:7px 12px;} calendar.jowo-kalender{background-color:#222836;color:#eef2ff;}")
+
+gui.baris("utama", "sirah")
+gui.atur_kelas("sirah", "sirah")
+gui.tandha("sirah", "judhul", "Galeri GUI Jowo")
+gui.atur_kelas("judhul", "judhul-galeri")
+gui.panyurung("sirah", "panyurung", bener)
+gui.tombol("sirah", "tambah", "+ Tab catatan", tambah_catatan)
+gui.atur_kelas("tambah", "cilik")
+gui.atur_tooltip("tambah", "Tambah tab yang bisa ditutup")
+gui.tombol("sirah", "proses", "Proses latar", proses_aksi)
+gui.atur_kelas("proses", "cilik")
+gui.atur_tooltip("proses", "Jalankan uname tanpa membekukan jendela")
+
+gui.paned("utama", "paned", "mendatar")
+gui.bageyan_paned("paned", "sisih", 1)
+gui.atur_jarak("sisih", 0)
+gui.tandha("sisih", "judhul_wit", "  BERKAS")
+gui.gulung("sisih", "gulung_wit")
+gui.wit_berkas("gulung_wit", "wit", sistem.wadhah_saiki())
+gui.nalika_owah("wit", wit_kapilih)
+gui.nalika_aktif_wit("wit", wit_aktif)
+gui.menu_konteks("wit", "konteks")
+gui.menu_tumindak("konteks", "k_salin", "Salin jalur", konteks_salin)
+gui.menu_tumindak("konteks", "k_anyarake", "Muat ulang", konteks_anyarake)
+gui.bageyan_paned("paned", "isi", 2)
+gui.atur_jarak("isi", 0)
+gui.atur_panggonan_paned("paned", 225)
+
+gui.tab("isi", "tab")
+gui.kaca_tab_bisa_tutup("tab", "kaca_kontrol", "Kontrol", arep_tutup)
+gui.grid("kaca_kontrol", "grid")
+gui.atur_jarak("grid", 14)
+gui.kothak_grid("grid", "kontrol_kiwa", 0, 0, 1, 1)
+gui.tandha("kontrol_kiwa", "t_slider", "Slider")
+gui.slider("kontrol_kiwa", "slider", 0, 100, 35)
+gui.nalika_owah("slider", slider_owah)
+gui.tandha("kontrol_kiwa", "nilai_slider", "Nilai: 35")
+gui.tandha("kontrol_kiwa", "t_saklar", "Saklar")
+gui.saklar("kontrol_kiwa", "saklar", bener)
+gui.nalika_owah("saklar", saklar_owah)
+gui.tandha("kontrol_kiwa", "t_warna", "Warna kanvas")
+gui.pilihan_warna("kontrol_kiwa", "warna", "#e0507a")
+gui.nalika_owah("warna", warna_owah)
+gui.tandha("kontrol_kiwa", "tandha_animasi", "Tulisan ini bisa memudar")
+gui.kothak_grid("grid", "kontrol_tengen", 1, 0, 1, 1)
+gui.tandha("kontrol_tengen", "t_kalender", "Kalender")
+gui.kalender("kontrol_tengen", "kalender")
+gui.nalika_owah("kalender", kalender_owah)
+gui.kothak_grid("grid", "kontrol_ngisor", 0, 1, 2, 1)
+gui.baris("kontrol_ngisor", "tombol_baris")
+gui.tombol("tombol_baris", "t_popover", "Popover", bukak_popover)
+gui.atur_kelas("t_popover", "cilik")
+gui.popover("t_popover", "popover")
+gui.tandha("popover", "isi_popover", "Popover GTK asli,\nbukan dialog modal.")
+gui.tombol("tombol_baris", "t_salin", "Salin", salin_status)
+gui.atur_kelas("t_salin", "cilik")
+gui.tombol("tombol_baris", "t_tempel", "Tempel", tempel_status)
+gui.atur_kelas("t_tempel", "cilik")
+gui.tombol("tombol_baris", "t_bukak", "Buka .jowo", bukak_berkas)
+gui.atur_kelas("t_bukak", "cilik")
+gui.atur_tooltip("t_bukak", "Dialog dengan saringan ekstensi")
+gui.tombol("tombol_baris", "t_animasi", "Animasi", animasi_aksi)
+gui.atur_kelas("t_animasi", "cilik")
+
+gui.kaca_tab_bisa_tutup("tab", "kaca_tabel", "Tabel", arep_tutup)
+gui.tandha("kaca_tabel", "t_tabel", "Klik dua kali sel untuk mengubahnya langsung")
+gui.gulung("kaca_tabel", "gulung_tabel")
+gui.tabel("gulung_tabel", "tabel", ["Barang", "Kategori", "Stok", "Harga"])
+gui.nambah_baris_tabel("tabel", ["Kopi", "Minuman", "24", "18000"])
+gui.nambah_baris_tabel("tabel", ["Teh", "Minuman", "18", "9000"])
+gui.nambah_baris_tabel("tabel", ["Roti", "Makanan", "12", "12000"])
+gui.nambah_baris_tabel("tabel", ["Susu", "Minuman", "30", "15000"])
+gui.atur_tabel_bisa_diowahi("tabel", bener)
+gui.nalika_kothak_tabel_owah("tabel", kothak_owah)
+
+gui.kaca_tab_bisa_tutup("tab", "kaca_kanvas", "Kanvas", arep_tutup)
+gui.kanvas("kaca_kanvas", "kanvas")
+gui.nalika_mouse_kanvas("kanvas", mouse_aksi)
+gui.tombol("kaca_kanvas", "t_resiki", "Bersihkan kanvas", resiki_kanvas)
+gui.atur_kelas("t_resiki", "cilik")
+gambar_kanvas_awal()
+
+gui.bilah_kahanan("utama", "status", "Siap — seret panel, klik kanan pohon, atau jatuhkan berkas di sini")
+gui.atur_kelas("status", "status")
+gui.nalika_berkas_diseret("utama", berkas_teka)
+gui.mlaku()

@@ -1,0 +1,64 @@
+# Contoh Tahap 3A — data/papan, JSON bertipe, tanggal, dan Unicode.
+# Deterministik: tidak membaca jam sekarang dan tidak menulis berkas,
+# sehingga keluarannya sama di backend Rust, backend asli Linux
+# x86_64/aarch64, dan backend asli Windows/Wine.
+#
+# Jalankan backend Rust:
+#   jowo contoh/tahap3a_data/utama.jowo
+# Kompile backend asli Linux:
+#   jowo --backend=asli -o tahap3a contoh/tahap3a_data/utama.jowo
+# Kompile backend asli Windows:
+#   jowo --backend=asli --target x86_64-pc-windows-gnu -o tahap3a.exe contoh/tahap3a_data/utama.jowo
+nganggo data
+nganggo sistem
+
+# --- Papan CSV: kutip, koma di dalam sel, statistik, saring, urut ---
+iki papan = data.saka_csv("jeneng,kutha,biji\n\"Sari, A.\",Solo,90\nBudi,Yogya,75\nCitra,Solo,90\n")
+nulis "papan bener:", data.bener(papan), "baris:", data.akeh_baris(papan), "kolom:", data.akeh_kolom(papan)
+nulis "sel pertama:", data.kothak(papan, 0, "jeneng"), data.kothak(papan, 0, "kutha")
+nulis "rata-rata biji:", data.pukul_rata(papan, "biji"), "jumlah:", data.gunggung(papan, "biji")
+iki solo = data.urutake(data.saring(papan, "kutha", "=", "Solo"), "biji", bener)
+nulis "Solo urut turun:"
+iki i = 0
+nalika i < data.akeh_baris(solo):
+    nulis "-", data.kothak(solo, i, "jeneng"), data.kothak_pecahan(solo, i, "biji")
+    i = i + 1
+nulis "CSV keluar:"
+nulis data.dadi_csv(solo)
+nulis "JSON papan:", data.dadi_json(solo)
+
+# --- JSON bertipe: utuh besar persis, mutasi, tulisan rapi ---
+iki laporan = data.json_objek_kosong()
+iki a = data.json_atur(laporan, "id", data.json_saka_utuh(9007199254740993))
+iki b = data.json_atur(laporan, "toko", data.json_saka_tulisan("Toko ꦧꦱꦗꦮ"))
+iki dhaptar = data.json_dhaptar_kosong()
+iki pecahan_json = data.json_nul()
+cocogake data.json_saka_pecahan(1.5):
+    Kasil(v): pecahan_json = v
+    Kliru(e): nulis "galat pecahan json:", e
+iki c = data.json_tambah(dhaptar, pecahan_json)
+iki d = data.json_tambah(dhaptar, data.json_saka_bolean(bener))
+iki e = data.json_tambah(dhaptar, data.json_nul())
+iki f = data.json_atur(laporan, "nilai", dhaptar)
+nulis "mutasi json:", a, b, c, d, e, f
+nulis data.json_dadi_tulisan_rapi(laporan, 2)
+nulis "urai ulang sama:", data.json_urai("{\"id\":9007199254740993,\"x\":[1.0,true,null]}")
+
+# --- Tanggal: kabisat, geser zona, format pola ---
+iki wektu = sistem.wektu_urai("2024-02-29T12:00:00.250+07:00")
+nulis "tanggal:", wektu
+cocogake wektu:
+    Kasil(t):
+        nulis sistem.wektu_dadi_iso(t), sistem.wektu_jeneng_dina(t)
+        nulis sistem.wektu_format(t, "%Y-%m-%d %H:%M:%S.%f %z %A")
+        nulis "besok:", sistem.wektu_tambah_dina(t, 1)
+        nulis "UTC:", sistem.wektu_ing_utc(t)
+    Kliru(galat):
+        nulis "galat tanggal:", galat
+nulis "1900 kabisat:", sistem.wektu_taun_kabisat(1900), "2000 kabisat:", sistem.wektu_taun_kabisat(2000)
+
+# --- Unicode: titik kode, kasus penuh, resik spasi Unicode ---
+nulis "aksara ꦱꦫꦶ:", data.aksara_cacah_aksara("ꦱꦫꦶ"), "bita:", dawa("ꦱꦫꦶ")
+nulis "gedhe ß:", data.aksara_gedhe("straße"), "cilik İ:", data.aksara_cilik("İSTANBUL")
+nulis "resik NBSP:", data.aksara_resik(" halo "), data.aksara_cacah_aksara(data.aksara_resik(" halo "))
+nulis "walik:", data.aksara_walik("ꦱꦫꦶ"), "potong:", data.aksara_potong("Toko ꦧꦱꦗꦮ", 5, 9)

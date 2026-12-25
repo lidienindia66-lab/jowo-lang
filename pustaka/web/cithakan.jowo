@@ -1,0 +1,3268 @@
+# cithakan — mesin template .cithakan modul web (v0.26.0).
+#
+# Mesin iki dipindhah saka pustaka/skrip/utama.jowo menyang
+# modul web supaya framework (tuladhane Laras) lan aplikasi
+# web bisa nganggo template tanpa ngimpor host scripting.
+# Skrip tetep nyedhiyakake skrip.cithakan/skrip.cithakan_teks
+# minangka shim kompatibilitas sing ngisi oyod lan isian
+# CSRF saka frame host; asile padha persis.
+#
+# API (diekspor web utama dadi cithakan_):
+#   web.cithakan_teks(isi, data, jeneng_kanggo_galat)
+#       Render teks template. Kalebu/komponen/rangka sing
+#       butuh berkas ditolak cetha amarga oyod ora diatur;
+#       {% csrf %} dadi isian tandha_csrf kosong.
+#   web.cithakan_teks_oyod(isi, data, jeneng, oyod, csrf)
+#       Kaya ndhuwur, nanging kalebu/komponen/rangka
+#       dirampungake minangka dalan relatif .cithakan ing
+#       njero oyod (kanonik, anti-traversal/symlink metu),
+#       lan {% csrf %} diganti teks csrf sing diwenehake
+#       sing nimbali (isian HTML siap, tuladhane
+#       <input type="hidden" name="tandha_csrf" value="...">
+#       mawa tandha sing wis dilolosake atribut).
+#   web.cithakan_berkas(jeneng, data, oyod, csrf)
+#       Render berkas .cithakan relatif ing njero oyod.
+#   web.cithakan_kompile_teks(isi, jeneng)
+#   web.cithakan_kompile_berkas(jeneng, oyod)
+#       Kompile sepisan dadi rencana render (wangun Rencana;
+#       jinisinge ora bisa ditulis sing nimbali, cukup disimpen
+#       ing variabel saka asil kompile). Kabeh ekspresi
+#       divalidasi nalika kompile, kalebu cabang sing ora
+#       dilakoni; kalebu/komponen/rangka isih dirampungake
+#       saben render saka oyod sing diwenehake render.
+#   web.cithakan_render_rencana(&owah rencana, data, csrf)
+#   web.cithakan_render_rencana_oyod(&owah rencana, data,
+#       oyod, csrf)
+#       Render rencana sing wis dikompile nganggo data anyar.
+#       Kabeh ekspresi wis dikompile ing muka, dadi render
+#       maca rencana saka silihan & tanpa mutasi bersama;
+#       &owah ing API iki mung kanggo cache berkas kalebu
+#       snapshot/adopsi oyod rencana teks kaya biyen (cache
+#       iku dianyari ing panggonane). Render dhewe sinkron,
+#       ora ana ngenteni ing njerone.
+#   web.cithakan_rencana_dadi_tulisan(&rencana)
+#   web.cithakan_rencana_saka_tulisan(serial)
+#   web.cithakan_render_cache(teks, jeneng, oyod, csrf, data,
+#       stamp, cache_lawas) -> (asil, cache_anyar)
+#       Cache rencana antar-panjaluk v0.28.0: rencana
+#       diserialisasi dadi tulisan kompak sing disimpen sing
+#       nimbali ing cache proses-e (modul impor ora duwe
+#       kahanan global typed), kaiket stamp isi saka sing
+#       nimbali. Render sabanjure ngliwati urai simpul lan
+#       kompile ekspresi; saben render entuk rencana dhewe,
+#       data/CSRF ora melu cache, kompile gagal tiba menyang
+#       render teks persis semantik lawas. Rincian ing bageyan
+#       cache rencana ing ngisor.
+#   web.cithakan_render_cache_typed(teks, jeneng, oyod, csrf,
+#       data, stamp) -> asil
+#       Cache rencana bertipe inti v0.29.0: rencana typed
+#       disimpen inti dhewe ing global modul privat (jembar),
+#       kaiket jeneng+stamp saka sing nimbali, wates 128
+#       entri/8 MiB FIFO. Render saka silihan &Rencana tanpa
+#       deserialisasi lan tanpa mutasi rencana bersama; cache
+#       berkas kalebu per-render lokal, data/CSRF ora melu
+#       cache, kompile gagal tiba menyang render teks persis
+#       semantik lawas mawa entri negatif. Laras nganggo iki;
+#       API serial v0.28.0 tetep kanggo kompatibilitas.
+#   web.cithakan_kompile_jupuk_kunci / _jupuk_indeks /
+#   _tampil_isi / _tampil_atribut / _tampil_alamat /
+#   _tampil_mentah / _bener / _itung / _bandhing
+#       Pembantu template terkompile v0.29.0 kanggo generator
+#       (tuladha `jowo laras bangun`): kabeh mbungkus
+#       semantik privat mesin iki persis (segmen dalan, lolos
+#       miturut konteks HTML, itung/bandhing), dadi kode sing
+#       digawe generator ora duplikasi logika lan ora bisa
+#       nyimpang saka render dinamis.
+#   web.cithakan_bertipe_tampil_{isi,atribut,alamat,mentah}_
+#   {teks,utuh,pecahan,bolean}
+#       Pembantu tampil bertipe v0.30.0 kanggo kode asil
+#       generator data template bertipe (wangun, dudu json):
+#       format lan lolos saben konteks padha persis karo
+#       cithakan_kompile_tampil_* ing ndhuwur, nanging tanpa
+#       mbangun/mriksa json lan tanpa asil (jinising bertipe
+#       ora bisa dhaptar/objek sing galat ing dalan dinamis).
+#       Rincian ing bageyan pembantu bertipe ing ngisor.
+#
+# Kinerja (v0.27.0): teks/berkas diurai lan dipriksa konteks
+# HTML sepisan saben render, ekspresi dikompile sepisan saben
+# simpul banjur dievaluasi saka rencana (dudu diurai maneh
+# saben puteran loop), data/papan ora disalin saben ekspresi,
+# lan berkas kalebu/komponen/rangka sing padha ing sajroning
+# siji render mung diwaca/diurai sepisan (snapshot render;
+# owahan berkas katon ing render sabanjure, dadi mode
+# pangembangan tetep muat ulang saben panjaluk). Wiwit
+# v0.29.0 modul impor duwe global privat terbatas (jembar),
+# dadi cache antar-render bisa rencana typed sing dicekel
+# inti dhewe (cithakan_render_cache_typed ing ngisor);
+# serial tulisan v0.28.0 (cithakan_render_cache) tetep
+# kanggo sing nimbali sing nyimpen cache-e dhewe, lan
+# rencana typed sing dicekel sing nimbali dhewe uga tetep.
+#
+# Data iku json (modul data). Ekspresi winates lan lolos
+# HTML miturut konteks persis mesin skrip lawas; ora ana
+# kode Jowo sing dilakokake saka template.
+
+nganggo data
+nganggo sistem
+nganggo "html.jowo" dadi _html
+
+wangun _Entri:
+    kunci: tulisan
+    nilai: tulisan
+
+wangun _Papan:
+    jeneng: tulisan
+    nilai: json
+
+# --- Pambantu tulisan dhasar ------------------------------------
+
+upomo _gabung(potongan: &dhaptar<tulisan>) -> tulisan:
+    iki asil = ""
+    kanggo p ing *potongan:
+        asil = asil + p
+    mbalekake asil
+
+upomo _cilik(s: &tulisan) -> tulisan:
+    iki ana_gedhe = salah
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            ana_gedhe = bener
+    yen ora ana_gedhe:
+        mbalekake salinan(*s)
+    iki asil = ""
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan(*s, wiwit, i) + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+            wiwit = i + 1
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
+
+upomo _resik(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(*s)
+    nalika wiwit < pungkasan lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
+        wiwit = wiwit + 1
+    nalika pungkasan > wiwit lan (aksara(*s, pungkasan - 1) == 32 utawa aksara(*s, pungkasan - 1) == 9):
+        pungkasan = pungkasan - 1
+    mbalekake potong_tulisan(*s, wiwit, pungkasan)
+
+upomo _pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(*s):
+        yen i == dawa(*s) utawa aksara(*s, i) == pamisah:
+            tambah(asil, potong_tulisan(*s, wiwit, i))
+            wiwit = i + 1
+    mbalekake asil
+
+upomo _teks_utuh(s: &tulisan) -> mbokmenawa<utuh>:
+    iki t = _resik(s)
+    yen dawa(t) == 0:
+        mbalekake OraAna
+    iki i = 0
+    iki negatif = salah
+    yen aksara(t, 0) == 45:
+        negatif = bener
+        i = 1
+    yen aksara(t, 0) == 43:
+        i = 1
+    yen i >= dawa(t):
+        mbalekake OraAna
+    iki nilai = 0
+    nalika i < dawa(t):
+        iki b = aksara(t, i)
+        yen b < 48 utawa b > 57:
+            mbalekake OraAna
+        yen nilai > 900719925474099:
+            mbalekake OraAna
+        nilai = nilai * 10 + (b - 48)
+        i = i + 1
+    yen negatif:
+        nilai = 0 - nilai
+    mbalekake Ana(nilai)
+
+upomo _teks_pecahan(s: &tulisan) -> mbokmenawa<pecahan>:
+    iki t = _resik(s)
+    yen dawa(t) == 0:
+        mbalekake OraAna
+    iki ana_angka = salah
+    kanggo i ing 0 nganti dawa(t) - 1:
+        iki b = aksara(t, i)
+        yen b >= 48 lan b <= 57:
+            ana_angka = bener
+        liyane:
+            yen b != 45 lan b != 43 lan b != 46 lan b != 101 lan b != 69:
+                mbalekake OraAna
+    yen ora ana_angka:
+        mbalekake OraAna
+    iki nilai = tulisan_dadi_pecahan(t)
+    yen nilai - nilai != 0.0:
+        mbalekake OraAna
+    mbalekake Ana(nilai)
+
+# --- Base64url murni ---------------------------------------------
+# Encoder/decoder ditulis dhewe ing kene supaya modul ora nautake
+# layanan sing abot mung kanggo base64.
+
+upomo _entri_mentah(entri: &dhaptar<_Entri>, kunci: &tulisan) -> mbokmenawa<tulisan>:
+    kanggo e ing *entri:
+        yen e.kunci == *kunci:
+            mbalekake Ana(e.nilai)
+    mbalekake OraAna
+
+upomo _ing_ngisor(dalan: &tulisan, wadhah: &tulisan) -> bolean:
+    iki d = salinan(*dalan)
+    iki w = salinan(*wadhah)
+    yen sistem.ing_windows():
+        d = _cilik(d)
+        w = _cilik(w)
+    yen d == w:
+        mbalekake bener
+    yen wiwitan(d, w) lan dawa(d) > dawa(w):
+        iki b = aksara(d, dawa(w))
+        mbalekake b == 47 utawa b == 92
+    mbalekake salah
+
+upomo _relatif_bageyan(relatif: &tulisan) -> mbokmenawa<dhaptar<tulisan>>:
+    yen *relatif == "":
+        iki kosong: dhaptar<tulisan> = []
+        mbalekake Ana(kosong)
+    yen aksara(*relatif, 0) == 47 utawa aksara(*relatif, 0) == 92:
+        mbalekake OraAna
+    yen dawa(*relatif) >= 2 lan aksara(*relatif, 1) == 58:
+        mbalekake OraAna
+    kanggo i ing 0 nganti dawa(*relatif) - 1:
+        iki b = aksara(*relatif, i)
+        yen b == 92 utawa b < 32 utawa b == 127:
+            mbalekake OraAna
+    iki asil: dhaptar<tulisan> = []
+    kanggo bageyan ing _pecah(relatif, 47):
+        yen bageyan == "..":
+            mbalekake OraAna
+        yen bageyan != "" lan bageyan != ".":
+            tambah(asil, bageyan)
+    mbalekake Ana(asil)
+
+upomo _gabung_dalan(wadhah: &tulisan, bageyan: &dhaptar<tulisan>) -> tulisan:
+    iki asil = salinan(*wadhah)
+    kanggo b ing *bageyan:
+        yen asil == "" utawa aksara(asil, dawa(asil) - 1) == 47 utawa aksara(asil, dawa(asil) - 1) == 92:
+            asil = asil + b
+        liyane:
+            yen sistem.ing_windows():
+                asil = asil + "\\" + b
+            liyane:
+                asil = asil + "/" + b
+    mbalekake asil
+
+# Dalan kanonik berkas/wadhah sing wis ana ing njero wadhah;
+# OraAna yen relatif rusak, ora ana, utawa metu saka wadhah
+# (kalebu liwat tautan simbolik).
+
+upomo _dalan_ing_wadhah(wadhah: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
+    cocogake _relatif_bageyan(relatif):
+        Ana(bageyan):
+            iki oyod_kanonik = sistem.dalan_kanonik(wadhah)
+            yen oyod_kanonik == "":
+                mbalekake OraAna
+            iki calon = _gabung_dalan(oyod_kanonik, bageyan)
+            iki kanonik = sistem.dalan_kanonik(calon)
+            yen kanonik == "" utawa ora _ing_ngisor(kanonik, oyod_kanonik):
+                mbalekake OraAna
+            mbalekake Ana(kanonik)
+        OraAna:
+            mbalekake OraAna
+
+upomo _bageyan_pungkasan(dalan: &tulisan) -> tulisan:
+    iki i = dawa(*dalan) - 1
+    nalika i >= 0:
+        yen aksara(*dalan, i) == 47 utawa aksara(*dalan, i) == 92:
+            mbalekake potong_tulisan(*dalan, i + 1, dawa(*dalan))
+        i = i - 1
+    mbalekake salinan(*dalan)
+
+upomo _ekstensi(jeneng: &tulisan) -> tulisan:
+    iki dhasar = _bageyan_pungkasan(jeneng)
+    iki i = dawa(dhasar) - 1
+    nalika i > 0:
+        yen aksara(dhasar, i) == 46:
+            mbalekake _cilik(potong_tulisan(dhasar, i + 1, dawa(dhasar)))
+        i = i - 1
+    mbalekake ""
+
+# --- Cithakan (template) ---------------------------------------------
+# Sintaks: {{ ekspresi }} dilolosake miturut konteks HTML,
+# {{{ ekspresi }}} mentah mung ing isi unsur, {# komentar #},
+# {% yen %}...{% liyane %}...{% rampung %},
+# {% kanggo barang ing ekspresi %}...{% rampung %} (ing njero ana
+# barang, indeks, kapisan, pungkasan), {% kalebu "x.cithakan" %},
+# {% komponen "x.cithakan" ekspresi %}, {% rangka "x.cithakan" %}
+# karo {% bageyan judhul %} ing anak lan {% panggon judhul %} ing
+# rangka (panggon isi iku awak anak ing njaba bageyan), {% csrf %}.
+# Ekspresi: dalan data (jeneng, pangguna.jeneng, barang[0].regane,
+# data iku data wutuh), literal tulisan/angka/bener/salah/kosong,
+# ora, lan, utawa, ==, !=, <, <=, >, >=, +, -, *, /, %, kurung.
+# Variabel sing ora ana iku galat berkas:baris. {{}} ing njero
+# <script>/<style>/komentar HTML/atribut tanpa kutip/atribut
+# style/on*/srcdoc iku galat berkas:baris. Kalebu/komponen/rangka
+# mung dalan relatif .cithakan ing njero cithakan_oyod, puteran
+# ditolak, jero paling akeh 16.
+
+# Rencana ekspresi sing wis dikompile. jinis: "literal"
+# (nilai), "dalan" (isi jeneng kapisan, anak segmen
+# "kunci"/"indeks"/"indeks_eks"), "ora"/"negatif" (anak[0]),
+# "lan"/"utawa"/"bandhing"/"itung" (isi operator kanggo loro
+# sing pungkasan, anak[0]/anak[1]), "galat" (isi pesen galat
+# sing mung diangkat yen simpul iki pancen dievaluasi).
+wangun _Eks:
+    jinis: tulisan
+    isi: tulisan
+    nilai: json
+    anak: dhaptar<_Eks>
+    # Kedalaman pohon ekspresi ini (daun = 1), diisi parser supaya
+    # rantai operator panjang bisa ditolak sebelum evaluasi/drop
+    # rekursif menjebak proses. Pembaca rencana tidak memakainya.
+    jero: utuh
+
+wangun _Simpul:
+    jinis: tulisan
+    isi: tulisan
+    isi2: tulisan
+    baris: utuh
+    anak: dhaptar<_Simpul>
+    anak2: dhaptar<_Simpul>
+    eks: dhaptar<_Eks>
+    eks_galat: tulisan
+    eks_siyap: bolean
+
+# Cache berkas kalebu/komponen/rangka sajroning siji render:
+# dalan kanonik -> simpul sing wis diurai/dipriksa.
+wangun _CacheBerkas:
+    jeneng: tulisan
+    dalan: tulisan
+    simpul: dhaptar<_Simpul>
+    aman_komponen: utuh
+
+wangun _UraiCithakan:
+    teks: tulisan
+    pos: utuh
+    baris: utuh
+    berkas: tulisan
+    galat: tulisan
+    mandheg: tulisan
+    mandheg_baris: utuh
+
+wangun _KahananCithakan:
+    tumpukan: dhaptar<tulisan>
+    jero: utuh
+    oyod: tulisan
+    oyod_kanonik: tulisan
+    csrf: tulisan
+
+# mode iku kode utuh (dudu tulisan) supaya mesin kahanan HTML
+# ora mbandhingake tulisan saben aksara: 0 isi, 1 tag_jeneng,
+# 2 tag, 3 atribut_jeneng, 4 atribut_sawise, 5 atribut_miwiti,
+# 6 atribut_kutip, 7 atribut_tanpa, 8 komentar, 9 upomo,
+# 10 script, 11 style.
+wangun _Html:
+    mode: utuh
+    kutip: utuh
+    atribut: tulisan
+    unsur: tulisan
+    nutup: bolean
+
+wangun _UraiEkspresi:
+    teks: tulisan
+    pos: utuh
+    berkas: tulisan
+    baris: utuh
+    galat: tulisan
+    # Kedalaman rekursi parser saat ini (kurung/unary/indeks).
+    jero: utuh
+
+upomo _simpul_anyar(jinis: &tulisan, isi: tulisan, baris: utuh) -> _Simpul:
+    iki kosong: dhaptar<_Simpul> = []
+    iki kosong2: dhaptar<_Simpul> = []
+    iki eks_kosong: dhaptar<_Eks> = []
+    mbalekake _Simpul { jinis: salinan(*jinis), isi: isi, isi2: "", baris: baris, anak: kosong, anak2: kosong2, eks: eks_kosong, eks_galat: "", eks_siyap: salah }
+
+upomo _cithakan_galat(u: &owah _UraiCithakan, baris: utuh, pesen: &tulisan):
+    yen u.galat == "":
+        u.galat = u.berkas + ":" + baris + ": " + salinan(*pesen)
+
+upomo _cithakan_maju(u: &owah _UraiCithakan, cacah: utuh):
+    kanggo i ing 0 nganti cacah - 1:
+        yen u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) == 10:
+            u.baris = u.baris + 1
+        u.pos = u.pos + 1
+
+upomo _wiwitan_ing(s: &tulisan, wiwit: utuh, ater: &tulisan) -> bolean:
+    yen wiwit < 0 utawa wiwit + dawa(*ater) > dawa(*s):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*ater) - 1:
+        yen aksara(*s, wiwit + i) != aksara(*ater, i):
+            mbalekake salah
+    mbalekake bener
+
+# Golek panutup cithakan wiwit pos; kutip ing njero ekspresi
+# dilirwakake isine. Bali -1 yen ora ketemu.
+upomo _golek_tutup_cithakan(u: &_UraiCithakan, tutup: &tulisan, nganggo_kutip: bolean) -> utuh:
+    iki i = u.pos
+    iki kutip = 0
+    nalika i < dawa(u.teks):
+        iki b = aksara(u.teks, i)
+        yen nganggo_kutip lan kutip != 0:
+            yen b == 92:
+                i = i + 2
+                terusake
+            yen b == kutip:
+                kutip = 0
+            i = i + 1
+            terusake
+        yen nganggo_kutip lan (b == 34 utawa b == 39):
+            kutip = b
+            i = i + 1
+            terusake
+        yen aksara(u.teks, i) == aksara(*tutup, 0) lan _wiwitan_ing(u.teks, i, tutup):
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo _tembung_kapisan(s: &tulisan) -> (tulisan, tulisan):
+    iki wiwit = 0
+    nalika wiwit < dawa(*s) lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
+        wiwit = wiwit + 1
+    iki i = wiwit
+    nalika i < dawa(*s) lan aksara(*s, i) != 32 lan aksara(*s, i) != 9 lan aksara(*s, i) != 10:
+        i = i + 1
+    iki wiwit_sisa = i
+    nalika wiwit_sisa < dawa(*s) lan (aksara(*s, wiwit_sisa) == 32 utawa aksara(*s, wiwit_sisa) == 9):
+        wiwit_sisa = wiwit_sisa + 1
+    iki pungkasan_sisa = dawa(*s)
+    nalika pungkasan_sisa > wiwit_sisa lan (aksara(*s, pungkasan_sisa - 1) == 32 utawa aksara(*s, pungkasan_sisa - 1) == 9):
+        pungkasan_sisa = pungkasan_sisa - 1
+    mbalekake (potong_tulisan(*s, wiwit, i), potong_tulisan(*s, wiwit_sisa, pungkasan_sisa))
+
+upomo _jeneng_bener_cithakan(s: &tulisan) -> bolean:
+    yen *s == "":
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        iki b = aksara(*s, i)
+        iki sah = b >= 65 lan b <= 90
+        yen b >= 97 lan b <= 122:
+            sah = bener
+        yen b == 95 utawa b >= 128:
+            sah = bener
+        yen i > 0 lan b >= 48 lan b <= 57:
+            sah = bener
+        yen ora sah:
+            mbalekake salah
+    mbalekake bener
+
+# Urai "dalan" ing wiwitan s; bali (dalan, sisa, bener).
+upomo _urai_kutip_dalan(s: &tulisan) -> (tulisan, tulisan, bolean):
+    iki t = _resik(s)
+    yen dawa(t) < 2 utawa (aksara(t, 0) != 34 lan aksara(t, 0) != 39):
+        mbalekake ("", t, salah)
+    iki kutip = aksara(t, 0)
+    iki i = 1
+    nalika i < dawa(t) lan aksara(t, i) != kutip:
+        i = i + 1
+    yen i >= dawa(t):
+        mbalekake ("", t, salah)
+    mbalekake (potong_tulisan(t, 1, i), _resik(potong_tulisan(t, i + 1, dawa(t))), bener)
+
+upomo _urai_simpul(u: &owah _UraiCithakan, tataran: utuh) -> dhaptar<_Simpul>:
+    iki asil: dhaptar<_Simpul> = []
+    nalika u.pos < dawa(u.teks) lan u.galat == "":
+        iki wiwit_teks = u.pos
+        iki baris_teks = u.baris
+        nalika u.pos < dawa(u.teks):
+            iki b_teks = aksara(u.teks, u.pos)
+            yen b_teks == 123 lan u.pos + 1 < dawa(u.teks) lan (aksara(u.teks, u.pos + 1) == 123 utawa aksara(u.teks, u.pos + 1) == 35 utawa aksara(u.teks, u.pos + 1) == 37):
+                mandheg
+            yen b_teks == 10:
+                u.baris = u.baris + 1
+            u.pos = u.pos + 1
+        yen u.pos > wiwit_teks:
+            tambah(asil, _simpul_anyar("teks", potong_tulisan(u.teks, wiwit_teks, u.pos), baris_teks))
+        yen u.pos >= dawa(u.teks):
+            mandheg
+        iki baris_tag = u.baris
+        yen _wiwitan_ing(u.teks, u.pos, "{#"):
+            _cithakan_maju(u, 2)
+            iki tutup = _golek_tutup_cithakan(u, "#}", salah)
+            yen tutup < 0:
+                _cithakan_galat(u, baris_tag, "komentar cithakan {# durung ditutup nganggo #}")
+                mandheg
+            iki cacah_maju = tutup - u.pos + 2
+
+            _cithakan_maju(u, cacah_maju)
+            terusake
+        yen _wiwitan_ing(u.teks, u.pos, "{{{"):
+            _cithakan_maju(u, 3)
+            iki tutup = _golek_tutup_cithakan(u, "}}}", bener)
+            yen tutup < 0:
+                _cithakan_galat(u, baris_tag, "cithakan mentah {{{ durung ditutup nganggo }}}")
+                mandheg
+            iki isi = _resik(potong_tulisan(u.teks, u.pos, tutup))
+            iki cacah_maju = tutup - u.pos + 3
+
+            _cithakan_maju(u, cacah_maju)
+            yen isi == "":
+                _cithakan_galat(u, baris_tag, "ekspresi cithakan kosong")
+                mandheg
+            tambah(asil, _simpul_anyar("cithak_mentah", isi, baris_tag))
+            terusake
+        yen _wiwitan_ing(u.teks, u.pos, "{{"):
+            _cithakan_maju(u, 2)
+            iki tutup = _golek_tutup_cithakan(u, "}}", bener)
+            yen tutup < 0:
+                _cithakan_galat(u, baris_tag, "cithakan {{ durung ditutup nganggo }}")
+                mandheg
+            iki isi = _resik(potong_tulisan(u.teks, u.pos, tutup))
+            iki cacah_maju = tutup - u.pos + 2
+
+            _cithakan_maju(u, cacah_maju)
+            yen isi == "":
+                _cithakan_galat(u, baris_tag, "ekspresi cithakan kosong")
+                mandheg
+            tambah(asil, _simpul_anyar("cithak", isi, baris_tag))
+            terusake
+        # {% ... %}
+        _cithakan_maju(u, 2)
+        iki tutup = _golek_tutup_cithakan(u, "%}", bener)
+        yen tutup < 0:
+            _cithakan_galat(u, baris_tag, "prentah cithakan {% durung ditutup nganggo %}")
+            mandheg
+        iki isi_tag = _resik(potong_tulisan(u.teks, u.pos, tutup))
+        iki cacah_maju = tutup - u.pos + 2
+
+        _cithakan_maju(u, cacah_maju)
+        iki pasangan = _tembung_kapisan(isi_tag)
+        iki tembung = pasangan.0
+        iki sisa = pasangan.1
+        yen tembung == "liyane" utawa tembung == "rampung":
+            yen sisa != "":
+                _cithakan_galat(u, baris_tag, "{% " + tembung + " %} ora oleh ana isine liya")
+            u.mandheg = tembung
+            u.mandheg_baris = baris_tag
+            mbalekake asil
+        yen tembung == "yen":
+            yen sisa == "":
+                _cithakan_galat(u, baris_tag, "{% yen %} butuh ekspresi")
+                mandheg
+            yen tataran >= 64:
+                _cithakan_galat(u, baris_tag, "cithakan keseron jero: blok sarang paling akeh 64 tataran; Ndandani: pecahen bageyan njero dadi {% kalebu %} utawa {% komponen %}, utawa rataake sarange")
+                mandheg
+            iki simpul = _simpul_anyar("yen", sisa, baris_tag)
+            simpul.anak = _urai_simpul(u, tataran + 1)
+            yen u.galat != "":
+                mandheg
+            yen u.mandheg == "liyane":
+                u.mandheg = ""
+                simpul.anak2 = _urai_simpul(u, tataran + 1)
+                yen u.galat != "":
+                    mandheg
+            yen u.mandheg != "rampung":
+                _cithakan_galat(u, baris_tag, "{% yen %} durung ditutup nganggo {% rampung %}")
+                mandheg
+            u.mandheg = ""
+            tambah(asil, simpul)
+            terusake
+        yen tembung == "kanggo":
+            iki pasangan2 = _tembung_kapisan(sisa)
+            iki variabel = pasangan2.0
+            iki pasangan3 = _tembung_kapisan(pasangan2.1)
+            yen ora _jeneng_bener_cithakan(variabel) utawa pasangan3.0 != "ing" utawa pasangan3.1 == "":
+                _cithakan_galat(u, baris_tag, "wujud {% kanggo %} kudu {% kanggo jeneng ing ekspresi %}")
+                mandheg
+            yen tataran >= 64:
+                _cithakan_galat(u, baris_tag, "cithakan keseron jero: blok sarang paling akeh 64 tataran; Ndandani: pecahen bageyan njero dadi {% kalebu %} utawa {% komponen %}, utawa rataake sarange")
+                mandheg
+            iki simpul = _simpul_anyar("kanggo", pasangan3.1, baris_tag)
+            simpul.isi2 = variabel
+            simpul.anak = _urai_simpul(u, tataran + 1)
+            yen u.galat != "":
+                mandheg
+            yen u.mandheg != "rampung":
+                _cithakan_galat(u, baris_tag, "{% kanggo %} durung ditutup nganggo {% rampung %}")
+                mandheg
+            u.mandheg = ""
+            tambah(asil, simpul)
+            terusake
+        yen tembung == "bageyan" utawa tembung == "panggon":
+            yen ora _jeneng_bener_cithakan(sisa):
+                _cithakan_galat(u, baris_tag, "{% " + tembung + " %} butuh siji jeneng")
+                mandheg
+            yen tembung == "bageyan" lan tataran != 0:
+                _cithakan_galat(u, baris_tag, "{% bageyan %} mung oleh ing tataran ndhuwur kaca anak rangka")
+                mandheg
+            yen tataran >= 64:
+                _cithakan_galat(u, baris_tag, "cithakan keseron jero: blok sarang paling akeh 64 tataran; Ndandani: pecahen bageyan njero dadi {% kalebu %} utawa {% komponen %}, utawa rataake sarange")
+                mandheg
+            iki simpul = _simpul_anyar(tembung, sisa, baris_tag)
+            simpul.anak = _urai_simpul(u, tataran + 1)
+            yen u.galat != "":
+                mandheg
+            yen u.mandheg != "rampung":
+                _cithakan_galat(u, baris_tag, "{% " + tembung + " %} durung ditutup nganggo {% rampung %}")
+                mandheg
+            u.mandheg = ""
+            tambah(asil, simpul)
+            terusake
+        yen tembung == "kalebu" utawa tembung == "rangka":
+            iki dalan_kutip = _urai_kutip_dalan(sisa)
+            yen ora dalan_kutip.2 utawa dalan_kutip.1 != "":
+                _cithakan_galat(u, baris_tag, "{% " + tembung + " %} butuh siji dalan cithakan ing kutip")
+                mandheg
+            yen tembung == "rangka" lan tataran != 0:
+                _cithakan_galat(u, baris_tag, "{% rangka %} mung oleh ing tataran ndhuwur")
+                mandheg
+            tambah(asil, _simpul_anyar(tembung, dalan_kutip.0, baris_tag))
+            terusake
+        yen tembung == "komponen":
+            iki dalan_kutip = _urai_kutip_dalan(sisa)
+            yen ora dalan_kutip.2 utawa dalan_kutip.1 == "":
+                _cithakan_galat(u, baris_tag, "{% komponen %} butuh dalan cithakan ing kutip lan ekspresi data")
+                mandheg
+            iki simpul = _simpul_anyar("komponen", dalan_kutip.0, baris_tag)
+            simpul.isi2 = dalan_kutip.1
+            tambah(asil, simpul)
+            terusake
+        yen tembung == "csrf":
+            yen sisa != "":
+                _cithakan_galat(u, baris_tag, "{% csrf %} ora oleh ana isine liya")
+                mandheg
+            tambah(asil, _simpul_anyar("csrf", "", baris_tag))
+            terusake
+        _cithakan_galat(u, baris_tag, "prentah cithakan ora dikenal: {% " + tembung + " %}")
+    mbalekake asil
+
+# --- Ekspresi cithakan ------------------------------------------------
+upomo _eks_galat(u: &owah _UraiEkspresi, pesen: &tulisan):
+    yen u.galat == "":
+        u.galat = u.berkas + ":" + u.baris + ": " + salinan(*pesen)
+
+# Masuk satu tingkat rekursi parser ekspresi (kurung, ora/-,
+# indeks). Bali salah + galat rapi bila melewati 64 tingkat,
+# jauh sebelum tumpukan proses habis; yang memanggil wajib
+# mengurangi u.jero lagi sesudah rekursinya selesai.
+upomo _eks_mlebu(u: &owah _UraiEkspresi) -> bolean:
+    u.jero = u.jero + 1
+    yen u.jero > 64:
+        _eks_galat(u, "ekspresi cithakan keseron jero: sarang kurung/ora/indeks paling akeh 64 tataran; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+        mbalekake salah
+    mbalekake bener
+
+# Isi kedalaman pohon simpul dari anak-anaknya (daun = 1).
+upomo _eks_pasang_jero(simpul: &owah _Eks):
+    iki paling = 0
+    kanggo i ing 0 nganti dawa(simpul.anak) - 1:
+        yen simpul.anak[i].jero > paling:
+            paling = simpul.anak[i].jero
+    simpul.jero = paling + 1
+
+upomo _eks_spasi(u: &owah _UraiEkspresi):
+    nalika u.pos < dawa(u.teks) lan (aksara(u.teks, u.pos) == 32 utawa aksara(u.teks, u.pos) == 9 utawa aksara(u.teks, u.pos) == 10):
+        u.pos = u.pos + 1
+
+upomo _aksara_jeneng_eks(b: utuh, kapisan: bolean) -> bolean:
+    yen b >= 65 lan b <= 90:
+        mbalekake bener
+    yen b >= 97 lan b <= 122:
+        mbalekake bener
+    yen b == 95 utawa b >= 128:
+        mbalekake bener
+    yen ora kapisan lan b >= 48 lan b <= 57:
+        mbalekake bener
+    mbalekake salah
+
+upomo _eks_tembung(u: &owah _UraiEkspresi, tembung: &tulisan) -> bolean:
+    _eks_spasi(u)
+    yen ora _wiwitan_ing(u.teks, u.pos, tembung):
+        mbalekake salah
+    iki sawise = u.pos + dawa(*tembung)
+    yen sawise < dawa(u.teks) lan _aksara_jeneng_eks(aksara(u.teks, sawise), salah):
+        mbalekake salah
+    u.pos = sawise
+    mbalekake bener
+
+upomo _eks_anyar(jinis: &tulisan, isi: &tulisan) -> _Eks:
+    iki kosong: dhaptar<_Eks> = []
+    mbalekake _Eks { jinis: salinan(*jinis), isi: salinan(*isi), nilai: data.json_nul(), anak: kosong, jero: 1 }
+
+upomo _eks_literal(nilai: json) -> _Eks:
+    iki kosong: dhaptar<_Eks> = []
+    mbalekake _Eks { jinis: "literal", isi: "", nilai: nilai, anak: kosong, jero: 1 }
+
+upomo _json_nilai_bener(v: &json) -> bolean:
+    iki jinis = data.json_jinising(v)
+    yen jinis == "nul":
+        mbalekake salah
+    yen jinis == "bolean":
+        cocogake data.json_isine_bolean(v):
+            Ana(b):
+                mbalekake b
+            OraAna:
+                mbalekake salah
+    yen jinis == "utuh":
+        cocogake data.json_isine_utuh(v):
+            Ana(n):
+                mbalekake n != 0
+            OraAna:
+                mbalekake salah
+    yen jinis == "pecahan":
+        cocogake data.json_isine_pecahan(v):
+            Ana(n):
+                mbalekake n != 0.0
+            OraAna:
+                mbalekake salah
+    yen jinis == "tulisan":
+        cocogake data.json_isine_tulisan(v):
+            Ana(s):
+                mbalekake s != ""
+            OraAna:
+                mbalekake salah
+    mbalekake data.json_cacah(v) > 0
+
+upomo _json_tampil(v: &json) -> asil<tulisan, tulisan>:
+    iki jinis = data.json_jinising(v)
+    yen jinis == "nul":
+        mbalekake Kasil("")
+    yen jinis == "tulisan":
+        cocogake data.json_isine_tulisan(v):
+            Ana(s):
+                mbalekake Kasil(s)
+            OraAna:
+                mbalekake Kasil("")
+    yen jinis == "utuh":
+        cocogake data.json_isine_utuh(v):
+            Ana(n):
+                mbalekake Kasil("" + n)
+            OraAna:
+                mbalekake Kasil("0")
+    yen jinis == "pecahan":
+        cocogake data.json_isine_pecahan(v):
+            Ana(n):
+                mbalekake Kasil("" + n)
+            OraAna:
+                mbalekake Kasil("0")
+    yen jinis == "bolean":
+        cocogake data.json_isine_bolean(v):
+            Ana(b):
+                yen b:
+                    mbalekake Kasil("bener")
+                mbalekake Kasil("salah")
+            OraAna:
+                mbalekake Kasil("salah")
+    mbalekake Kliru("nilai " + jinis + " ora bisa ditampilake langsung ing cithakan; jupuken isine dhisik")
+
+# Kaya _json_tampil, nanging uga bali apa tampilane aman
+# tanpa lolos (angka/bolean/nul) supaya render ora
+# mriksa jinising kaping pindho. Bali (teks, aman, galat).
+upomo _json_tampil_aman(v: &json) -> (tulisan, bolean, tulisan):
+    iki jinis = data.json_jinising(v)
+    yen jinis == "tulisan":
+        cocogake data.json_isine_tulisan(v):
+            Ana(s):
+                mbalekake (s, salah, "")
+            OraAna:
+                mbalekake ("", salah, "")
+    yen jinis == "utuh":
+        cocogake data.json_isine_utuh(v):
+            Ana(n):
+                mbalekake ("" + n, bener, "")
+            OraAna:
+                mbalekake ("0", bener, "")
+    yen jinis == "pecahan":
+        cocogake data.json_isine_pecahan(v):
+            Ana(n):
+                mbalekake ("" + n, bener, "")
+            OraAna:
+                mbalekake ("0", bener, "")
+    yen jinis == "bolean":
+        cocogake data.json_isine_bolean(v):
+            Ana(b):
+                yen b:
+                    mbalekake ("bener", bener, "")
+                mbalekake ("salah", bener, "")
+            OraAna:
+                mbalekake ("salah", bener, "")
+    yen jinis == "nul":
+        mbalekake ("", bener, "")
+    mbalekake ("", salah, "nilai " + jinis + " ora bisa ditampilake langsung ing cithakan; jupuken isine dhisik")
+
+# Urai ekspresi dadi rencana _Eks. Galat sintaks ing sisih
+# tengen lan/utawa disimpen minangka simpul "galat" lan mung
+# diangkat yen sisih iku pancen dievaluasi, kaya mesin lawas
+# sing ora ngangkat galat ing sisih sing ora dilakoni amarga
+# cekak (salah lan ... / bener utawa ...).
+upomo _eks_utawa(u: &owah _UraiEkspresi) -> _Eks:
+    iki kiwa = _eks_lan(u)
+    nalika _eks_tembung(u, "utawa"):
+        iki galat_sadurunge = u.galat
+        iki tengen = _eks_lan(u)
+        yen u.galat != galat_sadurunge:
+            tengen = _eks_anyar("galat", u.galat)
+            u.galat = galat_sadurunge
+            u.pos = dawa(u.teks)
+        iki simpul = _eks_anyar("utawa", "")
+        tambah(simpul.anak, kiwa)
+        tambah(simpul.anak, tengen)
+        _eks_pasang_jero(&owah simpul)
+        yen simpul.jero > 128:
+            _eks_galat(u, "ekspresi cithakan keseron jero: kedalaman ekspresi paling akeh 128; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+            mbalekake simpul
+        kiwa = simpul
+    mbalekake kiwa
+
+upomo _eks_lan(u: &owah _UraiEkspresi) -> _Eks:
+    iki kiwa = _eks_bandhing(u)
+    nalika _eks_tembung(u, "lan"):
+        iki galat_sadurunge = u.galat
+        iki tengen = _eks_bandhing(u)
+        yen u.galat != galat_sadurunge:
+            tengen = _eks_anyar("galat", u.galat)
+            u.galat = galat_sadurunge
+            u.pos = dawa(u.teks)
+        iki simpul = _eks_anyar("lan", "")
+        tambah(simpul.anak, kiwa)
+        tambah(simpul.anak, tengen)
+        _eks_pasang_jero(&owah simpul)
+        yen simpul.jero > 128:
+            _eks_galat(u, "ekspresi cithakan keseron jero: kedalaman ekspresi paling akeh 128; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+            mbalekake simpul
+        kiwa = simpul
+    mbalekake kiwa
+
+upomo _eks_bandhing(u: &owah _UraiEkspresi) -> _Eks:
+    iki kiwa = _eks_tambah(u)
+    _eks_spasi(u)
+    iki operator = ""
+    yen _wiwitan_ing(u.teks, u.pos, "=="):
+        operator = "=="
+    yen operator == "" lan _wiwitan_ing(u.teks, u.pos, "!="):
+        operator = "!="
+    yen operator == "" lan _wiwitan_ing(u.teks, u.pos, "<="):
+        operator = "<="
+    yen operator == "" lan _wiwitan_ing(u.teks, u.pos, ">="):
+        operator = ">="
+    yen operator == "" lan _wiwitan_ing(u.teks, u.pos, "<"):
+        operator = "<"
+    yen operator == "" lan _wiwitan_ing(u.teks, u.pos, ">"):
+        operator = ">"
+
+    yen operator == "":
+        mbalekake kiwa
+    u.pos = u.pos + dawa(operator)
+    iki tengen = _eks_tambah(u)
+    iki simpul = _eks_anyar("bandhing", operator)
+    tambah(simpul.anak, kiwa)
+    tambah(simpul.anak, tengen)
+    _eks_pasang_jero(&owah simpul)
+    mbalekake simpul
+
+upomo _eks_tambah(u: &owah _UraiEkspresi) -> _Eks:
+    iki kiwa = _eks_ping(u)
+    nalika bener:
+        _eks_spasi(u)
+        yen u.pos < dawa(u.teks) lan (aksara(u.teks, u.pos) == 43 utawa aksara(u.teks, u.pos) == 45):
+            iki operator = potong_tulisan(u.teks, u.pos, u.pos + 1)
+            u.pos = u.pos + 1
+            iki tengen = _eks_ping(u)
+            iki simpul = _eks_anyar("itung", operator)
+            tambah(simpul.anak, kiwa)
+            tambah(simpul.anak, tengen)
+            _eks_pasang_jero(&owah simpul)
+            yen simpul.jero > 128:
+                _eks_galat(u, "ekspresi cithakan keseron jero: kedalaman ekspresi paling akeh 128; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+                mbalekake simpul
+            kiwa = simpul
+        liyane:
+            mandheg
+    mbalekake kiwa
+
+upomo _eks_ping(u: &owah _UraiEkspresi) -> _Eks:
+    iki kiwa = _eks_unary(u)
+    nalika bener:
+        _eks_spasi(u)
+        yen u.pos < dawa(u.teks) lan (aksara(u.teks, u.pos) == 42 utawa aksara(u.teks, u.pos) == 47 utawa aksara(u.teks, u.pos) == 37):
+            iki operator = potong_tulisan(u.teks, u.pos, u.pos + 1)
+            u.pos = u.pos + 1
+            iki tengen = _eks_unary(u)
+            iki simpul = _eks_anyar("itung", operator)
+            tambah(simpul.anak, kiwa)
+            tambah(simpul.anak, tengen)
+            _eks_pasang_jero(&owah simpul)
+            yen simpul.jero > 128:
+                _eks_galat(u, "ekspresi cithakan keseron jero: kedalaman ekspresi paling akeh 128; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+                mbalekake simpul
+            kiwa = simpul
+        liyane:
+            mandheg
+    mbalekake kiwa
+
+upomo _eks_unary(u: &owah _UraiEkspresi) -> _Eks:
+    _eks_spasi(u)
+    yen _eks_tembung(u, "ora"):
+        yen ora _eks_mlebu(u):
+            mbalekake _eks_literal(data.json_nul())
+        iki nilai = _eks_unary(u)
+        u.jero = u.jero - 1
+        iki simpul = _eks_anyar("ora", "")
+        tambah(simpul.anak, nilai)
+        _eks_pasang_jero(&owah simpul)
+        mbalekake simpul
+    yen u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) == 45:
+        u.pos = u.pos + 1
+        yen ora _eks_mlebu(u):
+            mbalekake _eks_literal(data.json_nul())
+        iki nilai = _eks_unary(u)
+        u.jero = u.jero - 1
+        iki simpul = _eks_anyar("negatif", "")
+        tambah(simpul.anak, nilai)
+        _eks_pasang_jero(&owah simpul)
+        mbalekake simpul
+    mbalekake _eks_dhasar(u)
+
+upomo _eks_jeneng(u: &owah _UraiEkspresi) -> tulisan:
+    _eks_spasi(u)
+    iki wiwit = u.pos
+    nalika u.pos < dawa(u.teks) lan _aksara_jeneng_eks(aksara(u.teks, u.pos), u.pos == wiwit):
+        u.pos = u.pos + 1
+    mbalekake potong_tulisan(u.teks, wiwit, u.pos)
+
+upomo _eks_dhasar(u: &owah _UraiEkspresi) -> _Eks:
+    _eks_spasi(u)
+    yen u.pos >= dawa(u.teks):
+        _eks_galat(u, "ekspresi cithakan rampung durung wayahe")
+        mbalekake _eks_literal(data.json_nul())
+    iki b = aksara(u.teks, u.pos)
+    yen b == 40:
+        u.pos = u.pos + 1
+        yen ora _eks_mlebu(u):
+            mbalekake _eks_literal(data.json_nul())
+        iki nilai = _eks_utawa(u)
+        u.jero = u.jero - 1
+        _eks_spasi(u)
+        yen u.pos >= dawa(u.teks) utawa aksara(u.teks, u.pos) != 41:
+            _eks_galat(u, "kurung ekspresi cithakan durung ditutup")
+        liyane:
+            u.pos = u.pos + 1
+        mbalekake nilai
+    yen b == 34 utawa b == 39:
+        iki kutip = b
+        u.pos = u.pos + 1
+        iki asil_teks = ""
+        iki wiwit = u.pos
+        nalika u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) != kutip:
+            yen aksara(u.teks, u.pos) == 92 lan u.pos + 1 < dawa(u.teks):
+                asil_teks = asil_teks + potong_tulisan(u.teks, wiwit, u.pos)
+                iki sawise = aksara(u.teks, u.pos + 1)
+                yen sawise == 110:
+                    asil_teks = asil_teks + "\n"
+                liyane:
+                    yen sawise == 116:
+                        asil_teks = asil_teks + "\t"
+                    liyane:
+                        asil_teks = asil_teks + potong_tulisan(u.teks, u.pos + 1, u.pos + 2)
+                u.pos = u.pos + 2
+                wiwit = u.pos
+            liyane:
+                u.pos = u.pos + 1
+        asil_teks = asil_teks + potong_tulisan(u.teks, wiwit, u.pos)
+        yen u.pos >= dawa(u.teks):
+            _eks_galat(u, "tulisan ing ekspresi cithakan durung ditutup kutipe")
+        liyane:
+            u.pos = u.pos + 1
+        mbalekake _eks_literal(data.json_saka_tulisan(asil_teks))
+    yen b >= 48 lan b <= 57:
+        iki wiwit = u.pos
+        nalika u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) >= 48 lan aksara(u.teks, u.pos) <= 57:
+            u.pos = u.pos + 1
+        iki pecahan = salah
+        yen u.pos + 1 < dawa(u.teks) lan aksara(u.teks, u.pos) == 46 lan aksara(u.teks, u.pos + 1) >= 48 lan aksara(u.teks, u.pos + 1) <= 57:
+            pecahan = bener
+            u.pos = u.pos + 1
+            nalika u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) >= 48 lan aksara(u.teks, u.pos) <= 57:
+                u.pos = u.pos + 1
+        yen u.pos < dawa(u.teks) lan (aksara(u.teks, u.pos) == 101 utawa aksara(u.teks, u.pos) == 69):
+            iki calon = u.pos + 1
+            yen calon < dawa(u.teks) lan (aksara(u.teks, calon) == 43 utawa aksara(u.teks, calon) == 45):
+                calon = calon + 1
+            yen calon < dawa(u.teks) lan aksara(u.teks, calon) >= 48 lan aksara(u.teks, calon) <= 57:
+                pecahan = bener
+                u.pos = calon
+                nalika u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) >= 48 lan aksara(u.teks, u.pos) <= 57:
+                    u.pos = u.pos + 1
+        iki teks_angka = potong_tulisan(u.teks, wiwit, u.pos)
+        yen pecahan:
+            cocogake _teks_pecahan(teks_angka):
+                Ana(n):
+                    cocogake data.json_saka_pecahan(n):
+                        Kasil(v):
+                            mbalekake _eks_literal(v)
+                        Kliru(e):
+                            _eks_galat(u, "angka ing ekspresi cithakan ora sah")
+                            mbalekake _eks_literal(data.json_nul())
+                OraAna:
+                    _eks_galat(u, "angka ing ekspresi cithakan ora sah")
+                    mbalekake _eks_literal(data.json_nul())
+        cocogake _teks_utuh(teks_angka):
+            Ana(n):
+                mbalekake _eks_literal(data.json_saka_utuh(n))
+            OraAna:
+                _eks_galat(u, "angka ing ekspresi cithakan kegedhen")
+                mbalekake _eks_literal(data.json_nul())
+    iki jeneng = _eks_jeneng(u)
+    yen jeneng == "":
+        iki sisa_ekspresi = potong_tulisan(u.teks, u.pos, dawa(u.teks))
+        _eks_galat(u, "ekspresi cithakan ora bisa diwaca ing cedhak: " + sisa_ekspresi)
+        yen u.pos < dawa(u.teks):
+            u.pos = u.pos + 1
+        mbalekake _eks_literal(data.json_nul())
+    yen jeneng == "bener":
+        mbalekake _eks_literal(data.json_saka_bolean(bener))
+    yen jeneng == "salah":
+        mbalekake _eks_literal(data.json_saka_bolean(salah))
+    yen jeneng == "kosong":
+        mbalekake _eks_literal(data.json_nul())
+    yen jeneng == "lan" utawa jeneng == "utawa" utawa jeneng == "ora":
+        _eks_galat(u, "tembung " + jeneng + " ora ana ing panggonan sing bener ing ekspresi cithakan")
+        mbalekake _eks_literal(data.json_nul())
+    iki simpul = _eks_anyar("dalan", jeneng)
+    nalika bener:
+        _eks_spasi(u)
+        yen u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) == 46:
+            u.pos = u.pos + 1
+            iki kunci = _eks_jeneng(u)
+            yen kunci == "":
+                _eks_galat(u, "sawise titik ing ekspresi cithakan kudu ana jeneng")
+                mandheg
+            tambah(simpul.anak, _eks_anyar("kunci", kunci))
+            terusake
+        yen u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) == 91:
+            u.pos = u.pos + 1
+            yen ora _eks_mlebu(u):
+                mandheg
+            iki indeks = _eks_utawa(u)
+            u.jero = u.jero - 1
+            _eks_spasi(u)
+            yen u.pos >= dawa(u.teks) utawa aksara(u.teks, u.pos) != 93:
+                _eks_galat(u, "kurung siku ekspresi cithakan durung ditutup")
+            liyane:
+                u.pos = u.pos + 1
+            yen indeks.jinis == "literal":
+                cocogake data.json_isine_utuh(indeks.nilai):
+                    Ana(n_indeks):
+                        iki segmen = _eks_anyar("indeks", "")
+                        segmen.nilai = data.json_saka_utuh(n_indeks)
+                        tambah(simpul.anak, segmen)
+                    OraAna:
+                        iki segmen2 = _eks_anyar("indeks_eks", "")
+                        tambah(segmen2.anak, indeks)
+                        _eks_pasang_jero(&owah segmen2)
+                        tambah(simpul.anak, segmen2)
+            liyane:
+                iki segmen3 = _eks_anyar("indeks_eks", "")
+                tambah(segmen3.anak, indeks)
+                _eks_pasang_jero(&owah segmen3)
+                tambah(simpul.anak, segmen3)
+            terusake
+        mandheg
+    _eks_pasang_jero(&owah simpul)
+    mbalekake simpul
+
+# Kompile siji ekspresi: bali (rencana, galat). Galat ora
+# kosong tegese ekspresi ora sah lan kudu diangkat nalika
+# simpul sing ngemot ekspresi iki dievaluasi (dudu nalika
+# cithakan diurai, supaya cabang mati tetep ora galat kaya
+# mesin lawas; kompile_teks ngangkat kabeh galat luwih dhisik).
+upomo _kompile_ekspresi(isi: &tulisan, berkas: &tulisan, baris: utuh) -> (_Eks, tulisan):
+    iki u = _UraiEkspresi { teks: salinan(*isi), pos: 0, berkas: salinan(*berkas), baris: baris, galat: "", jero: 0 }
+    iki nilai = _eks_utawa(&owah u)
+    yen nilai.jero > 128:
+        _eks_galat(&owah u, "ekspresi cithakan keseron jero: kedalaman ekspresi paling akeh 128; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
+    _eks_spasi(&owah u)
+    yen u.pos < dawa(u.teks):
+        iki sisa_ekspresi = potong_tulisan(u.teks, u.pos, dawa(u.teks))
+        _eks_galat(&owah u, "sisa ekspresi cithakan ora bisa diwaca: " + sisa_ekspresi)
+    mbalekake (nilai, u.galat)
+
+# --- Evaluasi rencana ekspresi -------------------------------------
+# Data lan papan disilih, ora tau disalin ing kene: iku bedane
+# paling gedhe saka mesin lawas sing nyalin data JSON wutuh
+# lan papan saben ekspresi dievaluasi.
+
+upomo _bandhing_teks(a: &tulisan, b: &tulisan) -> utuh:
+    iki paling = dawa(*a)
+    yen dawa(*b) < paling:
+        paling = dawa(*b)
+    kanggo i ing 0 nganti paling - 1:
+        yen aksara(*a, i) < aksara(*b, i):
+            mbalekake -1
+        yen aksara(*a, i) > aksara(*b, i):
+            mbalekake 1
+    yen dawa(*a) < dawa(*b):
+        mbalekake -1
+    yen dawa(*a) > dawa(*b):
+        mbalekake 1
+    mbalekake 0
+
+upomo _itung(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    iki jinis_kiwa = data.json_jinising(kiwa)
+    iki jinis_tengen = data.json_jinising(tengen)
+    yen *operator == "+" lan (jinis_kiwa == "tulisan" utawa jinis_tengen == "tulisan"):
+        cocogake _json_tampil(kiwa):
+            Kasil(a):
+                cocogake _json_tampil(tengen):
+                    Kasil(b):
+                        mbalekake Kasil(data.json_saka_tulisan(a + b))
+                    Kliru(e):
+                        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + e)
+            Kliru(e):
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + e)
+    iki kiwa_utuh = jinis_kiwa == "utuh"
+    iki tengen_utuh = jinis_tengen == "utuh"
+    iki kiwa_angka = kiwa_utuh utawa jinis_kiwa == "pecahan"
+    iki tengen_angka = tengen_utuh utawa jinis_tengen == "pecahan"
+    yen ora kiwa_angka utawa ora tengen_angka:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": operator " + salinan(*operator) + " butuh angka, diwenehi " + jinis_kiwa + " lan " + jinis_tengen)
+    yen kiwa_utuh lan tengen_utuh lan *operator != "/":
+        iki a = 0
+        iki b = 0
+        cocogake data.json_isine_utuh(kiwa):
+            Ana(n):
+                a = n
+            OraAna:
+                a = 0
+        cocogake data.json_isine_utuh(tengen):
+            Ana(n):
+                b = n
+            OraAna:
+                b = 0
+        yen (*operator == "/" utawa *operator == "%") lan b == 0:
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": ora bisa dibagi nol ing cithakan")
+        yen *operator == "+":
+            mbalekake Kasil(data.json_saka_utuh(a + b))
+        yen *operator == "-":
+            mbalekake Kasil(data.json_saka_utuh(a - b))
+        yen *operator == "*":
+            mbalekake Kasil(data.json_saka_utuh(a * b))
+        mbalekake Kasil(data.json_saka_utuh(a % b))
+    iki a = 0.0
+    iki b = 0.0
+    cocogake data.json_isine_pecahan(kiwa):
+        Ana(n):
+            a = n
+        OraAna:
+            cocogake data.json_isine_utuh(kiwa):
+                Ana(n):
+                    a = dadi_pecahan(n)
+                OraAna:
+                    a = 0.0
+    cocogake data.json_isine_pecahan(tengen):
+        Ana(n):
+            b = n
+        OraAna:
+            cocogake data.json_isine_utuh(tengen):
+                Ana(n):
+                    b = dadi_pecahan(n)
+                OraAna:
+                    b = 0.0
+    yen (*operator == "/" utawa *operator == "%") lan b == 0.0:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": ora bisa dibagi nol ing cithakan")
+    iki asil_itung = 0.0
+    yen *operator == "+":
+        asil_itung = a + b
+    yen *operator == "-":
+        asil_itung = a - b
+    yen *operator == "*":
+        asil_itung = a * b
+    yen *operator == "/":
+        asil_itung = a / b
+    yen *operator == "%":
+        asil_itung = a % b
+    cocogake data.json_saka_pecahan(asil_itung):
+        Kasil(v):
+            mbalekake Kasil(v)
+        Kliru(e):
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": asil itungan cithakan ora sah: " + e)
+
+upomo _eval_bandhing(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    iki jinis_kiwa = data.json_jinising(kiwa)
+    iki jinis_tengen = data.json_jinising(tengen)
+    iki angka_kiwa = jinis_kiwa == "utuh" utawa jinis_kiwa == "pecahan"
+    iki angka_tengen = jinis_tengen == "utuh" utawa jinis_tengen == "pecahan"
+    iki urut = 0
+    iki bisa_urut = bener
+    yen angka_kiwa lan angka_tengen:
+        iki a = 0.0
+        iki b = 0.0
+        cocogake data.json_isine_pecahan(kiwa):
+            Ana(n):
+                a = n
+            OraAna:
+                cocogake data.json_isine_utuh(kiwa):
+                    Ana(n):
+                        a = dadi_pecahan(n)
+                    OraAna:
+                        a = 0.0
+        cocogake data.json_isine_pecahan(tengen):
+            Ana(n):
+                b = n
+            OraAna:
+                cocogake data.json_isine_utuh(tengen):
+                    Ana(n):
+                        b = dadi_pecahan(n)
+                    OraAna:
+                        b = 0.0
+        yen a < b:
+            urut = -1
+        yen a > b:
+            urut = 1
+    liyane:
+        yen jinis_kiwa == "tulisan" lan jinis_tengen == "tulisan":
+            cocogake data.json_isine_tulisan(kiwa):
+                Ana(a):
+                    cocogake data.json_isine_tulisan(tengen):
+                        Ana(b):
+                            urut = _bandhing_teks(a, b)
+                        OraAna:
+                            bisa_urut = salah
+                OraAna:
+                    bisa_urut = salah
+        liyane:
+            bisa_urut = salah
+    yen *operator == "==" utawa *operator == "!=":
+        iki padha = data.json_padha(kiwa, tengen)
+        yen angka_kiwa lan angka_tengen lan urut == 0:
+            padha = bener
+        yen *operator == "!=":
+            padha = ora padha
+        mbalekake Kasil(data.json_saka_bolean(padha))
+    yen ora bisa_urut:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": nilai " + jinis_kiwa + " lan " + jinis_tengen + " ora bisa dibandhingake nganggo " + salinan(*operator))
+    yen *operator == "<":
+        mbalekake Kasil(data.json_saka_bolean(urut < 0))
+    yen *operator == "<=":
+        mbalekake Kasil(data.json_saka_bolean(urut <= 0))
+    yen *operator == ">":
+        mbalekake Kasil(data.json_saka_bolean(urut > 0))
+    mbalekake Kasil(data.json_saka_bolean(urut >= 0))
+
+# Terapake siji segmen dalan marang nilai sumber tanpa
+# nyalin sumber dhisik (barang ing papan ora disalin saben
+# ekspresi barang.nomer dievaluasi).
+upomo _terap_segmen(sumber: &json, segmen: &_Eks, jeneng: &tulisan, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    yen segmen.jinis == "kunci":
+        yen data.json_jinising(sumber) != "objek":
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": '" + salinan(*jeneng) + "' dudu objek, ora duwe isine '" + segmen.isi + "'")
+        cocogake data.json_jupuk(sumber, segmen.isi):
+            Ana(v):
+                mbalekake Kasil(v)
+            OraAna:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": isine '" + segmen.isi + "' ora ana ing data cithakan")
+    yen segmen.jinis == "indeks":
+        cocogake data.json_isine_utuh(segmen.nilai):
+            Ana(n):
+                yen data.json_jinising(sumber) == "dhaptar":
+                    cocogake data.json_jupuk_indeks(sumber, n):
+                        Ana(v):
+                            mbalekake Kasil(v)
+                        OraAna:
+                            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": indeks " + n + " ora ana ing dhaptar data cithakan")
+                liyane:
+                    yen data.json_jinising(sumber) == "objek":
+                        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": kunci objek ing cithakan kudu tulisan")
+                    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": '" + salinan(*jeneng) + "' ora bisa diindeks ing cithakan")
+            OraAna:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": indeks dhaptar ing cithakan kudu angka utuh")
+    cocogake _eval_eks(segmen.anak[0], data_cithakan, papan, berkas, baris):
+        Kasil(indeks):
+            yen data.json_jinising(sumber) == "dhaptar":
+                cocogake data.json_isine_utuh(indeks):
+                    Ana(n):
+                        cocogake data.json_jupuk_indeks(sumber, n):
+                            Ana(v):
+                                mbalekake Kasil(v)
+                            OraAna:
+                                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": indeks " + n + " ora ana ing dhaptar data cithakan")
+                    OraAna:
+                        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": indeks dhaptar ing cithakan kudu angka utuh")
+            liyane:
+                yen data.json_jinising(sumber) == "objek":
+                    cocogake data.json_isine_tulisan(indeks):
+                        Ana(kunci):
+                            cocogake data.json_jupuk(sumber, kunci):
+                                Ana(v):
+                                    mbalekake Kasil(v)
+                                OraAna:
+                                    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": isine '" + kunci + "' ora ana ing data cithakan")
+                        OraAna:
+                            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": kunci objek ing cithakan kudu tulisan")
+                liyane:
+                    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": '" + salinan(*jeneng) + "' ora bisa diindeks ing cithakan")
+        Kliru(e):
+            mbalekake Kliru(e)
+
+upomo _eval_dalan(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    iki jeneng = eks.isi
+    iki cacah_segmen = dawa(eks.anak)
+    iki i = dawa(*papan) - 1
+    nalika i >= 0:
+        yen (*papan)[i].jeneng == jeneng:
+            yen cacah_segmen == 0:
+                mbalekake Kasil(salinan((*papan)[i].nilai))
+            cocogake _terap_segmen((*papan)[i].nilai, eks.anak[0], jeneng, data_cithakan, papan, berkas, baris):
+                Kasil(nilai_awal):
+                    iki nilai = nilai_awal
+                    kanggo k ing 1 nganti cacah_segmen - 1:
+                        cocogake _terap_segmen(nilai, eks.anak[k], jeneng, data_cithakan, papan, berkas, baris):
+                            Kasil(nilai_anyar):
+                                nilai = nilai_anyar
+                            Kliru(e):
+                                mbalekake Kliru(e)
+                    mbalekake Kasil(nilai)
+                Kliru(e):
+                    mbalekake Kliru(e)
+        i = i - 1
+    yen jeneng == "data":
+        yen cacah_segmen == 0:
+            mbalekake Kasil(salinan(*data_cithakan))
+        cocogake _terap_segmen(data_cithakan, eks.anak[0], jeneng, data_cithakan, papan, berkas, baris):
+            Kasil(nilai_awal):
+                iki nilai = nilai_awal
+                kanggo k ing 1 nganti cacah_segmen - 1:
+                    cocogake _terap_segmen(nilai, eks.anak[k], jeneng, data_cithakan, papan, berkas, baris):
+                        Kasil(nilai_anyar):
+                            nilai = nilai_anyar
+                        Kliru(e):
+                            mbalekake Kliru(e)
+                mbalekake Kasil(nilai)
+            Kliru(e):
+                mbalekake Kliru(e)
+    yen data.json_jinising(data_cithakan) == "objek":
+        cocogake data.json_jupuk(data_cithakan, jeneng):
+            Ana(v):
+                # isian_lawas/galat_lawas.<field> sing durung
+                # ana = tulisan kosong (old-input formulir),
+                # padha karo helper lunak jalur terkompile.
+                yen (jeneng == "isian_lawas" utawa jeneng == "galat_lawas") lan cacah_segmen >= 1 lan eks.anak[0].jinis == "kunci" lan data.json_jinising(v) == "objek":
+                    cocogake data.json_jupuk(v, eks.anak[0].isi):
+                        Ana(_ana_isian):
+                            iki _liwat_isian = _ana_isian
+                        OraAna:
+                            mbalekake Kasil(data.json_saka_tulisan(""))
+                iki nilai = v
+                kanggo k ing 0 nganti cacah_segmen - 1:
+                    cocogake _terap_segmen(nilai, eks.anak[k], jeneng, data_cithakan, papan, berkas, baris):
+                        Kasil(nilai_anyar):
+                            nilai = nilai_anyar
+                        Kliru(e):
+                            mbalekake Kliru(e)
+                mbalekake Kasil(nilai)
+            OraAna:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": variabel '" + jeneng + "' ora ana ing data cithakan")
+    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": variabel '" + jeneng + "' ora ana ing data cithakan")
+
+upomo _eval_eks(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    yen eks.jinis == "galat":
+        mbalekake Kliru(salinan(eks.isi))
+    yen eks.jinis == "literal":
+        mbalekake Kasil(salinan(eks.nilai))
+    yen eks.jinis == "dalan":
+        mbalekake _eval_dalan(eks, data_cithakan, papan, berkas, baris)
+    yen eks.jinis == "ora":
+        cocogake _eval_eks(eks.anak[0], data_cithakan, papan, berkas, baris):
+            Kasil(nilai):
+                mbalekake Kasil(data.json_saka_bolean(ora _json_nilai_bener(nilai)))
+            Kliru(e):
+                mbalekake Kliru(e)
+    yen eks.jinis == "negatif":
+        cocogake _eval_eks(eks.anak[0], data_cithakan, papan, berkas, baris):
+            Kasil(nilai):
+                mbalekake _itung(data.json_saka_utuh(0), nilai, "-", berkas, baris)
+            Kliru(e):
+                mbalekake Kliru(e)
+    yen eks.jinis == "lan":
+        cocogake _eval_eks(eks.anak[0], data_cithakan, papan, berkas, baris):
+            Kasil(kiwa):
+                yen ora _json_nilai_bener(kiwa):
+                    mbalekake Kasil(data.json_saka_bolean(salah))
+                cocogake _eval_eks(eks.anak[1], data_cithakan, papan, berkas, baris):
+                    Kasil(tengen):
+                        mbalekake Kasil(data.json_saka_bolean(_json_nilai_bener(tengen)))
+                    Kliru(e):
+                        mbalekake Kliru(e)
+            Kliru(e):
+                mbalekake Kliru(e)
+    yen eks.jinis == "utawa":
+        cocogake _eval_eks(eks.anak[0], data_cithakan, papan, berkas, baris):
+            Kasil(kiwa):
+                yen _json_nilai_bener(kiwa):
+                    mbalekake Kasil(data.json_saka_bolean(bener))
+                cocogake _eval_eks(eks.anak[1], data_cithakan, papan, berkas, baris):
+                    Kasil(tengen):
+                        mbalekake Kasil(data.json_saka_bolean(_json_nilai_bener(tengen)))
+                    Kliru(e):
+                        mbalekake Kliru(e)
+            Kliru(e):
+                mbalekake Kliru(e)
+    yen eks.jinis == "bandhing" utawa eks.jinis == "itung":
+        cocogake _eval_eks(eks.anak[0], data_cithakan, papan, berkas, baris):
+            Kasil(kiwa):
+                cocogake _eval_eks(eks.anak[1], data_cithakan, papan, berkas, baris):
+                    Kasil(tengen):
+                        yen eks.jinis == "bandhing":
+                            mbalekake _eval_bandhing(kiwa, tengen, eks.isi, berkas, baris)
+                        mbalekake _itung(kiwa, tengen, eks.isi, berkas, baris)
+                    Kliru(e):
+                        mbalekake Kliru(e)
+            Kliru(e):
+                mbalekake Kliru(e)
+    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": rencana ekspresi cithakan ora dikenal")
+
+# Evaluasi ekspresi simpul saka silihan & (rencana bersama
+# ora tau dimutasi render). Ekspresi dikompile ing muka
+# sadurunge render (kompile_teks/kompile_berkas, urai teks,
+# utawa muat berkas kalebu), dadi dalan biyasa mung maca
+# rencana ekspresi sing wis siyap. nganggo_isi2 kanggo
+# komponen (ekspresi data ana ing isi2, isi iku dalan berkas
+# komponen). Simpul sing durung siyap (ora kudune ana ing
+# dalan render saiki) dikompile lokal ing kene tanpa
+# nyimpen menyang simpul, semantik galate padha persis.
+upomo _eval_simpul_eks(s: &_Simpul, nganggo_isi2: bolean, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan) -> asil<json, tulisan>:
+    yen s.eks_siyap:
+        yen s.eks_galat != "":
+            mbalekake Kliru(salinan(s.eks_galat))
+        mbalekake _eval_eks(s.eks[0], data_cithakan, papan, berkas, s.baris)
+    iki teks_eks = s.isi
+    yen nganggo_isi2:
+        teks_eks = s.isi2
+    iki pasangan = _kompile_ekspresi(teks_eks, berkas, s.baris)
+    yen pasangan.1 != "":
+        mbalekake Kliru(pasangan.1)
+    mbalekake _eval_eks(pasangan.0, data_cithakan, papan, berkas, s.baris)
+
+# Kompile kabeh ekspresi ing wit simpul ing muka; bali pesen
+# galat kapisan (urutan wit sing padha kaya biyen) utawa "".
+# Kabeh simpul tetep dikompile sanajan ana galat, supaya
+# render saka silihan & ora tau nemu simpul durung siyap ing
+# tengah puteran; sing nimbali kanggo render teks/berkas
+# nglirwakake galat ing kene amarga galat ekspresi mung
+# diangkat yen simpul iku pancen dievaluasi (semantik
+# males lawas), dene kompile_teks/kompile_berkas nglaporake
+# galat kapisan iku saiki uga.
+upomo _kompile_simpul_kabeh(simpul: &owah dhaptar<_Simpul>, berkas: &tulisan) -> tulisan:
+    iki galat_kapisan = ""
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        yen jinis == "cithak" utawa jinis == "cithak_mentah" utawa jinis == "yen" utawa jinis == "kanggo":
+            yen ora (*simpul)[i].eks_siyap:
+                iki pasangan = _kompile_ekspresi((*simpul)[i].isi, berkas, (*simpul)[i].baris)
+                iki eks_anyar: dhaptar<_Eks> = [pasangan.0]
+                (*simpul)[i].eks = eks_anyar
+                (*simpul)[i].eks_galat = pasangan.1
+                (*simpul)[i].eks_siyap = bener
+            yen (*simpul)[i].eks_galat != "" lan galat_kapisan == "":
+                galat_kapisan = salinan((*simpul)[i].eks_galat)
+        yen jinis == "komponen":
+            yen ora (*simpul)[i].eks_siyap:
+                iki pasangan2 = _kompile_ekspresi((*simpul)[i].isi2, berkas, (*simpul)[i].baris)
+                iki eks_anyar2: dhaptar<_Eks> = [pasangan2.0]
+                (*simpul)[i].eks = eks_anyar2
+                (*simpul)[i].eks_galat = pasangan2.1
+                (*simpul)[i].eks_siyap = bener
+            yen (*simpul)[i].eks_galat != "" lan galat_kapisan == "":
+                galat_kapisan = salinan((*simpul)[i].eks_galat)
+        iki galat_anak = _kompile_simpul_kabeh(&owah (*simpul)[i].anak, berkas)
+        yen galat_kapisan == "":
+            galat_kapisan = galat_anak
+        iki galat_anak2 = _kompile_simpul_kabeh(&owah (*simpul)[i].anak2, berkas)
+        yen galat_kapisan == "":
+            galat_kapisan = galat_anak2
+    mbalekake galat_kapisan""
+
+# --- Konteks HTML cithakan --------------------------------------------
+# Kode mode ana ing wangun _Html. Jeneng mode mung kanggo
+# pesen galat, persis kaya mesin lawas.
+
+upomo _html_anyar() -> _Html:
+    mbalekake _Html { mode: 0, kutip: 0, atribut: "", unsur: "", nutup: salah }
+
+upomo _html_salin(h: &_Html) -> _Html:
+    mbalekake _Html { mode: h.mode, kutip: h.kutip, atribut: h.atribut, unsur: h.unsur, nutup: h.nutup }
+
+upomo _html_pasang(h: &owah _Html, saka: &_Html):
+    h.mode = saka.mode
+    h.kutip = saka.kutip
+    h.atribut = saka.atribut
+    h.unsur = saka.unsur
+    h.nutup = saka.nutup
+
+upomo _mode_jeneng(mode: utuh) -> tulisan:
+    yen mode == 0:
+        mbalekake "isi"
+    yen mode == 1:
+        mbalekake "tag_jeneng"
+    yen mode == 2:
+        mbalekake "tag"
+    yen mode == 3:
+        mbalekake "atribut_jeneng"
+    yen mode == 4:
+        mbalekake "atribut_sawise"
+    yen mode == 5:
+        mbalekake "atribut_miwiti"
+    yen mode == 6:
+        mbalekake "atribut_kutip"
+    yen mode == 7:
+        mbalekake "atribut_tanpa"
+    yen mode == 8:
+        mbalekake "komentar"
+    yen mode == 9:
+        mbalekake "upomo"
+    yen mode == 10:
+        mbalekake "script"
+    mbalekake "style"
+
+upomo _html_rampung_tag(h: &owah _Html):
+    yen ora h.nutup lan h.unsur == "script":
+        h.mode = 10
+    liyane:
+        yen ora h.nutup lan h.unsur == "style":
+            h.mode = 11
+        liyane:
+            h.mode = 0
+    h.atribut = ""
+    h.kutip = 0
+
+upomo _aksara_unsur(b: utuh) -> bolean:
+    yen b >= 65 lan b <= 90:
+        mbalekake bener
+    yen b >= 97 lan b <= 122:
+        mbalekake bener
+    yen b >= 48 lan b <= 57:
+        mbalekake bener
+    mbalekake b == 45
+
+upomo _cilik_siji(b: utuh) -> tulisan:
+    yen b >= 65 lan b <= 90:
+        mbalekake potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+    yen b >= 32 lan b < 127:
+        mbalekake potong_tulisan(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", b - 32, b - 31)
+    iki s = "?"
+    cocogake data.aksara_saka_kode(b):
+        Ana(t):
+            s = t
+        OraAna:
+            s = "?"
+    mbalekake s
+
+# Lakokake mesin kahanan HTML ngliwati tulisan literal supaya
+# konteks {{ }} sabanjure dingerteni. Dalan cepet: yen aksara
+# sing bisa ngowahi kahanan ora ana ing teks (telusuran
+# ngandhut runtime), kahanan mesthi ora owah.
+upomo _html_liwat(h: &owah _Html, teks: &tulisan):
+    yen h.mode == 0 lan ora ngandhut(*teks, "<"):
+        mbalekake
+    yen h.mode == 6:
+        yen h.kutip == 34 lan ora ngandhut(*teks, "\""):
+            mbalekake
+        yen h.kutip == 39 lan ora ngandhut(*teks, "'"):
+            mbalekake
+    yen h.mode == 8 lan ora ngandhut(*teks, "-->"):
+        mbalekake
+    yen (h.mode == 10 utawa h.mode == 11) lan ora ngandhut(*teks, "<"):
+        mbalekake
+    yen h.mode == 9 lan ora ngandhut(*teks, ">"):
+        mbalekake
+    iki i = 0
+    nalika i < dawa(*teks):
+        # Maju cepet ngliwati aksara sing ora bisa ngowahi
+        # kahanan ing mode saiki.
+        yen h.mode == 0 utawa h.mode == 10 utawa h.mode == 11:
+            nalika i < dawa(*teks) lan aksara(*teks, i) != 60:
+                i = i + 1
+            yen i >= dawa(*teks):
+                mandheg
+        yen h.mode == 6:
+            nalika i < dawa(*teks) lan aksara(*teks, i) != h.kutip:
+                i = i + 1
+            yen i >= dawa(*teks):
+                mandheg
+        yen h.mode == 9:
+            nalika i < dawa(*teks) lan aksara(*teks, i) != 62:
+                i = i + 1
+            yen i >= dawa(*teks):
+                mandheg
+        iki b = aksara(*teks, i)
+        yen h.mode == 0:
+            yen b == 60 lan _wiwitan_ing(teks, i, "<!--"):
+                h.mode = 8
+                i = i + 4
+                terusake
+            yen b == 60 lan i + 2 < dawa(*teks) lan aksara(*teks, i + 1) == 47 lan _aksara_unsur(aksara(*teks, i + 2)):
+                h.mode = 1
+                h.nutup = bener
+                h.unsur = ""
+                i = i + 2
+                terusake
+            yen b == 60 lan i + 1 < dawa(*teks) lan _aksara_unsur(aksara(*teks, i + 1)):
+                h.mode = 1
+                h.nutup = salah
+                h.unsur = ""
+                i = i + 1
+                terusake
+            yen b == 60 lan i + 1 < dawa(*teks) lan (aksara(*teks, i + 1) == 33 utawa aksara(*teks, i + 1) == 63):
+                h.mode = 9
+                i = i + 1
+                terusake
+            i = i + 1
+            terusake
+        yen h.mode == 1:
+            yen _aksara_unsur(b):
+                # Mung script/style sing perlu dingerteni persis;
+                # jeneng unsur liya dadi tandha "?" supaya ora
+                # ngrakit tulisan saben aksara.
+                yen h.unsur != "?":
+                    iki calon = h.unsur + _cilik_siji(b)
+                    yen wiwitan("script", calon) utawa wiwitan("style", calon):
+                        h.unsur = calon
+                    liyane:
+                        h.unsur = "?"
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            h.mode = 2
+            terusake
+        yen h.mode == 2:
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13 utawa b == 47:
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            h.mode = 3
+            h.atribut = ""
+            terusake
+        yen h.mode == 3:
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+                h.mode = 4
+                i = i + 1
+                terusake
+            yen b == 61:
+                h.mode = 5
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            yen b == 47:
+                h.mode = 2
+                i = i + 1
+                terusake
+            h.atribut = h.atribut + _cilik_siji(b)
+            i = i + 1
+            terusake
+        yen h.mode == 4:
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+                i = i + 1
+                terusake
+            yen b == 61:
+                h.mode = 5
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            h.mode = 3
+            h.atribut = ""
+            terusake
+        yen h.mode == 5:
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+                i = i + 1
+                terusake
+            yen b == 34 utawa b == 39:
+                h.kutip = b
+                h.mode = 6
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            h.mode = 7
+            terusake
+        yen h.mode == 6:
+            yen b == h.kutip:
+                h.mode = 2
+                h.kutip = 0
+            i = i + 1
+            terusake
+        yen h.mode == 7:
+            yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+                h.mode = 2
+                i = i + 1
+                terusake
+            yen b == 62:
+                _html_rampung_tag(h)
+                i = i + 1
+                terusake
+            i = i + 1
+            terusake
+        yen h.mode == 8:
+            yen _wiwitan_ing(teks, i, "-->"):
+                h.mode = 0
+                i = i + 3
+                terusake
+            i = i + 1
+            terusake
+        yen h.mode == 9:
+            yen b == 62:
+                h.mode = 0
+            i = i + 1
+            terusake
+        yen h.mode == 10 utawa h.mode == 11:
+            iki panutup = "</" + _mode_jeneng(h.mode)
+            yen b == 60 lan _wiwitan_ing(_cilik(potong_tulisan(*teks, i, i + dawa(panutup))), 0, panutup):
+                iki sawise = i + dawa(panutup)
+                yen sawise >= dawa(*teks) utawa aksara(*teks, sawise) == 32 utawa aksara(*teks, sawise) == 9 utawa aksara(*teks, sawise) == 10 utawa aksara(*teks, sawise) == 47 utawa aksara(*teks, sawise) == 62:
+                    h.mode = 0
+                    terusake
+            i = i + 1
+            terusake
+        i = i + 1
+
+# Konteks cithak ing kahanan HTML saiki: "isi", "atribut", utawa
+# "alamat"; Kliru yen panggonane mbebayani.
+upomo _konteks_cithak(h: &_Html, mentah: bolean, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+    yen h.mode == 0:
+        mbalekake Kasil("isi")
+    yen mentah:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": cithakan mentah {{{ }}} mung oleh ing isi unsur, dudu ing " + _mode_jeneng(h.mode))
+    yen h.mode == 6:
+        yen h.atribut == "style" utawa h.atribut == "srcdoc" utawa wiwitan(h.atribut, "on"):
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing atribut " + h.atribut + " amarga ora bisa dilolosake kanthi aman")
+        yen h.atribut == "href" utawa h.atribut == "src" utawa h.atribut == "action" utawa h.atribut == "formaction" utawa h.atribut == "cite" utawa h.atribut == "poster":
+            mbalekake Kasil("alamat")
+        mbalekake Kasil("atribut")
+    yen h.mode == 10 utawa h.mode == 11:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing njero <" + _mode_jeneng(h.mode) + ">; lebokna dhata liwat atribut data-* utawa JSON sing dilolosake")
+    yen h.mode == 8:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing njero komentar HTML")
+    yen h.mode == 7 utawa h.mode == 5:
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing atribut tanpa kutip; wenehana kutip ing nilai atribut")
+    mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing njero tag ing njaba nilai atribut berkutip")
+
+upomo _priksa_simpul(simpul: &dhaptar<_Simpul>, berkas: &tulisan, h: &owah _Html) -> tulisan:
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        yen jinis == "teks":
+            _html_liwat(h, (*simpul)[i].isi)
+        yen jinis == "cithak" utawa jinis == "cithak_mentah":
+            cocogake _konteks_cithak(h, jinis == "cithak_mentah", berkas, (*simpul)[i].baris):
+                Kasil(k):
+                    iki _liwat = k
+                Kliru(e):
+                    mbalekake e
+        yen jinis == "csrf" utawa jinis == "kalebu" utawa jinis == "komponen" utawa jinis == "panggon":
+            yen h.mode != 0:
+                mbalekake salinan(*berkas) + ":" + (*simpul)[i].baris + ": {% " + jinis + " %} mung oleh ing isi unsur"
+            yen jinis == "panggon":
+                iki h_anyar = _html_anyar()
+                iki galat = _priksa_simpul((*simpul)[i].anak, berkas, &owah h_anyar)
+                yen galat != "":
+                    mbalekake galat
+        yen jinis == "yen":
+            iki sadurunge = _html_salin(h)
+            iki galat = _priksa_simpul((*simpul)[i].anak, berkas, h)
+            yen galat != "":
+                mbalekake galat
+            iki sawise_anak = _html_salin(h)
+            _html_pasang(h, sadurunge)
+            galat = _priksa_simpul((*simpul)[i].anak2, berkas, h)
+            yen galat != "":
+                mbalekake galat
+            _html_pasang(h, sawise_anak)
+        yen jinis == "kanggo":
+            iki sadurunge = _html_salin(h)
+            iki galat = _priksa_simpul((*simpul)[i].anak, berkas, h)
+            yen galat != "":
+                mbalekake galat
+            _html_pasang(h, sadurunge)
+        yen jinis == "bageyan":
+            iki h_anyar = _html_anyar()
+            iki galat = _priksa_simpul((*simpul)[i].anak, berkas, &owah h_anyar)
+            yen galat != "":
+                mbalekake galat
+    mbalekake ""
+
+# Lolos HTML cepet (v0.31.0): asil byte-sama persis
+# _html.lolos/lolos_atribut (entitas & urutan ing ngisor kudu
+# tetep padha karo _lolos ing html.jowo; uji
+# inti_cepat_031_e2e mbandingake korpus loro-lorone), nanging
+# siji pindai aksara wae — sadurunge 3-5 telusuran ngandhut
+# naif saben field banjur salinan jero. Tulisan resik (umume)
+# dibalekake berbagi incref (*s, pola sing padha karo
+# mentah_ora_aman/_ganti_kabeh ing html.jowo): sing nimbali
+# ora bisa ngowahi tulisan bareng amarga mutasi tansah liwat
+# unik/COW, dadi ora ana salinan jero lan ora ana risiko
+# owahan bocor menyang nilai asale. Sing kotor dirakit saka
+# segmen ing pindai sing padha, tanpa pindai kapindho.
+# V0.32.0: cabang gabungan dhisik — bita resik (umume) mung
+# siji priksa gabungan, dudu limang bandhing kapisah mawa
+# tulisan ganti kosong saben bita. Mikro loop 2000x20 field
+# 33 bita: resik 12,5 -> 7,6 us/iter, kotor 29,4 -> 26,5.
+# Entitas lan urutan segmen persis padha karo sadurunge.
+upomo _lolos_cepat(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
+    iki dawa_s = dawa(*s)
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa_s:
+        iki b = aksara(*s, i)
+        yen b == 38 utawa b == 60 utawa b == 62 utawa (kanggo_atribut lan (b == 34 utawa b == 39)):
+            iki ganti = "&gt;"
+            yen b == 38:
+                ganti = "&amp;"
+            yen b == 60:
+                ganti = "&lt;"
+            yen b == 34:
+                ganti = "&quot;"
+            yen b == 39:
+                ganti = "&#39;"
+            asil = asil + potong_tulisan(*s, wiwit, i) + ganti
+            wiwit = i + 1
+        i = i + 1
+    yen wiwit == 0:
+        mbalekake *s
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa_s)
+
+# --- Render cithakan ----------------------------------------------------
+# Papan (variabel loop) disilih &owah lan dianyari ing
+# panggonane: kanggo nambah papat slot sepisan, nganyari
+# isine saben puteran, banjur mateni jenenge sawise rampung
+# (jeneng kosong ora tau cocog karo jeneng ekspresi). Mesin
+# lawas nyalin papan wutuh saben puteran.
+# Cache berkas mung urip sajroning siji render ndhuwur:
+# kalebu/komponen/rangka sing padha diwaca/diurai sepisan,
+# owahan berkas katon ing render sabanjure.
+
+upomo _urai_lan_priksa(teks: &tulisan, jeneng_tampil: &tulisan) -> asil<dhaptar<_Simpul>, tulisan>:
+    iki u = _UraiCithakan { teks: salinan(*teks), pos: 0, baris: 1, berkas: salinan(*jeneng_tampil), galat: "", mandheg: "", mandheg_baris: 0 }
+    iki simpul = _urai_simpul(&owah u, 0)
+    yen u.galat != "":
+        mbalekake Kliru(u.galat)
+    yen u.mandheg != "":
+        mbalekake Kliru(salinan(*jeneng_tampil) + ":" + u.mandheg_baris + ": {% " + u.mandheg + " %} ora ana pasangan {% yen %}/{% kanggo %} sing mbukak")
+    iki h = _html_anyar()
+    iki galat_priksa = _priksa_simpul(simpul, jeneng_tampil, &owah h)
+    yen galat_priksa != "":
+        mbalekake Kliru(galat_priksa)
+    mbalekake Kasil(simpul)
+
+# Rampungake jeneng berkas dadi (indeks cache utawa -1,
+# dalan kanonik). Ekstensi/oyod/traversal dipriksa ing kene;
+# berkas sing wis ana ing cache render iki ora dikanonik
+# maneh amarga wis divalidasi nalika kapisan dilebokake.
+upomo _dalan_cache_berkas(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<(utuh, tulisan), tulisan>:
+    yen ora _ekstensi_cithakan(jeneng):
+        mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan kudu berkas .cithakan: " + salinan(*jeneng))
+    yen kahanan.oyod == "":
+        mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan berkas butuh oyod; nganggo web.cithakan_teks_oyod utawa web.cithakan_berkas: " + salinan(*jeneng))
+    kanggo j ing 0 nganti dawa(*cache) - 1:
+        yen (*cache)[j].jeneng == *jeneng:
+            mbalekake Kasil((j, (*cache)[j].dalan))
+    yen kahanan.oyod_kanonik == "":
+        kahanan.oyod_kanonik = sistem.dalan_kanonik(kahanan.oyod)
+    cocogake _dalan_ing_wadhah_kanonik(kahanan.oyod_kanonik, jeneng):
+        Ana(dalan_kanonik):
+            mbalekake Kasil((-1, dalan_kanonik))
+        OraAna:
+            mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora ketemu utawa metu saka wadhah cithakan: " + salinan(*jeneng))
+
+# Waca/urais berkas lan lebokake cache; bali indeks cache.
+upomo _isi_cache_berkas(jeneng: &tulisan, dalan: &tulisan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<utuh, tulisan>:
+    yen sistem.jinising_dalan(dalan) != "berkas" lan ora berkas_ana(dalan):
+        mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora ketemu: " + salinan(*jeneng))
+    iki isi = waca_berkas(dalan)
+    yen isi == "":
+        cocogake ukuran_berkas(dalan):
+            Kasil(ukuran):
+                yen ukuran > 0:
+                    mbalekake Kliru(salinan(*jeneng) + ":1: cithakan dudu tulisan UTF-8 sing sah")
+            Kliru(e):
+                mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora bisa diwaca: " + salinan(*jeneng))
+    cocogake _urai_lan_priksa(isi, jeneng):
+        Kasil(simpul_anyar):
+            # Kompile ekspresi ing muka (galat dilirwakake ing
+            # kene, diangkat nalika dievaluasi) supaya render
+            # berkas iki saka silihan & tanpa mutasi simpul.
+            iki simpul_kompile = simpul_anyar
+            iki _galat_kompile = _kompile_simpul_kabeh(&owah simpul_kompile, jeneng)
+            tambah(*cache, _CacheBerkas { jeneng: salinan(*jeneng), dalan: salinan(*dalan), simpul: simpul_kompile, aman_komponen: 0 })
+            mbalekake Kasil(dawa(*cache) - 1)
+        Kliru(e):
+            mbalekake Kliru(e)
+
+upomo _render_berkas_cithakan(jeneng: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<tulisan, tulisan>:
+    cocogake _dalan_cache_berkas(jeneng, kahanan, cache, saka_berkas, saka_baris):
+        Kasil(pasangan):
+            iki indeks_cache = pasangan.0
+            iki dalan = pasangan.1
+            kanggo j ing 0 nganti kahanan.jero - 1:
+                yen kahanan.tumpukan[j] == dalan:
+                    mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": puteran cithakan ditolak: " + salinan(*jeneng))
+            yen kahanan.jero >= 16:
+                mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan keseron jero (paling akeh 16): " + salinan(*jeneng))
+            yen indeks_cache < 0:
+                cocogake _isi_cache_berkas(jeneng, dalan, cache, saka_berkas, saka_baris):
+                    Kasil(indeks_anyar):
+                        indeks_cache = indeks_anyar
+                    Kliru(e):
+                        mbalekake Kliru(e)
+            yen kahanan.jero < dawa(kahanan.tumpukan):
+                kahanan.tumpukan[kahanan.jero] = dalan
+            liyane:
+                tambah(kahanan.tumpukan, dalan)
+            kahanan.jero = kahanan.jero + 1
+            iki simpul = (*cache)[indeks_cache].simpul
+            (*cache)[indeks_cache].simpul = []
+            iki asil = _render_simpul_terurai(simpul, jeneng, data_cithakan, papan, panggon, kahanan, cache)
+            (*cache)[indeks_cache].simpul = simpul
+            kahanan.jero = kahanan.jero - 1
+            mbalekake asil
+        Kliru(e):
+            mbalekake Kliru(e)
+
+# Apa komponen berkas iki aman dirender nganggo data nilai
+# langsung + papan jeneng iket, tanpa ngrakit objek data
+# anyar saben puteran? Ora aman yen cithakane (utawa berkas
+# sing dikalebu) maca variabel data wutuh, amarga data
+# gabungan lawas beda karo nilai langsung. Galat muat berkas
+# dibalekake salah supaya dalan lawas sing nglaporake galate.
+upomo _eks_nganggo_data(eks: &_Eks) -> bolean:
+    yen eks.jinis == "dalan" lan eks.isi == "data":
+        mbalekake bener
+    kanggo anak ing eks.anak:
+        yen _eks_nganggo_data(anak):
+            mbalekake bener
+    mbalekake salah
+
+upomo _simpul_aman_komponen(simpul: &dhaptar<_Simpul>) -> bolean:
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        yen jinis == "kalebu" utawa jinis == "komponen" utawa jinis == "rangka":
+            mbalekake salah
+        yen (*simpul)[i].eks_siyap lan dawa((*simpul)[i].eks) > 0 lan _eks_nganggo_data((*simpul)[i].eks[0]):
+            mbalekake salah
+        yen ora _simpul_aman_komponen((*simpul)[i].anak):
+            mbalekake salah
+        yen ora _simpul_aman_komponen((*simpul)[i].anak2):
+            mbalekake salah
+    mbalekake bener
+
+upomo _komponen_aman(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> bolean:
+    cocogake _dalan_cache_berkas(jeneng, kahanan, cache, saka_berkas, saka_baris):
+        Kasil(pasangan):
+            iki indeks_cache = pasangan.0
+            yen indeks_cache < 0:
+                cocogake _isi_cache_berkas(jeneng, pasangan.1, cache, saka_berkas, saka_baris):
+                    Kasil(indeks_anyar):
+                        indeks_cache = indeks_anyar
+                    Kliru(e):
+                        mbalekake salah
+            yen (*cache)[indeks_cache].aman_komponen == 0:
+                iki simpul = (*cache)[indeks_cache].simpul
+                (*cache)[indeks_cache].simpul = []
+                iki galat = _kompile_simpul_kabeh(&owah simpul, jeneng)
+                iki aman = galat == "" lan _simpul_aman_komponen(simpul)
+                (*cache)[indeks_cache].simpul = simpul
+                yen aman:
+                    (*cache)[indeks_cache].aman_komponen = 1
+                liyane:
+                    (*cache)[indeks_cache].aman_komponen = 2
+            mbalekake (*cache)[indeks_cache].aman_komponen == 1
+        Kliru(e):
+            mbalekake salah
+
+# Ekstensi .cithakan persis _ekstensi(jeneng) == "cithakan"
+# (ora peka gedhe-cilik, jeneng dhasar ora mung ekstensine)
+# tanpa ngrakit tulisan anyar.
+upomo _ekstensi_cithakan(jeneng: &tulisan) -> bolean:
+    iki dawa_jeneng = dawa(*jeneng)
+    yen dawa_jeneng <= 9:
+        mbalekake salah
+    iki wiwit_ekstensi = dawa_jeneng - 9
+    yen aksara(*jeneng, wiwit_ekstensi) != 46:
+        mbalekake salah
+    yen aksara(*jeneng, wiwit_ekstensi - 1) == 47 utawa aksara(*jeneng, wiwit_ekstensi - 1) == 92:
+        mbalekake salah
+    mbalekake _cilik(potong_tulisan(*jeneng, wiwit_ekstensi + 1, dawa_jeneng)) == "cithakan"
+
+# Kaya _dalan_ing_wadhah nanging oyod wis kanonik (dietung
+# sepisan saben render ndhuwur, dudu saben berkas kalebu).
+upomo _dalan_ing_wadhah_kanonik(oyod_kanonik: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
+    yen *oyod_kanonik == "":
+        mbalekake OraAna
+    cocogake _relatif_bageyan(relatif):
+        Ana(bageyan):
+            iki calon = _gabung_dalan(oyod_kanonik, bageyan)
+            iki kanonik = sistem.dalan_kanonik(calon)
+            yen kanonik == "" utawa ora _ing_ngisor(kanonik, oyod_kanonik):
+                mbalekake OraAna
+            mbalekake Ana(kanonik)
+        OraAna:
+            mbalekake OraAna
+
+# Jeneng pungkasan ekspresi dalan prasaja: "barang" -> "barang",
+# "pangguna.barang" -> "barang"; ekspresi liya -> "".
+upomo _jeneng_pungkasan_ekspresi(ekspresi: &tulisan) -> tulisan:
+    iki teks = _resik(ekspresi)
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(teks) - 1:
+        iki b = aksara(teks, i)
+        yen b == 46:
+            wiwit = i + 1
+        liyane:
+            yen ora ((b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 95):
+                mbalekake ""
+    yen wiwit >= dawa(teks):
+        mbalekake ""
+    iki b0 = aksara(teks, wiwit)
+    yen b0 >= 48 lan b0 <= 57:
+        mbalekake ""
+    mbalekake potong_tulisan(teks, wiwit, dawa(teks))
+
+# Render wit simpul saka silihan &: rencana bersama ora tau
+# dimutasi; sing owah mung papan/kahanan/cache berkas
+# per-render lokal lan kahanan HTML sing nimbali.
+upomo _render_simpul(simpul: &dhaptar<_Simpul>, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, berkas: &tulisan, h: &owah _Html) -> asil<tulisan, tulisan>:
+    iki asil = ""
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        iki baris = (*simpul)[i].baris
+        yen jinis == "teks":
+            _html_liwat(h, (*simpul)[i].isi)
+            asil = asil + (*simpul)[i].isi
+        yen jinis == "cithak" utawa jinis == "cithak_mentah":
+            cocogake _konteks_cithak(h, jinis == "cithak_mentah", berkas, baris):
+                Kasil(konteks):
+                    cocogake _eval_simpul_eks((*simpul)[i], salah, data_cithakan, papan, berkas):
+                        Kasil(nilai):
+                            iki pasangan_tampil = _json_tampil_aman(nilai)
+                            yen pasangan_tampil.2 != "":
+                                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
+                            iki tampil = pasangan_tampil.0
+                            yen jinis == "cithak_mentah":
+                                asil = asil + tampil
+                                _html_liwat(h, tampil)
+                            liyane:
+                                yen konteks == "isi":
+                                    yen pasangan_tampil.1:
+                                        asil = asil + tampil
+                                    liyane:
+                                        asil = asil + _lolos_cepat(tampil, salah)
+                                yen konteks == "atribut":
+                                    yen pasangan_tampil.1:
+                                        asil = asil + tampil
+                                    liyane:
+                                        asil = asil + _lolos_cepat(tampil, bener)
+                                yen konteks == "alamat":
+                                    asil = asil + _html.lolos_alamat(tampil)
+                        Kliru(e):
+                            mbalekake Kliru(e)
+                Kliru(e):
+                    mbalekake Kliru(e)
+        yen jinis == "csrf":
+            yen h.mode != 0:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% csrf %} mung oleh ing isi unsur")
+            asil = asil + kahanan.csrf
+        yen jinis == "yen":
+            cocogake _eval_simpul_eks((*simpul)[i], salah, data_cithakan, papan, berkas):
+                Kasil(nilai):
+                    yen _json_nilai_bener(nilai):
+                        cocogake _render_simpul((*simpul)[i].anak, data_cithakan, papan, panggon, kahanan, cache, berkas, h):
+                            Kasil(asil_cabang):
+                                asil = asil + asil_cabang
+                            Kliru(e):
+                                mbalekake Kliru(e)
+                    liyane:
+                        cocogake _render_simpul((*simpul)[i].anak2, data_cithakan, papan, panggon, kahanan, cache, berkas, h):
+                            Kasil(asil_cabang):
+                                asil = asil + asil_cabang
+                            Kliru(e):
+                                mbalekake Kliru(e)
+                Kliru(e):
+                    mbalekake Kliru(e)
+        yen jinis == "kanggo":
+            cocogake _eval_simpul_eks((*simpul)[i], salah, data_cithakan, papan, berkas):
+                Kasil(nilai):
+                    yen data.json_jinising(nilai) != "dhaptar":
+                        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% kanggo %} butuh dhaptar JSON, diwenehi " + data.json_jinising(nilai))
+                    iki cacah = data.json_cacah(nilai)
+                    iki variabel = (*simpul)[i].isi2
+                    iki dhasar_papan = dawa(*papan)
+                    tambah(*papan, _Papan { jeneng: variabel, nilai: data.json_nul() })
+                    tambah(*papan, _Papan { jeneng: "indeks", nilai: data.json_nul() })
+                    tambah(*papan, _Papan { jeneng: "kapisan", nilai: data.json_nul() })
+                    tambah(*papan, _Papan { jeneng: "pungkasan", nilai: data.json_nul() })
+                    kanggo n ing 0 nganti cacah - 1:
+                        cocogake data.json_jupuk_indeks(nilai, n):
+                            Ana(barang):
+                                (*papan)[dhasar_papan].nilai = barang
+                                (*papan)[dhasar_papan + 1].nilai = data.json_saka_utuh(n)
+                                (*papan)[dhasar_papan + 2].nilai = data.json_saka_bolean(n == 0)
+                                (*papan)[dhasar_papan + 3].nilai = data.json_saka_bolean(n == cacah - 1)
+                                cocogake _render_simpul((*simpul)[i].anak, data_cithakan, papan, panggon, kahanan, cache, berkas, h):
+                                    Kasil(asil_putaran):
+                                        asil = asil + asil_putaran
+                                    Kliru(e):
+                                        mbalekake Kliru(e)
+                            OraAna:
+                                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": isi dhaptar cithakan ilang")
+                    (*papan)[dhasar_papan].jeneng = ""
+                    (*papan)[dhasar_papan + 1].jeneng = ""
+                    (*papan)[dhasar_papan + 2].jeneng = ""
+                    (*papan)[dhasar_papan + 3].jeneng = ""
+                Kliru(e):
+                    mbalekake Kliru(e)
+        yen jinis == "kalebu":
+            yen h.mode != 0:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% kalebu %} mung oleh ing isi unsur")
+            cocogake _render_berkas_cithakan((*simpul)[i].isi, data_cithakan, papan, panggon, kahanan, cache, berkas, baris):
+                Kasil(asil_kalebu):
+                    asil = asil + asil_kalebu
+                    _html_liwat(h, asil_kalebu)
+                Kliru(e):
+                    mbalekake Kliru(e)
+        yen jinis == "komponen":
+            yen h.mode != 0:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% komponen %} mung oleh ing isi unsur")
+            cocogake _eval_simpul_eks((*simpul)[i], bener, data_cithakan, papan, berkas):
+                Kasil(nilai_komponen):
+                    # Data komponen = nilai ekspresi. Bila nilai
+                    # objek, isine tersedia langsung ({{ jeneng }});
+                    # jeneng pungkasan ekspresi uga kaiket, dadi
+                    # {% komponen "kertu.cithakan" barang %} bisa
+                    # diwaca {{ barang.jeneng }} ing komponen.
+                    iki jeneng_iket = _jeneng_pungkasan_ekspresi((*simpul)[i].isi2)
+                    # Dalan cepet: data nilai langsung + papan
+                    # jeneng iket, tanpa ngrakit objek anyar,
+                    # mung yen cithakan komponen ora maca data
+                    # wutuh (dipriksa _komponen_aman).
+                    yen dawa(jeneng_iket) > 0 lan _komponen_aman((*simpul)[i].isi, kahanan, cache, berkas, baris):
+                        iki papan_komponen: dhaptar<_Papan> = [_Papan { jeneng: jeneng_iket, nilai: salinan(nilai_komponen) }]
+                        iki panggon_kosong_cepat: dhaptar<_Entri> = []
+                        cocogake _render_berkas_cithakan((*simpul)[i].isi, nilai_komponen, &owah papan_komponen, panggon_kosong_cepat, kahanan, cache, berkas, baris):
+                            Kasil(asil_komponen):
+                                asil = asil + asil_komponen
+                                _html_liwat(h, asil_komponen)
+                            Kliru(e):
+                                mbalekake Kliru(e)
+                        terusake
+                    iki data_komponen = salinan(nilai_komponen)
+                    yen dawa(jeneng_iket) > 0:
+                        iki objek_komponen = data.json_objek_kosong()
+                        yen data.json_jinising(&nilai_komponen) == "objek":
+                            kanggo kunci_komponen ing data.json_kunci_kabeh(&nilai_komponen):
+                                cocogake data.json_jupuk(&nilai_komponen, &kunci_komponen):
+                                    Ana(isi_komponen):
+                                        iki _atur_komponen = data.json_atur(&owah objek_komponen, kunci_komponen, isi_komponen)
+                                    OraAna:
+                                        iki _liwat_komponen = kunci_komponen
+                        iki _iket_komponen = data.json_atur(&owah objek_komponen, jeneng_iket, nilai_komponen)
+                        data_komponen = objek_komponen
+                    iki papan_kosong: dhaptar<_Papan> = []
+                    iki panggon_kosong: dhaptar<_Entri> = []
+                    cocogake _render_berkas_cithakan((*simpul)[i].isi, data_komponen, &owah papan_kosong, panggon_kosong, kahanan, cache, berkas, baris):
+                        Kasil(asil_komponen):
+                            asil = asil + asil_komponen
+                            _html_liwat(h, asil_komponen)
+                        Kliru(e):
+                            mbalekake Kliru(e)
+                Kliru(e):
+                    mbalekake Kliru(e)
+        yen jinis == "panggon":
+            yen h.mode != 0:
+                mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% panggon %} mung oleh ing isi unsur")
+            cocogake _entri_mentah(panggon, (*simpul)[i].isi):
+                Ana(isi_panggon):
+                    asil = asil + isi_panggon
+                    _html_liwat(h, isi_panggon)
+                OraAna:
+                    iki h_anyar = _html_anyar()
+                    cocogake _render_simpul((*simpul)[i].anak, data_cithakan, papan, panggon, kahanan, cache, berkas, &owah h_anyar):
+                        Kasil(asil_gawan):
+                            asil = asil + asil_gawan
+                            _html_liwat(h, asil_gawan)
+                        Kliru(e):
+                            mbalekake Kliru(e)
+        yen jinis == "bageyan":
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% bageyan %} mung oleh ing kaca sing nganggo {% rangka %}")
+        yen jinis == "rangka":
+            mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% rangka %} mung oleh sepisan ing tataran ndhuwur")
+    mbalekake Kasil(asil)
+
+upomo _render_simpul_terurai(simpul: &dhaptar<_Simpul>, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+    iki rangka_jeneng = ""
+    iki rangka_baris = 0
+    kanggo s ing *simpul:
+        yen s.jinis == "rangka":
+            yen rangka_jeneng != "":
+                mbalekake Kliru(salinan(*jeneng_tampil) + ":" + s.baris + ": {% rangka %} mung oleh sepisan")
+            rangka_jeneng = s.isi
+            rangka_baris = s.baris
+    yen rangka_jeneng == "":
+        iki h_render = _html_anyar()
+        mbalekake _render_simpul(simpul, data_cithakan, papan, panggon, kahanan, cache, jeneng_tampil, &owah h_render)
+    iki panggon_anyar: dhaptar<_Entri> = []
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        yen (*simpul)[i].jinis == "bageyan":
+            yen (*simpul)[i].isi == "isi":
+                mbalekake Kliru(salinan(*jeneng_tampil) + ":" + (*simpul)[i].baris + ": {% bageyan isi %} ora oleh; awak ing njaba bageyan iku panggon isi")
+            cocogake _entri_mentah(panggon_anyar, (*simpul)[i].isi):
+                Ana(wis):
+                    mbalekake Kliru(salinan(*jeneng_tampil) + ":" + (*simpul)[i].baris + ": {% bageyan " + (*simpul)[i].isi + " %} ditulis kaping pindho")
+                OraAna:
+                    iki h_bageyan = _html_anyar()
+                    cocogake _render_simpul((*simpul)[i].anak, data_cithakan, papan, panggon, kahanan, cache, jeneng_tampil, &owah h_bageyan):
+                        Kasil(isi_bageyan):
+                            tambah(panggon_anyar, _Entri { kunci: (*simpul)[i].isi, nilai: isi_bageyan })
+                        Kliru(e):
+                            mbalekake Kliru(e)
+    iki simpul_utama: dhaptar<_Simpul> = []
+    kanggo s ing *simpul:
+        yen s.jinis != "rangka" lan s.jinis != "bageyan":
+            tambah(simpul_utama, s)
+    iki h_utama = _html_anyar()
+    cocogake _render_simpul(simpul_utama, data_cithakan, papan, panggon, kahanan, cache, jeneng_tampil, &owah h_utama):
+        Kasil(isi_utama):
+            tambah(panggon_anyar, _Entri { kunci: "isi", nilai: isi_utama })
+        Kliru(e):
+            mbalekake Kliru(e)
+    mbalekake _render_berkas_cithakan(rangka_jeneng, data_cithakan, papan, panggon_anyar, kahanan, cache, jeneng_tampil, rangka_baris)
+
+upomo _render_teks_cithakan(teks: &tulisan, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+    cocogake _urai_lan_priksa(teks, jeneng_tampil):
+        Kasil(simpul):
+            # Kompile ekspresi ing muka sepisan (dudu saben
+            # puteran); galat dilirwakake ing kene supaya
+            # semantik males lawas tetep: galat ekspresi mung
+            # diangkat yen simpul iku pancen dievaluasi.
+            iki simpul_owah = simpul
+            iki _galat_kompile = _kompile_simpul_kabeh(&owah simpul_owah, jeneng_tampil)
+            mbalekake _render_simpul_terurai(simpul_owah, jeneng_tampil, data_cithakan, papan, panggon, kahanan, cache)
+        Kliru(e):
+            mbalekake Kliru(e)
+
+# --- API publik ---------------------------------------------------
+
+wangun Rencana:
+    jeneng: tulisan
+    oyod: tulisan
+    simpul: dhaptar<_Simpul>
+    cache: dhaptar<_CacheBerkas>
+
+upomo teks_oyod(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+    iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
+    iki papan_kosong: dhaptar<_Papan> = []
+    iki panggon_kosong: dhaptar<_Entri> = []
+    iki cache_kosong: dhaptar<_CacheBerkas> = []
+    mbalekake _render_teks_cithakan(isi_cithakan, jeneng_kanggo_galat, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, &owah cache_kosong)
+
+upomo teks(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan) -> asil<tulisan, tulisan>:
+    mbalekake teks_oyod(isi_cithakan, data_cithakan, jeneng_kanggo_galat, "", "<input type=\"hidden\" name=\"tandha_csrf\" value=\"\">")
+
+upomo berkas(jeneng: &tulisan, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+    iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
+    iki papan_kosong: dhaptar<_Papan> = []
+    iki panggon_kosong: dhaptar<_Entri> = []
+    iki cache_kosong: dhaptar<_CacheBerkas> = []
+    mbalekake _render_berkas_cithakan(jeneng, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, &owah cache_kosong, jeneng, 1)
+
+# Kompile teks dadi rencana: urai + priksa konteks + kompile
+# kabeh ekspresi saiki uga (galat ekspresi ing cabang mati
+# uga dilaporake ing kene, beda karo teks sing males).
+upomo kompile_teks(isi_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan) -> asil<Rencana, tulisan>:
+    cocogake _urai_lan_priksa(isi_cithakan, jeneng_kanggo_galat):
+        Kasil(simpul):
+            iki simpul_owah = simpul
+            iki galat = _kompile_simpul_kabeh(&owah simpul_owah, jeneng_kanggo_galat)
+            yen galat != "":
+                mbalekake Kliru(galat)
+            iki cache_kosong: dhaptar<_CacheBerkas> = []
+            mbalekake Kasil(Rencana { jeneng: salinan(*jeneng_kanggo_galat), oyod: "", simpul: simpul_owah, cache: cache_kosong })
+        Kliru(e):
+            mbalekake Kliru(e)
+
+# Kompile berkas kalebu/komponen/rangka sing dirujuk wit
+# simpul, rekursif, menyang cache rencana. Puteran/jero/
+# traversal/ekstensi divalidasi saiki uga nganggo berkas lan
+# baris simpul sing ngrujuk. Bali pesen galat utawa "".
+upomo _kompile_kalebu_kabeh(simpul: &dhaptar<_Simpul>, berkas: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, tumpukan: &owah dhaptar<tulisan>) -> tulisan:
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        yen jinis == "kalebu" utawa jinis == "komponen" utawa jinis == "rangka":
+            iki jeneng_rujuk = (*simpul)[i].isi
+            iki baris_rujuk = (*simpul)[i].baris
+            cocogake _dalan_cache_berkas(jeneng_rujuk, kahanan, cache, berkas, baris_rujuk):
+                Kasil(pasangan):
+                    iki indeks_cache = pasangan.0
+                    iki dalan = pasangan.1
+                    kanggo wis ing *tumpukan:
+                        yen wis == dalan:
+                            mbalekake salinan(*berkas) + ":" + baris_rujuk + ": puteran cithakan ditolak: " + jeneng_rujuk
+                    yen dawa(*tumpukan) >= 16:
+                        mbalekake salinan(*berkas) + ":" + baris_rujuk + ": cithakan keseron jero (paling akeh 16): " + jeneng_rujuk
+                    yen indeks_cache < 0:
+                        cocogake _isi_cache_berkas(jeneng_rujuk, dalan, cache, berkas, baris_rujuk):
+                            Kasil(indeks_anyar):
+                                indeks_cache = indeks_anyar
+                            Kliru(e):
+                                mbalekake e
+                        iki simpul_rujuk = (*cache)[indeks_cache].simpul
+                        (*cache)[indeks_cache].simpul = []
+                        iki galat_eks = _kompile_simpul_kabeh(&owah simpul_rujuk, jeneng_rujuk)
+                        yen galat_eks != "":
+                            (*cache)[indeks_cache].simpul = simpul_rujuk
+                            mbalekake galat_eks
+                        tambah(*tumpukan, dalan)
+                        iki galat_jero = _kompile_kalebu_kabeh(simpul_rujuk, jeneng_rujuk, kahanan, cache, tumpukan)
+                        iki tumpukan_anyar: dhaptar<tulisan> = []
+                        kanggo j ing 0 nganti dawa(*tumpukan) - 2:
+                            tambah(tumpukan_anyar, (*tumpukan)[j])
+                        *tumpukan = tumpukan_anyar
+                        (*cache)[indeks_cache].simpul = simpul_rujuk
+                        yen galat_jero != "":
+                            mbalekake galat_jero
+                Kliru(e):
+                    mbalekake e
+        iki galat_anak = _kompile_kalebu_kabeh((*simpul)[i].anak, berkas, kahanan, cache, tumpukan)
+        yen galat_anak != "":
+            mbalekake galat_anak
+        iki galat_anak2 = _kompile_kalebu_kabeh((*simpul)[i].anak2, berkas, kahanan, cache, tumpukan)
+        yen galat_anak2 != "":
+            mbalekake galat_anak2
+    mbalekake ""
+
+# Kompile berkas ndhuwur dadi rencana snapshot: berkas iki
+# lan kabeh kalebu/komponen/rangka sing dirujuk diwaca,
+# diurai, dipriksa, lan ekspresine dikompile saiki uga.
+# Render rencana nganggo oyod sing padha ora maca berkas
+# maneh; owahan berkas katon sawise kompile maneh (snapshot
+# produksi). Render nganggo oyod liya ora nganggo snapshot
+# iki lan maca saka oyod iku kaya biyasa.
+upomo kompile_berkas(jeneng: &tulisan, oyod: &tulisan) -> asil<Rencana, tulisan>:
+    iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: "" }
+    iki cache: dhaptar<_CacheBerkas> = []
+    cocogake _dalan_cache_berkas(jeneng, &owah kahanan, cache, jeneng, 1):
+        Kasil(pasangan):
+            cocogake _isi_cache_berkas(jeneng, pasangan.1, &owah cache, jeneng, 1):
+                Kasil(indeks_cache):
+                    iki simpul = cache[indeks_cache].simpul
+                    cache[indeks_cache].simpul = []
+                    iki galat_eks = _kompile_simpul_kabeh(&owah simpul, jeneng)
+                    yen galat_eks != "":
+                        mbalekake Kliru(galat_eks)
+                    iki tumpukan: dhaptar<tulisan> = [pasangan.1]
+                    iki galat_kalebu = _kompile_kalebu_kabeh(simpul, jeneng, &owah kahanan, &owah cache, &owah tumpukan)
+                    yen galat_kalebu != "":
+                        mbalekake Kliru(galat_kalebu)
+                    # Berkas ndhuwur dhewe ora melu cache:
+                    # simpule wis dipindah menyang rencana.
+                    iki cache_rencana: dhaptar<_CacheBerkas> = []
+                    kanggo j ing 0 nganti dawa(cache) - 1:
+                        yen j != indeks_cache:
+                            tambah(cache_rencana, cache[j])
+                    mbalekake Kasil(Rencana { jeneng: salinan(*jeneng), oyod: salinan(*oyod), simpul: simpul, cache: cache_rencana })
+                Kliru(e):
+                    # Berkas ndhuwur ora ana: pesen lawas nyebut
+                    # ora ketemu utawa metu saka wadhah.
+                    yen e == salinan(*jeneng) + ":1: cithakan ora ketemu: " + salinan(*jeneng):
+                        mbalekake Kliru(salinan(*jeneng) + ":1: cithakan ora ketemu utawa metu saka wadhah cithakan: " + salinan(*jeneng))
+                    mbalekake Kliru(e)
+        Kliru(e):
+            mbalekake Kliru(e)
+
+# Render rencana saka silihan &Rencana: wit simpul lan
+# ekspresi sing wis dikompile ing muka mung diwaca, ora ana
+# mutasi rencana bersama, dadi rencana sing padha aman
+# dirender maneh (lan ora ana kahanan panjaluk sing nempel
+# ing rencana). Cache berkas kalebu/komponen/rangka iku
+# per-render lokal sing diwenehake sing nimbali: kosong
+# kanggo cache bertipe (kalebu dirampungake saka oyod saben
+# render kaya teks_oyod), utawa cache snapshot rencana
+# kanggo pembungkus API lawas ing ngisor.
+upomo _render_rencana_dalam(rencana: &Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+    iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
+    iki papan_kosong: dhaptar<_Papan> = []
+    iki panggon_kosong: dhaptar<_Entri> = []
+    mbalekake _render_simpul_terurai(rencana.simpul, rencana.jeneng, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, cache)
+
+# Pembungkus API lawas: render dhewe saka &Rencana kaya
+# ndhuwur; &owah mung kanggo cache snapshot lan adopsi
+# oyod. Cache snapshot mung dienggo yen oyod render padha
+# karo oyod kompile; rencana teks (oyod kosong) ngadopsi
+# oyod render kapisan lan nyimpen cache-e kanggo render
+# sabanjure ing oyod sing padha. Render nganggo oyod liya
+# ora nganggo snapshot lan maca saka oyod iku kaya biyasa.
+upomo render_rencana_oyod(rencana: &owah Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+    iki nganggo_cache_rencana = rencana.oyod == *oyod utawa rencana.oyod == ""
+    iki cache: dhaptar<_CacheBerkas> = []
+    yen nganggo_cache_rencana:
+        cache = rencana.cache
+        rencana.cache = []
+        rencana.oyod = salinan(*oyod)
+    iki asil = _render_rencana_dalam(rencana, data_cithakan, oyod, csrf, &owah cache)
+    yen nganggo_cache_rencana:
+        rencana.cache = cache
+    mbalekake asil
+
+upomo render_rencana(rencana: &owah Rencana, data_cithakan: &json, csrf: &tulisan) -> asil<tulisan, tulisan>:
+    mbalekake render_rencana_oyod(rencana, data_cithakan, "", csrf)
+
+
+# --- Pembantu template terkompile (v0.29.0) -----------------------
+# Kanggo kode sing digawe generator (tuladha `jowo laras
+# bangun` ngompile .cithakan dadi upomo langsung):
+# diekspor web utama dadi web.cithakan_kompile_*. Kabeh
+# mbungkus fungsi privat mesin iki, ora ana logika kapindho,
+# dadi semantik segmen dalan, lolos miturut konteks HTML,
+# lan itung/bandhing padha persis karo render dinamis
+# kalebu pesen galat berkas:baris-e. Generator mung
+# ngrakit urutan cithak/kanggo/yen lan njupuk variabel
+# ndhuwur dhewe; saben langkah dalan lan saben cithak
+# ngliwati pembantu iki.
+
+# Siji segmen kunci dalan: sumber.kunci, semantik persis
+# segmen "kunci" _terap_segmen (sumber kudu objek, kunci
+# kudu ana). jeneng iku jeneng variabel ndhuwur kanggo
+# pesen galat, berkas/baris panggonan ing template.
+upomo kompile_jupuk_kunci(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    iki segmen = _eks_anyar("kunci", kunci)
+    iki papan_kosong: dhaptar<_Papan> = []
+    mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
+
+# Kaya kompile_jupuk_kunci, nanging kunci sing durung ana
+# bali tulisan kosong. Kanggo variabel framework
+# isian_lawas/galat_lawas: formulir anyar durung duwe
+# isian lawas, dadi {{ isian_lawas.jeneng }} kudu kosong,
+# dudu galat 500 (semantik old-input). Sumber dudu objek
+# tetep galat sing padha.
+upomo kompile_jupuk_kunci_lunak(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    yen data.json_jinising(sumber) == "objek":
+        cocogake data.json_jupuk(sumber, kunci):
+            Ana(v):
+                mbalekake Kasil(v)
+            OraAna:
+                mbalekake Kasil(data.json_saka_tulisan(""))
+    iki segmen = _eks_anyar("kunci", kunci)
+    iki papan_kosong: dhaptar<_Papan> = []
+    mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
+
+# Siji segmen indeks dinamis dalan: sumber[indeks] mawa
+# indeks sing wis dievaluasi generator, semantik persis
+# segmen "indeks_eks" _terap_segmen (dhaptar mawa indeks
+# utuh, objek mawa kunci tulisan, liyane galat sing padha).
+upomo kompile_jupuk_indeks(sumber: &json, indeks: &json, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    iki segmen = _eks_anyar("indeks_eks", "")
+    tambah(segmen.anak, _eks_literal(salinan(*indeks)))
+    iki papan_kosong: dhaptar<_Papan> = []
+    mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
+
+# Cithak {{ }} ing isi unsur: tampilan aman _json_tampil_aman
+# banjur lolos isi yen dudu angka/bolean/nul, persis
+# konteks "isi" _render_simpul. Nilai dhaptar/objek galat
+# berkas:baris sing padha.
+upomo kompile_tampil_isi(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+    iki pasangan_tampil = _json_tampil_aman(v)
+    yen pasangan_tampil.2 != "":
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
+    yen pasangan_tampil.1:
+        mbalekake Kasil(pasangan_tampil.0)
+    mbalekake Kasil(_lolos_cepat(pasangan_tampil.0, salah))
+
+# Cithak {{ }} ing nilai atribut berkutip: kaya isi, nanging
+# lolos atribut, persis konteks "atribut" _render_simpul.
+upomo kompile_tampil_atribut(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+    iki pasangan_tampil = _json_tampil_aman(v)
+    yen pasangan_tampil.2 != "":
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
+    yen pasangan_tampil.1:
+        mbalekake Kasil(pasangan_tampil.0)
+    mbalekake Kasil(_lolos_cepat(pasangan_tampil.0, bener))
+
+# Cithak {{ }} ing atribut alamat (href/src/action/
+# formaction/cite/poster): alamat_aman dhisik banjur lolos
+# atribut, persis konteks "alamat" _render_simpul (ing kana
+# alamat_aman lan lolos tansah dilakoni, kalebu angka).
+upomo kompile_tampil_alamat(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+    iki pasangan_tampil = _json_tampil_aman(v)
+    yen pasangan_tampil.2 != "":
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
+    mbalekake Kasil(_html.lolos_alamat(pasangan_tampil.0))
+
+# Cithak mentah {{{ }}} ing isi unsur: tampilan tanpa lolos,
+# persis jinis cithak_mentah _render_simpul. Generator mung
+# oleh nganggo iki kanggo {{{ }}} sing wis dipriksa konteks
+# HTML-e nalika bangun, padha karo mesin dinamis.
+upomo kompile_tampil_mentah(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+    iki pasangan_tampil = _json_tampil_aman(v)
+    yen pasangan_tampil.2 != "":
+        mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
+    mbalekake Kasil(pasangan_tampil.0)
+
+# Kabeneran nilai kanggo {% yen %} lan lan/utawa/ora:
+# persis _json_nilai_bener.
+upomo kompile_bener(v: &json) -> bolean:
+    mbalekake _json_nilai_bener(v)
+
+# Itungan + - * / % persis _itung (tulisan mung kanggo +,
+# bagi nol lan jinising salah galat berkas:baris sing padha).
+upomo kompile_itung(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    mbalekake _itung(a, b, op, berkas, baris)
+
+# Bandhing == != < <= > >= persis _eval_bandhing.
+upomo kompile_bandhing(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+    mbalekake _eval_bandhing(a, b, op, berkas, baris)
+
+# --- Pembantu tampil bertipe (v0.30.0) ----------------------------
+# Kanggo kode asil generator sing data template-e wangun
+# bertipe (tuladha DataKaryawan { jeneng: tulisan, gaji:
+# utuh, aktif: bolean }), dudu json dinamis: diekspor web
+# utama dadi web.cithakan_bertipe_tampil_*. Papat konteks
+# padha karo kompile_tampil_* ing ndhuwur (isi unsur, nilai
+# atribut berkutip, atribut alamat, mentah {{{ }}}), saben
+# konteks papat jinising skalar. Format persis _json_tampil/
+# _json_tampil_aman dalan dinamis: tulisan apa anane, utuh
+# desimal ("" + n), pecahan format tulisan gawan bahasa
+# ("" + n, padha karo pecahan json; NaN/tanpa wates sing ora
+# bisa ana ing json diformat gawan bahasa uga), bolean
+# "bener"/"salah" (dudu true/false). Lolos persis konteks-e:
+# isi/atribut mung tulisan sing dilolosake (angka/bolean
+# aman tanpa lolos ing dalan dinamis lan ing kene langsung
+# bali), alamat tansah alamat_aman banjur lolos atribut
+# kalebu angka/bolean, mentah tanpa lolos. Ora ana json
+# sing dibangun utawa dipriksa jinisinge, lan ora ana asil:
+# jinising bertipe ora bisa dhaptar/objek sing dadi galat
+# berkas:baris ing dalan dinamis. Generator tetep tanggung
+# jawab milih konteks sing bener saka priksa HTML nalika
+# bangun, padha karo kompile_tampil_*.
+
+upomo _bertipe_teks_bolean(nilai: bolean) -> tulisan:
+    yen nilai:
+        mbalekake "bener"
+    mbalekake "salah"
+
+# Cache tulisan angka cilik (v0.32.0): id, cacah, taun, lan
+# rega cilik ing template umume 0..9999, lan saben
+# interpolasi utuh sadurunge ngalokasi tulisan angka anyar
+# liwat "" + nilai (mikro 60 angka/render: helper 5,4 us,
+# dadi_tulisan 4,0 us, cache iki 1,7 us). Cache dibangun
+# tuwuh sakbutuhe nganti 10000 entri, mung sepisan saben
+# proses saben worker; kabeh sinkron tanpa ngenteni dadi
+# fiber ing siji worker ora bisa nyela ing tengah bangun.
+# Sing dibalekake tulisan bareng incref: mutasi sing nimbali
+# dilindhungi COW persis tulisan resik _lolos_cepat, dadi
+# isi cache ora bisa owah saka njaba. Nilai njaba wates
+# tetep dadi_tulisan biasa, byte persis padha.
+wadah _cache_angka_cithakan: dhaptar<tulisan> = []
+
+upomo _bertipe_teks_utuh(nilai: utuh) -> tulisan:
+    yen nilai >= 0 lan nilai < 10000:
+        nalika dawa(_cache_angka_cithakan) <= nilai:
+            tambah(_cache_angka_cithakan, dadi_tulisan(dawa(_cache_angka_cithakan)))
+        mbalekake _cache_angka_cithakan[nilai]
+    mbalekake dadi_tulisan(nilai)
+
+# Cithak {{ }} ing isi unsur, nilai tulisan: lolos isi.
+upomo bertipe_tampil_isi_teks(nilai: &tulisan) -> tulisan:
+    mbalekake _lolos_cepat(nilai, salah)
+
+# Cithak {{ }} ing nilai atribut berkutip, nilai tulisan:
+# lolos atribut.
+upomo bertipe_tampil_atribut_teks(nilai: &tulisan) -> tulisan:
+    mbalekake _lolos_cepat(nilai, bener)
+
+# Cithak {{ }} ing atribut alamat, nilai tulisan:
+# alamat_aman dhisik banjur lolos atribut.
+upomo bertipe_tampil_alamat_teks(nilai: &tulisan) -> tulisan:
+    mbalekake _html.lolos_alamat(*nilai)
+
+# Cithak mentah {{{ }}} ing isi unsur, nilai tulisan: apa
+# anane tanpa lolos. Generator mung oleh nganggo iki kanggo
+# {{{ }}} sing wis dipriksa konteks HTML-e nalika bangun.
+upomo bertipe_tampil_mentah_teks(nilai: &tulisan) -> tulisan:
+    # Berbagi incref, dudu salinan jero (v0.31.0): mutasi
+    # asil dilindhungi COW, padha mentah_ora_aman html.jowo.
+    mbalekake *nilai
+
+# Cithak {{ }} ing isi unsur, nilai utuh: desimal, aman
+# tanpa lolos kaya dalan dinamis.
+upomo bertipe_tampil_isi_utuh(nilai: utuh) -> tulisan:
+    mbalekake _bertipe_teks_utuh(nilai)
+
+# Cithak {{ }} ing nilai atribut berkutip, nilai utuh.
+upomo bertipe_tampil_atribut_utuh(nilai: utuh) -> tulisan:
+    mbalekake _bertipe_teks_utuh(nilai)
+
+# Cithak {{ }} ing atribut alamat, nilai utuh: alamat_aman
+# lan lolos atribut tansah dilakoni kaya dalan dinamis.
+upomo bertipe_tampil_alamat_utuh(nilai: utuh) -> tulisan:
+    mbalekake _html.lolos_alamat(_bertipe_teks_utuh(nilai))
+
+# Cithak mentah {{{ }}}, nilai utuh.
+upomo bertipe_tampil_mentah_utuh(nilai: utuh) -> tulisan:
+    mbalekake _bertipe_teks_utuh(nilai)
+
+# Cithak {{ }} ing isi unsur, nilai pecahan: format tulisan
+# gawan bahasa, padha karo pecahan json dalan dinamis.
+upomo bertipe_tampil_isi_pecahan(nilai: pecahan) -> tulisan:
+    mbalekake dadi_tulisan(nilai)
+
+# Cithak {{ }} ing nilai atribut berkutip, nilai pecahan.
+upomo bertipe_tampil_atribut_pecahan(nilai: pecahan) -> tulisan:
+    mbalekake dadi_tulisan(nilai)
+
+# Cithak {{ }} ing atribut alamat, nilai pecahan:
+# alamat_aman lan lolos atribut tansah dilakoni.
+upomo bertipe_tampil_alamat_pecahan(nilai: pecahan) -> tulisan:
+    mbalekake _html.lolos_alamat(dadi_tulisan(nilai))
+
+# Cithak mentah {{{ }}}, nilai pecahan.
+upomo bertipe_tampil_mentah_pecahan(nilai: pecahan) -> tulisan:
+    mbalekake dadi_tulisan(nilai)
+
+# Cithak {{ }} ing isi unsur, nilai bolean:
+# "bener"/"salah" kaya dalan dinamis.
+upomo bertipe_tampil_isi_bolean(nilai: bolean) -> tulisan:
+    mbalekake _bertipe_teks_bolean(nilai)
+
+# Cithak {{ }} ing nilai atribut berkutip, nilai bolean.
+upomo bertipe_tampil_atribut_bolean(nilai: bolean) -> tulisan:
+    mbalekake _bertipe_teks_bolean(nilai)
+
+# Cithak {{ }} ing atribut alamat, nilai bolean:
+# alamat_aman lan lolos atribut tansah dilakoni.
+upomo bertipe_tampil_alamat_bolean(nilai: bolean) -> tulisan:
+    mbalekake _html.lolos_alamat(_bertipe_teks_bolean(nilai))
+
+# Cithak mentah {{{ }}}, nilai bolean.
+upomo bertipe_tampil_mentah_bolean(nilai: bolean) -> tulisan:
+    mbalekake _bertipe_teks_bolean(nilai)
+
+# --- Cache rencana antar-panjaluk (v0.28.0) ------------------------
+# Wiwit v0.29.0 ana cache rencana bertipe inti ing ngisor
+# (render_cache_typed, global modul privat jembar) lan Laras
+# nganggo iku; serial iki tetep kanggo kompatibilitas sing
+# nimbali sing nyimpen cache-e dhewe. Nalika v0.28.0 modul
+# sing diimpor ora duwe kahanan global typed lan ora ana
+# slot extension anyar tanpa owahan kompiler, dadi rencana
+# typed ora bisa dicekel inti antar-panjaluk. Sing bisa lan
+# aman: rencana diserialisasi dadi tulisan kompak dening inti,
+# disimpen sing nimbali ing cache proses sing wis ana (tuladha
+# cache proses layanan sing dienggo Laras), banjur
+# dideserialisasi maneh saben render (konteks HTML wis
+# dipriksa nalika kompile sadurunge serial digawe).
+# Iki ngliwati urai simpul lan kompile ekspresi (bageyan larang
+# saka urai), nanging dudu rencana typed sing dicekel: saben
+# render entuk rencana anyar dhewe, dadi ora ana rencana &owah
+# sing dienggo bebarengan fiber lan ora ana data panjaluk sing
+# melu cache (data lan CSRF tetep parameter saben render).
+# Kalebu/komponen/rangka ing rencana serial dirampungake saka
+# oyod saben render kaya teks_oyod (snapshot kompile_berkas
+# ora melu serial); oyod ora disimpen ing serial.
+#
+# Format serial v1 ("R1"): tulisan dawa-prefiks "<dawa>:<isi>",
+# angka "<angka>;", simpul/ekspresi siji aksara kode jinis.
+# Deserialisasi mvalidasi jinis/operator, wates jero 128,
+# cacah simpul+ekspresi, lan dawa saben tulisan supaya serial
+# rusak bali Kliru dudu crash; traversal kalebu/komponen/
+# rangka tetep dipriksa nalika render saka oyod persis
+# teks_oyod. Serial iku format cache tepercaya (simpul teks
+# ngemot HTML bebas kaya template), dudu masukan ora
+# tepercaya.
+
+wangun _WacaRencana:
+    teks: tulisan
+    dawa_teks: utuh
+    pos: utuh
+    galat: bolean
+    cacah: utuh
+
+upomo _rencana_tulis_teks(potongan: &owah dhaptar<tulisan>, s: &tulisan):
+    tambah(*potongan, dadi_tulisan(dawa(*s)) + ":" + *s)
+
+upomo _rencana_tulis_eks(potongan: &owah dhaptar<tulisan>, eks: &_Eks):
+    yen eks.jinis == "literal":
+        iki jinis_nilai = data.json_jinising(eks.nilai)
+        yen jinis_nilai == "bolean":
+            cocogake data.json_isine_bolean(eks.nilai):
+                Ana(b):
+                    yen b:
+                        tambah(*potongan, "lb1")
+                    liyane:
+                        tambah(*potongan, "lb0")
+                OraAna:
+                    tambah(*potongan, "ln")
+            mbalekake
+        yen jinis_nilai == "utuh":
+            cocogake data.json_isine_utuh(eks.nilai):
+                Ana(n):
+                    tambah(*potongan, "lu" + n + ";")
+                OraAna:
+                    tambah(*potongan, "ln")
+            mbalekake
+        yen jinis_nilai == "pecahan":
+            cocogake data.json_dadi_tulisan(eks.nilai):
+                Kasil(teks_angka):
+                    tambah(*potongan, "lp")
+                    _rencana_tulis_teks(potongan, teks_angka)
+                Kliru(e):
+                    tambah(*potongan, "ln")
+            mbalekake
+        yen jinis_nilai == "tulisan":
+            cocogake data.json_isine_tulisan(eks.nilai):
+                Ana(s):
+                    tambah(*potongan, "ls")
+                    _rencana_tulis_teks(potongan, s)
+                OraAna:
+                    tambah(*potongan, "ln")
+            mbalekake
+        tambah(*potongan, "ln")
+        mbalekake
+    yen eks.jinis == "dalan":
+        tambah(*potongan, "d")
+        _rencana_tulis_teks(potongan, eks.isi)
+        tambah(*potongan, dadi_tulisan(dawa(eks.anak)) + ";")
+        kanggo segmen ing eks.anak:
+            _rencana_tulis_eks(potongan, segmen)
+        mbalekake
+    yen eks.jinis == "kunci":
+        tambah(*potongan, "k")
+        _rencana_tulis_teks(potongan, eks.isi)
+        mbalekake
+    yen eks.jinis == "indeks":
+        cocogake data.json_isine_utuh(eks.nilai):
+            Ana(n):
+                tambah(*potongan, "i" + n + ";")
+            OraAna:
+                tambah(*potongan, "i0;")
+        mbalekake
+    yen eks.jinis == "indeks_eks":
+        tambah(*potongan, "x")
+        yen dawa(eks.anak) > 0:
+            _rencana_tulis_eks(potongan, eks.anak[0])
+        liyane:
+            tambah(*potongan, "ln")
+        mbalekake
+    yen eks.jinis == "ora" utawa eks.jinis == "negatif":
+        yen eks.jinis == "ora":
+            tambah(*potongan, "o")
+        liyane:
+            tambah(*potongan, "g")
+        yen dawa(eks.anak) > 0:
+            _rencana_tulis_eks(potongan, eks.anak[0])
+        liyane:
+            tambah(*potongan, "ln")
+        mbalekake
+    yen eks.jinis == "lan" utawa eks.jinis == "utawa":
+        yen eks.jinis == "lan":
+            tambah(*potongan, "a")
+        liyane:
+            tambah(*potongan, "w")
+        kanggo k ing 0 nganti 1:
+            yen k < dawa(eks.anak):
+                _rencana_tulis_eks(potongan, eks.anak[k])
+            liyane:
+                tambah(*potongan, "ln")
+        mbalekake
+    yen eks.jinis == "bandhing":
+        tambah(*potongan, "b")
+        _rencana_tulis_teks(potongan, eks.isi)
+        kanggo k ing 0 nganti 1:
+            yen k < dawa(eks.anak):
+                _rencana_tulis_eks(potongan, eks.anak[k])
+            liyane:
+                tambah(*potongan, "ln")
+        mbalekake
+    yen eks.jinis == "itung":
+        iki operator = eks.isi
+        yen dawa(operator) != 1:
+            operator = "+"
+        tambah(*potongan, "t" + operator)
+        kanggo k ing 0 nganti 1:
+            yen k < dawa(eks.anak):
+                _rencana_tulis_eks(potongan, eks.anak[k])
+            liyane:
+                tambah(*potongan, "ln")
+        mbalekake
+    # "galat" lan jinis ora dikenal: dadi simpul galat supaya
+    # render nglaporake, dudu meneng-meneng ngasilake liya.
+    tambah(*potongan, "e")
+    yen eks.jinis == "galat" lan dawa(eks.isi) > 0:
+        _rencana_tulis_teks(potongan, eks.isi)
+    liyane:
+        _rencana_tulis_teks(potongan, "rencana ekspresi cithakan ora dikenal")
+
+upomo _rencana_kode_simpul(jinis: &tulisan) -> tulisan:
+    yen *jinis == "teks":
+        mbalekake "T"
+    yen *jinis == "cithak":
+        mbalekake "C"
+    yen *jinis == "cithak_mentah":
+        mbalekake "M"
+    yen *jinis == "csrf":
+        mbalekake "F"
+    yen *jinis == "yen":
+        mbalekake "Y"
+    yen *jinis == "kanggo":
+        mbalekake "K"
+    yen *jinis == "kalebu":
+        mbalekake "L"
+    yen *jinis == "komponen":
+        mbalekake "P"
+    yen *jinis == "rangka":
+        mbalekake "R"
+    yen *jinis == "bageyan":
+        mbalekake "B"
+    yen *jinis == "panggon":
+        mbalekake "G"
+    mbalekake "?"
+
+upomo _rencana_tulis_simpul(potongan: &owah dhaptar<tulisan>, simpul: &dhaptar<_Simpul>):
+    tambah(*potongan, dadi_tulisan(dawa(*simpul)) + ";")
+    kanggo i ing 0 nganti dawa(*simpul) - 1:
+        iki jinis = (*simpul)[i].jinis
+        tambah(*potongan, _rencana_kode_simpul(jinis) + (*simpul)[i].baris + ";")
+        iki ana_eks = (*simpul)[i].eks_siyap lan dawa((*simpul)[i].eks) > 0
+        yen ana_eks:
+            yen dawa((*simpul)[i].eks_galat) > 0:
+                tambah(*potongan, "g")
+                _rencana_tulis_teks(potongan, (*simpul)[i].eks_galat)
+            liyane:
+                tambah(*potongan, "e")
+            _rencana_tulis_eks(potongan, (*simpul)[i].eks[0])
+        liyane:
+            tambah(*potongan, "0")
+        # isi: teks ekspresi ora ditulis maneh yen ekspresi wis
+        # dikompile (render nganggo rencana ekspresi); isi2 mung
+        # kanggo kanggo (variabel) lan komponen (ekspresi data,
+        # jeneng iket dijupuk saka kono nalika render).
+        yen jinis == "teks" utawa jinis == "kalebu" utawa jinis == "rangka" utawa jinis == "bageyan" utawa jinis == "panggon" utawa jinis == "komponen":
+            _rencana_tulis_teks(potongan, (*simpul)[i].isi)
+        liyane:
+            yen ora ana_eks lan jinis != "csrf":
+                _rencana_tulis_teks(potongan, (*simpul)[i].isi)
+        yen jinis == "kanggo" utawa jinis == "komponen":
+            _rencana_tulis_teks(potongan, (*simpul)[i].isi2)
+        _rencana_tulis_simpul(potongan, (*simpul)[i].anak)
+        _rencana_tulis_simpul(potongan, (*simpul)[i].anak2)
+
+# Serialisasi rencana dadi tulisan kanggo cache antar-panjaluk
+# sing disimpen sing nimbali. Bali "" yen asile ngluwihi
+# 1 MiB (ora layak di-cache). Snapshot berkas kalebu lan oyod
+# rencana ora melu serial (delengen cathetan ing ndhuwur).
+upomo rencana_dadi_tulisan(rencana: &Rencana) -> tulisan:
+    iki potongan: dhaptar<tulisan> = ["R1"]
+    _rencana_tulis_teks(&owah potongan, rencana.jeneng)
+    _rencana_tulis_simpul(&owah potongan, rencana.simpul)
+    iki asil = _gabung(potongan)
+    yen dawa(asil) > 1048576:
+        mbalekake ""
+    mbalekake asil
+
+upomo _waca_aksara(w: &owah _WacaRencana) -> utuh:
+    yen w.pos >= w.dawa_teks:
+        w.galat = bener
+        mbalekake 0 - 1
+    iki b = aksara(w.teks, w.pos)
+    w.pos = w.pos + 1
+    mbalekake b
+
+upomo _waca_utuh(w: &owah _WacaRencana, pamisah: utuh) -> utuh:
+    iki negatif = salah
+    yen w.pos < w.dawa_teks lan aksara(w.teks, w.pos) == 45:
+        negatif = bener
+        w.pos = w.pos + 1
+    iki nilai = 0
+    iki ana_angka = salah
+    nalika w.pos < w.dawa_teks:
+        iki b = aksara(w.teks, w.pos)
+        yen b == pamisah:
+            w.pos = w.pos + 1
+            yen ora ana_angka:
+                w.galat = bener
+                mbalekake 0
+            yen negatif:
+                mbalekake 0 - nilai
+            mbalekake nilai
+        yen b < 48 utawa b > 57:
+            w.galat = bener
+            mbalekake 0
+        yen nilai > 900719925474099:
+            w.galat = bener
+            mbalekake 0
+        nilai = nilai * 10 + (b - 48)
+        ana_angka = bener
+        w.pos = w.pos + 1
+    w.galat = bener
+    mbalekake 0
+
+upomo _waca_teks(w: &owah _WacaRencana) -> tulisan:
+    iki dawa_teks = _waca_utuh(w, 58)
+    yen w.galat utawa dawa_teks < 0 utawa w.pos + dawa_teks > w.dawa_teks:
+        w.galat = bener
+        mbalekake ""
+    iki asil = potong_tulisan(w.teks, w.pos, w.pos + dawa_teks)
+    w.pos = w.pos + dawa_teks
+    mbalekake asil
+
+upomo _waca_eks(w: &owah _WacaRencana, jero: utuh) -> _Eks:
+    w.cacah = w.cacah + 1
+    yen jero > 128 utawa w.cacah > 262144:
+        w.galat = bener
+        mbalekake _eks_literal(data.json_nul())
+    iki kode = _waca_aksara(w)
+    yen kode == 108:
+        # l: literal
+        iki jinis_nilai = _waca_aksara(w)
+        yen jinis_nilai == 110:
+            mbalekake _eks_literal(data.json_nul())
+        yen jinis_nilai == 98:
+            iki b = _waca_aksara(w)
+            yen b != 48 lan b != 49:
+                w.galat = bener
+            mbalekake _eks_literal(data.json_saka_bolean(b == 49))
+        yen jinis_nilai == 117:
+            iki n = _waca_utuh(w, 59)
+            mbalekake _eks_literal(data.json_saka_utuh(n))
+        yen jinis_nilai == 112:
+            iki teks_angka = _waca_teks(w)
+            cocogake _teks_pecahan(teks_angka):
+                Ana(n):
+                    cocogake data.json_saka_pecahan(n):
+                        Kasil(v):
+                            mbalekake _eks_literal(v)
+                        Kliru(e):
+                            w.galat = bener
+                            mbalekake _eks_literal(data.json_nul())
+                OraAna:
+                    w.galat = bener
+                    mbalekake _eks_literal(data.json_nul())
+        yen jinis_nilai == 115:
+            mbalekake _eks_literal(data.json_saka_tulisan(_waca_teks(w)))
+        w.galat = bener
+        mbalekake _eks_literal(data.json_nul())
+    yen kode == 100:
+        # d: dalan
+        iki jeneng = _waca_teks(w)
+        iki simpul = _eks_anyar("dalan", jeneng)
+        iki cacah_segmen = _waca_utuh(w, 59)
+        yen cacah_segmen < 0 utawa cacah_segmen > 1024:
+            w.galat = bener
+            mbalekake simpul
+        kanggo i ing 0 nganti cacah_segmen - 1:
+            iki segmen = _waca_eks(w, jero + 1)
+            yen segmen.jinis != "kunci" lan segmen.jinis != "indeks" lan segmen.jinis != "indeks_eks":
+                w.galat = bener
+            tambah(simpul.anak, segmen)
+        mbalekake simpul
+    yen kode == 107:
+        mbalekake _eks_anyar("kunci", _waca_teks(w))
+    yen kode == 105:
+        iki segmen = _eks_anyar("indeks", "")
+        segmen.nilai = data.json_saka_utuh(_waca_utuh(w, 59))
+        mbalekake segmen
+    yen kode == 120:
+        iki simpul = _eks_anyar("indeks_eks", "")
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        mbalekake simpul
+    yen kode == 111 utawa kode == 103:
+        iki jinis = "ora"
+        yen kode == 103:
+            jinis = "negatif"
+        iki simpul = _eks_anyar(jinis, "")
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        mbalekake simpul
+    yen kode == 97 utawa kode == 119:
+        iki jinis = "lan"
+        yen kode == 119:
+            jinis = "utawa"
+        iki simpul = _eks_anyar(jinis, "")
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        mbalekake simpul
+    yen kode == 98:
+        iki operator = _waca_teks(w)
+        yen operator != "==" lan operator != "!=" lan operator != "<=" lan operator != ">=" lan operator != "<" lan operator != ">":
+            w.galat = bener
+        iki simpul = _eks_anyar("bandhing", operator)
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        mbalekake simpul
+    yen kode == 116:
+        iki operator_bita = _waca_aksara(w)
+        yen operator_bita != 43 lan operator_bita != 45 lan operator_bita != 42 lan operator_bita != 47 lan operator_bita != 37:
+            w.galat = bener
+            operator_bita = 43
+        iki simpul = _eks_anyar("itung", potong_tulisan("+-*/%", 0, 1))
+        yen operator_bita == 45:
+            simpul.isi = "-"
+        yen operator_bita == 42:
+            simpul.isi = "*"
+        yen operator_bita == 47:
+            simpul.isi = "/"
+        yen operator_bita == 37:
+            simpul.isi = "%"
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        tambah(simpul.anak, _waca_eks(w, jero + 1))
+        mbalekake simpul
+    yen kode == 101:
+        mbalekake _eks_anyar("galat", _waca_teks(w))
+    w.galat = bener
+    mbalekake _eks_literal(data.json_nul())
+
+upomo _rencana_jinis_saka_kode(kode: utuh) -> tulisan:
+    yen kode == 84:
+        mbalekake "teks"
+    yen kode == 67:
+        mbalekake "cithak"
+    yen kode == 77:
+        mbalekake "cithak_mentah"
+    yen kode == 70:
+        mbalekake "csrf"
+    yen kode == 89:
+        mbalekake "yen"
+    yen kode == 75:
+        mbalekake "kanggo"
+    yen kode == 76:
+        mbalekake "kalebu"
+    yen kode == 80:
+        mbalekake "komponen"
+    yen kode == 82:
+        mbalekake "rangka"
+    yen kode == 66:
+        mbalekake "bageyan"
+    yen kode == 71:
+        mbalekake "panggon"
+    mbalekake ""
+
+upomo _waca_simpul(w: &owah _WacaRencana, jero: utuh) -> dhaptar<_Simpul>:
+    iki asil: dhaptar<_Simpul> = []
+    yen jero > 128:
+        w.galat = bener
+        mbalekake asil
+    iki cacah = _waca_utuh(w, 59)
+    yen cacah < 0 utawa cacah > 262144:
+        w.galat = bener
+        mbalekake asil
+    kanggo i ing 0 nganti cacah - 1:
+        w.cacah = w.cacah + 1
+        yen w.cacah > 262144:
+            w.galat = bener
+            mbalekake asil
+        iki jinis = _rencana_jinis_saka_kode(_waca_aksara(w))
+        yen jinis == "":
+            w.galat = bener
+            mbalekake asil
+        iki baris = _waca_utuh(w, 59)
+        yen baris < 0 utawa baris > 10000000:
+            w.galat = bener
+            mbalekake asil
+        iki kosong_anak: dhaptar<_Simpul> = []
+        iki kosong_anak2: dhaptar<_Simpul> = []
+        iki kosong_eks: dhaptar<_Eks> = []
+        iki simpul = _Simpul { jinis: jinis, isi: "", isi2: "", baris: baris, anak: kosong_anak, anak2: kosong_anak2, eks: kosong_eks, eks_galat: "", eks_siyap: salah }
+        iki tandha_eks = _waca_aksara(w)
+        iki ana_eks = tandha_eks == 101 utawa tandha_eks == 103
+        yen tandha_eks != 48 lan ora ana_eks:
+            w.galat = bener
+            mbalekake asil
+        yen ana_eks:
+            yen tandha_eks == 103:
+                simpul.eks_galat = _waca_teks(w)
+            iki eks_siji: dhaptar<_Eks> = [_waca_eks(w, jero + 1)]
+            simpul.eks = eks_siji
+            simpul.eks_siyap = bener
+        yen jinis == "teks" utawa jinis == "kalebu" utawa jinis == "rangka" utawa jinis == "bageyan" utawa jinis == "panggon" utawa jinis == "komponen":
+            simpul.isi = _waca_teks(w)
+        liyane:
+            yen ora ana_eks lan jinis != "csrf":
+                simpul.isi = _waca_teks(w)
+        yen jinis == "kanggo" utawa jinis == "komponen":
+            simpul.isi2 = _waca_teks(w)
+        yen (jinis == "kalebu" utawa jinis == "rangka" utawa jinis == "komponen") lan dawa(simpul.isi) == 0:
+            w.galat = bener
+        simpul.anak = _waca_simpul(w, jero + 1)
+        simpul.anak2 = _waca_simpul(w, jero + 1)
+        tambah(asil, simpul)
+        yen w.galat:
+            mbalekake asil
+    mbalekake asil
+
+# Deserialisasi rencana saka tulisan rencana_dadi_tulisan.
+# Serial iku format cache tepercaya saka kompile sing wis
+# dipriksa konteks HTML-e, dudu masukan ora tepercaya: simpul
+# teks ngemot HTML bebas persis template, dadi priksa konteks
+# ulang ora nambah keamanan lan mung nglarangake saben render.
+# Sing tetep divalidasi: wujud, jinis/operator, wates jero/
+# cacah/dawa, lan persis entek ing pungkasan; serial rusak
+# bali Kliru, ora tau rencana separo. Aja menehi serial saka
+# sumber sing ora kokpercaya, padha karo template dhewe.
+upomo rencana_saka_tulisan(teks_serial: &tulisan) -> asil<Rencana, tulisan>:
+    yen dawa(*teks_serial) < 2 utawa dawa(*teks_serial) > 1048576 utawa potong_tulisan(*teks_serial, 0, 2) != "R1":
+        mbalekake Kliru("serial rencana cithakan ora sah")
+    iki w = _WacaRencana { teks: salinan(*teks_serial), dawa_teks: dawa(*teks_serial), pos: 2, galat: salah, cacah: 0 }
+    iki jeneng = _waca_teks(&owah w)
+    iki simpul = _waca_simpul(&owah w, 0)
+    yen w.galat utawa w.pos != w.dawa_teks:
+        mbalekake Kliru("serial rencana cithakan ora sah")
+    iki cache_kosong: dhaptar<_CacheBerkas> = []
+    mbalekake Kasil(Rencana { jeneng: jeneng, oyod: "", simpul: simpul, cache: cache_kosong })
+
+# Render nganggo cache rencana serial sing dicekel sing
+# nimbali: bali (asil render, cache_anyar). cache_lawas iku
+# cache_anyar saka panggilan sadurunge kanggo kunci sing padha
+# (utawa ""); stamp iku tandha isi saka sing nimbali (tuladha
+# stamp gumantung berkas Laras) — cache mung dienggo yen
+# stamp ing njero cache cocog persis, dadi owahan isi kanthi
+# stamp anyar mesthi ngompile maneh. Stamp kosong, teks
+# ngluwihi 900.000 bita, utawa serial ngluwihi 1 MiB: render
+# langsung tanpa cache lan cache_anyar "". Kompile sing gagal
+# (tuladha galat ekspresi ing cabang mati, sing ing render
+# teks biyasa ora galat) ora ngotori cache rencana: render
+# tiba menyang teks_oyod persis semantik lawas lan cache_anyar
+# tandha negatif mawa stamp, supaya kompile ora dicoba maneh
+# nganti stamp owah. Kabeh sinkron tanpa ngenteni; sing
+# nimbali nyimpen cache_anyar ing cache proses-e dhewe lan
+# ngatur wates entri/bita/eviksi ing kana. Data lan CSRF ora
+# tau mlebu cache.
+upomo render_cache(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan, cache_lawas: &tulisan) -> (asil<tulisan, tulisan>, tulisan):
+    yen dawa(*stamp) == 0 utawa dawa(*stamp) > 65536 utawa dawa(*teks_cithakan) > 900000:
+        mbalekake (teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf), "")
+    iki ater_stamp = dadi_tulisan(dawa(*stamp)) + ":" + *stamp
+    yen dawa(*cache_lawas) > dawa(ater_stamp) lan potong_tulisan(*cache_lawas, 1, dawa(ater_stamp) + 1) == ater_stamp:
+        yen aksara(*cache_lawas, 0) == 88:
+            mbalekake (teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf), salinan(*cache_lawas))
+        yen aksara(*cache_lawas, 0) == 80:
+            cocogake rencana_saka_tulisan(potong_tulisan(*cache_lawas, dawa(ater_stamp) + 1, dawa(*cache_lawas))):
+                Kasil(rencana):
+                    iki rencana_owah = rencana
+                    mbalekake (render_rencana_oyod(&owah rencana_owah, data_cithakan, oyod, csrf), salinan(*cache_lawas))
+                Kliru(e):
+                    iki _liwat_serial = e
+    cocogake kompile_teks(teks_cithakan, jeneng_kanggo_galat):
+        Kasil(rencana):
+            iki rencana_owah = rencana
+            iki serial = rencana_dadi_tulisan(rencana_owah)
+            iki asil = render_rencana_oyod(&owah rencana_owah, data_cithakan, oyod, csrf)
+            yen dawa(serial) == 0:
+                mbalekake (asil, "")
+            mbalekake (asil, "P" + ater_stamp + serial)
+        Kliru(e):
+            iki _liwat_kompile = e
+            mbalekake (teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf), "X" + ater_stamp)
+
+# --- Cache rencana bertipe inti (v0.29.0) -------------------------
+# Rencana typed dicekel inti dhewe ing global modul privat
+# (jembar: mung modul iki sing bisa ngakses, ora diekspor),
+# kaiket kunci jeneng+stamp saka sing nimbali (tuladha stamp
+# gumantung berkas Laras): stamp owah mesthi kompile maneh,
+# entri stamp lawas kanggo jeneng sing padha dibuwang nalika
+# entri anyar disimpen. Hit render rencana saka silihan
+# &Rencana tanpa deserialisasi lan tanpa mutasi bersama;
+# cache berkas kalebu/komponen/rangka per-render lokal,
+# dadi kalebu dirampungake saka oyod saben render persis
+# teks_oyod/render_cache serial (snapshot kompile_berkas
+# ora melu cache iki). Data lan CSRF tetep parameter saben
+# render lan ora tau mlebu cache/registry apa wae.
+# Wates: 128 entri lan 8 MiB gunggung bita teks saben
+# proses, eviksi FIFO sing paling lawas (saben worker
+# prefork nduwe cache proses dhewe). Stamp kosong/keseron
+# dawa utawa teks ngluwihi 900.000 bita: render langsung
+# tanpa cache, persis render_cache. Kompile sing gagal
+# (tuladha galat ekspresi cabang mati, sing ing render teks
+# biyasa ora galat) tiba menyang teks_oyod persis semantik
+# lawas lan disimpen minangka entri negatif (bita -1,
+# rencana kosong) supaya ora kompile maneh nganti stamp
+# owah. Kabeh sinkron tanpa ngenteni, dadi fiber ing siji
+# worker ora bisa nyela ing tengah golek/render/simpen;
+# rencana disalin metu saka cache sadurunge render supaya
+# eviksi/daftar ulang ing tengah render ora ngganggu.
+
+wangun _EntriRencana:
+    kunci: tulisan
+    rencana: Rencana
+    bita: utuh
+
+wadah _cache_rencana: dhaptar<_EntriRencana> = []
+
+upomo _rencana_kosong() -> Rencana:
+    iki simpul_kosong: dhaptar<_Simpul> = []
+    iki cache_kosong: dhaptar<_CacheBerkas> = []
+    mbalekake Rencana { jeneng: "", oyod: "", simpul: simpul_kosong, cache: cache_kosong }
+
+# Simpen entri anyar: buwang entri jeneng padha (stamp
+# lawas), tambah ing pungkasan, eviksi FIFO nganti ing
+# wates 128 entri/8 MiB (entri anyar dhewe ora tau
+# dieviksi ing kene amarga teks-e wis diwatesi 900.000).
+upomo _cache_rencana_simpen(kunci: &tulisan, ater_jeneng: &tulisan, rencana: Rencana, bita: utuh):
+    iki sisa: dhaptar<_EntriRencana> = []
+    kanggo entri ing _cache_rencana:
+        yen ora wiwitan(entri.kunci, *ater_jeneng):
+            tambah(sisa, entri)
+    tambah(sisa, _EntriRencana { kunci: salinan(*kunci), rencana: rencana, bita: bita })
+    iki gunggung_bita = 0
+    kanggo entri2 ing sisa:
+        yen entri2.bita > 0:
+            gunggung_bita = gunggung_bita + entri2.bita
+    nalika dawa(sisa) > 1 lan (dawa(sisa) > 128 utawa gunggung_bita > 8388608):
+        yen sisa[0].bita > 0:
+            gunggung_bita = gunggung_bita - sisa[0].bita
+        iki anyar: dhaptar<_EntriRencana> = []
+        kanggo j ing 1 nganti dawa(sisa) - 1:
+            tambah(anyar, sisa[j])
+        sisa = anyar
+    _cache_rencana = sisa
+
+# Render teks nganggo cache rencana bertipe inti: hit stamp
+# cocog render rencana typed langsung, miss kompile_teks
+# banjur simpen. Bali asil render wae; sing nimbali mung
+# nyedhiyakake stamp isi sing bener kanggo teks iki.
+upomo render_cache_typed(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan) -> asil<tulisan, tulisan>:
+    yen dawa(*stamp) == 0 utawa dawa(*stamp) > 65536 utawa dawa(*teks_cithakan) > 900000:
+        mbalekake teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf)
+    # Kunci: "<dawa jeneng>:<jeneng><baris-anyar><stamp>",
+    # ora ambigu sanajan jeneng/stamp ngemot aksara apa wae.
+    iki ater_jeneng = dadi_tulisan(dawa(*jeneng_kanggo_galat)) + ":" + *jeneng_kanggo_galat + "\n"
+    iki kunci = ater_jeneng + *stamp
+    kanggo i ing 0 nganti dawa(_cache_rencana) - 1:
+        yen _cache_rencana[i].kunci == kunci:
+            yen _cache_rencana[i].bita < 0:
+                mbalekake teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf)
+            iki rencana = _cache_rencana[i].rencana
+            iki cache_lokal: dhaptar<_CacheBerkas> = []
+            mbalekake _render_rencana_dalam(rencana, data_cithakan, oyod, csrf, &owah cache_lokal)
+    cocogake kompile_teks(teks_cithakan, jeneng_kanggo_galat):
+        Kasil(rencana):
+            iki cache_lokal2: dhaptar<_CacheBerkas> = []
+            iki asil = _render_rencana_dalam(rencana, data_cithakan, oyod, csrf, &owah cache_lokal2)
+            _cache_rencana_simpen(kunci, ater_jeneng, rencana, dawa(*teks_cithakan))
+            mbalekake asil
+        Kliru(e):
+            iki _liwat_kompile = e
+            iki asil_teks = teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf)
+            _cache_rencana_simpen(kunci, ater_jeneng, _rencana_kosong(), 0 - 1)
+            mbalekake asil_teks

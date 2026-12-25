@@ -1,0 +1,1103 @@
+# dom.jowo — DOM flat array untuk renderer trapan murni Jowo (v0.35).
+#
+# Berkas ini milik lapisan DOM/CSS/layout trapan tanpa WebKit/GTK:
+# HTML diurai menjadi node-node dalam satu daftar datar (flat array)
+# global, bukan pohon objek bersarang. Renderer dan input cukup
+# memegang nomor node (utuh) lalu membaca bidangnya lewat API
+# tr_dom_* di bawah; gaya.jowo mengisi gaya terhitung dan tata.jowo
+# mengisi kotak layout/clip/scroll/z pada node yang sama.
+#
+# Cara pakai dari program utama (sampai trapan/utama.jowo
+# mengekspornya, impor berkas ini langsung):
+#   nganggo "pustaka/trapan/dom.jowo" dadi dom_
+#   iki oyod = dom_.tr_dom_parse("<p>Halo</p>")
+#
+# Data persis (semua global jembar di berkas ini, satu proses satu
+# dokumen; tr_dom_resik() mengosongkan untuk dokumen berikutnya):
+#   _node        dhaptar<TrNode>  semua node, indeks = nomor node
+#   _attr_node   dhaptar<utuh>    atribut datar: pemiliknya
+#   _attr_jeneng dhaptar<tulisan> atribut datar: nama (huruf kecil)
+#   _attr_isi    dhaptar<tulisan> atribut datar: isi (entitas terurai)
+#   _lembar_gaya dhaptar<tulisan> isi <style> urut dokumen
+#   _peling      dhaptar<tulisan> peringatan parser (mis. <script>)
+#
+# TrNode bidangnya:
+#   jinis            0 unsur, 1 tulisan, 2 oyod (akar fragmen)
+#   induk, anak_kapisan, anak_pungkasan,
+#   sadulur_sabanjure, sadulur_sadurunge   nomor node, -1 = tidak ada
+#   tag              nama unsur huruf kecil ("" untuk tulisan/oyod)
+#   teks             isi node tulisan (entitas terurai, spasi diringkas
+#                    kecuali di dalam pre/textarea/style)
+#   id, kelas        salinan atribut id/class untuk pencocokan cepat
+#   gaya_inline      salinan atribut style
+#   nilai            nilai isian (atribut value / isi textarea)
+#   kahanan          bitmask keadaan: 1 hover, 2 focus, 4 active,
+#                    8 disabled, 16 checked
+#   z                z-index hasil layout (0 bila auto)
+#   katon            hasil visibility/display layout (bener = tampil)
+#   x, y, ambane, dhuwur               kotak border hasil layout
+#   isi_x, isi_y, isi_ambane, isi_dhuwur   kotak isi (content box)
+#   clip_x, clip_y, clip_ambane, clip_dhuwur  guntingan tampil
+#   gulung_x, gulung_y                 geser scroll saat ini
+#   total_ambane, total_dhuwur         ukuran isi scroll penuh
+#
+# Parser subset aman: unsur/atribut (berkutip, tanpa kutip, boolean),
+# unsur kosong (br, img, input, ...), teks mentah style/script/
+# textarea/title, komentar, doctype, entitas bernama umum dan
+# numerik (desimal/heksa), tutup otomatis p/li/tr/td/th/option/dt/dd,
+# pemulihan tutup tak cocok. <script> tidak pernah dijalankan: isinya
+# dibuang dan dicatat sebagai peringatan di _peling. Batas keras:
+# 100000 node, kedalaman 256, atribut 256 per unsur; masukan rusak
+# apa pun berhenti dengan pohon sebagian, tidak pernah menggantung.
+nganggo unicode dadi uni_
+
+iki TR_NODE_UNSUR = 0
+iki TR_NODE_TULISAN = 1
+iki TR_NODE_OYOD = 2
+iki TR_KAHANAN_HOVER = 1
+iki TR_KAHANAN_FOCUS = 2
+iki TR_KAHANAN_ACTIVE = 4
+iki TR_KAHANAN_DISABLED = 8
+iki TR_KAHANAN_CHECKED = 16
+
+wangun TrNode:
+    jinis: utuh
+    induk: utuh
+    anak_kapisan: utuh
+    anak_pungkasan: utuh
+    sadulur_sabanjure: utuh
+    sadulur_sadurunge: utuh
+    tag: tulisan
+    teks: tulisan
+    id: tulisan
+    kelas: tulisan
+    gaya_inline: tulisan
+    nilai: tulisan
+    kahanan: utuh
+    z: utuh
+    katon: bolean
+    x: pecahan
+    y: pecahan
+    ambane: pecahan
+    dhuwur: pecahan
+    isi_x: pecahan
+    isi_y: pecahan
+    isi_ambane: pecahan
+    isi_dhuwur: pecahan
+    clip_x: pecahan
+    clip_y: pecahan
+    clip_ambane: pecahan
+    clip_dhuwur: pecahan
+    gulung_x: pecahan
+    gulung_y: pecahan
+    total_ambane: pecahan
+    total_dhuwur: pecahan
+
+wadah _node: dhaptar<TrNode> = []
+wadah _attr_node: dhaptar<utuh> = []
+wadah _attr_jeneng: dhaptar<tulisan> = []
+wadah _attr_isi: dhaptar<tulisan> = []
+wadah _lembar_gaya: dhaptar<tulisan> = []
+wadah _peling: dhaptar<tulisan> = []
+
+# Mengosongkan seluruh dokumen; nomor node lama tidak berlaku lagi.
+upomo tr_dom_resik():
+    _node = []
+    _attr_node = []
+    _attr_jeneng = []
+    _attr_isi = []
+    _lembar_gaya = []
+    _peling = []
+
+upomo _node_anyar(jinis: utuh, tag: &tulisan, teks: &tulisan) -> utuh:
+    yen dawa(_node) >= 100000:
+        mbalekake 0 - 1
+    tambah(_node, TrNode { jinis: jinis, induk: 0 - 1, anak_kapisan: 0 - 1, anak_pungkasan: 0 - 1, sadulur_sabanjure: 0 - 1, sadulur_sadurunge: 0 - 1, tag: *tag, teks: *teks, id: "", kelas: "", gaya_inline: "", nilai: "", kahanan: 0, z: 0, katon: bener, x: 0.0, y: 0.0, ambane: 0.0, dhuwur: 0.0, isi_x: 0.0, isi_y: 0.0, isi_ambane: 0.0, isi_dhuwur: 0.0, clip_x: 0.0, clip_y: 0.0, clip_ambane: 0.0, clip_dhuwur: 0.0, gulung_x: 0.0, gulung_y: 0.0, total_ambane: 0.0, total_dhuwur: 0.0 })
+    mbalekake dawa(_node) - 1
+
+upomo tr_dom_gawe_oyod() -> utuh:
+    mbalekake _node_anyar(TR_NODE_OYOD, "", "")
+
+upomo tr_dom_gawe_unsur(tag: &tulisan) -> utuh:
+    mbalekake _node_anyar(TR_NODE_UNSUR, &_cilik(tag), "")
+
+upomo tr_dom_gawe_teks(teks: &tulisan) -> utuh:
+    mbalekake _node_anyar(TR_NODE_TULISAN, "", teks)
+
+# Melepas node dari induknya (node dan anaknya tetap ada di daftar).
+upomo tr_dom_copot(node: utuh):
+    yen node < 0 utawa node >= dawa(_node):
+        mbalekake
+    iki induk = _node[node].induk
+    yen induk < 0:
+        mbalekake
+    iki sadurunge = _node[node].sadulur_sadurunge
+    iki sabanjure = _node[node].sadulur_sabanjure
+    yen sadurunge >= 0:
+        _node[sadurunge].sadulur_sabanjure = sabanjure
+    liyane:
+        _node[induk].anak_kapisan = sabanjure
+    yen sabanjure >= 0:
+        _node[sabanjure].sadulur_sadurunge = sadurunge
+    liyane:
+        _node[induk].anak_pungkasan = sadurunge
+    _node[node].induk = 0 - 1
+    _node[node].sadulur_sadurunge = 0 - 1
+    _node[node].sadulur_sabanjure = 0 - 1
+
+# Menempelkan anak sebagai anak terakhir induk (melepas dari induk lama).
+upomo tr_dom_tambah_anak(induk: utuh, anak: utuh):
+    yen induk < 0 utawa induk >= dawa(_node):
+        mbalekake
+    yen anak < 0 utawa anak >= dawa(_node) utawa anak == induk:
+        mbalekake
+    tr_dom_copot(anak)
+    iki pungkasan = _node[induk].anak_pungkasan
+    _node[anak].induk = induk
+    _node[anak].sadulur_sadurunge = pungkasan
+    _node[anak].sadulur_sabanjure = 0 - 1
+    yen pungkasan >= 0:
+        _node[pungkasan].sadulur_sabanjure = anak
+    liyane:
+        _node[induk].anak_kapisan = anak
+    _node[induk].anak_pungkasan = anak
+
+upomo tr_dom_cacah() -> utuh:
+    mbalekake dawa(_node)
+
+upomo _sah(node: utuh) -> bolean:
+    mbalekake node >= 0 lan node < dawa(_node)
+
+upomo tr_dom_jinis(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].jinis
+
+upomo tr_dom_induk(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].induk
+
+upomo tr_dom_anak_kapisan(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].anak_kapisan
+
+upomo tr_dom_anak_pungkasan(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].anak_pungkasan
+
+upomo tr_dom_sadulur_sabanjure(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].sadulur_sabanjure
+
+upomo tr_dom_sadulur_sadurunge(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0 - 1
+    mbalekake _node[node].sadulur_sadurunge
+
+upomo tr_dom_tag(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].tag
+
+upomo tr_dom_teks(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].teks
+
+upomo tr_dom_atur_teks(node: utuh, teks: &tulisan):
+    yen _sah(node):
+        _node[node].teks = *teks
+
+upomo tr_dom_id(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].id
+
+upomo tr_dom_kelas(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].kelas
+
+upomo tr_dom_gaya_inline(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].gaya_inline
+
+upomo tr_dom_nilai(node: utuh) -> tulisan:
+    yen ora _sah(node):
+        mbalekake ""
+    mbalekake _node[node].nilai
+
+upomo tr_dom_atur_nilai(node: utuh, nilai: &tulisan):
+    yen _sah(node):
+        _node[node].nilai = *nilai
+
+upomo tr_dom_kahanan(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0
+    mbalekake _node[node].kahanan
+
+# Menyalakan/mematikan satu bit keadaan (hover/focus/dll) untuk
+# pencocokan pseudo-class dan penggambaran input.
+upomo tr_dom_atur_kahanan(node: utuh, bit: utuh, urip: bolean):
+    yen ora _sah(node):
+        mbalekake
+    yen urip:
+        _node[node].kahanan = _utawa_bit(_node[node].kahanan, bit)
+    liyane:
+        _node[node].kahanan = _lan_bit(_node[node].kahanan, 0 - 1 - bit)
+
+upomo tr_dom_z(node: utuh) -> utuh:
+    yen ora _sah(node):
+        mbalekake 0
+    mbalekake _node[node].z
+
+upomo tr_dom_atur_z(node: utuh, z: utuh):
+    yen _sah(node):
+        _node[node].z = z
+
+upomo tr_dom_katon(node: utuh) -> bolean:
+    yen ora _sah(node):
+        mbalekake salah
+    mbalekake _node[node].katon
+
+upomo tr_dom_atur_katon(node: utuh, katon: bolean):
+    yen _sah(node):
+        _node[node].katon = katon
+
+# Kotak border hasil layout: x, y, ambane (lebar), dhuwur (tinggi).
+upomo tr_dom_x(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].x
+
+upomo tr_dom_y(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].y
+
+upomo tr_dom_ambane(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].ambane
+
+upomo tr_dom_dhuwur(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].dhuwur
+
+upomo tr_dom_atur_kothak(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur: pecahan):
+    yen _sah(node):
+        _node[node].x = x
+        _node[node].y = y
+        _node[node].ambane = ambane
+        _node[node].dhuwur = dhuwur
+
+upomo tr_dom_isi_x(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].isi_x
+
+upomo tr_dom_isi_y(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].isi_y
+
+upomo tr_dom_isi_ambane(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].isi_ambane
+
+upomo tr_dom_isi_dhuwur(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].isi_dhuwur
+
+upomo tr_dom_atur_isi_kothak(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur: pecahan):
+    yen _sah(node):
+        _node[node].isi_x = x
+        _node[node].isi_y = y
+        _node[node].isi_ambane = ambane
+        _node[node].isi_dhuwur = dhuwur
+
+upomo tr_dom_clip_x(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].clip_x
+
+upomo tr_dom_clip_y(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].clip_y
+
+upomo tr_dom_clip_ambane(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].clip_ambane
+
+upomo tr_dom_clip_dhuwur(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].clip_dhuwur
+
+upomo tr_dom_atur_clip(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur: pecahan):
+    yen _sah(node):
+        _node[node].clip_x = x
+        _node[node].clip_y = y
+        _node[node].clip_ambane = ambane
+        _node[node].clip_dhuwur = dhuwur
+
+upomo tr_dom_gulung_x(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].gulung_x
+
+upomo tr_dom_gulung_y(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].gulung_y
+
+upomo tr_dom_atur_gulung(node: utuh, x: pecahan, y: pecahan):
+    yen _sah(node):
+        _node[node].gulung_x = x
+        _node[node].gulung_y = y
+
+upomo tr_dom_total_ambane(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].total_ambane
+
+upomo tr_dom_total_dhuwur(node: utuh) -> pecahan:
+    yen ora _sah(node):
+        mbalekake 0.0
+    mbalekake _node[node].total_dhuwur
+
+upomo tr_dom_atur_total(node: utuh, ambane: pecahan, dhuwur: pecahan):
+    yen _sah(node):
+        _node[node].total_ambane = ambane
+        _node[node].total_dhuwur = dhuwur
+
+# --- Atribut datar -------------------------------------------------
+
+upomo tr_dom_attr_cacah() -> utuh:
+    mbalekake dawa(_attr_node)
+
+upomo tr_dom_attr_node(i: utuh) -> utuh:
+    yen i < 0 utawa i >= dawa(_attr_node):
+        mbalekake 0 - 1
+    mbalekake _attr_node[i]
+
+upomo tr_dom_attr_jeneng(i: utuh) -> tulisan:
+    yen i < 0 utawa i >= dawa(_attr_jeneng):
+        mbalekake ""
+    mbalekake _attr_jeneng[i]
+
+upomo tr_dom_attr_isi(i: utuh) -> tulisan:
+    yen i < 0 utawa i >= dawa(_attr_isi):
+        mbalekake ""
+    mbalekake _attr_isi[i]
+
+# Isi atribut node (nama tidak peka huruf); "" bila tidak ada.
+upomo tr_dom_attr(node: utuh, jeneng: &tulisan) -> tulisan:
+    iki golek = _cilik(jeneng)
+    iki i = 0
+    nalika i < dawa(_attr_node):
+        yen _attr_node[i] == node lan _attr_jeneng[i] == golek:
+            mbalekake _attr_isi[i]
+        i = i + 1
+    mbalekake ""
+
+upomo tr_dom_ana_attr(node: utuh, jeneng: &tulisan) -> bolean:
+    iki golek = _cilik(jeneng)
+    iki i = 0
+    nalika i < dawa(_attr_node):
+        yen _attr_node[i] == node lan _attr_jeneng[i] == golek:
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+# Menetapkan atribut; id/class/style/value/disabled/checked ikut
+# menyegarkan salinan cepat pada node.
+upomo tr_dom_atur_attr(node: utuh, jeneng: &tulisan, isi: &tulisan):
+    yen ora _sah(node):
+        mbalekake
+    iki jeneng_cilik = _cilik(jeneng)
+    iki i = 0
+    iki ketemu = salah
+    nalika i < dawa(_attr_node):
+        yen _attr_node[i] == node lan _attr_jeneng[i] == jeneng_cilik:
+            _attr_isi[i] = *isi
+            ketemu = bener
+        i = i + 1
+    yen ora ketemu:
+        tambah(_attr_node, node)
+        tambah(_attr_jeneng, jeneng_cilik)
+        tambah(_attr_isi, *isi)
+    yen jeneng_cilik == "id":
+        _node[node].id = *isi
+    yen jeneng_cilik == "class":
+        _node[node].kelas = *isi
+    yen jeneng_cilik == "style":
+        _node[node].gaya_inline = *isi
+    yen jeneng_cilik == "value":
+        _node[node].nilai = *isi
+    yen jeneng_cilik == "disabled":
+        tr_dom_atur_kahanan(node, TR_KAHANAN_DISABLED, bener)
+    yen jeneng_cilik == "checked":
+        tr_dom_atur_kahanan(node, TR_KAHANAN_CHECKED, bener)
+
+# Menghapus atribut dari node (mis. disabled/readonly yang
+# dimatikan lewat kontrak atribut renderer v0.36).
+upomo tr_dom_copot_attr(node: utuh, jeneng: &tulisan):
+    yen ora _sah(node):
+        mbalekake
+    iki jeneng_cilik = _cilik(jeneng)
+    iki node_anyar: dhaptar<utuh> = []
+    iki jeneng_anyar: dhaptar<tulisan> = []
+    iki isi_anyar: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < dawa(_attr_node):
+        yen ora (_attr_node[i] == node lan _attr_jeneng[i] == jeneng_cilik):
+            tambah(node_anyar, _attr_node[i])
+            tambah(jeneng_anyar, _attr_jeneng[i])
+            tambah(isi_anyar, _attr_isi[i])
+        i = i + 1
+    _attr_node = node_anyar
+    _attr_jeneng = jeneng_anyar
+    _attr_isi = isi_anyar
+    yen jeneng_cilik == "disabled":
+        tr_dom_atur_kahanan(node, TR_KAHANAN_DISABLED, salah)
+    yen jeneng_cilik == "checked":
+        tr_dom_atur_kahanan(node, TR_KAHANAN_CHECKED, salah)
+
+# Node pertama dengan id itu; -1 bila tidak ada.
+upomo tr_dom_golek_id(id: &tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(_node):
+        yen _node[i].jinis == TR_NODE_UNSUR lan _node[i].id == *id:
+            mbalekake i
+        i = i + 1
+    mbalekake 0 - 1
+
+# Seluruh teks di bawah node (urutan dokumen), dibatasi kedalaman.
+upomo tr_dom_teks_kabeh(node: utuh) -> tulisan:
+    mbalekake _teks_kabeh(node, 0)
+
+upomo _teks_kabeh(node: utuh, jerone: utuh) -> tulisan:
+    yen ora _sah(node) utawa jerone > 512:
+        mbalekake ""
+    yen _node[node].jinis == TR_NODE_TULISAN:
+        mbalekake _node[node].teks
+    iki asil = ""
+    iki anak = _node[node].anak_kapisan
+    nalika anak >= 0:
+        asil = asil + _teks_kabeh(anak, jerone + 1)
+        anak = _node[anak].sadulur_sabanjure
+    mbalekake asil
+
+upomo tr_dom_peling_cacah() -> utuh:
+    mbalekake dawa(_peling)
+
+upomo tr_dom_peling(i: utuh) -> tulisan:
+    yen i < 0 utawa i >= dawa(_peling):
+        mbalekake ""
+    mbalekake _peling[i]
+
+upomo tr_dom_lembar_gaya_cacah() -> utuh:
+    mbalekake dawa(_lembar_gaya)
+
+upomo tr_dom_lembar_gaya(i: utuh) -> tulisan:
+    yen i < 0 utawa i >= dawa(_lembar_gaya):
+        mbalekake ""
+    mbalekake _lembar_gaya[i]
+
+# --- Pembantu tulisan dan bit --------------------------------------
+
+# Operasi bit aritmetik (Jowo tidak punya operator bit umum).
+upomo _utawa_bit(a: utuh, b: utuh) -> utuh:
+    iki asil = 0
+    iki bit = 1
+    iki i = 0
+    nalika i < 31:
+        yen a % (bit * 2) >= bit utawa b % (bit * 2) >= bit:
+            asil = asil + bit
+        bit = bit * 2
+        i = i + 1
+    mbalekake asil
+
+upomo _lan_bit(a: utuh, b: utuh) -> utuh:
+    iki asil = 0
+    iki bit = 1
+    iki i = 0
+    nalika i < 31:
+        yen a % (bit * 2) >= bit lan b % (bit * 2) >= bit:
+            asil = asil + bit
+        bit = bit * 2
+        i = i + 1
+    mbalekake asil
+
+upomo _cilik(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(*s):
+        iki b = aksara(*s, i)
+        yen b >= 65 lan b <= 90:
+            asil = asil + potong_tulisan(*s, wiwit, i) + potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
+            wiwit = i + 1
+        i = i + 1
+    mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
+
+upomo _spasi(b: utuh) -> bolean:
+    mbalekake b == 32 utawa b == 9 utawa b == 10 utawa b == 13 utawa b == 12
+
+# Merapikan spasi: rangkaian spasi/tab/baris baru menjadi satu spasi,
+# termasuk satu spasi tepi bila memang ada (penting antar-inline).
+upomo _ringkes_spasi(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki ngenteni_spasi = salah
+    iki i = 0
+    nalika i < dawa(*s):
+        yen _spasi(aksara(*s, i)):
+            ngenteni_spasi = bener
+        liyane:
+            iki wiwit = i
+            nalika i < dawa(*s) lan ora _spasi(aksara(*s, i)):
+                i = i + 1
+            yen ngenteni_spasi:
+                asil = asil + " "
+                ngenteni_spasi = salah
+            asil = asil + potong_tulisan(*s, wiwit, i)
+            terusake
+        i = i + 1
+    yen ngenteni_spasi lan dawa(asil) > 0:
+        asil = asil + " "
+    yen ngenteni_spasi lan dawa(asil) == 0:
+        asil = " "
+    mbalekake asil
+
+# --- Entitas ---------------------------------------------------------
+
+upomo _entitas_jeneng(jeneng: &tulisan) -> tulisan:
+    yen *jeneng == "amp":
+        mbalekake "&"
+    yen *jeneng == "lt":
+        mbalekake "<"
+    yen *jeneng == "gt":
+        mbalekake ">"
+    yen *jeneng == "quot":
+        mbalekake "\""
+    yen *jeneng == "apos":
+        mbalekake "'"
+    yen *jeneng == "nbsp":
+        mbalekake _saka_kode(160)
+    yen *jeneng == "copy":
+        mbalekake _saka_kode(169)
+    yen *jeneng == "reg":
+        mbalekake _saka_kode(174)
+    yen *jeneng == "trade":
+        mbalekake _saka_kode(8482)
+    yen *jeneng == "hellip":
+        mbalekake _saka_kode(8230)
+    yen *jeneng == "mdash":
+        mbalekake _saka_kode(8212)
+    yen *jeneng == "ndash":
+        mbalekake _saka_kode(8211)
+    yen *jeneng == "lsquo":
+        mbalekake _saka_kode(8216)
+    yen *jeneng == "rsquo":
+        mbalekake _saka_kode(8217)
+    yen *jeneng == "ldquo":
+        mbalekake _saka_kode(8220)
+    yen *jeneng == "rdquo":
+        mbalekake _saka_kode(8221)
+    yen *jeneng == "laquo":
+        mbalekake _saka_kode(171)
+    yen *jeneng == "raquo":
+        mbalekake _saka_kode(187)
+    yen *jeneng == "times":
+        mbalekake _saka_kode(215)
+    yen *jeneng == "divide":
+        mbalekake _saka_kode(247)
+    yen *jeneng == "plusmn":
+        mbalekake _saka_kode(177)
+    yen *jeneng == "deg":
+        mbalekake _saka_kode(176)
+    yen *jeneng == "middot":
+        mbalekake _saka_kode(183)
+    yen *jeneng == "bull":
+        mbalekake _saka_kode(8226)
+    yen *jeneng == "larr":
+        mbalekake _saka_kode(8592)
+    yen *jeneng == "rarr":
+        mbalekake _saka_kode(8594)
+    yen *jeneng == "uarr":
+        mbalekake _saka_kode(8593)
+    yen *jeneng == "darr":
+        mbalekake _saka_kode(8595)
+    yen *jeneng == "check":
+        mbalekake _saka_kode(10003)
+    yen *jeneng == "cross":
+        mbalekake _saka_kode(10007)
+    yen *jeneng == "star":
+        mbalekake _saka_kode(9733)
+    yen *jeneng == "heart":
+        mbalekake _saka_kode(9829)
+    mbalekake ""
+
+# Mengurai entitas &...; dalam teks/atribut. Entitas tak dikenal atau
+# rusak dibiarkan apa adanya; titik kode tak sah menjadi U+FFFD.
+upomo _urai_entitas(s: &tulisan) -> tulisan:
+    yen ora ngandhut(*s, "&"):
+        mbalekake *s
+    iki asil = ""
+    iki i = 0
+    iki n = dawa(*s)
+    nalika i < n:
+        yen aksara(*s, i) != 38:
+            iki wiwit = i
+            nalika i < n lan aksara(*s, i) != 38:
+                i = i + 1
+            asil = asil + potong_tulisan(*s, wiwit, i)
+        liyane:
+            iki j = i + 1
+            nalika j < n lan j - i <= 12 lan aksara(*s, j) != 59 lan aksara(*s, j) != 38 lan ora _spasi(aksara(*s, j)):
+                j = j + 1
+            yen j < n lan aksara(*s, j) == 59 lan j > i + 1:
+                iki awak = potong_tulisan(*s, i + 1, j)
+                iki ganti = _entitas_awak(&awak)
+                yen ganti == "":
+                    asil = asil + potong_tulisan(*s, i, j + 1)
+                liyane:
+                    asil = asil + ganti
+                i = j + 1
+            liyane:
+                asil = asil + "&"
+                i = i + 1
+    mbalekake asil
+
+upomo _entitas_awak(awak: &tulisan) -> tulisan:
+    yen dawa(*awak) > 1 lan aksara(*awak, 0) == 35:
+        iki kode = 0
+        iki i = 1
+        iki heksa = salah
+        yen dawa(*awak) > 2 lan (aksara(*awak, 1) == 120 utawa aksara(*awak, 1) == 88):
+            heksa = bener
+            i = 2
+        yen i >= dawa(*awak):
+            mbalekake ""
+        nalika i < dawa(*awak):
+            iki b = aksara(*awak, i)
+            iki digit = 0 - 1
+            yen b >= 48 lan b <= 57:
+                digit = b - 48
+            yen heksa lan b >= 97 lan b <= 102:
+                digit = b - 87
+            yen heksa lan b >= 65 lan b <= 70:
+                digit = b - 55
+            yen digit < 0:
+                mbalekake ""
+            yen heksa:
+                kode = kode * 16 + digit
+            liyane:
+                kode = kode * 10 + digit
+            yen kode > 1114111:
+                kode = 1114112
+            i = i + 1
+        yen kode == 0 utawa kode > 1114111 utawa (kode >= 55296 lan kode <= 57343):
+            mbalekake _saka_kode(65533)
+        mbalekake _saka_kode(kode)
+    mbalekake _entitas_jeneng(awak)
+
+# --- Parser HTML -----------------------------------------------------
+# Keadaan urai sementara (satu urai pada satu waktu, satu thread).
+wadah _urai_sumber: tulisan = ""
+wadah _urai_pos: utuh = 0
+wadah _urai_tumpukan: dhaptar<utuh> = []
+
+upomo _saka_kode(kode: utuh) -> tulisan:
+    iki asil = ""
+    cocogake uni_.saka_kode(kode):
+        Ana(s): asil = s
+        OraAna: asil = "?"
+    mbalekake asil
+
+upomo _huruf(b: utuh) -> bolean:
+    mbalekake (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122)
+
+upomo _jeneng_aksara(b: utuh) -> bolean:
+    mbalekake _huruf(b) utawa (b >= 48 lan b <= 57) utawa b == 45 utawa b == 95 utawa b == 58
+
+upomo _tag_kosong(tag: &tulisan) -> bolean:
+    mbalekake *tag == "br" utawa *tag == "hr" utawa *tag == "img" utawa *tag == "input" utawa *tag == "meta" utawa *tag == "link" utawa *tag == "area" utawa *tag == "base" utawa *tag == "col" utawa *tag == "embed" utawa *tag == "source" utawa *tag == "track" utawa *tag == "wbr"
+
+upomo _tag_mentah(tag: &tulisan) -> bolean:
+    mbalekake *tag == "style" utawa *tag == "script" utawa *tag == "textarea" utawa *tag == "title"
+
+# Apakah unsur baru `anyar` menutup unsur terbuka `lawas` secara implisit.
+upomo _nutup_implisit(anyar: &tulisan, lawas: &tulisan) -> bolean:
+    yen *lawas == "p":
+        mbalekake *anyar == "p" utawa *anyar == "div" utawa *anyar == "ul" utawa *anyar == "ol" utawa *anyar == "table" utawa *anyar == "h1" utawa *anyar == "h2" utawa *anyar == "h3" utawa *anyar == "h4" utawa *anyar == "h5" utawa *anyar == "h6" utawa *anyar == "section" utawa *anyar == "article" utawa *anyar == "header" utawa *anyar == "footer" utawa *anyar == "nav" utawa *anyar == "main" utawa *anyar == "form" utawa *anyar == "blockquote" utawa *anyar == "pre" utawa *anyar == "hr" utawa *anyar == "aside" utawa *anyar == "figure" utawa *anyar == "fieldset"
+    yen *anyar == "li":
+        mbalekake *lawas == "li"
+    yen *anyar == "tr":
+        mbalekake *lawas == "tr" utawa *lawas == "td" utawa *lawas == "th"
+    yen *anyar == "td" utawa *anyar == "th":
+        mbalekake *lawas == "td" utawa *lawas == "th"
+    yen *anyar == "thead" utawa *anyar == "tbody" utawa *anyar == "tfoot":
+        mbalekake *lawas == "tr" utawa *lawas == "td" utawa *lawas == "th" utawa *lawas == "thead" utawa *lawas == "tbody" utawa *lawas == "tfoot"
+    yen *anyar == "option":
+        mbalekake *lawas == "option"
+    yen *anyar == "dt" utawa *anyar == "dd":
+        mbalekake *lawas == "dt" utawa *lawas == "dd"
+    yen *anyar == "body":
+        mbalekake *lawas == "head"
+    mbalekake salah
+
+upomo _tumpukan_ndhuwur() -> utuh:
+    yen dawa(_urai_tumpukan) == 0:
+        mbalekake 0 - 1
+    mbalekake _urai_tumpukan[dawa(_urai_tumpukan) - 1]
+
+upomo _tumpukan_pop():
+    yen dawa(_urai_tumpukan) > 0:
+        iki anyar: dhaptar<utuh> = []
+        iki i = 0
+        nalika i < dawa(_urai_tumpukan) - 1:
+            tambah(anyar, _urai_tumpukan[i])
+            i = i + 1
+        _urai_tumpukan = anyar
+
+upomo _ing_pre() -> bolean:
+    iki i = 0
+    nalika i < dawa(_urai_tumpukan):
+        yen _node[_urai_tumpukan[i]].tag == "pre":
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+# Menambah teks ke induk teratas; teks kosong/spasi-saja di antara
+# unsur blok dibuang, spasi antar-inline dipertahankan satu.
+upomo _tambah_teks(mentah: &tulisan):
+    yen dawa(*mentah) == 0:
+        mbalekake
+    iki induk = _tumpukan_ndhuwur()
+    yen induk < 0:
+        mbalekake
+    iki teks = _urai_entitas(mentah)
+    yen ora _ing_pre():
+        teks = _ringkes_spasi(&teks)
+    yen teks == "":
+        mbalekake
+    yen teks == " ":
+        iki sadurunge = _node[induk].anak_pungkasan
+        yen sadurunge < 0:
+            mbalekake
+        yen _node[sadurunge].jinis == TR_NODE_TULISAN:
+            mbalekake
+    iki node = tr_dom_gawe_teks(&teks)
+    yen node >= 0:
+        tr_dom_tambah_anak(induk, node)
+
+# Mencari "</tag" (tidak peka huruf) mulai dari pos; -1 bila tidak ada.
+upomo _golek_tutup_mentah(tag: &tulisan, wiwit: utuh) -> utuh:
+    iki n = dawa(_urai_sumber)
+    iki i = wiwit
+    nalika i + 2 + dawa(*tag) <= n:
+        yen aksara(_urai_sumber, i) == 60 lan aksara(_urai_sumber, i + 1) == 47:
+            iki cocog = bener
+            iki j = 0
+            nalika j < dawa(*tag):
+                iki b = aksara(_urai_sumber, i + 2 + j)
+                yen b >= 65 lan b <= 90:
+                    b = b + 32
+                yen b != aksara(*tag, j):
+                    cocog = salah
+                j = j + 1
+            yen cocog:
+                iki sawise = i + 2 + dawa(*tag)
+                yen sawise >= n utawa aksara(_urai_sumber, sawise) == 62 utawa _spasi(aksara(_urai_sumber, sawise)) utawa aksara(_urai_sumber, sawise) == 47:
+                    mbalekake i
+        i = i + 1
+    mbalekake 0 - 1
+
+# Mengurai HTML menjadi pohon di bawah node oyod baru; mengembalikan
+# nomor oyod. Dokumen lama dibuang (tr_dom_resik dipanggil di sini).
+upomo tr_dom_parse(html: &tulisan) -> utuh:
+    tr_dom_resik()
+    iki oyod = tr_dom_gawe_oyod()
+    _urai_sumber = *html
+    _urai_pos = 0
+    _urai_tumpukan = [oyod]
+    iki n = dawa(_urai_sumber)
+    nalika _urai_pos < n:
+        iki b = aksara(_urai_sumber, _urai_pos)
+        yen b == 60 lan _urai_pos + 1 < n:
+            iki b1 = aksara(_urai_sumber, _urai_pos + 1)
+            yen _huruf(b1):
+                _urai_unsur()
+                terusake
+            yen b1 == 47:
+                _urai_tutup()
+                terusake
+            yen b1 == 33 utawa b1 == 63:
+                _urai_komentar()
+                terusake
+        _urai_teks()
+    _urai_sumber = ""
+    _urai_tumpukan = []
+    mbalekake oyod
+
+upomo _urai_teks():
+    iki n = dawa(_urai_sumber)
+    iki wiwit = _urai_pos
+    nalika _urai_pos < n:
+        yen aksara(_urai_sumber, _urai_pos) == 60 lan _urai_pos + 1 < n:
+            iki b1 = aksara(_urai_sumber, _urai_pos + 1)
+            yen _huruf(b1) utawa b1 == 47 utawa b1 == 33 utawa b1 == 63:
+                mandheg
+        _urai_pos = _urai_pos + 1
+    yen _urai_pos == wiwit:
+        _urai_pos = _urai_pos + 1
+    iki mentah = potong_tulisan(_urai_sumber, wiwit, _urai_pos)
+    _tambah_teks(&mentah)
+
+# Komentar <!-- ... -->, doctype, dan <? ... > dilewati.
+upomo _urai_komentar():
+    iki n = dawa(_urai_sumber)
+    yen potong_tulisan(_urai_sumber, _urai_pos, _urai_pos + 4) == "<!--":
+        iki i = _urai_pos + 4
+        nalika i + 2 < n:
+            yen potong_tulisan(_urai_sumber, i, i + 3) == "-->":
+                _urai_pos = i + 3
+                mbalekake
+            i = i + 1
+        _urai_pos = n
+        mbalekake
+    nalika _urai_pos < n lan aksara(_urai_sumber, _urai_pos) != 62:
+        _urai_pos = _urai_pos + 1
+    yen _urai_pos < n:
+        _urai_pos = _urai_pos + 1
+
+upomo _urai_tutup():
+    iki n = dawa(_urai_sumber)
+    _urai_pos = _urai_pos + 2
+    iki wiwit = _urai_pos
+    nalika _urai_pos < n lan _jeneng_aksara(aksara(_urai_sumber, _urai_pos)):
+        _urai_pos = _urai_pos + 1
+    iki tag = _cilik(&potong_tulisan(_urai_sumber, wiwit, _urai_pos))
+    nalika _urai_pos < n lan aksara(_urai_sumber, _urai_pos) != 62:
+        _urai_pos = _urai_pos + 1
+    yen _urai_pos < n:
+        _urai_pos = _urai_pos + 1
+    yen tag == "":
+        mbalekake
+    # Cari unsur terbuka yang cocok; tutup semua di atasnya juga.
+    iki i = dawa(_urai_tumpukan) - 1
+    nalika i >= 1:
+        yen _node[_urai_tumpukan[i]].tag == tag:
+            nalika dawa(_urai_tumpukan) > i:
+                _tumpukan_pop()
+            mbalekake
+        i = i - 1
+
+upomo _urai_unsur():
+    iki n = dawa(_urai_sumber)
+    _urai_pos = _urai_pos + 1
+    iki wiwit = _urai_pos
+    nalika _urai_pos < n lan _jeneng_aksara(aksara(_urai_sumber, _urai_pos)):
+        _urai_pos = _urai_pos + 1
+    iki tag = _cilik(&potong_tulisan(_urai_sumber, wiwit, _urai_pos))
+    # Tutup implisit sebelum unsur baru masuk.
+    nalika dawa(_urai_tumpukan) > 1:
+        iki ndhuwur = _tumpukan_ndhuwur()
+        yen _nutup_implisit(&tag, &_node[ndhuwur].tag):
+            _tumpukan_pop()
+        liyane:
+            mandheg
+    iki node = tr_dom_gawe_unsur(&tag)
+    yen node < 0:
+        # Batas node tercapai: lewati sisa masukan dengan aman.
+        _urai_pos = n
+        mbalekake
+    iki induk = _tumpukan_ndhuwur()
+    tr_dom_tambah_anak(induk, node)
+    iki nutup_dhewe = _urai_atribut(node)
+    yen _tag_kosong(&tag) utawa nutup_dhewe:
+        mbalekake
+    yen _tag_mentah(&tag):
+        _urai_isi_mentah(node, &tag)
+        mbalekake
+    yen dawa(_urai_tumpukan) > 256:
+        tambah(_peling, "kedalaman unsur melewati 256; unsur <" + tag + "> tidak dibuka")
+        mbalekake
+    tambah(_urai_tumpukan, node)
+
+# Atribut sampai '>' atau '/>'; mengembalikan bener bila nutup dhewe.
+upomo _urai_atribut(node: utuh) -> bolean:
+    iki n = dawa(_urai_sumber)
+    iki cacah = 0
+    nalika _urai_pos < n:
+        nalika _urai_pos < n lan _spasi(aksara(_urai_sumber, _urai_pos)):
+            _urai_pos = _urai_pos + 1
+        yen _urai_pos >= n:
+            mbalekake bener
+        iki b = aksara(_urai_sumber, _urai_pos)
+        yen b == 62:
+            _urai_pos = _urai_pos + 1
+            mbalekake salah
+        yen b == 47:
+            yen _urai_pos + 1 < n lan aksara(_urai_sumber, _urai_pos + 1) == 62:
+                _urai_pos = _urai_pos + 2
+                mbalekake bener
+            _urai_pos = _urai_pos + 1
+            terusake
+        iki wiwit = _urai_pos
+        nalika _urai_pos < n:
+            iki c = aksara(_urai_sumber, _urai_pos)
+            yen _spasi(c) utawa c == 61 utawa c == 62 utawa c == 47:
+                mandheg
+            _urai_pos = _urai_pos + 1
+        iki jeneng = _cilik(&potong_tulisan(_urai_sumber, wiwit, _urai_pos))
+        nalika _urai_pos < n lan _spasi(aksara(_urai_sumber, _urai_pos)):
+            _urai_pos = _urai_pos + 1
+        iki isi = ""
+        yen _urai_pos < n lan aksara(_urai_sumber, _urai_pos) == 61:
+            _urai_pos = _urai_pos + 1
+            nalika _urai_pos < n lan _spasi(aksara(_urai_sumber, _urai_pos)):
+                _urai_pos = _urai_pos + 1
+            yen _urai_pos < n:
+                iki kutip = aksara(_urai_sumber, _urai_pos)
+                yen kutip == 34 utawa kutip == 39:
+                    _urai_pos = _urai_pos + 1
+                    iki wiwit_isi = _urai_pos
+                    nalika _urai_pos < n lan aksara(_urai_sumber, _urai_pos) != kutip:
+                        _urai_pos = _urai_pos + 1
+                    isi = potong_tulisan(_urai_sumber, wiwit_isi, _urai_pos)
+                    yen _urai_pos < n:
+                        _urai_pos = _urai_pos + 1
+                liyane:
+                    iki wiwit_isi = _urai_pos
+                    nalika _urai_pos < n:
+                        iki c = aksara(_urai_sumber, _urai_pos)
+                        yen _spasi(c) utawa c == 62:
+                            mandheg
+                        _urai_pos = _urai_pos + 1
+                    isi = potong_tulisan(_urai_sumber, wiwit_isi, _urai_pos)
+                    # Garis miring penutup tidak ikut nilai tanpa kutip.
+                    yen dawa(isi) > 0 lan aksara(isi, dawa(isi) - 1) == 47 lan _urai_pos < n lan aksara(_urai_sumber, _urai_pos) == 62:
+                        isi = potong_tulisan(isi, 0, dawa(isi) - 1)
+                        _urai_pos = _urai_pos + 1
+                        yen jeneng != "" lan cacah < 256:
+                            isi = _urai_entitas(&isi)
+                            tr_dom_atur_attr(node, &jeneng, &isi)
+                        mbalekake bener
+        yen jeneng != "" lan cacah < 256:
+            isi = _urai_entitas(&isi)
+            yen ora tr_dom_ana_attr(node, &jeneng):
+                tr_dom_atur_attr(node, &jeneng, &isi)
+            cacah = cacah + 1
+    mbalekake bener
+
+# Isi style/script/textarea/title sampai tag penutupnya.
+upomo _urai_isi_mentah(node: utuh, tag: &tulisan):
+    iki n = dawa(_urai_sumber)
+    iki tutup = _golek_tutup_mentah(tag, _urai_pos)
+    iki pungkasan = n
+    yen tutup >= 0:
+        pungkasan = tutup
+    iki isi = potong_tulisan(_urai_sumber, _urai_pos, pungkasan)
+    yen tutup >= 0:
+        _urai_pos = tutup
+        _urai_tutup()
+    liyane:
+        _urai_pos = n
+    yen *tag == "script":
+        tambah(_peling, "script ora dilakokake: isi <script> dibuwang")
+        mbalekake
+    yen *tag == "style":
+        tambah(_lembar_gaya, isi)
+        iki teks_node = tr_dom_gawe_teks(&isi)
+        yen teks_node >= 0:
+            tr_dom_tambah_anak(node, teks_node)
+        mbalekake
+    yen *tag == "textarea":
+        isi = _urai_entitas(&isi)
+        _node[node].nilai = isi
+        mbalekake
+    # title: teks biasa dengan entitas terurai.
+    isi = _urai_entitas(&isi)
+    isi = _ringkes_spasi(&isi)
+    iki teks_node = tr_dom_gawe_teks(&isi)
+    yen teks_node >= 0:
+        tr_dom_tambah_anak(node, teks_node)
+
+# --- Dump pohon untuk uji golden dan debug ---------------------------
+
+upomo _angka(v: pecahan) -> tulisan:
+    iki tandha = ""
+    yen v < 0.0:
+        tandha = "-"
+        v = 0.0 - v
+    iki wutuh = pecahan_dadi_utuh(v)
+    iki sisa = pecahan_dadi_utuh((v - dadi_pecahan(wutuh)) * 100.0 + 0.5)
+    yen sisa >= 100:
+        wutuh = wutuh + 1
+        sisa = sisa - 100
+    yen sisa == 0:
+        mbalekake tandha + dadi_tulisan(wutuh)
+    iki sisa_teks = dadi_tulisan(sisa)
+    yen sisa < 10:
+        sisa_teks = "0" + sisa_teks
+    yen aksara(sisa_teks, 1) == 48:
+        sisa_teks = potong_tulisan(sisa_teks, 0, 1)
+    mbalekake tandha + dadi_tulisan(wutuh) + "." + sisa_teks
+
+# Satu baris per node: indentasi, tag#id.kelas, kotak, teks.
+upomo tr_dom_serial(node: utuh) -> tulisan:
+    mbalekake _serial(node, 0)
+
+upomo _serial(node: utuh, jerone: utuh) -> tulisan:
+    yen ora _sah(node) utawa jerone > 512:
+        mbalekake ""
+    iki asil = ""
+    iki i = 0
+    nalika i < jerone:
+        asil = asil + "  "
+        i = i + 1
+    yen _node[node].jinis == TR_NODE_TULISAN:
+        asil = asil + "\"" + _node[node].teks + "\""
+    liyane:
+        yen _node[node].jinis == TR_NODE_OYOD:
+            asil = asil + "#oyod"
+        liyane:
+            asil = asil + _node[node].tag
+            yen _node[node].id != "":
+                asil = asil + "#" + _node[node].id
+            yen _node[node].kelas != "":
+                asil = asil + "." + _ganti_spasi_titik(&_node[node].kelas)
+    asil = asil + " [" + _angka(_node[node].x) + "," + _angka(_node[node].y) + "," + _angka(_node[node].ambane) + "," + _angka(_node[node].dhuwur) + "]"
+    yen ora _node[node].katon:
+        asil = asil + " (ora katon)"
+    asil = asil + "\n"
+    iki anak = _node[node].anak_kapisan
+    nalika anak >= 0:
+        asil = asil + _serial(anak, jerone + 1)
+        anak = _node[anak].sadulur_sabanjure
+    mbalekake asil
+
+upomo _ganti_spasi_titik(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(*s):
+        yen _spasi(aksara(*s, i)):
+            yen dawa(asil) > 0 lan aksara(asil, dawa(asil) - 1) != 46:
+                asil = asil + "."
+        liyane:
+            asil = asil + potong_tulisan(*s, i, i + 1)
+        i = i + 1
+    mbalekake asil

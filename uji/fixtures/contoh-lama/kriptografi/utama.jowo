@@ -1,0 +1,53 @@
+# Kriptografi portabel layanan: acak aman, cithakan, HMAC,
+# enkripsi AES-256-GCM, lan sandi Argon2id. Bita ditulis base64url
+# tanpa padding, cithakan/HMAC heksa cilik. Linux native wae
+# (OpenSSL+libargon2 sistem); Windows ditolak cetha nalika kompile.
+#   ./jowo contoh/kriptografi/utama.jowo -o kriptografi
+#   ./kriptografi
+# Kunci digawe anyar saben mlaku lan ora dicithak: aplikasi tenan
+# nyimpen kunci ing sakubeng/panyimpen rahasia njaba kode, ora tau
+# nulis kunci ing sumber .jowo.
+nganggo layanan
+
+upomo mlaku() -> asil<utuh, tulisan>:
+    nulis "SHA-256(abc) =", layanan.kripto_sha256("abc")
+    nulis "SHA-512(abc) =", layanan.kripto_sha512("abc")
+
+    iki kunci = layanan.kripto_kunci_anyar()?
+    iki kotak = layanan.kripto_enkripsi(kunci, "cathetan rahasia")?
+    nulis "kotak enkripsi =", kotak
+    nulis "asil dekripsi =", layanan.kripto_dekripsi(kunci, kotak)?
+
+    # Konteks (AAD) ngiket kotak menyang panggonane: konteks kliru
+    # gagal dekripsi, sanajan kuncine bener.
+    iki kotak_konteks = layanan.kripto_enkripsi_konteks(kunci, "isi", "panganggo:7")?
+    cocogake layanan.kripto_dekripsi_konteks(kunci, kotak_konteks, "panganggo:8"):
+        Kasil(x): nulis "GAGAL: konteks kliru lolos"
+        Kliru(e): nulis "konteks kliru ditolak kanthi bener"
+
+    # Biner: base64url mlebu, base64url metu.
+    iki bita = layanan.base64url_saka_teks("bita mentah")
+    iki kotak_bita = layanan.kripto_enkripsi_bita(kunci, bita)?
+    nulis "biner bali =", layanan.teks_saka_base64url(layanan.kripto_dekripsi_bita(kunci, kotak_bita)?)?
+
+    # HMAC kanggo tandha pesen; priksa nganggo padha_ajeg.
+    iki tandha = layanan.kripto_hmac_sha256(kunci, "pesen sing ditandhani")?
+    nulis "HMAC =", tandha
+    nulis "tandha cocog =", layanan.padha_ajeg(tandha, layanan.kripto_hmac_sha256(kunci, "pesen sing ditandhani")?)
+
+    # Sandi mlebu: mung cithakan Argon2id sing disimpen.
+    iki sandi = layanan.acak_bita(18)?
+    iki cithakan = layanan.sandi_digawe(sandi)?
+    nulis "sandi cocog =", layanan.sandi_cocog(sandi, cithakan)
+    nulis "sandi kliru cocog =", layanan.sandi_cocog(sandi + "x", cithakan)
+
+    # Kunci saka sandi + uyah acak unik (uyah disimpen bareng kotak).
+    iki uyah = layanan.acak_bita(16)?
+    iki kunci_sandi = layanan.kripto_kunci_saka_sandi(sandi, uyah)?
+    iki kotak_sandi = layanan.kripto_enkripsi(kunci_sandi, "dibukak sandi")?
+    nulis "saka sandi =", layanan.kripto_dekripsi(layanan.kripto_kunci_saka_sandi(sandi, uyah)?, kotak_sandi)?
+    mbalekake Kasil(0)
+
+cocogake mlaku():
+    Kasil(n): nulis "rampung"
+    Kliru(e): nulis "galat:", e
