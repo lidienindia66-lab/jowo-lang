@@ -1,7 +1,7 @@
 # Contoh Kasir Jowo
 
 Ini contoh aplikasi kasir yang ditulis dengan Jowo dan
-disesuaikan untuk **Jowo v0.45.2**. Bukan contoh main-main:
+disesuaikan untuk **Jowo v0.45.2**. Sudah tested:
 aplikasinya nyata dan bisa dipakai untuk toko kecil.
 
 Isinya:
