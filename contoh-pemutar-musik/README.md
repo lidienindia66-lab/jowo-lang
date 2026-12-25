@@ -1,9 +1,10 @@
 # Pemutar Musik Jowo
 
 Pemutar lagu sederhana dengan lirik yang mengikuti lagu,
-ditulis murni dengan bahasa Jowo. Tampilannya hitam perak:
-daftar lagu di kiri, sampul dan judul lagu di tengah, lirik
-karaoke di kanan, dan bilah putar di bawah.
+ditulis murni dengan bahasa Jowo. Tampilannya hitam perak
+dengan panel, tombol, kolom, dan baris aktif bersudut
+bundar: daftar lagu di kiri, sampul dan judul lagu di
+tengah, lirik karaoke di kanan, dan bilah putar di bawah.
 
 Antarmukanya dirender renderer raster Jowo sendiri (trapan):
 HTML/CSS lokal di folder `tampilan/` digambar menjadi piksel
@@ -18,29 +19,36 @@ terdaftar. Logika aplikasi ada di `inti.jowo` dan
   jalur dan tombol **Bukak**, lewat penjelajah folder tombol
   **Jelajah**, atau argumen terminal. Daftar putar diisi dari
   berkas audio di folder itu: MP3, WAV, OGG, FLAC, M4A, AAC,
-  dan Opus.
+  dan Opus. Kolom jalur menampilkan nama foldernya saja
+  supaya tidak terpotong; jalur penuhnya tertulis kecil di
+  bawah kolom, dan kolomnya tetap bisa dihapus lalu diisi
+  jalur lain. Di bawah daftar ada ringkasan jumlah lagu dan
+  berapa yang punya lirik.
 - Klik lagu di daftar untuk langsung memutarnya. Ada tombol
   lagu sebelumnya, putar/jeda besar di tengah, lagu
   berikutnya, dan berhenti. Lagu berikutnya diputar sendiri
   sesudah lagu selesai.
 - Posisi dan durasi tampil di bilah bawah. Garis posisi
-  tersusun dari segmen kecil; klik segmen untuk lompat ke
-  posisi itu. Volume diatur dengan mengklik segmen volume.
+  tersusun dari segmen kecil yang rapat dan membulat; klik
+  segmen untuk lompat ke posisi itu. Volume diatur dengan
+  mengklik segmen volume yang bentuknya selaras.
 - Judul dan artis dibaca dari tag ID3v2 dan ID3v1 di dalam
   berkas MP3, diurai sendiri oleh kode Jowo. Bila tag tidak
   ada, nama berkas dipakai: berkas bernama
   `Artis - Judul.mp3` ditampilkan sebagai artis dan judul.
-- Sampul tertanam di tag (APIC) dikenali jenis dan ukurannya,
-  tetapi gambarnya belum bisa ditampilkan renderer, jadi yang
-  tampil placeholder dengan aksara pertama judul lagu.
-  Keterangan sampulnya ditulis apa adanya di bawah judul.
+- Sampul yang tampil adalah placeholder piringan hitam
+  dengan aksara pertama judul lagu di label tengahnya.
+  Di bawah judul ada keterangan lagu untuk pengguna: jenis
+  berkas, lama lagu, dan ada tidaknya lirik.
 - Lirik dibaca dari berkas `.lrc` di samping lagu, misalnya
   `Lagu Saya.mp3` berpasangan dengan `Lagu Saya.lrc`. Baris
-  yang sedang dinyanyikan menyala dan daftar lirik bergeser
-  mengikutinya. Klik baris lirik untuk lompat ke waktu baris
-  itu. Tombol **Sunting** membuka papan sunting lirik;
-  **Simpen Lirik** menyimpannya kembali sebagai berkas `.lrc`
-  di samping lagunya.
+  yang sedang dinyanyikan teksnya paling terang menyala dan
+  tebal, baris lain redup, dan daftar lirik bergeser
+  mengikutinya. Di bawah lirik ada ringkasan jumlah barisnya.
+  Klik baris lirik untuk lompat ke waktu baris itu. Tombol
+  **Sunting** membuka papan sunting lirik; **Simpen Lirik**
+  menyimpannya kembali sebagai berkas `.lrc` di samping
+  lagunya.
 
 ## Prasyarat
 
@@ -129,8 +137,9 @@ dibuka.
 
 ## Batas yang jujur
 
-- Sampul lagu yang tampil adalah placeholder; gambar sampul
-  tertanam di tag dikenali tetapi belum ditampilkan.
+- Sampul lagu yang tampil adalah placeholder piringan
+  hitam; gambar sampul tertanam di tag dikenali jenis dan
+  ukurannya oleh logika, tetapi belum ditampilkan.
 - Lirik hanya dibaca dan disunting dari berkas `.lrc` yang
   sudah ada; aplikasi ini tidak membuat lirik sendiri.
 - Daftar putar hanya isi satu folder, tidak masuk ke

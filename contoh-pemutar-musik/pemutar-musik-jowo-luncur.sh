@@ -91,7 +91,7 @@ tampil_dialog_galat() {
 }
 
 if [ ! -x "$APLIKASI" ]; then
-    SEBAB="Aplikasi Pemutar Musik Jowo tidak ditemukan di $APLIKASI. Pasang ulang paket pemutar-musik-jowo-v0.45.2, lalu coba lagi. Catatan peluncuran ada di $LOG."
+    SEBAB="Aplikasi Pemutar Musik Jowo tidak ditemukan di $APLIKASI. Pasang ulang paket pemutar-musik-jowo-v0.45.2-1, lalu coba lagi. Catatan peluncuran ada di $LOG."
     catat "GAGAL: aplikasi tidak ditemukan"
     tampil_dialog_galat "$SEBAB"
     exit 127

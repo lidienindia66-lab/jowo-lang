@@ -1,5 +1,6 @@
 # Pemutar Musik Jowo — pemutar lagu biasa dengan lirik .lrc
-# tersinkron, ditulis murni dengan Jowo v0.45.2.
+# tersinkron, ditulis murni dengan Jowo v0.45.2 (revisi
+# pemolesan tampilan 0.45.2-1).
 #
 # Tampilan (tampilan/index.html + gaya.css) dirender renderer
 # raster murni Jowo lewat API trapan *_raster: parser HTML/CSS
@@ -25,11 +26,13 @@
 # ffplay tidak menerima perintah lewat pipa masukan dari
 # aplikasi ini. Posisi dihitung dari jam aplikasi.
 #
-# Sampul: keterangan sampul tertanam (APIC) diurai sendiri,
-# tetapi gambarnya umumnya JPEG/PNG sedangkan renderer raster
-# hanya menggambar PPM/BMP lokal yang dimuat sekali saat
-# jendela dibuat, jadi yang tampil placeholder dan keterangan
-# sampulnya disebut apa adanya. Tidak diklaim sampul sungguhan.
+# Sampul: yang tampil placeholder piringan hitam dengan
+# aksara pertama judul, karena gambar sampul tertanam di tag
+# (APIC, umumnya JPEG/PNG) belum bisa ditampilkan renderer
+# raster. Di bawah judul hanya keterangan lagu untuk
+# pengguna (jenis berkas, lama lagu, ada tidaknya lirik),
+# bukan keterangan teknis sampul. Keterangan APIC tetap bisa
+# diurai logika (waca_sampul) dan diuji uji diri.
 #
 # Cara pakai dari terminal:
 #   pemutar-musik-jowo [folder-atau-berkas-lagu]
@@ -68,11 +71,14 @@ wadah lirik_aktif_saiki: utuh = -2
 wadah status_teks: tulisan = ""
 wadah status_galat: bolean = salah
 wadah folder_jelajah: tulisan = ""
+wadah lagu_nduwe_lirik: utuh = 0
 wadah segmen_urip_pungkasan: utuh = -1
 wadah volume_urip_pungkasan: utuh = -1
 
-iki cacah_segmen_posisi = 40
-iki cacah_segmen_volume = 10
+# Segmen kecil dan rapat supaya garis posisi dan volume
+# terasa halus, tetap bisa diklik untuk lompat/mengatur.
+iki cacah_segmen_posisi = 64
+iki cacah_segmen_volume = 20
 
 upomo epoch_ms() -> utuh:
     mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
@@ -128,6 +134,7 @@ upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
     folder_saiki = salinan(*folder)
     daftar = logika.saring_daftar_putar(sistem.isi_wadhah(*folder), folder)
     daftar_teks = []
+    lagu_nduwe_lirik = 0
     kapilih = -1
     iki i = 0
     nalika i < dawa(daftar):
@@ -137,6 +144,7 @@ upomo muat_folder(folder: &tulisan, pilih_berkas: &tulisan):
         iki teks = dadi_tulisan(i + 1) + ". " + tag.judhul
         yen berkas_ana(logika.dalan_lrc(daftar[i])):
             teks = teks + " ♪"
+            lagu_nduwe_lirik = lagu_nduwe_lirik + 1
         tambah(daftar_teks, teks)
         yen *pilih_berkas != "" lan daftar[i] == *pilih_berkas:
             kapilih = i
@@ -166,17 +174,15 @@ upomo tampil_lagu(indeks: utuh):
     judhul_saiki = salinan(tag.judhul)
     artis_saiki = salinan(tag.artis)
     sampul_aksara = aksara_kapisan(tag.judhul)
-    iki sampul = logika.waca_sampul(daftar[indeks])
-    yen sampul.ana:
-        sampul_info = "Sampul ana ing tag lagu (" + sampul.jinis + ", " + dadi_tulisan(sampul.ukuran / 1024) + " KB), nanging renderer durung bisa nampilake gambar JPEG/PNG; sing katon placeholder."
-    liyane:
-        sampul_info = "Ora ana sampul ing tag lagu; sing katon placeholder."
     muat_lirik(indeks)
     durasi_ms = 0
     yen media.kasedhiya():
         iki suwene = media.suwene(daftar[indeks])
         yen suwene > 0.0:
             durasi_ms = dadi_utuh(suwene * 1000.0)
+    # Keterangan di bawah judul untuk pengguna saja: jenis
+    # berkas, lama lagu, dan ada tidaknya lirik.
+    sampul_info = logika.info_lagu(logika.ekstensi_cilik(logika.jeneng_berkas(daftar[indeks])), durasi_ms, lirik_teks != "")
 
 # ---------- pemutaran ----------
 
@@ -328,7 +334,19 @@ upomo teks_json() -> tulisan:
     iki pemutar_teks = "Pemutar: " + pemutar
     yen pemutar == "":
         pemutar_teks = "ffplay/mpv ora ketemu"
-    mbalekake "\"teks\":{\"judhul-lagu\":\"" + json_lolos(judhul) + "\",\"artis-lagu\":\"" + json_lolos(artis) + "\",\"sampul-aksara\":\"" + json_lolos(sampul_aksara) + "\",\"sampul-info\":\"" + json_lolos(sampul_info) + "\",\"cacah-lagu\":\"" + dadi_tulisan(dawa(daftar)) + " lagu\",\"wektu-posisi\":\"" + logika.format_wektu(posisi_saiki_ms()) + "\",\"wektu-durasi\":\"" + durasi_teks + "\",\"volume-angka\":\"" + dadi_tulisan(volume) + "\",\"status\":\"" + json_lolos(status_teks) + "\",\"pemutar-kahanan\":\"" + json_lolos(pemutar_teks) + "\",\"tombol-putar\":\"" + tombol_putar + "\",\"jelajah-dalan\":\"" + json_lolos(folder_jelajah) + "\"}"
+    # Ringkasan nyata di bawah daftar dan lirik supaya ruang
+    # kosong panel terisi keterangan yang berguna.
+    iki info_daftar = "Durung ana lagu. Bukak folder lagu dhisik."
+    yen dawa(daftar) > 0:
+        info_daftar = dadi_tulisan(dawa(daftar)) + " lagu · " + dadi_tulisan(lagu_nduwe_lirik) + " nduwe lirik"
+    iki cacah_baris_lirik = dawa(logika.urai_lrc(lirik_teks))
+    iki info_lirik = "Durung ana lirik kanggo lagu iki."
+    yen cacah_baris_lirik > 0:
+        info_lirik = dadi_tulisan(cacah_baris_lirik) + " baris lirik · baris sing dinyanyekake menyala"
+    iki dalan_penuh = folder_saiki
+    yen dalan_penuh == "":
+        dalan_penuh = "Durung ana folder kabukak."
+    mbalekake "\"teks\":{\"judhul-lagu\":\"" + json_lolos(judhul) + "\",\"artis-lagu\":\"" + json_lolos(artis) + "\",\"sampul-aksara\":\"" + json_lolos(sampul_aksara) + "\",\"sampul-info\":\"" + json_lolos(sampul_info) + "\",\"cacah-lagu\":\"" + dadi_tulisan(dawa(daftar)) + " lagu\",\"wektu-posisi\":\"" + logika.format_wektu(posisi_saiki_ms()) + "\",\"wektu-durasi\":\"" + durasi_teks + "\",\"volume-angka\":\"" + dadi_tulisan(volume) + "\",\"status\":\"" + json_lolos(status_teks) + "\",\"pemutar-kahanan\":\"" + json_lolos(pemutar_teks) + "\",\"tombol-putar\":\"" + tombol_putar + "\",\"jelajah-dalan\":\"" + json_lolos(folder_jelajah) + "\",\"dalan-penuh\":\"" + json_lolos(dalan_penuh) + "\",\"info-daftar\":\"" + json_lolos(info_daftar) + "\",\"info-lirik\":\"" + json_lolos(info_lirik) + "\"}"
 
 upomo daftar_json() -> tulisan:
     iki larik = ""
@@ -418,8 +436,12 @@ upomo balasan(tambahan: tulisan) -> tulisan:
         weton = weton + "," + tambahan
     mbalekake weton + "}"
 
+# Kolom jalur menampilkan ringkasan nama folder saja supaya
+# tidak terpotong; jalur penuhnya ada di bawah kolom
+# (dalan-penuh) dan pada atribut title kolom. Pengguna tetap
+# bisa menghapus ringkasan itu dan mengetik jalur lain.
 upomo balasan_nilai_dalan(tambahan: tulisan) -> tulisan:
-    iki nilai = "\"nilai\":{\"isian-dalan\":\"" + json_lolos(folder_saiki) + "\"}"
+    iki nilai = "\"nilai\":{\"isian-dalan\":\"" + json_lolos(logika.dalan_ringkes(folder_saiki)) + "\"},\"atribut\":{\"isian-dalan\":{\"title\":\"" + json_lolos(folder_saiki) + "\"}}"
     yen tambahan != "":
         nilai = nilai + "," + tambahan
     mbalekake balasan(nilai)
@@ -499,7 +521,14 @@ upomo bukak_dalan(dalan: &tulisan):
     atur_galat("Dalan ora ketemu utawa dudu berkas lagu: " + tujuan)
 
 upomo pangolah_bukak(muatan: tulisan) -> tulisan:
-    bukak_dalan(isi_muatan(&muatan, "dalan"))
+    iki diketik = isi_muatan(&muatan, "dalan")
+    # Isi kolom yang masih berupa ringkasan folder saiki
+    # berarti membuka lagi folder yang sama, bukan jalur
+    # bernama elipsis.
+    yen folder_saiki != "" lan logika.rapikan(diketik) == logika.dalan_ringkes(folder_saiki):
+        bukak_dalan(folder_saiki)
+    liyane:
+        bukak_dalan(diketik)
     mbalekake balasan_nilai_dalan("")
 
 upomo pangolah_pilih_lagu(muatan: tulisan) -> tulisan:
@@ -705,7 +734,7 @@ yen cacah_argumen() >= 1 lan (argumen(0) == "--bantuan" utawa argumen(0) == "-h"
     cetak_bantuan()
     metu(0)
 yen cacah_argumen() >= 1 lan argumen(0) == "--versi":
-    nulis "Pemutar Musik Jowo 0.45.2 (Jowo v0.45.2)"
+    nulis "Pemutar Musik Jowo 0.45.2-1 (Jowo v0.45.2)"
     metu(0)
 yen cacah_argumen() >= 1 lan argumen(0) == "--uji-diri":
     iki folder_uji = "uji-diri-pemutar-musik-jowo"
@@ -776,7 +805,7 @@ cocogake dalan_gawan("tampilan/index.html"):
     Kliru(e):
         gagal("Pemutar Musik Jowo belum bisa dibuka: berkas tampilan (tampilan/index.html dan tampilan/gaya.css) tidak ditemukan. Folder tampilan harus tetap bersama program ini; jangan memindahkan binari-nya saja. Detail teknis: " + e)
     Kasil(dalan_aset):
-        yen ora trapan.jendela_raster("pemutar-musik", "Pemutar Musik Jowo", logika.folder_saka(dalan_aset), 1180, 720):
+        yen ora trapan.jendela_raster("pemutar-musik", "Pemutar Musik Jowo", logika.folder_saka(dalan_aset), 1180, 680):
             gagal("Pemutar Musik Jowo belum bisa dibuka: jendela raster tidak bisa dibuat. Periksa layar/desktop berjalan (Linux X11/Wayland, Windows Win32) dan folder tampilan berisi index.html + gaya.css. Detail teknis: " + trapan.galat_raster())
         yen ora trapan.ndhaptarake_prentah_raster("pemutar-musik", "bukak", pangolah_bukak):
             gagal("perintah bukak tidak bisa didaftarkan: " + trapan.galat_raster())

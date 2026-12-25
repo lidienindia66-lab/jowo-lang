@@ -4366,6 +4366,17 @@ upomo _r_gambar_dhaptar(node: utuh):
         mbalekake
     iki latar_kapilih = _r_werna_khusus(node, "--kapilih-latar", raster_.tr_raster_warna(70, 120, 200, 90))
     iki latar_hover = _r_werna_khusus(node, "--hover-latar", raster_.tr_raster_warna(128, 128, 128, 36))
+    # Warna teks baris terpilih/aktif dari --kapilih-teks.
+    # Nol berarti tidak diatur aplikasi: teks baris aktif
+    # tetap warna biasa seperti sebelumnya. Bila diatur,
+    # teks baris aktif memakai warna itu dan ditebalkan,
+    # misalnya lirik karaoke yang sedang dinyanyikan.
+    iki teks_kapilih = _r_werna_khusus(node, "--kapilih-teks", 0)
+    # Radius sudut baris mengikuti border-radius wadah
+    # daftar: bila aplikasi memberi radius, latar baris
+    # terpilih/aktif dan hover digambar membulat dengan
+    # sedikit sisipan; radius nol tetap kotak seperti dulu.
+    iki radius_baris = _r_bunder(gaya_.tr_gaya_radius(node))
     yen _r_dhap_mendatar(node):
         iki mlaku = isi_x - _r_dhap_gulung[indeks]
         iki n = 0
@@ -4374,11 +4385,17 @@ upomo _r_gambar_dhaptar(node: utuh):
             iki ambane = _r_dhap_ambane_baris(node, global)
             yen mlaku + ambane > isi_x lan mlaku < isi_x + isi_jembar:
                 yen n == _r_dhap_kapilih[indeks] utawa ngandhut(&_r_baris_dhap_kelas[global], "aktif"):
-                    _r_isi_kothak(mlaku, isi_y, ambane, isi_dhuwur, latar_kapilih)
-                    _r_isi_kothak(mlaku, isi_y + isi_dhuwur - 2, ambane, 2, raster_.tr_raster_warna_rgb(232, 180, 74))
+                    yen radius_baris > 0:
+                        _r_isi_bunder(mlaku + 2, isi_y + 2, ambane - 4, isi_dhuwur - 4, radius_baris, latar_kapilih)
+                    liyane:
+                        _r_isi_kothak(mlaku, isi_y, ambane, isi_dhuwur, latar_kapilih)
+                        _r_isi_kothak(mlaku, isi_y + isi_dhuwur - 2, ambane, 2, raster_.tr_raster_warna_rgb(232, 180, 74))
                 liyane:
                     yen n == _r_dhap_hover[indeks]:
-                        _r_isi_kothak(mlaku, isi_y, ambane, isi_dhuwur, latar_hover)
+                        yen radius_baris > 0:
+                            _r_isi_bunder(mlaku + 2, isi_y + 2, ambane - 4, isi_dhuwur - 4, radius_baris, latar_hover)
+                        liyane:
+                            _r_isi_kothak(mlaku, isi_y, ambane, isi_dhuwur, latar_hover)
                 iki teks_x = mlaku + 12
                 yen _r_baris_dhap_ikon[global] != "":
                     _r_gambar_ikon(&_r_baris_dhap_ikon[global], mlaku + 8, isi_y + (isi_dhuwur - 16) / 2, 16, warna)
@@ -4386,8 +4403,13 @@ upomo _r_gambar_dhaptar(node: utuh):
                 iki jembar_klip = ambane - 8
                 yen _r_baris_dhap_tutup[global] != "" utawa ngandhut(&_r_baris_dhap_kelas[global], "kotor"):
                     jembar_klip = ambane - 28
+                iki warna_baris = warna
+                iki kandel_baris = gaya_.tr_gaya_kandel(node)
+                yen teks_kapilih != 0 lan (n == _r_dhap_kapilih[indeks] utawa ngandhut(&_r_baris_dhap_kelas[global], "aktif")):
+                    warna_baris = teks_kapilih
+                    kandel_baris = 700
                 iki lawas2 = _r_clip_iris(mlaku, isi_y, jembar_klip, isi_dhuwur)
-                iki _b = _r_gambar_teks_node(node, teks_x, _r_garis_dasar(isi_y, isi_dhuwur, ukuran), &_r_baris_dhap_teks[global], ukuran, warna, gaya_.tr_gaya_kandel(node))
+                iki _b = _r_gambar_teks_node(node, teks_x, _r_garis_dasar(isi_y, isi_dhuwur, ukuran), &_r_baris_dhap_teks[global], ukuran, warna_baris, kandel_baris)
                 _r_clip_pulihake(lawas2)
                 yen ngandhut(&_r_baris_dhap_kelas[global], "kotor"):
                     _r_lingkaran_isi(mlaku + ambane - 26, isi_y + isi_dhuwur / 2, 3, raster_.tr_raster_warna_rgb(232, 180, 74))
@@ -4410,10 +4432,16 @@ upomo _r_gambar_dhaptar(node: utuh):
         iki global2 = _r_dhap_baris_global(node, n2)
         iki y = isi_y + (n2 - wiwit) * dhuwur_baris
         yen n2 == _r_dhap_kapilih[indeks] utawa ngandhut(&_r_baris_dhap_kelas[global2], "aktif"):
-            _r_isi_kothak(isi_x, y, isi_jembar, dhuwur_baris, latar_kapilih)
+            yen radius_baris > 0:
+                _r_isi_bunder(isi_x + 2, y + 2, isi_jembar - 4, dhuwur_baris - 4, radius_baris, latar_kapilih)
+            liyane:
+                _r_isi_kothak(isi_x, y, isi_jembar, dhuwur_baris, latar_kapilih)
         liyane:
             yen n2 == _r_dhap_hover[indeks]:
-                _r_isi_kothak(isi_x, y, isi_jembar, dhuwur_baris, latar_hover)
+                yen radius_baris > 0:
+                    _r_isi_bunder(isi_x + 2, y + 2, isi_jembar - 4, dhuwur_baris - 4, radius_baris, latar_hover)
+                liyane:
+                    _r_isi_kothak(isi_x, y, isi_jembar, dhuwur_baris, latar_hover)
         iki teks_x2 = isi_x + 10 + _r_baris_dhap_jeru[global2] * 14
         yen _r_baris_dhap_kabukak[global2] != "":
             yen _r_baris_dhap_kabukak[global2] == "bener":
@@ -4424,8 +4452,13 @@ upomo _r_gambar_dhaptar(node: utuh):
         yen _r_baris_dhap_ikon[global2] != "":
             _r_gambar_ikon(&_r_baris_dhap_ikon[global2], teks_x2, y + (dhuwur_baris - 16) / 2, 16, warna)
             teks_x2 = teks_x2 + 22
+        iki warna_baris2 = warna
+        iki kandel_baris2 = gaya_.tr_gaya_kandel(node)
+        yen teks_kapilih != 0 lan (n2 == _r_dhap_kapilih[indeks] utawa ngandhut(&_r_baris_dhap_kelas[global2], "aktif")):
+            warna_baris2 = teks_kapilih
+            kandel_baris2 = 700
         iki lawas3 = _r_clip_iris(isi_x, y, isi_jembar - 28, dhuwur_baris)
-        iki _c = _r_gambar_teks_node(node, teks_x2, _r_garis_dasar(y, dhuwur_baris, ukuran), &_r_baris_dhap_teks[global2], ukuran, warna, gaya_.tr_gaya_kandel(node))
+        iki _c = _r_gambar_teks_node(node, teks_x2, _r_garis_dasar(y, dhuwur_baris, ukuran), &_r_baris_dhap_teks[global2], ukuran, warna_baris2, kandel_baris2)
         _r_clip_pulihake(lawas3)
         yen ngandhut(&_r_baris_dhap_kelas[global2], "kotor"):
             _r_lingkaran_isi(isi_x + isi_jembar - 32, y + dhuwur_baris / 2, 3, raster_.tr_raster_warna_rgb(232, 180, 74))

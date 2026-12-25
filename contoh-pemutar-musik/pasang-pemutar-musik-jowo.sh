@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pasang Pemutar Musik Jowo v0.45.2.
+# Pasang Pemutar Musik Jowo v0.45.2-1.
 # Skrip ini mencari berkas paketnya sendiri. Binari hasil
 # ekstrak diuji dulu sebelum pemasangan lama ditukar, jadi
 # paket rusak tidak merusak pemasangan yang sudah jalan.
@@ -8,7 +8,7 @@
 # ditanyakan dulu.
 set -u
 
-VERSI="0.45.2"
+VERSI="0.45.2-1"
 NAMA_PAKET="pemutar-musik-jowo-v${VERSI}.tar.gz"
 TUJUAN="${HOME}/pemutar-musik-jowo"
 
@@ -53,7 +53,7 @@ case "${ARSITEKTUR}" in
     x86_64|amd64) BINARI="pemutar-musik-jowo-amd64" ;;
     *)
         echo "Galat: arsitektur ${ARSITEKTUR} belum ada binarinya di paket ini (tersedia aarch64 dan amd64)."
-        echo "Source tetap bisa dikompile sendiri dengan kompiler Jowo v${VERSI}."
+        echo "Source tetap bisa dikompile sendiri dengan kompiler Jowo v0.45.2."
         exit 1
         ;;
 esac

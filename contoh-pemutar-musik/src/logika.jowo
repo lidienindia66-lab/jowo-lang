@@ -124,6 +124,45 @@ upomo iku_audio(jeneng: &tulisan) -> bolean:
     iki e = ekstensi_cilik(jeneng)
     mbalekake e == "mp3" utawa e == "wav" utawa e == "ogg" utawa e == "oga" utawa e == "flac" utawa e == "m4a" utawa e == "aac" utawa e == "opus"
 
+# Nama folder terakhir dari jalur lengkap, misalnya
+# "/home/panganggo/Musik" menjadi "Musik". Garis miring di
+# ujung diabaikan supaya folder dari penjelajah tetap sama.
+upomo jeneng_folder(dalan: &tulisan) -> tulisan:
+    iki resik = salinan(*dalan)
+    nalika dawa(resik) > 1 lan (aksara(resik, dawa(resik) - 1) == 47 utawa aksara(resik, dawa(resik) - 1) == 92):
+        resik = potong_tulisan(resik, 0, dawa(resik) - 1)
+    mbalekake jeneng_berkas(resik)
+
+# Jalur dipendekkan untuk kolom isian yang sempit: hanya nama
+# foldernya dengan tanda elipsis di depan, misalnya
+# "…/Musik", supaya tidak terpotong di tengah. Tanda itu
+# sekaligus penanda bagi antarmuka bahwa isi kolom adalah
+# ringkasan folder yang sedang dibuka, bukan jalur yang
+# diketik pengguna; jalur penuhnya tetap ditampilkan di
+# bawah kolom dan pada atribut title kolom.
+upomo dalan_ringkes(dalan: &tulisan) -> tulisan:
+    yen *dalan == "" utawa *dalan == "/":
+        mbalekake salinan(*dalan)
+    mbalekake "…/" + jeneng_folder(dalan)
+
+# Keterangan lagu untuk pengguna di bawah judul: jenis berkas,
+# lama lagu bila diketahui, dan ada tidaknya lirik. Bukan
+# keterangan teknis sampul; placeholder sampul cukup tampil
+# apa adanya.
+upomo info_lagu(ekstensi: &tulisan, durasi_ms: utuh, ana_lirik: bolean) -> tulisan:
+    iki weton = data.aksara_gedhe(salinan(*ekstensi))
+    yen durasi_ms > 0:
+        yen weton != "":
+            weton = weton + " · "
+        weton = weton + "suwene " + format_wektu(durasi_ms)
+    yen weton != "":
+        weton = weton + " · "
+    yen ana_lirik:
+        weton = weton + "lirik ana"
+    liyane:
+        weton = weton + "durung ana lirik"
+    mbalekake weton
+
 # Gabungkan folder dan nama dengan satu garis miring.
 upomo gabung_dalan(folder: &tulisan, jeneng: &tulisan) -> tulisan:
     yen *folder == "":
@@ -767,6 +806,11 @@ upomo uji_diri(folder: &tulisan) -> utuh:
     u = catat(u, "ekstensi huruf kecil", ekstensi_cilik("LAGU.MP3") == "mp3")
     u = catat(u, "jalur lrc di samping lagu", dalan_lrc("/musik/Lagu Saya.mp3") == "/musik/Lagu Saya.lrc")
     u = catat(u, "gabung jalur tanpa garis ganda", gabung_dalan("/musik/", "a.mp3") == "/musik/a.mp3")
+    u = catat(u, "nama folder dari jalur", jeneng_folder("/home/panganggo/Musik/") == "Musik")
+    u = catat(u, "jalur ringkes nama folder saja", dalan_ringkes("/home/panganggo/workspace/musik-uji") == "…/musik-uji")
+    u = catat(u, "jalur ringkes akar dan kosong", dalan_ringkes("/") == "/" lan dalan_ringkes("") == "")
+    u = catat(u, "info lagu untuk pengguna", info_lagu("mp3", 75400, bener) == "MP3 · suwene 1:15 · lirik ana")
+    u = catat(u, "info lagu tanpa durasi dan lirik", info_lagu("flac", 0, salah) == "FLAC · durung ana lirik")
 
     # Daftar putar hanya mengambil berkas audio.
     iki isi: dhaptar<tulisan> = ["subfolder/", "a.mp3", "catatan.txt", "b.FLAC", "sampul.jpg", "c.ogg"]
@@ -845,6 +889,8 @@ upomo uji_diri(folder: &tulisan) -> utuh:
     u = catat(u, "segmen urip separo", segmen_urip(100000, 40, 200000) == 20)
     u = catat(u, "segmen urip dijepit", segmen_urip(999999, 40, 200000) == 40)
     u = catat(u, "volume segmen", volume_saka_segmen(7, 10) == 80 lan volume_saka_segmen(9, 10) == 100)
+    u = catat(u, "segmen halus posisi 64", posisi_saka_segmen(31, 64, 200000) == 100000 lan segmen_urip(100000, 64, 200000) == 32)
+    u = catat(u, "segmen halus volume 20", volume_saka_segmen(15, 20) == 80 lan volume_saka_segmen(19, 20) == 100)
     u = catat(u, "ekstensi opus m4a aac", iku_audio("a.opus") lan iku_audio("b.m4a") lan iku_audio("c.AAC") lan ora iku_audio("d.txt"))
 
     # Sampul APIC dari byte buatan: MIME image/jpeg, jenis 3,
