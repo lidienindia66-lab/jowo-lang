@@ -1,0 +1,318 @@
+# Absensi Lembur Raster: logika Jowo, tampilan HTML/CSS lokal
+# (index.html + gaya.css di folder ini) yang dirender oleh
+# renderer raster Jowo sendiri lewat API trapan *_raster.
+# Tidak ada JavaScript, tidak ada WebKitGTK, tidak ada WebView2.
+#
+# STATUS: jalan sejak v0.35.0 di VM Linux/Xvfb; belum terbukti
+# di HP, Winlator, maupun PC Windows sungguhan. Kontrak
+# lengkapnya ada di dokumentasi/29-raster-jowo.md:
+#   jowo contoh-raster-jowo/utama.jowo -o absensi-raster
+#   ./absensi-raster
+# Folder aset (index.html + gaya.css) tetap folder terpisah di
+# samping binari, belum ditanam ke dalam binari.
+#
+# Alur datanya satu arah dan sempit:
+# - Klik tombol data-prentah mengirim isi isian formulir sebagai
+#   JSON tulisan ke pangolah Jowo yang terdaftar (allowlist).
+# - Pangolah memvalidasi, menghitung, dan menyimpan ke berkas
+#   JSON, lalu membalas JSON pembaruan tampilan (teks/nilai/
+#   larik/kelas_tambah/kelas_copot) yang ditafsirkan renderer.
+# - Isi awal tabel dikirim sebelum mlaku_raster lewat
+#   kirim_kadadeyan_raster; renderer mengantrekannya dan
+#   menerapkannya pada bingkai pertama.
+# Data tersimpan di $XDG_DATA_HOME/absensi-raster-jowo/absensi.json
+# (bawaan ~/.local/share/absensi-raster-jowo/absensi.json) di
+# Linux, di %LOCALAPPDATA%/absensi-raster-jowo/absensi.json di
+# Windows bila HOME kosong, atau folder ABSENSI_RASTER_WADHAH
+# bila variabel lingkungan itu diberikan.
+nganggo trapan
+nganggo data
+nganggo sistem
+
+# Kegagalan awal ditulis ke stderr lalu program berhenti dengan
+# kode 1; program tidak hilang diam-diam. Contoh ini sengaja
+# tidak memakai trapan.dialog_pesen supaya tidak menarik
+# GTK/WebKit; batas itu dinyatakan di dokumentasi bab 29.
+# Fungsi ini tidak pernah kembali.
+upomo gagal(pesen: tulisan):
+    nulis_galat("Galat: " + pesen)
+    metu(1)
+
+upomo wadhah_data() -> tulisan:
+    iki saka_sakubeng = sakubeng("ABSENSI_RASTER_WADHAH")
+    yen saka_sakubeng != "":
+        mbalekake saka_sakubeng
+    iki data_xdg = sakubeng("XDG_DATA_HOME")
+    yen data_xdg != "":
+        mbalekake data_xdg + "/absensi-raster-jowo"
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        mbalekake omah + "/.local/share/absensi-raster-jowo"
+    # Windows: HOME biasanya kosong, data aplikasi tempatnya di
+    # LOCALAPPDATA. Garis miring diterima Windows, jadi bentuk
+    # jalurnya tetap satu untuk kedua platform.
+    iki lokal = sakubeng("LOCALAPPDATA")
+    yen lokal != "":
+        mbalekake lokal + "/absensi-raster-jowo"
+    mbalekake "absensi-raster-jowo"
+
+upomo jalur_data() -> tulisan:
+    mbalekake wadhah_data() + "/absensi.json"
+
+# Potong spasi di awal dan akhir tulisan (per byte; aman untuk
+# UTF-8 karena byte spasi tidak muncul di dalam aksara majemuk).
+upomo resik(s: tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(s)
+    nalika wiwit < pungkasan lan potong_tulisan(s, wiwit, wiwit + 1) == " ":
+        wiwit = wiwit + 1
+    nalika pungkasan > wiwit lan potong_tulisan(s, pungkasan - 1, pungkasan) == " ":
+        pungkasan = pungkasan - 1
+    mbalekake potong_tulisan(s, wiwit, pungkasan)
+
+# Jam boleh diketik dengan koma desimal Indonesia: 3,5 menjadi 3.5.
+upomo koma_dadi_titik(s: tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(s):
+        iki c = potong_tulisan(s, i, i + 1)
+        yen c == ",":
+            asil = asil + "."
+        liyane:
+            asil = asil + c
+        i = i + 1
+    mbalekake asil
+
+# Upah boleh diketik 25000, 25.000, atau Rp25.000: yang diambil
+# hanya angka dan tanda minus di depan, sisanya dibuang. Tanda
+# minus dipertahankan supaya validasi <= 0 tetap menangkapnya.
+upomo mung_angka(s: tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(s):
+        iki c = potong_tulisan(s, i, i + 1)
+        yen c == "-" lan asil == "":
+            asil = asil + c
+        liyane:
+            yen c != "0" lan tulisan_dadi_utuh(c) != 0:
+                asil = asil + c
+            liyane:
+                yen c == "0":
+                    asil = asil + c
+        i = i + 1
+    mbalekake asil
+
+# Tanggal harus persis YYYY-MM-DD dengan bulan 1..12 dan hari
+# 1..31. Pemeriksaan hari per bulan (misalnya 31 Februari)
+# sengaja tidak dilakukan contoh sekecil ini.
+upomo tanggal_bener(s: tulisan) -> bolean:
+    yen dawa(s) != 10:
+        mbalekake salah
+    yen potong_tulisan(s, 4, 5) != "-" utawa potong_tulisan(s, 7, 8) != "-":
+        mbalekake salah
+    iki taun = tulisan_dadi_utuh(potong_tulisan(s, 0, 4))
+    iki sasi = tulisan_dadi_utuh(potong_tulisan(s, 5, 7))
+    iki dina = tulisan_dadi_utuh(potong_tulisan(s, 8, 10))
+    yen taun < 2000 utawa taun > 2100:
+        mbalekake salah
+    yen sasi < 1 utawa sasi > 12:
+        mbalekake salah
+    yen dina < 1 utawa dina > 31:
+        mbalekake salah
+    mbalekake bener
+
+# Rupiah dengan pemisah ribuan titik: 87500 menjadi Rp87.500.
+upomo format_rupiah(n: utuh) -> tulisan:
+    iki angka = dadi_tulisan(n)
+    iki asil = ""
+    iki i = dawa(angka)
+    iki cacah = 0
+    nalika i > 0:
+        yen cacah == 3:
+            asil = "." + asil
+            cacah = 0
+        asil = potong_tulisan(angka, i - 1, i) + asil
+        cacah = cacah + 1
+        i = i - 1
+    mbalekake "Rp" + asil
+
+# Pembaca isi JSON catatan dengan nilai bawaan aman: kunci yang
+# hilang atau salah tipe menghasilkan ""/0, bukan program mati.
+upomo isi_tulisan_json(v: &json, kunci: tulisan) -> tulisan:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_tulisan(x):
+                Ana(s): mbalekake s
+                OraAna: mbalekake ""
+        OraAna: mbalekake ""
+
+upomo isi_utuh_json(v: &json, kunci: tulisan) -> utuh:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_utuh(x):
+                Ana(n): mbalekake n
+                OraAna: mbalekake 0
+        OraAna: mbalekake 0
+
+upomo isi_pecahan_json(v: &json, kunci: tulisan) -> pecahan:
+    cocogake data.json_jupuk(v, kunci):
+        Ana(x):
+            cocogake data.json_isine_pecahan(x):
+                Ana(n): mbalekake n
+                OraAna:
+                    # Jam utuh (misalnya 3) tersimpan sebagai utuh.
+                    cocogake data.json_isine_utuh(x):
+                        Ana(m): mbalekake utuh_dadi_pecahan(m)
+                        OraAna: mbalekake 0.0
+        OraAna: mbalekake 0.0
+
+# Baca satu isian dari muatan JSON klik renderer. Sengaja tidak
+# memakai trapan.isi_tulisan (API trapan lama) supaya contoh
+# raster ini tidak menarik runtime WebKit/WebView2 sama sekali.
+upomo isi_muatan(muatan: &tulisan, kunci: tulisan) -> tulisan:
+    cocogake data.json_urai(salinan(*muatan)):
+        Kasil(v): mbalekake isi_tulisan_json(&v, kunci)
+        Kliru(e):
+            iki _e = e
+            mbalekake ""
+
+# Balasan galat validasi: hanya status yang berubah, tabel dan
+# isian tidak disentuh (kunci yang tidak ada berarti tidak ada
+# perubahan). Kelas galat ditambah ke status.
+upomo balasan_galat(pesen: tulisan) -> tulisan:
+    mbalekake "{\"teks\":{\"kahanan\":\"" + json_lolos(pesen) + "\"},\"kelas_tambah\":{\"kahanan\":\"galat\"}}"
+
+# Bangun JSON pembaruan lengkap dari berkas data: baris tabel
+# (larik), jumlah catatan, total, teks kosong, dan status.
+# Parameter nilai adalah isi objek nilai, misalnya
+# "\"jeneng\":\"\",\"jam\":\"\"" untuk mengosongkan isian, atau
+# "" bila tidak ada isian yang diubah. Berkas data yang rusak
+# tidak ditimpa: status menjelaskan dan tabel dibiarkan apa
+# adanya (kunci larik tidak dikirim).
+upomo gawe_kahanan(pesen: tulisan, galat: bolean, nilai: tulisan) -> tulisan:
+    iki isi = waca_berkas(jalur_data())
+    iki larik = ""
+    iki cacah = 0
+    iki gunggung = 0
+    yen isi != "" lan isi != "[]":
+        cocogake data.json_urai(isi):
+            Kliru(e):
+                mbalekake balasan_galat(pesen + " Berkas data rusak (" + e + "); berkas tidak diubah. Perbaiki atau hapus berkas itu, lalu pencet Anyari.")
+            Kasil(v):
+                cacah = data.json_cacah(v)
+                iki i = 0
+                nalika i < cacah:
+                    iki cathetan = data.json_nul()
+                    cocogake data.json_jupuk_indeks(v, i):
+                        Ana(x): cathetan = x
+                        OraAna: cathetan = data.json_nul()
+                    iki bayaran = isi_utuh_json(cathetan, "gunggung")
+                    gunggung = gunggung + bayaran
+                    yen i > 0:
+                        larik = larik + ","
+                    larik = larik + "[\"" + json_lolos(isi_tulisan_json(cathetan, "jeneng")) + "\",\"" + json_lolos(isi_tulisan_json(cathetan, "tanggal")) + "\",{\"teks\":\"" + json_lolos(dadi_tulisan(isi_pecahan_json(cathetan, "jam"))) + "\",\"kelas\":\"angka\"},{\"teks\":\"" + json_lolos(format_rupiah(isi_utuh_json(cathetan, "upah_sajam"))) + "\",\"kelas\":\"angka\"},{\"teks\":\"" + json_lolos(format_rupiah(bayaran)) + "\",\"kelas\":\"angka\"}]"
+                    i = i + 1
+    iki kelas_tambah = ""
+    # Teks tombol Resikake selalu dikembalikan normal di bawah,
+    # jadi kelas konfirmasinya juga selalu dicopot di sini.
+    iki kelas_copot = "\"tombol-resikake\":\"siap\""
+    yen galat:
+        kelas_tambah = "\"kahanan\":\"galat\""
+    liyane:
+        kelas_copot = kelas_copot + ",\"kahanan\":\"galat\""
+    yen cacah > 0:
+        yen kelas_tambah != "":
+            kelas_tambah = kelas_tambah + ","
+        kelas_tambah = kelas_tambah + "\"kosong\":\"samar\""
+    liyane:
+        yen kelas_copot != "":
+            kelas_copot = kelas_copot + ","
+        kelas_copot = kelas_copot + "\"kosong\":\"samar\""
+    mbalekake "{\"teks\":{\"kahanan\":\"" + json_lolos(pesen) + "\",\"cacah\":\"" + dadi_tulisan(cacah) + " cathetan\",\"gunggung\":\"" + json_lolos(format_rupiah(gunggung)) + "\",\"tombol-resikake\":\"Resikake kabeh\"},\"nilai\":{" + nilai + "},\"larik\":{\"dhaptar\":[" + larik + "]},\"kelas_tambah\":{" + kelas_tambah + "},\"kelas_copot\":{" + kelas_copot + "}}"
+
+# Perintah dhaptar (tombol Anyari): baca ulang berkas data dan
+# tampilkan apa adanya. Berguna sesudah berkas diubah dari luar.
+upomo dhaptar(muatan: tulisan) -> tulisan:
+    mbalekake gawe_kahanan("Cathetan dimuat ulang dari berkas data.", salah, "\"siap_resik\":\"\"")
+
+# Perintah simpen: isian datang sebagai JSON tulisan dari
+# renderer, semua nilai berupa tulisan. Validasi, hitung, dan
+# penyimpanan semuanya di Jowo; HTML tidak dipercaya.
+upomo simpen(muatan: tulisan) -> tulisan:
+    iki jeneng = resik(isi_muatan(&muatan, "jeneng"))
+    iki tanggal = resik(isi_muatan(&muatan, "tanggal"))
+    iki jam = tulisan_dadi_pecahan(koma_dadi_titik(resik(isi_muatan(&muatan, "jam"))))
+    iki upah = tulisan_dadi_utuh(mung_angka(isi_muatan(&muatan, "upah_sajam")))
+    yen jeneng == "":
+        mbalekake balasan_galat("Jeneng isih kosong. Isi jeneng sing lembur dhisik.")
+    yen dawa(jeneng) > 80:
+        mbalekake balasan_galat("Jeneng kedawan, paling akeh 80 aksara.")
+    yen ora tanggal_bener(salinan(tanggal)):
+        mbalekake balasan_galat("Tanggal kudu wujud YYYY-MM-DD, contone 2026-12-24.")
+    yen jam <= 0.0 utawa jam > 24.0:
+        mbalekake balasan_galat("Jam lembur kudu luwih saka 0 lan ora ngluwihi 24, contone 3,5.")
+    yen upah <= 0 utawa upah > 100000000:
+        mbalekake balasan_galat("Upah sajam kudu luwih saka 0 lan ora ngluwihi Rp100.000.000.")
+    iki gunggung = pecahan_dadi_utuh(jam * utuh_dadi_pecahan(upah) + 0.5)
+    iki cathetan = "{\"jeneng\":\"" + json_lolos(jeneng) + "\",\"tanggal\":\"" + json_lolos(tanggal) + "\",\"jam\":" + dadi_tulisan(jam) + ",\"upah_sajam\":" + dadi_tulisan(upah) + ",\"gunggung\":" + dadi_tulisan(gunggung) + "}"
+    iki lawas = waca_berkas(jalur_data())
+    iki anyar = "[" + cathetan + "]"
+    yen lawas != "" lan lawas != "[]":
+        # Jangan menempel catatan ke JSON yang rusak: periksa
+        # dulu bentuknya daftar dan bisa diurai.
+        yen potong_tulisan(lawas, 0, 1) != "[" utawa potong_tulisan(lawas, dawa(lawas) - 1, dawa(lawas)) != "]":
+            mbalekake balasan_galat("Berkas data rusak (dudu dhaptar JSON); ora ditimpa. Perbaiki utawa busak berkas iku, banjur pencet Anyari.")
+        cocogake data.json_urai(lawas):
+            Kliru(e):
+                mbalekake balasan_galat("Berkas data rusak (" + e + "); ora ditimpa. Perbaiki utawa busak berkas iku, banjur pencet Anyari.")
+            Kasil(v):
+                iki _lawas_json = v
+                anyar = potong_tulisan(lawas, 0, dawa(lawas) - 1) + "," + cathetan + "]"
+    cocogake sistem.gawe_wadhah(wadhah_data()):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake balasan_galat("Ora bisa nggawe wadhah data: " + e)
+    yen ora nulis_berkas(jalur_data(), anyar):
+        mbalekake balasan_galat("Ora bisa nulis berkas data ing " + jalur_data() + ".")
+    # Nama dan jam dikosongkan untuk catatan berikutnya; tanggal
+    # dan upah dipertahankan. Konfirmasi Resikake dibatalkan.
+    mbalekake gawe_kahanan("Kasimpen: " + jeneng + " - " + format_rupiah(gunggung) + ".", salah, "\"jeneng\":\"\",\"jam\":\"\",\"siap_resik\":\"\"")
+
+# Perintah resikake: dua kali klik. Klik pertama hanya meminta
+# konfirmasi (keadaan siap_resik disimpan di isian tersembunyi
+# lewat kontrak nilai), klik kedua benar-benar mengosongkan.
+upomo resikake(muatan: tulisan) -> tulisan:
+    yen isi_muatan(&muatan, "siap_resik") != "1":
+        mbalekake "{\"teks\":{\"kahanan\":\"Yakin arep mbusak kabeh cathetan? Pencet Resikake maneh kanggo nerusake.\",\"tombol-resikake\":\"Yakin? Pencet maneh\"},\"nilai\":{\"siap_resik\":\"1\"},\"kelas_tambah\":{\"kahanan\":\"galat\",\"tombol-resikake\":\"siap\"}}"
+    cocogake sistem.gawe_wadhah(wadhah_data()):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake balasan_galat("Ora bisa nggawe wadhah data: " + e)
+    yen ora nulis_berkas(jalur_data(), "[]"):
+        mbalekake balasan_galat("Ora bisa nulis berkas data ing " + jalur_data() + ".")
+    mbalekake gawe_kahanan("Kabeh cathetan wis diresiki.", salah, "\"siap_resik\":\"\"")
+
+# Urutan wajib: cari folder aset, buat jendela raster, daftarkan
+# perintah (allowlist), kirim isi awal, lalu mlaku_raster.
+# 960x620 utuh di layar kecil 1024x640; tabel yang panjang
+# digulung vertikal oleh renderer.
+cocogake wadhah_gawan("index.html"):
+    Kliru(e):
+        gagal("Absensi Lembur Raster belum bisa dibuka: berkas tampilan (index.html dan gaya.css) tidak ditemukan. Aset itu folder terpisah dan belum ditanam di binari, jadi folder contoh-raster-jowo harus tetap bersama program ini pada posisi relatif yang sama seperti saat dikompile; jangan memindahkan binari-nya saja. Detail teknis: " + e)
+    Kasil(wadhah):
+        yen ora trapan.jendela_raster("absensi-raster", "Absensi Lembur Raster", wadhah, 960, 620):
+            gagal("Absensi Lembur Raster belum bisa dibuka: jendela raster tidak bisa dibuat. Periksa layar/desktop berjalan (Linux X11/Wayland, Windows Win32) dan folder aset berisi index.html + gaya.css. Detail teknis: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("absensi-raster", "simpen", simpen):
+            gagal("Absensi Lembur Raster belum bisa dibuka: perintah simpen tidak bisa didaftarkan. Detail teknis: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("absensi-raster", "dhaptar", dhaptar):
+            gagal("Absensi Lembur Raster belum bisa dibuka: perintah dhaptar tidak bisa didaftarkan. Detail teknis: " + trapan.galat_raster())
+        yen ora trapan.ndhaptarake_prentah_raster("absensi-raster", "resikake", resikake):
+            gagal("Absensi Lembur Raster belum bisa dibuka: perintah resikake tidak bisa didaftarkan. Detail teknis: " + trapan.galat_raster())
+        # Isi awal dari berkas data; renderer mengantrekannya dan
+        # menerapkannya pada bingkai pertama mlaku_raster.
+        yen ora trapan.kirim_kadadeyan_raster("absensi-raster", "kahanan", gawe_kahanan("Isi jeneng, tanggal, jam, lan upah, banjur pencet Simpen.", salah, "\"siap_resik\":\"\"")):
+            gagal("Absensi Lembur Raster belum bisa dibuka: isi awal tidak bisa dikirim ke renderer. Detail teknis: " + trapan.galat_raster())
+        yen ora trapan.mlaku_raster():
+            gagal("Absensi Lembur Raster berhenti: putaran jendela raster gagal berjalan. Detail teknis: " + trapan.galat_raster())

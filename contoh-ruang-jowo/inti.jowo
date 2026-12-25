@@ -1,0 +1,333 @@
+# Ruang Jowo: conto aplikasi Laras bab basa pamrograman
+# Jowo — kaca publik, kamus 57 kata, benchmark, artikel,
+# contoh proyek, kegiatan, unduhan rilis, dashboard, lan
+# kelola isi miturut peran. Komentar bahasa Indonesia; kode
+# dan keluaran bahasa Jawa.
+#
+#   jowo laras priksa
+#   jowo laras migrasi
+#   jowo laras seed
+#   jowo laras mlaku          (server; URL tampil sawise siyap,
+#                              gawan http://127.0.0.1:8768/)
+#   jowo laras bangun         (binari produksi asil/contoh-ruang-jowo)
+#
+# Binari produksi tanpa argumen tegese server saka wadhah
+# proyek; --oyod <wadhah proyek> saka wadhah ngendi wae.
+# Wangun data kaca ora ana ing berkas iki (impor berputar);
+# wangun ana ing pangolah/*.jowo.
+
+nganggo laras
+nganggo web
+nganggo data
+nganggo "model/model.jowo" dadi model_ruang
+nganggo "migrasi/migrasi.jowo" dadi migrasi_ruang
+nganggo "rute/web.jowo" dadi rute_web
+nganggo "rute/api.jowo" dadi rute_api
+nganggo "cithakan_kompile.jowo" dadi cithakan_kompile
+
+# --- Seed --------------------------------------------------------------
+# Pangembangan lokal: tepat 10 akun conto (1 admin + 9
+# panganggo jeneng Jawa) mawa sandi demo lokal, ditambah
+# artikel/tutorial, contoh proyek, kegiatan, lan dhaptar
+# rilis v0.43.0. Seed idempoten: sing wis ana dilirwakake,
+# akun sing sandine wis diowahi panganggo ora ditimpa.
+# Produksi: mung admin saka lingkungan (LARAS_ADMIN_JENENG,
+# LARAS_ADMIN_EMAIL, LARAS_SEED_SANDI kuwat) lan dhaptar
+# rilis; akun demo lan isi conto ora disemai.
+upomo _mode_produksi_saka_lingkungan() -> bolean:
+    yen sakubeng("LARAS_MODE") == "produksi":
+        mbalekake bener
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        yen argumen(i) == "--produksi":
+            mbalekake bener
+    mbalekake salah
+
+upomo _ana_panganggo(username: &tulisan) -> bolean:
+    cocogake laras.sql_takon("SELECT jeneng FROM laras_panganggo WHERE jeneng = ?", [salinan(*username)]):
+        Kasil(baris):
+            mbalekake dawa(baris) > 0
+        Kliru(galat):
+            mbalekake salah
+
+upomo _ana_baris(jeneng_model: &tulisan, kolom: &tulisan, nilai: &tulisan) -> bolean:
+    iki q = laras.takon(jeneng_model)
+    iki _ngendi = laras.takon_ngendi(&owah q, kolom, "=", data.json_saka_tulisan(nilai))
+    cocogake laras.takon_kapisan(q):
+        Kasil(baris):
+            cocogake baris:
+                Ana(isi_baris):
+                    mbalekake bener
+                OraAna:
+                    mbalekake salah
+        Kliru(galat):
+            mbalekake salah
+
+# Gawe baris seed saka pasangan kolom=nilai teks. JSON ing
+# kene data tulis seed/model, dudu data template.
+upomo _seed_baris(jeneng_model: &tulisan, pasangan: dhaptar<dhaptar<tulisan>>) -> bolean:
+    iki objek = data.json_objek_kosong()
+    kanggo siji ing pasangan:
+        iki _atur = data.json_atur(&owah objek, siji[0], data.json_saka_tulisan(siji[1]))
+    cocogake laras.model_gawe(jeneng_model, objek):
+        Kasil(baris):
+            mbalekake bener
+        Kliru(galat):
+            mbalekake salah
+
+upomo _seed_rilis() -> bolean:
+    # Dhaptar rilis v0.43.0 format: Linux .deb
+    # aarch64+amd64, Windows/source/contoh .tar.gz,
+    # skrip pasang/uji/bootstrap.
+    # Jeneng berkas, platform, katrangan. Berkas nyata
+    # dilebokake deploy ing folder unduhan/; baris sing wis
+    # ana (owahan admin) ora ditimpa seed.
+    iki rilis_kabeh: dhaptar<dhaptar<tulisan>> = []
+    tambah(rilis_kabeh, ["jowo-0.43.0-aarch64.deb", "Ubuntu/Debian ARM64 HP", "Paket .deb Jowo v0.43.0 kanggo Ubuntu/Debian ARM64 ing HP."])
+    tambah(rilis_kabeh, ["jowo-0.43.0-amd64.deb", "Linux x86_64/amd64", "Paket .deb Jowo v0.43.0 kanggo Linux x86_64/amd64."])
+    tambah(rilis_kabeh, ["pasang-jowo-0.43.0.sh", "Linux aarch64/x86_64", "Skrip pasang Jowo v0.43.0; milih .deb arsitektur mesin dhewe, jalanake bareng skrip uji."])
+    tambah(rilis_kabeh, ["uji-jowo-0.43.0.sh", "Linux aarch64/x86_64", "Skrip uji Jowo v0.43.0 sawise pasang."])
+    tambah(rilis_kabeh, ["bootstrap-jowo-0.43.0.sh", "Linux aarch64/x86_64", "Skrip bootstrap Jowo v0.43.0; mbangun Jowo saka source nganggo .deb sak versi dadi benih, tanpa Rust. Selehna bareng jowo-0.43.0-source.tar.gz lan .deb arsitektur mesin."])
+    tambah(rilis_kabeh, ["jowo-windows-amd64-v0.43.0.tar.gz", "Windows amd64", "Arsip .tar.gz Jowo v0.43.0 kanggo Windows amd64."])
+    tambah(rilis_kabeh, ["contoh-jowo-v0.43.0.tar.gz", "Kabeh platform", "Contoh-contoh Jowo v0.43.0 kalebu conto Laras lan Ruang Jowo."])
+    tambah(rilis_kabeh, ["jowo-0.43.0-source.tar.gz", "Source", "Source Jowo v0.43.0 (.tar.gz)."])
+    tambah(rilis_kabeh, ["ide-jowo-source-v0.43.0.tar.gz", "Source IDE", "Source IDE Jowo v0.43.0 (.tar.gz) kanggo dikompile dhewe."])
+    tambah(rilis_kabeh, ["jowo-0.43.0-SHA256SUMS.txt", "Kabeh platform", "Sidik SHA-256 kabeh berkas rilis v0.43.0."])
+    iki urutan = 1
+    kanggo siji ing rilis_kabeh:
+        yen ora _ana_baris("rilis_unduhan", "jeneng_berkas", siji[0]):
+            iki objek = data.json_objek_kosong()
+            iki _a = data.json_atur(&owah objek, "jeneng_berkas", data.json_saka_tulisan(siji[0]))
+            iki _b = data.json_atur(&owah objek, "versi", data.json_saka_tulisan("0.43.0"))
+            iki _c = data.json_atur(&owah objek, "platform", data.json_saka_tulisan(siji[1]))
+            iki _d = data.json_atur(&owah objek, "katrangan", data.json_saka_tulisan(siji[2]))
+            iki _e = data.json_atur(&owah objek, "urutan", data.json_saka_utuh(urutan))
+            iki _f = data.json_atur(&owah objek, "aktif", data.json_saka_bolean(bener))
+            cocogake laras.model_gawe("rilis_unduhan", objek):
+                Kasil(baris):
+                    iki _liwat = urutan
+                Kliru(galat):
+                    mbalekake salah
+        urutan = urutan + 1
+    mbalekake bener
+
+upomo pangolah_seed(jeneng: tulisan) -> bolean:
+    yen jeneng != "dhasar":
+        mbalekake salah
+    iki produksi = _mode_produksi_saka_lingkungan()
+    yen produksi:
+        iki sandi_admin = sakubeng("LARAS_SEED_SANDI")
+        iki jeneng_admin = sakubeng("LARAS_ADMIN_JENENG")
+        yen dawa(jeneng_admin) == 0:
+            jeneng_admin = "admin"
+        iki email_admin = sakubeng("LARAS_ADMIN_EMAIL")
+        yen dawa(sandi_admin) < 12 utawa dawa(email_admin) == 0:
+            mbalekake salah
+        yen ora _ana_panganggo(jeneng_admin):
+            iki _admin = laras.auth_dhaftar(jeneng_admin, email_admin, sandi_admin, "admin")
+            nulis("contoh-ruang-jowo seed: admin produksi digawe saka lingkungan.")
+        liyane:
+            # Admin awal otomatis yang belum diganti sandinya
+            # menerima sandi lingkungan sekali; sesudah itu
+            # seed tidak pernah menimpa.
+            iki diganti_awal = salah
+            cocogake laras.sql_takon("SELECT kudu_ganti_sandi FROM laras_panganggo WHERE jeneng = ?", [salinan(jeneng_admin)]):
+                Kasil(baris_admin):
+                    yen dawa(baris_admin) > 0 lan baris_admin[0][0] == "1":
+                        cocogake laras.auth_ganti_sandi(jeneng_admin, sandi_admin):
+                            Kasil(n_admin):
+                                diganti_awal = bener
+                            Kliru(galat_ganti):
+                                diganti_awal = salah
+                Kliru(galat_sql):
+                    diganti_awal = salah
+            yen diganti_awal:
+                nulis("contoh-ruang-jowo seed: admin awal otomatis diwenehi sandi saka lingkungan.")
+            liyane:
+                nulis("contoh-ruang-jowo seed: admin produksi wis ana lan ora ditimpa.")
+        mbalekake _seed_rilis()
+    # Sepuluh akun conto lokal: username, email, sandi demo,
+    # peran sistem, jeneng lengkap, peran tampil, bio.
+    # Sandi demo mung kanggo HP/VM dhewe; tabel lengkap ana
+    # ing README conto iki.
+    iki akun_kabeh: dhaptar<dhaptar<tulisan>> = []
+    tambah(akun_kabeh, ["admin", "admin@ruang-jowo.contoh", "sandi-admin-ruang-jowo", "admin", "Admin Ruang Jowo", "Pengelola situs", "Ngatur isi, rilis unduhan, lan kahanan Ruang Jowo."])
+    tambah(akun_kabeh, ["sari", "sari@ruang-jowo.contoh", "sandi-sari-contoh", "penulis", "Sari Wulandari", "Penulis dokumentasi", "Nulis dokumentasi lan artikel wiwitan Jowo."])
+    tambah(akun_kabeh, ["ratna", "ratna@ruang-jowo.contoh", "sandi-ratna-contoh", "penulis", "Ratna Ayu", "Penulis tutorial", "Nulis tutorial langkah demi langkah kanggo pemula."])
+    tambah(akun_kabeh, ["bimo", "bimo@ruang-jowo.contoh", "sandi-bimo-contoh", "pengajar", "Bimo Prasetyo", "Pengajar", "Mulang kelas wiwitan Jowo ing HP."])
+    tambah(akun_kabeh, ["joko", "joko@ruang-jowo.contoh", "sandi-joko-contoh", "pengajar", "Joko Santoso", "Pengajar lan pembuat contoh", "Mulang Laras lan gawe contoh proyek."])
+    tambah(akun_kabeh, ["wulan", "wulan@ruang-jowo.contoh", "sandi-wulan-contoh", "penulis", "Wulan Sari", "Penguji", "Nguji rilis lan nulis cathetan asil uji."])
+    tambah(akun_kabeh, ["agus", "agus@ruang-jowo.contoh", "sandi-agus-contoh", "penulis", "Agus Wijaya", "Pembuat contoh", "Gawe contoh kode cendhak sing bisa langsung mlaku."])
+    tambah(akun_kabeh, ["dewi", "dewi@ruang-jowo.contoh", "sandi-dewi-contoh", "panganggo", "Dewi Lestari", "Pengguna biasa", "Sinau Jowo saka artikel lan kegiatan."])
+    tambah(akun_kabeh, ["rudi", "rudi@ruang-jowo.contoh", "sandi-rudi-contoh", "panganggo", "Rudi Hartono", "Pengguna biasa", "Nyoba Jowo ing Ubuntu HP."])
+    tambah(akun_kabeh, ["maya", "maya@ruang-jowo.contoh", "sandi-maya-contoh", "panganggo", "Maya Kusuma", "Pelajar", "Pelajar sing lagi sinau pamrograman nganggo Jowo."])
+    # Seed tidak pernah menimpa akun yang sudah ada, jadi
+    # akun yang sandinya sudah diubah tetap bisa masuk
+    # dengan sandi barunya sesudah seed dijalankan ulang.
+    iki akun_anyar = 0
+    iki akun_wis_ana = 0
+    kanggo akun ing akun_kabeh:
+        yen ora _ana_panganggo(akun[0]):
+            iki _gawe = laras.auth_dhaftar(akun[0], akun[1], akun[2], akun[3])
+            akun_anyar = akun_anyar + 1
+        liyane:
+            # Admin awal otomatis framework (sandi acak, wajib
+            # ganti) diganti sandi demo contoh ini sekali;
+            # akun yang sandinya sudah diganti tidak ditimpa.
+            iki diganti_awal = salah
+            yen akun[0] == "admin":
+                cocogake laras.sql_takon("SELECT kudu_ganti_sandi FROM laras_panganggo WHERE jeneng = ?", [salinan(akun[0])]):
+                    Kasil(baris_admin):
+                        yen dawa(baris_admin) > 0 lan baris_admin[0][0] == "1":
+                            cocogake laras.auth_ganti_sandi(akun[0], akun[2]):
+                                Kasil(n_admin):
+                                    diganti_awal = bener
+                                Kliru(galat_ganti):
+                                    diganti_awal = salah
+                    Kliru(galat_sql):
+                        diganti_awal = salah
+            yen diganti_awal:
+                akun_anyar = akun_anyar + 1
+            liyane:
+                akun_wis_ana = akun_wis_ana + 1
+        yen ora _ana_baris("profil", "username", akun[0]):
+            iki _profil = _seed_baris("profil", [["username", akun[0]], ["jeneng_lengkap", akun[4]], ["peran_tampil", akun[5]], ["bio", akun[6]]])
+    # Artikel lan tutorial awal.
+    iki artikel_kabeh: dhaptar<dhaptar<tulisan>> = []
+    tambah(artikel_kabeh, ["Sugeng rawuh ing Jowo", "sugeng-rawuh-ing-jowo", "artikel", "Jowo iku basa pamrograman mawa tembung Jawa, ditempa kaya wojo: Hansip mriksa sadurunge binari, backend asli tanpa Rust.", "Jowo, ditempa kaya wojo.\n\nJowo basa pamrograman sing tembung kuncine basa Jawa: iki kanggo variabel, upomo kanggo fungsi, wangun kanggo data, cocogake kanggo pola. Hansip mriksa sintaks, modul, jeneng, jinising, lan pinjam sadurunge binari digawe, dadi akeh galat ketemu luwih awal.\n\nWiwit saka kaca Sintaks lan Kamus 57 kata ing Ruang Jowo iki, banjur coba contoh proyek sing bisa langsung mlaku ing HP.", "sari"])
+    tambah(artikel_kabeh, ["Gawe program kapisan nganggo Jowo", "gawe-program-kapisan", "tutorial", "Tutorial cendhak: nulis program Jowo kapisan, jalanake, lan owahi isine.", "Gawe berkas halo.jowo:\n\nnulis \"Halo, Jowo!\"\niki jeneng = \"Sari\"\nnulis \"Sugeng rawuh,\", jeneng\n\nJalanake nganggo prentah jowo halo.jowo. Folder pustaka kudu tetep ing sandhinge binari jowo sak versi.\n\nCoba owahi jeneng lan tambah itungan dhewe. Yen Hansip nolak, waca pesene: sebab lan cara ndandani ditulis basa Jawa.", "bimo"])
+    tambah(artikel_kabeh, ["Hansip: pemeriksa sadurunge binari", "hansip-pemeriksa", "artikel", "Hansip mriksa sintaks, modul, jeneng, jinising, lan pinjam; galate diwiwiti Bosok! Kode mu bosok!", "Hansip iku pemeriksa Jowo sadurunge binari digawe. Sing dipriksa: sintaks, modul, jeneng, jinising data, lan pinjam (sapa sing lagi dienggo).\n\nGalat Hansip diwiwiti Bosok! Kode mu bosok! banjur sebab lan cara ndandani basa Jawa. Galat lingkungan, kayata berkas ora ketemu, ora dibosokake.\n\nHansip durung mriksa kabeh; wates jujure ana ing kaca Hansip Ruang Jowo.", "ratna"])
+    tambah(artikel_kabeh, ["Template bertipe Laras tanpa JSON", "template-bertipe-laras", "tutorial", "Wiwit v0.30.0 kaca Laras nganggo wangun data lan laras.cithakan_bertipe; field ilang ditolak nalika bangun.", "Gawe wangun data kaca ing pangolah:\n\nwangun DataOmah:\n    jeneng_situs: tulisan\n    cacah_artikel: utuh\n\nBanjur render nganggo laras.cithakan_bertipe(klien, p, 200, \"omah.cithakan\", data_kaca).\n\nNalika jowo laras bangun, generator mriksa template marang wangun iku lan ngompile dadi render langsung. Field sing ilang utawa salah jinising ditolak nalika bangun, dudu nalika pengunjung mbukak kaca. Baris model dijupuk model_kabeh_bertipe lan model_golek_bertipe, tanpa JSON baris.", "joko"])
+    kanggo artikel ing artikel_kabeh:
+        yen ora _ana_baris("artikel", "slug", artikel[1]):
+            iki objek = data.json_objek_kosong()
+            iki _a = data.json_atur(&owah objek, "judhul", data.json_saka_tulisan(artikel[0]))
+            iki _b = data.json_atur(&owah objek, "slug", data.json_saka_tulisan(artikel[1]))
+            iki _c = data.json_atur(&owah objek, "jinis", data.json_saka_tulisan(artikel[2]))
+            iki _d = data.json_atur(&owah objek, "ringkesan", data.json_saka_tulisan(artikel[3]))
+            iki _e = data.json_atur(&owah objek, "isi", data.json_saka_tulisan(artikel[4]))
+            iki _f = data.json_atur(&owah objek, "panganggo", data.json_saka_tulisan(artikel[5]))
+            iki _g = data.json_atur(&owah objek, "diterbitake", data.json_saka_bolean(bener))
+            iki _gawe = laras.model_gawe("artikel", objek)
+    # Contoh proyek awal.
+    iki contoh_kabeh: dhaptar<dhaptar<tulisan>> = []
+    tambah(contoh_kabeh, ["Halo Jowo", "halo-jowo", "Program paling cendhak: nulis sugeng rawuh lan itungan prasaja.", "# Komentar bahasa Indonesia; kode bahasa Jawa.\nnulis \"Halo, Jowo!\"\niki a = 20\niki b = 22\nnulis \"20 + 22 =\", a + b", "agus"])
+    tambah(contoh_kabeh, ["Wangun lan cocogake", "wangun-lan-cocogake", "Wangun data lan cocogake pola kanggo asil sing bisa gagal.", "# Komentar bahasa Indonesia; kode bahasa Jawa.\nwangun Panganggo:\n    jeneng: tulisan\n    umur: utuh\n\nupomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:\n    yen b == 0:\n        mbalekake Kliru(\"ora bisa dipara nol\")\n    mbalekake Kasil(a / b)\n\ncocogake para(84, 2):\n    Kasil(nilai):\n        nulis \"Asile:\", nilai\n    Kliru(galat):\n        nulis \"Galat:\", galat", "agus"])
+    tambah(contoh_kabeh, ["Server halo Laras", "server-halo-laras", "Kaca beranda Laras bertipe: wangun data lan cithakan_bertipe.", "# Komentar bahasa Indonesia; kode bahasa Jawa.\nnganggo laras\nnganggo web\n\nwangun DataOmah:\n    jeneng_situs: tulisan\n\nupomo omah(klien: sambungan, p: panjaluk):\n    yen ora laras.panjaluk_miwiti(klien, p):\n        mbalekake\n    iki data_kaca = DataOmah { jeneng_situs: \"Ruang Jowo\" }\n    laras.cithakan_bertipe(klien, p, 200, \"omah.cithakan\", data_kaca)", "joko"])
+    kanggo contoh ing contoh_kabeh:
+        yen ora _ana_baris("contoh_proyek", "slug", contoh[1]):
+            iki objek = data.json_objek_kosong()
+            iki _a = data.json_atur(&owah objek, "jeneng", data.json_saka_tulisan(contoh[0]))
+            iki _b = data.json_atur(&owah objek, "slug", data.json_saka_tulisan(contoh[1]))
+            iki _c = data.json_atur(&owah objek, "katrangan", data.json_saka_tulisan(contoh[2]))
+            iki _d = data.json_atur(&owah objek, "kode", data.json_saka_tulisan(contoh[3]))
+            iki _e = data.json_atur(&owah objek, "panganggo", data.json_saka_tulisan(contoh[4]))
+            iki _f = data.json_atur(&owah objek, "diterbitake", data.json_saka_bolean(bener))
+            iki _gawe = laras.model_gawe("contoh_proyek", objek)
+    # Kegiatan belajar awal.
+    iki kegiatan_kabeh: dhaptar<dhaptar<tulisan>> = []
+    tambah(kegiatan_kabeh, ["Kelas wiwitan Jowo", "Sinau variabel, upomo, lan wangun saka HP, tanpa PC.", "Saben Setu", "bimo"])
+    tambah(kegiatan_kabeh, ["Bengkel template bertipe Laras", "Praktik cithakan_bertipe lan model bertipe nganti bangun lolos.", "Saben Rebo", "joko"])
+    tambah(kegiatan_kabeh, ["Uji coba rilis bareng", "Nguji rilis Jowo anyar ing HP, cathet asile kanthi jujur.", "Sawise rilis anyar", "wulan"])
+    kanggo kegiatan ing kegiatan_kabeh:
+        yen ora _ana_baris("kegiatan", "judhul", kegiatan[0]):
+            iki _gawe = _seed_baris("kegiatan", [["judhul", kegiatan[0]], ["katrangan", kegiatan[1]], ["tanggal", kegiatan[2]], ["panganggo", kegiatan[3]]])
+    iki asil_rilis = _seed_rilis()
+    nulis("contoh-ruang-jowo seed: " + dadi_tulisan(akun_anyar) + " akun demo lokal digawe, " + dadi_tulisan(akun_wis_ana) + " akun wis ana lan ora ditimpa. Sepuluh akun demo lokal lan sandine ana ing README conto iki (dudu README conto-laras); aja nganggo ing server publik. Sabanjure jalanake: jowo laras mlaku")
+    mbalekake asil_rilis
+
+# --- Gerbang keamanan produksi -------------------------------------------
+# Mode produksi ora oleh mlaku mawa rahasia kosong utawa sandi
+# demo. Priksa iki ing conto dhewe, sadurunge server/worker/
+# seed miwiti. Rahasia mung saka lingkungan, ora tau saka
+# laras.konfig.
+upomo _ana_argumen(digoleki: tulisan) -> bolean:
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        yen argumen(i) == digoleki:
+            mbalekake bener
+    mbalekake salah
+
+upomo _sandi_demo(sandi: &tulisan) -> bolean:
+    yen *sandi == "sandi-admin-ruang-jowo":
+        mbalekake bener
+    mbalekake wiwitan(sandi, "sandi-") lan ngandhut(sandi, "-contoh")
+
+upomo _gerbang_produksi(mode: &tulisan, cors_asal: &tulisan, surat_cara: &tulisan):
+    yen *mode != "produksi":
+        mbalekake
+    yen dawa(sakubeng("LARAS_KUNCI_TOTP")) == 0 lan dawa(sakubeng("LARAS_KUNCI")) == 0:
+        nulis_galat("contoh-ruang-jowo: mode produksi nolak mlaku: LARAS_KUNCI_TOTP (utawa LARAS_KUNCI) kosong.")
+        nulis_galat("Uji lokal wae (loopback, dudu publik): LARAS_MODE=pangembangan ./asil/contoh-ruang-jowo")
+        nulis_galat("Produksi: gawe rahasia acak dhewe, simpen ing berkas lingkungan 0600 utawa pengelola rahasia, banjur jalanake nganggo LARAS_KUNCI_TOTP saka lingkungan iku; aja nulis rahasia ing laras.konfig utawa prentah sing kasimpen riwayat.")
+        metu(1)
+    yen *cors_asal == "*":
+        nulis_galat("contoh-ruang-jowo: mode produksi nolak cors_asal=* amarga kredensial diidini; tulis asal persis utawa kosongake kanggo siji asal.")
+        metu(1)
+    yen *surat_cara == "http" lan dawa(sakubeng("LARAS_SURAT_KUNCI")) == 0:
+        nulis_galat("contoh-ruang-jowo: surat_cara=http ing produksi butuh LARAS_SURAT_KUNCI ing lingkungan.")
+        metu(1)
+    yen _ana_argumen("seed"):
+        iki sandi_seed = sakubeng("LARAS_SEED_SANDI")
+        yen dawa(sandi_seed) < 12 utawa _sandi_demo(sandi_seed):
+            nulis_galat("contoh-ruang-jowo: seed produksi nolak sandi demo/kosong/cendhak. Atur LARAS_SEED_SANDI paling sithik 12 aksara, LARAS_ADMIN_JENENG, lan LARAS_ADMIN_EMAIL ing lingkungan. Akun demo ora disemai ing produksi.")
+            metu(1)
+        yen dawa(sakubeng("LARAS_ADMIN_EMAIL")) == 0:
+            nulis_galat("contoh-ruang-jowo: seed produksi butuh LARAS_ADMIN_EMAIL sing nyata, dudu alamat conto.")
+            metu(1)
+    yen _ana_argumen("panganggo-gawe"):
+        kanggo i ing 0 nganti cacah_argumen() - 1:
+            yen _sandi_demo(argumen(i)):
+                nulis_galat("contoh-ruang-jowo: mode produksi nolak gawe panganggo mawa sandi demo.")
+                metu(1)
+
+# Wadhah unduhan saka oyod proyek, kanggo berkas ajeg biner
+# /berkas-rilis/ (pangolah/unduh.jowo nerangake sebabe).
+upomo _wadhah_unduhan() -> tulisan:
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        iki a = argumen(i)
+        yen a == "--oyod" lan i + 1 < cacah_argumen():
+            iki oyod = argumen(i + 1)
+            yen dawa(oyod) > 0 lan aksara(oyod, dawa(oyod) - 1) == 47:
+                mbalekake oyod + "unduhan"
+            mbalekake oyod + "/unduhan"
+        yen wiwitan(a, "--oyod="):
+            iki oyod2 = potong_tulisan(a, 7, dawa(a))
+            yen dawa(oyod2) > 0 lan aksara(oyod2, dawa(oyod2) - 1) == 47:
+                mbalekake oyod2 + "unduhan"
+            mbalekake oyod2 + "/unduhan"
+    mbalekake "unduhan"
+
+# Peringatan pengembangan lokal sebelum server jalan: bila
+# belum ada akun sama sekali (basis data baru atau lama yang
+# belum di-seed), urutan migrasi lalu seed disebut jelas di
+# terminal. Mode produksi tidak diberi petunjuk demo apa pun;
+# pesan gagal masuk di produksi tetap generik dari framework.
+upomo _elingan_seed_lokal(mode: &tulisan):
+    yen *mode == "produksi":
+        mbalekake
+    cocogake laras.sql_takon("SELECT COUNT(*) AS cacah FROM laras_panganggo", []):
+        Kasil(baris):
+            yen dawa(baris) > 0 lan tulisan_dadi_utuh(baris[0][0]) == 0:
+                nulis_galat("contoh-ruang-jowo: durung ana akun ing basis data lokal, dadi mlebu mesthi gagal. Jalanake dhisik kanthi urut: jowo laras migrasi, banjur jowo laras seed, banjur jowo laras mlaku. Sepuluh akun demo lokal conto iki ana ing README conto iki; aja nganggo akun demo ing server publik.")
+        Kliru(galat):
+            nulis_galat("contoh-ruang-jowo: basis data lokal durung siyap (" + galat + "). Jalanake dhisik kanthi urut: jowo laras migrasi, banjur jowo laras seed, banjur jowo laras mlaku.")
+
+# --- Rakit aplikasi ------------------------------------------------------
+iki konfig = laras.konfig_saka_berkas("laras.konfig")
+_gerbang_produksi(konfig.mode, konfig.cors_asal, konfig.surat_cara)
+yen konfig.mode == "produksi" lan dawa(konfig.csp) == 0:
+    konfig.csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+yen konfig.mode == "produksi" lan konfig.hsts_detik == 0 lan (dawa(konfig.domain) > 0 utawa dawa(konfig.sertifikat) > 0):
+    konfig.hsts_detik = 31536000
+konfig.pangolah_seed = pangolah_seed
+laras.wiwit(konfig)
+cithakan_kompile.ndhaftarake()
+model_ruang.ndhaftarake()
+migrasi_ruang.ndhaftarake()
+rute_web.ndhaftarake()
+rute_api.ndhaftarake()
+iki kode_prentah = laras.prentah(konfig)
+yen kode_prentah >= 0:
+    metu(kode_prentah)
+_elingan_seed_lokal(&konfig.mode)
+iki _ajeg_rilis = web.rute_ajeg("/berkas-rilis", _wadhah_unduhan())
+laras.mlaku(konfig)

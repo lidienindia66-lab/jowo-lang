@@ -1,0 +1,1825 @@
+# aksi — tumindak IDE Jowo: tab, berkas, golek-ganti, piranti
+# latar (Rapikake/Peling/Hansip/Bangun/Jalan), tema lan mode
+# tampilan, wit berkas, pencarian Ctrl+P, struktur, lan panel
+# ngisor Jalan/Masalah/Hansip. Tanpa minimap lan tanpa menu.
+#
+# Saben upomo nampa Kahanan kanthi nilai lan mbalekake
+# maneh (delengen src/kahanan.jowo kenapa pola iki sing kabukten
+# Hansip). Callback gui sing kudu jeneng upomo urip ing
+# inti.jowo minangka wrapper tipis; siji-sijine callback ing
+# kene tab_arep_tutup_catat, sing mung nyathet id tab menyang
+# tandha antrian amarga kaca tab digawe ing kene nanging
+# kahanan-e urip ing inti — inti mriksa antrian kuwi saben
+# 90 milidetik lan nutup tab-e tenan.
+nganggo gui
+nganggo sistem
+nganggo "kahanan.jowo" dadi kahanan
+nganggo "logika.jowo" dadi logika
+nganggo "data.jowo" dadi data_editor
+nganggo "../tampilan.jowo" dadi tampilan
+
+upomo tab_arep_tutup_catat():
+    gui.atur_isi("antrian_tutup", gui.isine("antrian_tutup") + gui.kaca_arep_tutup() + "\n")
+
+# --- Tab: slot, tandha, kahanan ---
+
+upomo papan_tab(k: &kahanan.Kahanan, i: utuh) -> tulisan:
+    mbalekake "kode_" + k.tab_id[i]
+
+upomo tab_kabukak(k: &kahanan.Kahanan, i: utuh) -> bolean:
+    mbalekake i >= 0 lan i < dawa(k.tab_id) lan k.tab_id[i] != ""
+
+upomo slot_saka_id(k: &kahanan.Kahanan, id: tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "" lan k.tab_id[i] == id:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo aktif(k: &kahanan.Kahanan) -> utuh:
+    mbalekake slot_saka_id(k, gui.kaca_tab_aktif("tab"))
+
+upomo slot_dalan(k: &kahanan.Kahanan, d: tulisan) -> utuh:
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "" lan k.tab_dalan[i] != "" lan sistem.dalan_padha(k.tab_dalan[i], d):
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo jeneng_tab(k: &kahanan.Kahanan, i: utuh) -> tulisan:
+    yen k.tab_dalan[i] == "":
+        mbalekake k.tab_jeneng_anyar[i]
+    mbalekake logika.jeneng_saka_dalan(k.tab_dalan[i])
+
+upomo tandha_tab_editor(k: &kahanan.Kahanan, i: utuh) -> tulisan:
+    # Jeneng berkas sing padha saka wadhah liya ditandhani wadhah-e,
+    # supaya loro tab inti.jowo ora ketuker.
+    yen k.tab_dalan[i] == "":
+        mbalekake k.tab_jeneng_anyar[i]
+    iki jeneng = logika.jeneng_saka_dalan(k.tab_dalan[i])
+    iki j = 0
+    nalika j < dawa(k.tab_id):
+        yen j != i lan k.tab_id[j] != "" lan k.tab_dalan[j] != "" lan logika.jeneng_saka_dalan(k.tab_dalan[j]) == jeneng:
+            mbalekake logika.jeneng_saka_dalan(logika.wadhah_saka_dalan(k.tab_dalan[i])) + logika.pamisah_dalan() + jeneng
+        j = j + 1
+    mbalekake jeneng
+
+# Tandha kotor kanggo tampilan (anti-beku v0.19.1): maca
+# gendera tab_kotor, ORA nyalin/mbandhingake buffer wutuh.
+# Undo nganti persis semula bisa tetep ketandha kotor nganti
+# simpen/tutup/metu mriksa persis (wis_owah_persis).
+upomo wis_owah(k: &kahanan.Kahanan, i: utuh) -> bolean:
+    yen i < 0 utawa i >= dawa(k.tab_kotor):
+        mbalekake salah
+    mbalekake k.tab_kotor[i] != 0
+
+# Perbandingan persis buffer vs kasimpen; mung kanggo
+# simpen/tutup/metu, dudu saben ketikan/tampilan.
+upomo wis_owah_persis(k: &kahanan.Kahanan, i: utuh) -> bolean:
+    mbalekake logika.lf(gui.isine(papan_tab(k, i))) != logika.lf(salinan(k.tab_kasimpen[i]))
+
+# Anyarake gendera kotor saka perbandingan persis, bali asile.
+upomo segarkan_kotor(k: kahanan.Kahanan, i: utuh) -> (kahanan.Kahanan, bolean):
+    iki kotor = wis_owah_persis(&k, i)
+    yen i >= 0 lan i < dawa(k.tab_kotor):
+        yen kotor:
+            k.tab_kotor[i] = 1
+        liyane:
+            k.tab_kotor[i] = 0
+    mbalekake (k, kotor)
+
+upomo anyarake_tandha_kabeh(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "":
+            gui.atur_tandha_tab(k.tab_id[i], tandha_tab_editor(&k, i))
+            gui.atur_reged_tab(k.tab_id[i], wis_owah(&k, i))
+        i = i + 1
+    mbalekake k
+
+upomo anyarake_kursor(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki baris = gui.baris_kursor(papan_tab(&k, i))
+    gui.atur_isi("kursor", "Baris " + dadi_tulisan(baris) + ", kolom " + dadi_tulisan(gui.kolom_kursor(papan_tab(&k, i))))
+    # Breadcrumb saka struktur sing wis kasimpen (v0.19.1),
+    # ora maca/mindai isi berkas saben kursor pindhah.
+    iki upomo_saiki = ""
+    iki j = 0
+    nalika j < dawa(k.struktur_baris) lan k.struktur_baris[j] <= baris:
+        upomo_saiki = k.struktur_jeneng[j]
+        j = j + 1
+    gui.atur_isi("breadcrumb", tampilan.remah_dalan(k.tab_dalan[i], jeneng_tab(&k, i), upomo_saiki))
+    mbalekake k
+
+upomo anyarake_struktur(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Debounce sejati 600 ms (anyarake_warna_struktur):
+    # struktur ora dianyari saben ketikan. Berkas luwih saka
+    # 120.000 aksara dilewati (anti-beku, padha cap warna/HTML)
+    # supaya ora macet ing mesin cilik; berkas tetep bisa diedit.
+    # Render sidebar dilewati yen sidebar didhelikake utawa
+    # asile padha karo sing wis kasimpen (v0.19.1); dhaptar
+    # kasimpen tetep dianyari kanggo breadcrumb.
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki isi = gui.isine(papan_tab(&k, i))
+    iki jeneng_anyar: dhaptar<tulisan> = []
+    iki baris_anyar: dhaptar<utuh> = []
+    # Struktur upomo mung kanggo .jowo; .cithakan/.css/
+    # .html/.txt/.konfig ora dipindai supaya ora ngarang struktur.
+    yen dawa(isi) <= 120000 lan (k.tab_dalan[i] == "" utawa logika.pungkasan_berkas(salinan(k.tab_dalan[i])) == ".jowo"):
+        iki asil = logika.struktur_berkas(salinan(isi))
+        jeneng_anyar = asil.0
+        baris_anyar = asil.1
+    iki padha = dawa(jeneng_anyar) == dawa(k.struktur_jeneng)
+    yen padha:
+        iki j = 0
+        nalika j < dawa(jeneng_anyar):
+            yen jeneng_anyar[j] != k.struktur_jeneng[j] utawa baris_anyar[j] != k.struktur_baris[j]:
+                padha = salah
+            j = j + 1
+    k.struktur_jeneng = jeneng_anyar
+    k.struktur_baris = baris_anyar
+    yen k.sisih_katon lan ora padha:
+        tampilan.isi_struktur(k.struktur_jeneng)
+    k.struktur_kotor = salah
+    mbalekake anyarake_kursor(k)
+
+upomo anyarake_kahanan(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    # Anti-beku v0.19.1: warna/struktur ORA sinkron ing kene
+    # (wiwit/ganti tab mung nuduhake jendela+tab dhisik);
+    # ditandhani kotor lan dijadwalake debounce 600 ms.
+    # Isi luwih saka 120.000 aksara ora kewarnan wutuh.
+    k.warna_kotor = bener
+    k.owah_wektu = logika.wektu_ms_saiki()
+    iki kotor_tab = wis_owah(&k, i)
+    gui.atur_reged_tab(k.tab_id[i], kotor_tab)
+    iki tandha = ""
+    yen kotor_tab:
+        tandha = "* "
+    gui.atur_judhul_jendela("utama", tandha + jeneng_tab(&k, i) + " - Jowo IDE")
+    yen k.tab_dalan[i] == "":
+        yen kotor_tab:
+            gui.atur_isi("kahanan", jeneng_tab(&k, i) + " - durung kasimpen")
+        liyane:
+            gui.atur_isi("kahanan", jeneng_tab(&k, i))
+    liyane:
+        gui.atur_tooltip("kahanan", k.tab_dalan[i])
+        yen kotor_tab:
+            gui.atur_isi("kahanan", k.tab_dalan[i] + " - durung kasimpen")
+        liyane:
+            gui.atur_isi("kahanan", k.tab_dalan[i])
+    iki proyek = logika.jeneng_saka_dalan(k.oyod_wit)
+    yen proyek == "":
+        proyek = "Proyek"
+    yen logika.ana_tandha_laras(salinan(k.oyod_wit)):
+        proyek = proyek + " (Laras)"
+    liyane:
+        yen logika.ana_tandha_situs(salinan(k.oyod_wit)):
+            proyek = proyek + " (situs skrip)"
+    tampilan.anyarake_proyek(proyek)
+    gui.atur_isi("status_masalah", "Masalah " + dadi_tulisan(k.cacah_masalah) + "  |  " + k.status_hansip)
+    k.struktur_kotor = bener
+    k = anyarake_kursor(k)
+    mbalekake k
+
+upomo kode_owah(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.lagi_ngowahi_isi utawa k.lagi_nggawe_tab:
+        mbalekake k
+    # Saben ketikan mung gendera kotor/judhul sing dianyari
+    # (anti-beku v0.19.1): TANPA nyalin/mbandhingake buffer
+    # wutuh. Pewarnaan lan struktur debounce sejati 600 ms
+    # sawise ketikan pungkasan. Berkas 258 KB biyen 12,5 detik
+    # CPU kanggo 20 ketikan ing 1 inti.
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    yen i < dawa(k.tab_kotor):
+        k.tab_kotor[i] = 1
+    iki kotor_tab = bener
+    gui.atur_reged_tab(k.tab_id[i], kotor_tab)
+    iki tandha = ""
+    yen kotor_tab:
+        tandha = "* "
+    gui.atur_judhul_jendela("utama", tandha + jeneng_tab(&k, i) + " - Jowo IDE")
+    yen k.tab_dalan[i] == "":
+        yen kotor_tab:
+            gui.atur_isi("kahanan", jeneng_tab(&k, i) + " - durung kasimpen")
+        liyane:
+            gui.atur_isi("kahanan", jeneng_tab(&k, i))
+    liyane:
+        yen kotor_tab:
+            gui.atur_isi("kahanan", k.tab_dalan[i] + " - durung kasimpen")
+        liyane:
+            gui.atur_isi("kahanan", k.tab_dalan[i])
+    k.warna_kotor = bener
+    k.struktur_kotor = bener
+    k.owah_wektu = logika.wektu_ms_saiki()
+    mbalekake k
+
+# Debounce sejati 600 ms: warnani + struktur mung yen ketikan
+# pungkasan wis 600 ms kepungkur (utawa wektu ora bisa diwaca).
+# Timer priksa_semua mung mriksa; saben ketikan ngreset wektu.
+upomo anyarake_warna_struktur(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen ora k.warna_kotor lan ora k.struktur_kotor:
+        mbalekake k
+    iki saiki = logika.wektu_ms_saiki()
+    yen k.owah_wektu > 0 lan saiki > 0 lan saiki - k.owah_wektu < 600:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i >= 0 lan k.warna_kotor:
+        gui.warnani_jowo(papan_tab(&k, i))
+        k.warna_kotor = salah
+    yen k.struktur_kotor:
+        k = anyarake_struktur(k)
+    mbalekake k
+
+upomo kode_owah_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake kode_owah(k)
+
+# --- Panel ngisor: Jalan / Masalah / Hansip ---
+# Weton umum dilebur menyang tab Jalan; ora ana tab Weton dhewe.
+
+upomo nuduhake_panel(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Mung panel sing katon sing dianyari isine (v0.19.1);
+    # teks padha karo sing wis dituduhake dilewati, ekor
+    # diwatesi 200.000 aksara, lan gulungan ora direset
+    # menyang ndhuwur saben anyarake.
+    tampilan.tandhani_panel_tab(k.panel_tab)
+    yen ora k.panel_katon:
+        mbalekake k
+    iki teks = k.weton_jalan
+    yen k.panel_tab == "masalah":
+        teks = k.weton_masalah
+        yen teks == "":
+            teks = "Ora ana masalah saka piranti pungkasan.\n"
+    yen k.panel_tab == "hansip":
+        teks = k.weton_hansip
+        yen teks == "":
+            teks = "Hansip durung dipriksa ing sesi iki. Pencet Hansip utawa pilih Priksa Hansip ing Ctrl+P.\n"
+    yen dawa(teks) > 200000:
+        teks = "... (weton wiwitan kapotong)\n" + potong_tulisan(teks, dawa(teks) - 200000, dawa(teks))
+    iki tandha_panel = k.panel_tab + "\n" + teks
+    yen tandha_panel == k.weton_dituduhake:
+        mbalekake k
+    k.weton_dituduhake = tandha_panel
+    gui.atur_isi("weton", teks)
+    mbalekake k
+
+upomo tampilake_panel(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Mung katon sauntara (Jalan/masalah): pilihan pangguna
+    # panel_pilihan ora diowahi lan ora disimpen maneh.
+    k.panel_katon = bener
+    gui.atur_katon("panel_weton", bener)
+    mbalekake nuduhake_panel(k)
+
+upomo pilih_panel_tab(k: kahanan.Kahanan, panel_tab: tulisan) -> kahanan.Kahanan:
+    k.panel_tab = salinan(panel_tab)
+    k = tampilake_panel(k)
+    mbalekake nuduhake_panel(k)
+
+upomo panel_jalan_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake pilih_panel_tab(k, "jalan")
+
+upomo panel_masalah_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake pilih_panel_tab(k, "masalah")
+
+upomo panel_hansip_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake pilih_panel_tab(k, "hansip")
+
+upomo nuduhake_weton(k: kahanan.Kahanan, teks: tulisan) -> kahanan.Kahanan:
+    # Kabar biyasa (berkas kabukak, cithakan siyap, tema) mlebu
+    # tab Jalan; panel ora dibukak lan panggon kode ora disolong.
+    k.weton_kabeh = salinan(teks)
+    k.weton_jalan = salinan(teks)
+    k.panel_tab = "jalan"
+    mbalekake nuduhake_panel(k)
+
+upomo weton_katon(k: kahanan.Kahanan, teks: tulisan) -> kahanan.Kahanan:
+    k = nuduhake_weton(k, teks)
+    mbalekake tampilake_panel(k)
+
+upomo simpen_kahanan(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Siji-sijine dalan nyimpen pengaturan saka aksi: tema,
+    # mode, pilihan sidebar/panel, proyek lan berkas pungkasan.
+    data_editor.simpen_pengaturan(k.gaya_saiki, k.mode_tampilan, k.sisih_pilihan, k.panel_pilihan, k.proyek_terakhir, k.berkas_terakhir, k.target_bangun)
+    mbalekake k
+
+upomo terapake_tampilan_awal(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Ditimbali inti sawise rangka lan tombol pilihan digawe:
+    # nerapake pilihan sidebar/panel sing kasimpen menyang
+    # widget lan nandhani tema/mode sing dipilih ing popover.
+    gui.atur_katon("sisih", k.sisih_katon)
+    gui.atur_katon("panel_weton", k.panel_katon)
+    tampilan.tandhani_pilihan(k.gaya_saiki, k.mode_tampilan)
+    tampilan.tandhani_target(k.target_bangun)
+    mbalekake nuduhake_panel(k)
+
+upomo panel_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Ctrl+J: pilihan lan sing katon dibalik bareng menyang
+    # kahanan anyar, banjur pilihan disimpen.
+    k.panel_katon = ora k.panel_katon
+    k.panel_pilihan = k.panel_katon
+    gui.atur_katon("panel_weton", k.panel_katon)
+    yen k.panel_katon:
+        k.weton_dituduhake = ""
+        k = nuduhake_panel(k)
+    mbalekake simpen_kahanan(k)
+
+upomo sisih_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Ctrl+B: padha karo panel, kanggo sidebar Proyek/Struktur.
+    k.sisih_katon = ora k.sisih_katon
+    k.sisih_pilihan = k.sisih_katon
+    gui.atur_katon("sisih", k.sisih_katon)
+    yen k.sisih_katon:
+        tampilan.isi_struktur(k.struktur_jeneng)
+    mbalekake simpen_kahanan(k)
+
+upomo golek_panel_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    k.golek_katon = ora k.golek_katon
+    gui.atur_katon("baris_golek", k.golek_katon)
+    yen k.golek_katon:
+        gui.fokus("isian_golek")
+    liyane:
+        iki i = aktif(&k)
+        yen i >= 0:
+            gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo tutup_golek_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Escape: popover Tema/Lainnya, asil Ctrl+P, lan baris
+    # golek-ganti didhelikake, fokus bali menyang papan kode.
+    gui.tutup_popover("popover_tema")
+    gui.tutup_popover("popover_lainnya")
+    gui.tutup_popover("popover_target")
+    tampilan.ndhelikake_asil_golek()
+    yen k.golek_katon:
+        k.golek_katon = salah
+        gui.atur_katon("baris_golek", salah)
+    iki i = aktif(&k)
+    yen i >= 0:
+        gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo sinkron_wit(k: kahanan.Kahanan, d: tulisan) -> kahanan.Kahanan:
+    yen d == "" utawa k.oyod_wit == "":
+        mbalekake k
+    yen ora logika.dalan_ing_ngisor(salinan(d), salinan(k.oyod_wit)):
+        mbalekake k
+    k.lagi_nyinkron_wit = bener
+    yen ora gui.pilih_wit("wit", salinan(d)):
+        gui.anyarake_wit("wit")
+        gui.pilih_wit("wit", salinan(d))
+    k.lagi_nyinkron_wit = salah
+    mbalekake k
+
+upomo pilih_tab(k: kahanan.Kahanan, i: utuh) -> kahanan.Kahanan:
+    yen ora tab_kabukak(&k, i):
+        mbalekake k
+    gui.pilih_kaca_tab(k.tab_id[i])
+    # Struktur/warna bertahap debounce 600 ms (anti-beku):
+    # ganti tab langsung katon lan bisa diketik dhisik.
+    k = anyarake_kahanan(k)
+    iki dalan_saiki_1 = salinan(k.tab_dalan[i])
+    k = sinkron_wit(k, dalan_saiki_1)
+    gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo tab_owah(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.lagi_nggawe_tab:
+        mbalekake k
+    k.golek_pungkasan = -1
+    k.pola_pungkasan = ""
+    k = anyarake_kahanan(k)
+    iki i = aktif(&k)
+    yen i >= 0:
+        iki dalan_saiki_2 = salinan(k.tab_dalan[i])
+        k = sinkron_wit(k, dalan_saiki_2)
+        gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo gawe_tab(k: kahanan.Kahanan, d: tulisan, isi: tulisan, kasimpen_isi: tulisan, jeneng_anyar: tulisan) -> (kahanan.Kahanan, utuh):
+    k.cacah_tab_digawe = k.cacah_tab_digawe + 1
+    iki id = "kaca_" + dadi_tulisan(k.cacah_tab_digawe)
+    tambah(k.tab_id, salinan(id))
+    tambah(k.tab_dalan, salinan(d))
+    tambah(k.tab_kasimpen, salinan(kasimpen_isi))
+    tambah(k.tab_jeneng_anyar, salinan(jeneng_anyar))
+    iki kotor_wiwitan = 0
+    yen logika.lf(salinan(isi)) != logika.lf(salinan(kasimpen_isi)):
+        kotor_wiwitan = 1
+    tambah(k.tab_kotor, kotor_wiwitan)
+    iki i = dawa(k.tab_id) - 1
+    k.lagi_nggawe_tab = bener
+    gui.kaca_tab_bisa_tutup("tab", salinan(id), tandha_tab_editor(&k, i), tab_arep_tutup_catat)
+    gui.atur_pinggir(salinan(id), 0)
+    gui.atur_jarak(salinan(id), 0)
+    # Breadcrumb siji ing ndhuwur tab (tampilan.tengah), dianyari
+    # anyarake_kursor; kaca tab mung isi papan kode.
+    gui.gulung(salinan(id), "gulung_" + salinan(id))
+    gui.atur_kelas("gulung_" + salinan(id), "ed-gulung")
+    gui.atur_ukuran("gulung_" + salinan(id), -1, 80)
+    gui.atur_ngembang_arah("gulung_" + salinan(id), bener, bener)
+    gui.papan_kode("gulung_" + salinan(id), "kode_" + salinan(id), isi)
+    gui.atur_katon("gulung_" + salinan(id), bener)
+    gui.atur_katon("kode_" + salinan(id), bener)
+    gui.atur_kelas("kode_" + salinan(id), "ed-kode")
+    gui.atur_ukuran_aksara("kode_" + salinan(id), k.ukuran_aksara)
+    # Warna bertahap debounce 600 ms (anti-beku): tab langsung
+    # katon/bisa diketik, ora warnani sinkron nalika mbukak.
+    k.warna_kotor = bener
+    k.struktur_kotor = bener
+    k.owah_wektu = logika.wektu_ms_saiki()
+    k.lagi_nggawe_tab = salah
+    k = anyarake_tandha_kabeh(k)
+    mbalekake (k, i)
+
+upomo jeneng_anyar_sabanjure(k: kahanan.Kahanan) -> (kahanan.Kahanan, tulisan):
+    k.cacah_berkas_anyar = k.cacah_berkas_anyar + 1
+    yen k.cacah_berkas_anyar <= 1:
+        mbalekake (k, "durung ana jenenge")
+    iki jeneng = "durung ana jenenge " + dadi_tulisan(k.cacah_berkas_anyar)
+    mbalekake (k, jeneng)
+
+upomo gawe_tab_anyar(k: kahanan.Kahanan, isi: tulisan) -> (kahanan.Kahanan, utuh):
+    iki asil_jeneng = jeneng_anyar_sabanjure(k)
+    k = asil_jeneng.0
+    iki asil = gawe_tab(k, "", salinan(isi), salinan(isi), asil_jeneng.1)
+    k = asil.0
+    k = pilih_tab(k, asil.1)
+    mbalekake (k, asil.1)
+
+upomo ana_tab_kabukak(k: &kahanan.Kahanan) -> bolean:
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "":
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+upomo tutup_tab(k: kahanan.Kahanan, i: utuh) -> (kahanan.Kahanan, bolean):
+    yen ora tab_kabukak(&k, i):
+        mbalekake (k, salah)
+    iki asil_kotor_tutup = segarkan_kotor(k, i)
+    k = asil_kotor_tutup.0
+    yen asil_kotor_tutup.1 lan ora gui.dialog_takon("utama", "Owahan durung kasimpen", "Owahan ing " + jeneng_tab(&k, i) + " durung kasimpen lan bakal ilang. Buwang owahan lan tutup tab iki?"):
+        mbalekake (k, salah)
+    iki id = k.tab_id[i]
+    k.tab_id[i] = ""
+    gui.tutup_kaca_tab(id)
+    yen ora ana_tab_kabukak(&k):
+        iki asil = gawe_tab_anyar(k, data_editor.cithakan_anyar())
+        k = asil.0
+        gui.atur_kursor(papan_tab(&k, aktif(&k)), 2, 1)
+        k = anyarake_kahanan(k)
+        mbalekake (k, bener)
+    k = anyarake_tandha_kabeh(k)
+    k = anyarake_kahanan(k)
+    iki saiki = aktif(&k)
+    yen saiki >= 0:
+        iki dalan_saiki_3 = salinan(k.tab_dalan[saiki])
+        k = sinkron_wit(k, dalan_saiki_3)
+        gui.fokus(papan_tab(&k, saiki))
+    mbalekake (k, bener)
+
+upomo tutup_tab_id(k: kahanan.Kahanan, id: tulisan) -> kahanan.Kahanan:
+    iki slot = slot_saka_id(&k, id)
+    iki asil = tutup_tab(k, slot)
+    mbalekake asil.0
+
+upomo tutup_tab_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki slot = aktif(&k)
+    iki asil = tutup_tab(k, slot)
+    mbalekake asil.0
+
+upomo salin_dalan_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i >= 0 lan k.tab_dalan[i] != "":
+        gui.salin_clipboard(k.tab_dalan[i])
+        iki dalan_disalin = salinan(k.tab_dalan[i])
+        k = nuduhake_weton(k, "Dalan disalin: " + dalan_disalin + "\n")
+    mbalekake k
+
+upomo cathet_berkas(k: kahanan.Kahanan, d: tulisan) -> kahanan.Kahanan:
+    # Proyek lan berkas pungkasan disimpen liwat data_editor,
+    # supaya mlaku sabanjure mbukak maneh panggonan sing padha.
+    yen d != "":
+        k.berkas_terakhir = salinan(d)
+        # Proyek tersimpan harus konsisten dengan berkas:
+        # oyod Laras/situs berkas menang atas oyod pohon lama.
+        iki oyod_berkas = logika.oyod_laras(salinan(d), "")
+        yen oyod_berkas == "":
+            oyod_berkas = logika.oyod_situs_skrip(salinan(d), "")
+        yen oyod_berkas != "":
+            k.proyek_terakhir = salinan(oyod_berkas)
+        liyane:
+            k.proyek_terakhir = salinan(k.oyod_wit)
+        k = simpen_kahanan(k)
+    mbalekake k
+
+upomo bukak_dalan(k: kahanan.Kahanan, d: tulisan) -> (kahanan.Kahanan, utuh):
+    iki tujuan = logika.mutlak(d)
+    iki wis = slot_dalan(&k, salinan(tujuan))
+    yen wis >= 0:
+        k = pilih_tab(k, wis)
+        mbalekake (k, wis)
+    yen ora berkas_ana(tujuan):
+        gui.dialog_pesen("utama", "Galat", "Berkas ora ketemu: " + tujuan)
+        mbalekake (k, -1)
+    iki ukuran = logika.ukuran_berkas_aman(salinan(tujuan))
+    yen ukuran > 2000000:
+        gui.dialog_pesen("utama", "Berkas kegedhen", "Editor iki mung mbukak berkas nganti 2.000.000 bita supaya entheng ing mesin cilik: " + tujuan)
+        mbalekake (k, -1)
+    iki isi = waca_berkas(tujuan)
+    yen isi == "" lan ukuran > 0:
+        gui.dialog_pesen("utama", "Berkas dudu tulisan", "Berkas iki ora bisa diwaca minangka tulisan UTF-8, mula ora dibukak supaya isine ora ketimpa: " + tujuan)
+        mbalekake (k, -1)
+    iki asil = gawe_tab(k, salinan(tujuan), salinan(isi), salinan(isi), "")
+    k = asil.0
+    iki i = asil.1
+    gui.atur_kursor(papan_tab(&k, i), 1, 1)
+    k = pilih_tab(k, i)
+    k = cathet_berkas(k, salinan(tujuan))
+    yen isi == "":
+        k = weton_katon(k, "Berkas kosong: " + tujuan + "\n")
+    liyane:
+        k = nuduhake_weton(k, "Kabukak: " + tujuan + "\n")
+    mbalekake (k, i)
+
+upomo simpen_menyang(k: kahanan.Kahanan, i: utuh, d: tulisan) -> (kahanan.Kahanan, bolean):
+    iki tujuan = logika.mutlak(d)
+    iki wis = slot_dalan(&k, salinan(tujuan))
+    yen wis >= 0 lan wis != i:
+        gui.dialog_pesen("utama", "Berkas wis kabukak", tujuan + " wis kabukak ing tab liya. Tutupen tab kuwi dhisik, utawa pilihen jeneng liya, supaya loro tab ora nimpa siji lan sijine.")
+        mbalekake (k, salah)
+    iki isi = logika.lf(gui.isine(papan_tab(&k, i)))
+    yen isi != "" lan aksara(isi, dawa(isi) - 1) != 10:
+        iki baris = gui.baris_kursor(papan_tab(&k, i))
+        iki kolom = gui.kolom_kursor(papan_tab(&k, i))
+        isi = isi + "\n"
+        k.lagi_ngowahi_isi = bener
+        gui.atur_isi(papan_tab(&k, i), salinan(isi))
+        k.lagi_ngowahi_isi = salah
+        gui.atur_kursor(papan_tab(&k, i), baris, kolom)
+    yen ora nulis_berkas(tujuan, isi):
+        gui.dialog_pesen("utama", "Galat", "Ora bisa nulis menyang " + tujuan)
+        mbalekake (k, salah)
+    k.tab_dalan[i] = salinan(tujuan)
+    k.tab_kasimpen[i] = logika.lf(gui.isine(papan_tab(&k, i)))
+    yen i < dawa(k.tab_kotor):
+        k.tab_kotor[i] = 0
+    k = anyarake_tandha_kabeh(k)
+    k = anyarake_kahanan(k)
+    k = sinkron_wit(k, salinan(tujuan))
+    k = cathet_berkas(k, salinan(tujuan))
+    mbalekake (k, bener)
+
+upomo simpen_minangka(k: kahanan.Kahanan, i: utuh) -> (kahanan.Kahanan, bolean):
+    iki jeneng = "program.jowo"
+    yen k.tab_dalan[i] != "":
+        jeneng = logika.jeneng_saka_dalan(k.tab_dalan[i])
+    iki tujuan = gui.dialog_simpen_berkas_saringan("utama", "Simpen berkas Jowo/situs", jeneng, ["jowo", "cithakan", "konfig", "css", "html", "txt"])
+    yen tujuan == "":
+        mbalekake (k, salah)
+    mbalekake simpen_menyang(k, i, tujuan)
+
+upomo simpen_tab(k: kahanan.Kahanan, i: utuh) -> (kahanan.Kahanan, bolean):
+    yen ora tab_kabukak(&k, i):
+        mbalekake (k, salah)
+    yen k.tab_dalan[i] == "":
+        mbalekake simpen_minangka(k, i)
+    yen ora wis_owah(&k, i):
+        mbalekake (k, bener)
+    # Gendera bisa kotor amarga undo nganti persis semula:
+    # priksa persis sepisan ing kene, dudu saben ketikan.
+    iki asil_kotor_simpen = segarkan_kotor(k, i)
+    k = asil_kotor_simpen.0
+    yen ora asil_kotor_simpen.1:
+        k = anyarake_tandha_kabeh(k)
+        k = anyarake_kahanan(k)
+        mbalekake (k, bener)
+    iki dalan_simpen = salinan(k.tab_dalan[i])
+    mbalekake simpen_menyang(k, i, dalan_simpen)
+
+
+# Simpan semua tab kotor di oyod Laras sebelum Jalan/Bangun/
+# Hansip. cithakan_kompile.jowo tidak disimpan karena hasil
+# generate akan ditulis ulang CLI. Bali (k, sukses, catatan).
+upomo simpen_kabeh_laras(k: kahanan.Kahanan, oyod: tulisan) -> (kahanan.Kahanan, bolean, tulisan):
+    iki kasimpen: dhaptar<tulisan> = []
+    iki cathetan = ""
+    kanggo i ing 0 nganti dawa(k.tab_id) - 1:
+        yen k.tab_id[i] != "" lan k.tab_dalan[i] != "" lan logika.dalan_ing_ngisor(salinan(k.tab_dalan[i]), salinan(oyod)):
+            iki asil_kotor = segarkan_kotor(k, i)
+            k = asil_kotor.0
+            yen asil_kotor.1:
+                yen sistem.dalan_padha(salinan(k.tab_dalan[i]), logika.gabung_dalan(salinan(oyod), "cithakan_kompile.jowo")):
+                    cathetan = cathetan + "Tab cithakan_kompile.jowo ana owahan durung kasimpen; berkas iku asil generate lan bakal ditulis ulang, mula owahan tab ora disimpen.\n"
+                liyane:
+                    iki dalan_simpen = salinan(k.tab_dalan[i])
+                    iki asil_simpen = simpen_tab(k, i)
+                    k = asil_simpen.0
+                    yen ora asil_simpen.1:
+                        mbalekake (k, salah, "Piranti dibatalake: ora bisa nyimpen " + dalan_simpen + ".\n")
+                    tambah(kasimpen, dalan_simpen)
+    yen dawa(kasimpen) > 0:
+        cathetan = cathetan + "Tab kotor sing kasimpen dhisik (" + dadi_tulisan(dawa(kasimpen)) + "):"
+        kanggo dalan ing kasimpen:
+            cathetan = cathetan + "\n- " + dalan
+        cathetan = cathetan + "\n"
+    mbalekake (k, bener, cathetan)
+
+upomo segarake_cithakan_kompile(k: kahanan.Kahanan, oyod: tulisan) -> (kahanan.Kahanan, tulisan):
+    yen oyod == "":
+        mbalekake (k, "")
+    iki dalan = logika.gabung_dalan(salinan(oyod), "cithakan_kompile.jowo")
+    iki slot = slot_dalan(&k, salinan(dalan))
+    yen slot < 0 utawa ora tab_kabukak(&k, slot):
+        mbalekake (k, "")
+    iki asil_kotor = segarkan_kotor(k, slot)
+    k = asil_kotor.0
+    yen asil_kotor.1:
+        mbalekake (k, "Cathetan: tab cithakan_kompile.jowo isih kotor lan ora dianyari saka cakram; nyimpen tab iku bakal nimpa asil generate.\n")
+    yen sistem.jinising_dalan(salinan(dalan)) != "berkas":
+        mbalekake (k, "")
+    iki isi = logika.lf(waca_berkas(salinan(dalan)))
+    k.lagi_ngowahi_isi = bener
+    gui.atur_isi(papan_tab(&k, slot), salinan(isi))
+    k.lagi_ngowahi_isi = salah
+    k.tab_kasimpen[slot] = salinan(isi)
+    yen slot < dawa(k.tab_kotor):
+        k.tab_kotor[slot] = 0
+    gui.atur_reged_tab(k.tab_id[slot], salah)
+    mbalekake (k, "Tab cithakan_kompile.jowo wis dianyari saka asil generate paling anyar.\n")
+
+upomo anyarake_wit_asil(k: kahanan.Kahanan, oyod: tulisan) -> kahanan.Kahanan:
+    k.golek_daftar_oyod = ""
+    k.golek_daftar_wektu = 0
+    yen oyod != "" lan (k.oyod_wit == "" utawa ora logika.dalan_ing_ngisor(salinan(oyod), salinan(k.oyod_wit))):
+        # Oyod hasil di luar pohon aktif: pindahkan pohon ke
+        # proyek Laras supaya asil/ benar-benar terlihat.
+        yen gui.atur_oyod_wit("wit", salinan(oyod)):
+            k.oyod_wit = salinan(oyod)
+            k.proyek_terakhir = salinan(oyod)
+            k = simpen_kahanan(k)
+    gui.anyarake_wit("wit")
+    yen oyod != "":
+        iki dalan_asil = logika.gabung_dalan(salinan(oyod), "asil")
+        yen sistem.jinising_dalan(salinan(dalan_asil)) == "wadhah":
+            k = sinkron_wit(k, salinan(dalan_asil))
+    mbalekake k
+
+upomo anyar_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki asil = gawe_tab_anyar(k, data_editor.cithakan_anyar())
+    k = asil.0
+    gui.atur_kursor(papan_tab(&k, asil.1), 2, 1)
+    k = anyarake_kahanan(k)
+    k = nuduhake_weton(k, "Berkas anyar. Rapikake lan Peling nggarap isi tab; Bangun lan Jalan njaluk jeneng berkas dhisik.\n")
+    gui.fokus(papan_tab(&k, asil.1))
+    mbalekake k
+
+upomo bukak_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki tujuan = gui.dialog_bukak_berkas_saringan("utama", "Bukak berkas Jowo/situs", ["jowo", "cithakan", "konfig", "css", "html", "txt"])
+    yen tujuan != "":
+        iki asil = bukak_dalan(k, tujuan)
+        k = asil.0
+    mbalekake k
+
+upomo simpen_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki slot = aktif(&k)
+    iki asil = simpen_tab(k, slot)
+    mbalekake asil.0
+
+upomo simpen_minangka_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i >= 0:
+        iki asil = simpen_minangka(k, i)
+        k = asil.0
+    mbalekake k
+
+upomo metu_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki reged = ""
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "" lan wis_owah(&k, i):
+            iki asil_kotor_metu = segarkan_kotor(k, i)
+            k = asil_kotor_metu.0
+            yen asil_kotor_metu.1:
+                yen reged != "":
+                    reged = reged + ", "
+                reged = reged + jeneng_tab(&k, i)
+        i = i + 1
+    yen reged != "" lan ora gui.dialog_takon("utama", "Owahan durung kasimpen", "Owahan ing " + reged + " durung kasimpen lan bakal ilang. Buwang owahan lan metu?"):
+        mbalekake k
+    yen k.gaweyan != 0:
+        sistem.pateni_latar(k.gaweyan)
+    gui.tutup()
+    mbalekake k
+
+upomo bab_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    gui.dialog_pesen("utama", "Bantuan / Tentang Jowo", data_editor.teks_bantuan())
+    mbalekake k
+
+# --- Golek binari jowo kanggo piranti ---
+
+upomo golek_jowo(k: kahanan.Kahanan) -> (kahanan.Kahanan, tulisan):
+    # Urutan pencarian lan pesen galate urip ing
+    # logika.golek_jowo_dalan supaya handler HTML ing inti
+    # nganggo sing padha persis; ing kene galat mung dituduhake.
+    iki asil = logika.golek_jowo_dalan()
+    yen asil.1 != "":
+        k = weton_katon(k, asil.1)
+        mbalekake (k, "")
+    mbalekake (k, asil.0)
+
+# --- Golek-ganti ing tab aktif ---
+
+upomo nuduhake_asil_golek(k: kahanan.Kahanan, pola: tulisan, panggon: utuh) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    k.golek_pungkasan = panggon
+    k.pola_pungkasan = salinan(pola)
+    gui.pilih_tulisan(papan_tab(&k, i), panggon, panggon + dawa(pola))
+    k = anyarake_kursor(k)
+    iki baris_ketemu = gui.baris_kursor(papan_tab(&k, i))
+    iki kolom_ketemu = gui.kolom_kursor(papan_tab(&k, i))
+    k = weton_katon(k, "Ketemu \"" + pola + "\" ing baris " + dadi_tulisan(baris_ketemu) + ", kolom " + dadi_tulisan(kolom_ketemu) + ". Pencet Golek maneh kanggo sing sabanjure.\n")
+    gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo golek_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki pola = gui.isine("isian_golek")
+    yen pola == "":
+        k = weton_katon(k, "Tulis dhisik tembung sing arep digoleki ing kothak Golek.\n")
+        gui.fokus("isian_golek")
+        mbalekake k
+    iki isi = gui.isine(papan_tab(&k, i))
+    iki wiwit = gui.panggonan_kursor_bita(papan_tab(&k, i))
+    yen pola == k.pola_pungkasan lan wiwit == k.golek_pungkasan:
+        wiwit = wiwit + 1
+    iki panggon = logika.golek_saka(&isi, &pola, wiwit)
+    yen panggon < 0 lan wiwit > 0:
+        panggon = logika.golek_saka(&isi, &pola, 0)
+    yen panggon < 0:
+        k.golek_pungkasan = -1
+        k = weton_katon(k, "Ora ketemu: \"" + pola + "\"\n")
+        mbalekake k
+    mbalekake nuduhake_asil_golek(k, pola, panggon)
+
+upomo ganti_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki pola = gui.isine("isian_golek")
+    yen pola == "":
+        k = weton_katon(k, "Tulis dhisik tembung sing arep digoleki ing kothak Golek.\n")
+        gui.fokus("isian_golek")
+        mbalekake k
+    iki isi = gui.isine(papan_tab(&k, i))
+    yen pola != k.pola_pungkasan utawa ora logika.cocog_ing(&isi, &pola, k.golek_pungkasan):
+        mbalekake golek_aksi(k)
+    iki gantine = gui.isine("isian_ganti")
+    iki panggon = k.golek_pungkasan
+    k.lagi_ngowahi_isi = bener
+    gui.atur_isi(papan_tab(&k, i), potong_tulisan(isi, 0, panggon) + salinan(gantine) + potong_tulisan(isi, panggon + dawa(pola), dawa(isi)))
+    k.lagi_ngowahi_isi = salah
+    k.golek_pungkasan = -1
+    k = anyarake_kahanan(k)
+    iki isi_anyar = gui.isine(papan_tab(&k, i))
+    iki sabanjure = logika.golek_saka(&isi_anyar, &pola, panggon + dawa(gantine))
+    yen sabanjure < 0:
+        gui.pilih_tulisan(papan_tab(&k, i), panggon, panggon + dawa(gantine))
+        k = weton_katon(k, "Wis diganti siji; ora ana \"" + pola + "\" maneh sawise kene. Durung kasimpen nganti Simpen dipencet.\n")
+        gui.fokus(papan_tab(&k, i))
+        mbalekake k
+    mbalekake nuduhake_asil_golek(k, pola, sabanjure)
+
+upomo ganti_kabeh_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki pola = gui.isine("isian_golek")
+    yen pola == "":
+        k = weton_katon(k, "Tulis dhisik tembung sing arep digoleki ing kothak Golek.\n")
+        gui.fokus("isian_golek")
+        mbalekake k
+    iki gantine = gui.isine("isian_ganti")
+    iki isi = gui.isine(papan_tab(&k, i))
+    iki asil = ""
+    iki cacah = 0
+    iki n = 0
+    nalika n < dawa(isi):
+        yen logika.cocog_ing(&isi, &pola, n):
+            asil = asil + salinan(gantine)
+            n = n + dawa(pola)
+            cacah = cacah + 1
+        liyane:
+            iki j = n + 1
+            nalika j < dawa(isi) lan aksara(isi, j) >= 128 lan aksara(isi, j) < 192:
+                j = j + 1
+            asil = asil + potong_tulisan(isi, n, j)
+            n = j
+    yen cacah == 0:
+        k = weton_katon(k, "Ora ketemu: \"" + pola + "\", ora ana sing diganti.\n")
+        mbalekake k
+    iki baris = gui.baris_kursor(papan_tab(&k, i))
+    iki kolom = gui.kolom_kursor(papan_tab(&k, i))
+    k.lagi_ngowahi_isi = bener
+    gui.atur_isi(papan_tab(&k, i), asil)
+    k.lagi_ngowahi_isi = salah
+    gui.atur_kursor(papan_tab(&k, i), baris, kolom)
+    k.golek_pungkasan = -1
+    k = anyarake_kahanan(k)
+    k = weton_katon(k, "Wis diganti " + dadi_tulisan(cacah) + " panggonan: \"" + pola + "\" dadi \"" + gantine + "\". Durung kasimpen nganti Simpen dipencet.\n")
+    gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo mlumpat_yen_ana_galat(k: kahanan.Kahanan, i: utuh) -> kahanan.Kahanan:
+    yen k.galat_baris <= 0:
+        mbalekake k
+    iki baris = k.galat_baris
+    iki kolom = k.galat_kolom
+    k.galat_baris = 0
+    iki tujuan = i
+    yen ora tab_kabukak(&k, tujuan):
+        yen i < 0 utawa k.tab_dalan[i] == "" utawa ora berkas_ana(k.tab_dalan[i]):
+            mbalekake k
+        iki dalan_saiki_4 = salinan(k.tab_dalan[i])
+        iki asil = bukak_dalan(k, dalan_saiki_4)
+        k = asil.0
+        tujuan = asil.1
+        yen tujuan < 0:
+            mbalekake k
+    k = pilih_tab(k, tujuan)
+    gui.atur_kursor(papan_tab(&k, tujuan), baris, kolom)
+    k = anyarake_kursor(k)
+    gui.fokus(papan_tab(&k, tujuan))
+    mbalekake k
+
+# --- Cithakan ---
+
+upomo cithakan_aksi(k: kahanan.Kahanan, isi: tulisan, jeneng: tulisan) -> kahanan.Kahanan:
+    iki asil = gawe_tab_anyar(k, isi)
+    k = asil.0
+    gui.atur_kursor(papan_tab(&k, asil.1), 1, 1)
+    k = anyarake_kahanan(k)
+    k = nuduhake_weton(k, "Cithakan " + jeneng + " siyap ing tab anyar. Owahen, banjur Simpen utawa langsung Jalan (bakal njaluk jeneng berkas).\n")
+    gui.fokus(papan_tab(&k, asil.1))
+    mbalekake k
+
+upomo cithakan_dhasar_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake cithakan_aksi(k, data_editor.cithakan_dhasar(), "Dhasar")
+
+upomo cithakan_gui_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake cithakan_aksi(k, data_editor.cithakan_gui(), "GUI")
+
+upomo cithakan_web_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake cithakan_aksi(k, data_editor.cithakan_web(), "Web lokal")
+
+# --- Ukuran aksara, tema, lan mode tampilan ---
+
+upomo atur_ukuran_aksara_editor(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki i = 0
+    nalika i < dawa(k.tab_id):
+        yen k.tab_id[i] != "":
+            gui.atur_ukuran_aksara(papan_tab(&k, i), k.ukuran_aksara)
+        i = i + 1
+    gui.atur_ukuran_aksara("weton", k.ukuran_aksara)
+    mbalekake k
+
+upomo aksara_cilik_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.ukuran_aksara > 9:
+        k.ukuran_aksara = k.ukuran_aksara - 1
+    mbalekake atur_ukuran_aksara_editor(k)
+
+upomo aksara_gedhe_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.ukuran_aksara < 24:
+        k.ukuran_aksara = k.ukuran_aksara + 1
+    mbalekake atur_ukuran_aksara_editor(k)
+
+upomo atur_gaya_editor(k: kahanan.Kahanan, nama: tulisan) -> kahanan.Kahanan:
+    k.gaya_saiki = data_editor.gaya_saka_lawas(nama)
+    tampilan.pasang_gaya(k.gaya_saiki, data_editor.versi())
+    # Anti-beku: mung tab aktif sing diwarnani saiki; tab liya
+    # diwarnani bertahap nalika dipilih (debounce 600 ms).
+    iki i = aktif(&k)
+    yen i >= 0:
+        gui.warnani_jowo(papan_tab(&k, i))
+    k.warna_kotor = salah
+    tampilan.tandhani_pilihan(k.gaya_saiki, k.mode_tampilan)
+    gui.tutup_popover("popover_tema")
+    k = simpen_kahanan(k)
+    iki jeneng_gaya_saiki = data_editor.jeneng_gaya(k.gaya_saiki)
+    k = nuduhake_weton(k, "Tema: " + jeneng_gaya_saiki + " (disimpen; berlaku uga ing mode HTML/CSS)\n")
+    mbalekake k
+
+upomo atur_mode_editor(k: kahanan.Kahanan, mode: tulisan) -> kahanan.Kahanan:
+    # Mode mung disimpen saiki; sing mutusake HTML utawa native
+    # iku inti nalika IDE dibukak maneh, supaya berkas sing lagi
+    # diedit ora ilang ing tengah dalan.
+    k.mode_tampilan = data_editor.mode_saka_lawas(mode)
+    tampilan.tandhani_pilihan(k.gaya_saiki, k.mode_tampilan)
+    gui.tutup_popover("popover_tema")
+    k = simpen_kahanan(k)
+    iki jeneng_mode_saiki = data_editor.jeneng_mode(k.mode_tampilan)
+    iki pesen_mode = "Mode tampilan: " + jeneng_mode_saiki + " disimpen; berlaku sesudah IDE dibuka ulang. Berkas yang sedang diedit tidak hilang.\n"
+    yen k.mode_tampilan == "html":
+        # Peringatan ringan HTML manual ing HP/proot/RAM cilik
+        # (v0.19.1); pilihan tetep dihormati persis.
+        iki putusan_html = logika.mode_aktif_saiki("html")
+        yen putusan_html.1 != "Mode HTML/CSS dipilih manual.":
+            pesen_mode = pesen_mode + putusan_html.1 + "\n"
+    yen k.mode_tampilan == "otomatis":
+        iki putusan_otomatis = logika.mode_aktif_saiki("otomatis")
+        pesen_mode = pesen_mode + putusan_otomatis.1 + "\n"
+    k = weton_katon(k, pesen_mode)
+    mbalekake k
+
+upomo atur_target_editor(k: kahanan.Kahanan, target: tulisan) -> kahanan.Kahanan:
+    # Target Bangun dipilih ing njero IDE, disimpen, lan katon
+    # ing tombol target sadurunge Bangun dipencet. Jalan ora
+    # kotor_tab: tansah mesin saiki.
+    iki sah = logika.target_saka_lawas(target)
+    yen sah == "":
+        sah = logika.target_mesin_saiki()
+    k.target_bangun = sah
+    tampilan.tandhani_target(k.target_bangun)
+    gui.tutup_popover("popover_target")
+    k = simpen_kahanan(k)
+    iki jeneng = logika.jeneng_target(salinan(k.target_bangun))
+    iki triple = logika.triple_target(salinan(k.target_bangun))
+    iki akhiran = logika.akhiran_target(salinan(k.target_bangun))
+    k = nuduhake_weton(k, "Target Bangun: " + jeneng + " (" + triple + ") disimpen. Hasil Bangun diberi akhiran " + akhiran + ". Jalan tetap memakai mesin saat ini.\n")
+    mbalekake k
+
+# --- Piranti latar: siji saben wektu, weton mili, oleh dibatalake ---
+# Tab, isi, lan kursor kacathet nalika diwiwiti. Timer inti
+# mriksa saben 90 milidetik (priksa_piranti ing ngisor); panel
+# mung diowahi yen wetone kotor_tab tenan.
+
+upomo piranti_liyane_mlaku(k: kahanan.Kahanan) -> (kahanan.Kahanan, bolean):
+    yen k.gaweyan == 0:
+        mbalekake (k, salah)
+    gui.atur_isi("kahanan", "Piranti liya isih mlaku - enteni utawa pencet Batalake ing panel ngisor")
+    k = tampilake_panel(k)
+    mbalekake (k, bener)
+
+upomo wiwit_piranti(k: kahanan.Kahanan, jinising: tulisan, i: utuh, jowo: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates: utuh, wates_bita: utuh, judhul: tulisan, tandha: tulisan, pesen: tulisan) -> (kahanan.Kahanan, bolean):
+    k.jinising_piranti = salinan(jinising)
+    k.slot_piranti = i
+    k.judhul_piranti = salinan(judhul)
+    k.tandha_piranti = salinan(tandha)
+    k.wates_piranti = wates
+    k.piranti_weton_offset = 0
+    k.piranti_galat_offset = 0
+    k.piranti_weton_ekor = ""
+    k.piranti_galat_ekor = ""
+    k.weton_dituduhake = salinan(pesen)
+    k.cithakan_dianyari = salah
+    yen jinising != "laras" lan jinising != "laras-bangun" lan jinising != "laras-priksa" lan jinising != "hansip-laras" lan jinising != "kompile":
+        k.oyod_piranti = ""
+    k = tampilake_panel(k)
+    k.gaweyan = sistem.lakokake_latar(jowo, argumen, isian, wadhah, wates, wates_bita)
+    yen k.gaweyan < 0:
+        k.gaweyan = 0
+        k = weton_katon(k, judhul + "\nProsese ora bisa dilakokake: " + sistem.galat_pungkasan() + "\n")
+        mbalekake (k, salah)
+    k = weton_katon(k, pesen)
+    gui.atur_katon("tombol_batalake", bener)
+    mbalekake (k, bener)
+
+upomo batalake_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.gaweyan != 0:
+        sistem.pateni_latar(k.gaweyan)
+    mbalekake k
+
+upomo rampung_rapikake(k: kahanan.Kahanan, kode: utuh, weton: tulisan, galat: tulisan, kapotong: bolean) -> kahanan.Kahanan:
+    iki i = k.slot_piranti
+    yen kode != 0 utawa kapotong:
+        iki asil = logika.karo_mlumpat_galat(logika.asil_proses("Rapikake gagal; isi editor ora diowahi. <stdin> tegese isi editor.", kode, k.wates_piranti, weton, galat, kapotong), "<stdin>")
+        k.galat_baris = asil.1
+        k.galat_kolom = asil.2
+        k = weton_katon(k, asil.0)
+        k = mlumpat_yen_ana_galat(k, i)
+        mbalekake k
+    yen ora tab_kabukak(&k, i):
+        k = weton_katon(k, "Rapikake: tab-e wis ditutup sajrone piranti mlaku; asile dibuwang.\n")
+        mbalekake k
+    yen gui.isine(papan_tab(&k, i)) != k.isi_piranti:
+        k = weton_katon(k, "Rapikake: isi tab kotor_tab sajrone piranti mlaku; asile dibuwang supaya ketikan anyar ora ilang. Pencet Rapikake maneh.\n")
+        mbalekake k
+    yen weton == k.isi_piranti:
+        k = weton_katon(k, "Rapikake: isi editor wis rapi.\n")
+        mbalekake k
+    k.lagi_ngowahi_isi = bener
+    gui.atur_isi(papan_tab(&k, i), weton)
+    k.lagi_ngowahi_isi = salah
+    gui.atur_kursor(papan_tab(&k, i), k.baris_piranti, k.kolom_piranti)
+    yen i < dawa(k.tab_kotor):
+        k.tab_kotor[i] = 0
+        yen logika.lf(salinan(weton)) != logika.lf(salinan(k.tab_kasimpen[i])):
+            k.tab_kotor[i] = 1
+    gui.atur_reged_tab(k.tab_id[i], wis_owah(&k, i))
+    k = anyarake_kahanan(k)
+    k = weton_katon(k, "Rapikake: isi editor wis dirapikake. Durung kasimpen nganti Simpen dipencet.\n")
+    yen i == aktif(&k):
+        gui.fokus(papan_tab(&k, i))
+    mbalekake k
+
+upomo priksa_piranti(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.gaweyan == 0:
+        mbalekake k
+    iki kode = sistem.priksa_latar(k.gaweyan)
+    yen kode == -3:
+        yen k.jinising_piranti != "rapikake":
+            # Poll offset/ekor (anti-beku): mung potongan anyar
+            # sing dijupuk/ditambahake, ora nyalin weton+galat
+            # utuh saben poll. Ekor panel diwatesi 200.000.
+            iki dawa_weton = sistem.dawa_weton_latar(k.gaweyan)
+            iki dawa_galat = sistem.dawa_galat_latar(k.gaweyan)
+            iki ana_anyar = salah
+            yen dawa_weton > k.piranti_weton_offset:
+                k.piranti_weton_ekor = k.piranti_weton_ekor + sistem.weton_latar_potongan(k.gaweyan, k.piranti_weton_offset, dawa_weton - k.piranti_weton_offset)
+                k.piranti_weton_offset = dawa_weton
+                ana_anyar = bener
+            yen dawa_galat > k.piranti_galat_offset:
+                k.piranti_galat_ekor = k.piranti_galat_ekor + sistem.galat_latar_potongan(k.gaweyan, k.piranti_galat_offset, dawa_galat - k.piranti_galat_offset)
+                k.piranti_galat_offset = dawa_galat
+                ana_anyar = bener
+            yen ana_anyar:
+                yen dawa(k.piranti_weton_ekor) > 200000:
+                    k.piranti_weton_ekor = potong_tulisan(k.piranti_weton_ekor, dawa(k.piranti_weton_ekor) - 200000, dawa(k.piranti_weton_ekor))
+                yen dawa(k.piranti_galat_ekor) > 200000:
+                    k.piranti_galat_ekor = potong_tulisan(k.piranti_galat_ekor, dawa(k.piranti_galat_ekor) - 200000, dawa(k.piranti_galat_ekor))
+                iki saiki = k.judhul_piranti + "\nLagi mlaku ing latar; jendela tetep bisa dienggo, Batalake kanggo mandheg.\n\n[weton]\n" + k.piranti_weton_ekor + "\n[galat]\n" + k.piranti_galat_ekor
+                yen k.jinising_piranti == "laras" lan ora k.cithakan_dianyari lan ngandhut(k.piranti_weton_ekor, "cithakan terkompile"):
+                    iki oyod_segar = salinan(k.oyod_piranti)
+                    iki asil_segar = segarake_cithakan_kompile(k, salinan(oyod_segar))
+                    k = asil_segar.0
+                    saiki = saiki + asil_segar.1
+                    k.cithakan_dianyari = bener
+                    k = anyarake_wit_asil(k, oyod_segar)
+                k.weton_kabeh = salinan(saiki)
+                yen k.jinising_piranti == "lakokake" utawa k.jinising_piranti == "kompile" utawa k.jinising_piranti == "layani" utawa k.jinising_piranti == "layani-priksa" utawa k.jinising_piranti == "laras" utawa k.jinising_piranti == "laras-bangun" utawa k.jinising_piranti == "laras-priksa":
+                    k.weton_jalan = salinan(saiki)
+                k = nuduhake_panel(k)
+        mbalekake k
+    iki weton = sistem.weton_latar(k.gaweyan)
+    iki galat = sistem.galat_latar(k.gaweyan)
+    iki kapotong = sistem.kapotong_latar(k.gaweyan)
+    sistem.busak_latar(k.gaweyan)
+    k.gaweyan = 0
+    gui.atur_katon("tombol_batalake", salah)
+    yen k.jinising_piranti == "rapikake":
+        mbalekake rampung_rapikake(k, kode, weton, galat, kapotong)
+    iki isi = logika.asil_proses(salinan(k.judhul_piranti), kode, k.wates_piranti, salinan(weton), salinan(galat), kapotong)
+    iki ringkesan_bangun = ""
+    yen k.jinising_piranti == "laras-bangun":
+        ringkesan_bangun = logika.ringkesan_bangun_laras(salinan(k.oyod_piranti), kode, salinan(weton) + "\n" + salinan(galat))
+        isi = ringkesan_bangun + "\n\n" + isi
+    yen k.jinising_piranti == "kompile":
+        # Berkas lepas: jalur dan ukuran binari disebut
+        # jelas; binari lama tidak diklaim hasil baru.
+        ringkesan_bangun = logika.ringkesan_bangun_berkas(salinan(k.oyod_piranti), kode, salinan(weton) + "\n" + salinan(galat))
+        isi = ringkesan_bangun + "\n\n" + isi
+    yen k.jinising_piranti == "laras" utawa k.jinising_piranti == "laras-bangun" utawa k.jinising_piranti == "laras-priksa" utawa k.jinising_piranti == "hansip-laras":
+        iki oyod_segar2 = salinan(k.oyod_piranti)
+        iki asil_segar2 = segarake_cithakan_kompile(k, salinan(oyod_segar2))
+        k = asil_segar2.0
+        isi = isi + asil_segar2.1
+        k.cithakan_dianyari = bener
+        k = anyarake_wit_asil(k, oyod_segar2)
+    yen k.jinising_piranti == "kompile":
+        k = anyarake_wit_asil(k, "")
+    yen k.jinising_piranti == "peling" utawa k.jinising_piranti == "hansip" utawa (kode != 0 lan kode != -4):
+        iki asil = logika.karo_mlumpat_galat(isi, salinan(k.tandha_piranti))
+        isi = asil.0
+        k.galat_baris = asil.1
+        k.galat_kolom = asil.2
+    k.weton_kabeh = salinan(isi)
+    k.weton_masalah = logika.baris_masalah(salinan(isi))
+    k.cacah_masalah = logika.cacah_baris(k.weton_masalah)
+    yen k.jinising_piranti == "hansip" utawa k.jinising_piranti == "hansip-cithakan" utawa k.jinising_piranti == "hansip-laras":
+        k.weton_hansip = salinan(isi)
+        yen k.jinising_piranti == "hansip-laras":
+            yen kode == 0:
+                k.status_hansip = "Hansip: laras priksa lolos; kabeh cithakan wis dikompile/divalidasi lan Hansip inti.jowo lolos"
+                k.weton_masalah = ""
+                k.cacah_masalah = 0
+            liyane:
+                k.status_hansip = "Hansip: laras priksa ana masalah; delengen galat cithakan/Hansip ing panel"
+        liyane:
+            yen k.jinising_piranti == "hansip-cithakan":
+                # --priksa lolos dudu bukti sintaks template: kuwi
+                # dipriksa host nalika halaman dirender.
+                yen kode == 0:
+                    k.status_hansip = "Hansip: layani --priksa lolos; sintaks template dipriksa nalika halaman dirender"
+                    k.weton_masalah = ""
+                    k.cacah_masalah = 0
+                liyane:
+                    k.status_hansip = "Hansip: layani --priksa ana masalah"
+            liyane:
+                yen kode == 0:
+                    k.status_hansip = "Hansip: aman"
+                    k.weton_masalah = ""
+                    k.cacah_masalah = 0
+                liyane:
+                    k.status_hansip = "Hansip: ana masalah"
+        k.panel_tab = "hansip"
+    liyane:
+        yen k.jinising_piranti == "peling":
+            k.weton_jalan = salinan(isi)
+            yen k.cacah_masalah > 0:
+                k.panel_tab = "masalah"
+            liyane:
+                k.panel_tab = "jalan"
+        liyane:
+            # Jalan lan Bangun (lan piranti liya sing rampung)
+            # wetone ing tab Jalan.
+            k.weton_jalan = salinan(isi)
+            k.panel_tab = "jalan"
+    k = tampilake_panel(k)
+    k = nuduhake_panel(k)
+    iki slot_piranti_saiki = k.slot_piranti
+    k = mlumpat_yen_ana_galat(k, slot_piranti_saiki)
+    k = anyarake_kahanan(k)
+    yen ringkesan_bangun != "":
+        gui.atur_isi("kahanan", ringkesan_bangun)
+    mbalekake k
+
+upomo rapikake_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki priksa = piranti_liyane_mlaku(k)
+    k = priksa.0
+    yen priksa.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    yen k.tab_dalan[i] != "" lan logika.pungkasan_berkas(salinan(k.tab_dalan[i])) != ".jowo":
+        mbalekake weton_katon(k, "Rapikake mung kanggo kode .jowo; berkas iki ora diowahi. Template .cithakan lan berkas statis ora dirapikake kompiler.\n")
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    k.baris_piranti = gui.baris_kursor(papan_tab(&k, i))
+    k.kolom_piranti = gui.kolom_kursor(papan_tab(&k, i))
+    iki isian_piranti = salinan(k.isi_piranti)
+    iki jeneng_piranti = jeneng_tab(&k, i)
+    iki asil = wiwit_piranti(k, "rapikake", i, asil_jowo.1, ["rapikake", "-"], isian_piranti, "", 30, 4194304, "Rapikake " + jeneng_piranti, "<stdin>", "Lagi ngrapikake isi editor ing latar...\n")
+    mbalekake asil.0
+
+upomo peling_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki priksa = piranti_liyane_mlaku(k)
+    k = priksa.0
+    yen priksa.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    yen k.tab_dalan[i] != "" lan logika.pungkasan_berkas(salinan(k.tab_dalan[i])) != ".jowo":
+        mbalekake weton_katon(k, "Peling mung kanggo kode .jowo. Template .cithakan dipriksa host nalika halaman dirender; jowo layani --priksa mindai template lan kompile halaman + host (Priksa Hansip ing berkas situs).\n")
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    iki isian_piranti = salinan(k.isi_piranti)
+    iki asil = wiwit_piranti(k, "peling", i, asil_jowo.1, ["peling", "-"], isian_piranti, "", 30, 1048576, "Peling isi editor saiki. <stdin> tegese isi editor.", "<stdin>", "Lagi mriksa isi editor ing latar...\n")
+    mbalekake asil.0
+
+# --- Mode scripting v0.23.0: Jalan/Bangun/Hansip situs ---
+# Berkas ing oyod situs (layani.konfig utawa _cithakan/):
+# Jalan = jowo layani <oyod> ing latar (URL+log panel,
+# Batalake mandhegake, wates latar 3600 detik), Bangun =
+# jowo layani <oyod> --priksa, Hansip .cithakan/.konfig =
+# --priksa kanthi pesen jujur template. Berkas .jowo ing
+# njaba situs tetep Jalan/Bangun/Hansip biyasa; perintah
+# Ctrl+P jalan-berkas/bangun-berkas meksa cara biyasa kanggo
+# halaman situs sing arep dilakokake dhewe.
+
+upomo wiwit_layani(k: kahanan.Kahanan, i: utuh, jowo: tulisan, oyod: tulisan, priksa: bolean, jinising: tulisan) -> kahanan.Kahanan:
+    iki argumen: dhaptar<tulisan> = ["layani", salinan(oyod)]
+    iki judhul = "Jalan situs scripting " + oyod
+    iki pesen = logika.pesen_jalan_situs(salinan(oyod))
+    iki wates = 3600
+    yen priksa:
+        tambah(argumen, "--priksa")
+        judhul = "Priksa situs scripting " + oyod + " (--priksa)"
+        pesen = logika.pesen_bangun_situs(salinan(oyod))
+        wates = 900
+        yen jinising == "hansip-cithakan":
+            pesen = logika.pesen_hansip_cithakan() + pesen
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    iki asil = wiwit_piranti(k, jinising, i, jowo, argumen, "", salinan(oyod), wates, 1048576, judhul, salinan(oyod), pesen + "Lagi mlaku ing latar; jendela tetep bisa dienggo, Batalake kanggo mandheg.\n")
+    mbalekake asil.0
+
+# --- Framework Laras v0.24.0: Jalan/Bangun/Hansip aplikasi ---
+# Berkas ing oyod Laras (laras.konfig): Jalan = jowo laras
+# mlaku <oyod> ing latar (URL+log panel, Batalake mandhegake,
+# wates latar 3600 detik), Bangun = jowo laras bangun <oyod>
+# (binari produksi menyang asil/), Hansip .cithakan/laras.konfig
+# = jowo laras priksa kanthi pesen jujur template, Hansip .jowo
+# normal. Perintah Ctrl+P jalan-berkas/bangun-berkas meksa cara
+# biyasa. Yen oyod situs lan Laras kalorone ketemu (situs ing
+# njero proyek Laras utawa suwalike), oyod sing paling cedhak
+# karo berkas (dalan paling dawa) sing menang.
+
+upomo wiwit_laras(k: kahanan.Kahanan, i: utuh, jowo: tulisan, oyod: tulisan, cara: tulisan, jinising: tulisan, cathetan_simpen: tulisan) -> kahanan.Kahanan:
+    iki argumen: dhaptar<tulisan> = ["laras", salinan(cara), salinan(oyod)]
+    iki judhul = "Jalan aplikasi Laras " + oyod
+    iki pesen = logika.pesen_jalan_laras(salinan(oyod))
+    iki wates = 3600
+    yen cara == "bangun":
+        judhul = "Bangun aplikasi Laras " + oyod + " dadi " + logika.dalan_binari_laras(salinan(oyod))
+        pesen = "jowo sing dienggo IDE: " + jowo + "\n" + logika.pesen_bangun_laras(salinan(oyod))
+        wates = 900
+    yen cara == "priksa":
+        judhul = "Priksa proyek Laras " + oyod
+        pesen = logika.pesen_priksa_laras(salinan(oyod))
+        wates = 900
+        yen jinising == "hansip-laras":
+            pesen = logika.pesen_hansip_cithakan_laras() + pesen
+    k.oyod_piranti = salinan(oyod)
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    iki asil = wiwit_piranti(k, jinising, i, jowo, argumen, "", salinan(oyod), wates, 1048576, judhul, salinan(oyod), cathetan_simpen + pesen + "Lagi mlaku ing latar; jendela tetep bisa dienggo, Batalake kanggo mandheg.\n")
+    mbalekake asil.0
+
+upomo oyod_laras_tab(k: &kahanan.Kahanan, i: utuh) -> tulisan:
+    yen i < 0 utawa k.tab_dalan[i] == "":
+        mbalekake logika.oyod_laras("", salinan(k.oyod_wit))
+    mbalekake logika.oyod_laras(salinan(k.tab_dalan[i]), salinan(k.oyod_wit))
+
+# "laras", "situs", utawa "" saka oyod kalorone; sing dalane
+# paling dawa (paling cedhak berkas) menang, padha dawa Laras.
+upomo jinising_oyod_paling_cedhak(oyod_laras: tulisan, oyod_situs: tulisan) -> tulisan:
+    yen oyod_laras != "" lan dawa(oyod_laras) >= dawa(oyod_situs):
+        mbalekake "laras"
+    yen oyod_situs != "":
+        mbalekake "situs"
+    mbalekake ""
+
+upomo oyod_situs_tab(k: &kahanan.Kahanan, i: utuh) -> tulisan:
+    yen i < 0 utawa k.tab_dalan[i] == "":
+        mbalekake logika.oyod_situs_skrip("", salinan(k.oyod_wit))
+    mbalekake logika.oyod_situs_skrip(salinan(k.tab_dalan[i]), salinan(k.oyod_wit))
+
+upomo hansip_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki priksa = piranti_liyane_mlaku(k)
+    k = priksa.0
+    yen priksa.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    iki oyod_awal = oyod_situs_tab(&k, i)
+    iki oyod_laras_awal = oyod_laras_tab(&k, i)
+    yen jinising_oyod_paling_cedhak(salinan(oyod_laras_awal), salinan(oyod_awal)) == "laras":
+        iki asil_simpen_laras = simpen_kabeh_laras(k, salinan(oyod_laras_awal))
+        k = asil_simpen_laras.0
+        yen ora asil_simpen_laras.1:
+            mbalekake weton_katon(k, asil_simpen_laras.2)
+        k.status_hansip = "Hansip: laras priksa lagi ngompile cithakan lan mriksa inti.jowo..."
+        gui.atur_isi("status_masalah", "Masalah " + dadi_tulisan(k.cacah_masalah) + "  |  " + k.status_hansip)
+        mbalekake wiwit_laras(k, i, asil_jowo.1, oyod_laras_awal, "priksa", "hansip-laras", asil_simpen_laras.2)
+    iki asil_simpen = simpen_tab(k, i)
+    k = asil_simpen.0
+    yen ora asil_simpen.1:
+        k = weton_katon(k, "Priksa Hansip dibatalake: berkas durung kasimpen.\n")
+        mbalekake k
+    iki dalan_piranti = salinan(k.tab_dalan[i])
+    iki pungkasan = logika.pungkasan_berkas(salinan(dalan_piranti))
+    yen pungkasan != ".jowo":
+        iki oyod = oyod_situs_tab(&k, i)
+        yen oyod != "" lan (logika.iku_cithakan(salinan(dalan_piranti)) utawa logika.jeneng_saka_dalan(salinan(dalan_piranti)) == "layani.konfig" utawa pungkasan == ".konfig"):
+            k.status_hansip = "Hansip: template/konfig dipriksa layani --priksa..."
+            gui.atur_isi("status_masalah", "Masalah " + dadi_tulisan(k.cacah_masalah) + "  |  " + k.status_hansip)
+            mbalekake wiwit_layani(k, i, asil_jowo.1, oyod, bener, "hansip-cithakan")
+        k.status_hansip = "Hansip: ora mriksa berkas iki"
+        gui.atur_isi("status_masalah", "Masalah " + dadi_tulisan(k.cacah_masalah) + "  |  " + k.status_hansip)
+        k.weton_hansip = logika.pesen_hansip_berkas_situs(salinan(dalan_piranti))
+        k.panel_tab = "hansip"
+        k = tampilake_panel(k)
+        mbalekake nuduhake_panel(k)
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    k.status_hansip = "Hansip: lagi mriksa..."
+    gui.atur_isi("status_masalah", "Masalah " + dadi_tulisan(k.cacah_masalah) + "  |  " + k.status_hansip)
+    iki wadhah_piranti = logika.wadhah_saka_dalan(salinan(dalan_piranti))
+    iki asil = wiwit_piranti(k, "hansip", i, asil_jowo.1, ["hansip", salinan(dalan_piranti)], "", wadhah_piranti, 120, 1048576, "Priksa Hansip " + salinan(dalan_piranti), salinan(dalan_piranti), "Hansip lagi mriksa " + dalan_piranti + " ing latar ...\nSintaks, modul, jeneng, jinising, lan memori; tanpa rustc lan tanpa binari.\n")
+    mbalekake asil.0
+
+upomo kompile_berkas_dhewe(k: kahanan.Kahanan, i: utuh, jowo: tulisan) -> kahanan.Kahanan:
+    iki weton = logika.dalan_binari_target(k.tab_dalan[i], salinan(k.target_bangun))
+    k.oyod_piranti = salinan(weton)
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    iki dalan_piranti = salinan(k.tab_dalan[i])
+    iki wadhah_piranti = logika.wadhah_saka_dalan(salinan(dalan_piranti))
+    iki cathetan = logika.cathetan_target(salinan(k.isi_piranti), salinan(k.target_bangun))
+    iki triple = logika.triple_target(salinan(k.target_bangun))
+    iki jeneng = logika.jeneng_target(salinan(k.target_bangun))
+    iki asil = wiwit_piranti(k, "kompile", i, jowo, ["--backend=asli", "--target", triple, salinan(dalan_piranti), "-o", salinan(weton)], "", salinan(wadhah_piranti), 900, 1048576, "Bangun " + salinan(dalan_piranti) + " dadi " + salinan(weton) + " [" + jeneng + "]", salinan(dalan_piranti), cathetan + "Lagi mbangun " + dalan_piranti + " kanggo " + jeneng + " nganggo backend asli tanpa rustc ing latar ...\nJendela tetep bisa dienggo; wates 900 detik.\n")
+    mbalekake asil.0
+
+upomo kompile_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake kompile_aksi_cara(k, salah)
+
+upomo kompile_berkas_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake kompile_aksi_cara(k, bener)
+
+upomo kompile_aksi_cara(k: kahanan.Kahanan, meksa_berkas: bolean) -> kahanan.Kahanan:
+    iki priksa = piranti_liyane_mlaku(k)
+    k = priksa.0
+    yen priksa.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    yen ora meksa_berkas:
+        iki oyod = oyod_situs_tab(&k, i)
+        iki oyod_laras = oyod_laras_tab(&k, i)
+        yen jinising_oyod_paling_cedhak(salinan(oyod_laras), salinan(oyod)) == "laras" lan logika.iku_berkas_laras(salinan(k.tab_dalan[i])):
+            iki asil_simpen_laras = simpen_kabeh_laras(k, salinan(oyod_laras))
+            k = asil_simpen_laras.0
+            yen ora asil_simpen_laras.1:
+                mbalekake weton_katon(k, asil_simpen_laras.2)
+            mbalekake wiwit_laras(k, i, asil_jowo.1, oyod_laras, "bangun", "laras-bangun", asil_simpen_laras.2)
+    iki asil_simpen = simpen_tab(k, i)
+    k = asil_simpen.0
+    yen ora asil_simpen.1:
+        k = weton_katon(k, "Bangun dibatalake: berkas durung kasimpen.\n")
+        mbalekake k
+    yen ora meksa_berkas:
+        iki oyod = oyod_situs_tab(&k, i)
+        yen oyod != "" lan logika.iku_berkas_situs(salinan(k.tab_dalan[i])):
+            mbalekake wiwit_layani(k, i, asil_jowo.1, oyod, bener, "layani-priksa")
+    yen logika.pungkasan_berkas(salinan(k.tab_dalan[i])) != ".jowo":
+        mbalekake weton_katon(k, "Bangun mung kanggo kode .jowo, berkas situs scripting, utawa berkas proyek Laras. Berkas iki ora ana ing oyod situs/Laras (ora ana layani.konfig/_cithakan/laras.konfig ing induk-e), mula ora ana sing dibangun.\n")
+    mbalekake kompile_berkas_dhewe(k, i, asil_jowo.1)
+
+upomo lakokake_berkas_dhewe(k: kahanan.Kahanan, i: utuh, jowo: tulisan) -> kahanan.Kahanan:
+    iki wates = pecahan_dadi_utuh(gui.isine_angka("wates"))
+    k.isi_piranti = gui.isine(papan_tab(&k, i))
+    iki dalan_piranti = salinan(k.tab_dalan[i])
+    iki wadhah_piranti = logika.wadhah_saka_dalan(salinan(dalan_piranti))
+    iki cathetan_jalan = logika.cathetan_jalan(salinan(k.target_bangun))
+    iki asil = wiwit_piranti(k, "lakokake", i, jowo, ["--backend=asli", salinan(dalan_piranti)], "", salinan(wadhah_piranti), wates, 1048576, "Jalan " + salinan(dalan_piranti) + " [mesin saiki: " + logika.jeneng_target(logika.target_mesin_saiki()) + "]", salinan(dalan_piranti), cathetan_jalan + "Lagi nglakokake " + dalan_piranti + " ing mesin saiki nganggo backend asli tanpa rustc ing latar ...\nJendela tetep bisa dienggo; wates " + dadi_tulisan(wates) + " detik, stdin kosong.\n")
+    mbalekake asil.0
+
+upomo lakokake_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake lakokake_aksi_cara(k, salah)
+
+upomo lakokake_berkas_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake lakokake_aksi_cara(k, bener)
+
+upomo lakokake_aksi_cara(k: kahanan.Kahanan, meksa_berkas: bolean) -> kahanan.Kahanan:
+    iki priksa = piranti_liyane_mlaku(k)
+    k = priksa.0
+    yen priksa.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    yen ora meksa_berkas:
+        iki oyod = oyod_situs_tab(&k, i)
+        iki oyod_laras = oyod_laras_tab(&k, i)
+        yen jinising_oyod_paling_cedhak(salinan(oyod_laras), salinan(oyod)) == "laras" lan logika.iku_berkas_laras(salinan(k.tab_dalan[i])):
+            iki asil_simpen_laras = simpen_kabeh_laras(k, salinan(oyod_laras))
+            k = asil_simpen_laras.0
+            yen ora asil_simpen_laras.1:
+                mbalekake weton_katon(k, asil_simpen_laras.2)
+            mbalekake wiwit_laras(k, i, asil_jowo.1, oyod_laras, "mlaku", "laras", asil_simpen_laras.2)
+    iki asil_simpen = simpen_tab(k, i)
+    k = asil_simpen.0
+    yen ora asil_simpen.1:
+        k = weton_katon(k, "Jalan dibatalake: berkas durung kasimpen.\n")
+        mbalekake k
+    yen ora meksa_berkas:
+        iki oyod = oyod_situs_tab(&k, i)
+        yen oyod != "" lan logika.iku_berkas_situs(salinan(k.tab_dalan[i])):
+            mbalekake wiwit_layani(k, i, asil_jowo.1, oyod, salah, "layani")
+    yen logika.pungkasan_berkas(salinan(k.tab_dalan[i])) != ".jowo":
+        mbalekake weton_katon(k, "Jalan mung kanggo kode .jowo, berkas situs scripting, utawa berkas proyek Laras. Berkas iki ora ana ing oyod situs/Laras (ora ana layani.konfig/_cithakan/laras.konfig ing induk-e); gawe cithakan situs/Laras saka Ctrl+P utawa selehake berkas ing folder situs/proyek Laras.\n")
+    mbalekake lakokake_berkas_dhewe(k, i, asil_jowo.1)
+
+# Jalan/Priksa situs saka oyod proyek utawa tab aktif, kanggo
+# perintah Ctrl+P jalan-situs/priksa-situs.
+upomo situs_aksi_cara(k: kahanan.Kahanan, priksa: bolean) -> kahanan.Kahanan:
+    iki priksa_mlaku = piranti_liyane_mlaku(k)
+    k = priksa_mlaku.0
+    yen priksa_mlaku.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    iki asil_simpen = simpen_tab(k, i)
+    k = asil_simpen.0
+    yen ora asil_simpen.1:
+        k = weton_katon(k, "Situs dibatalake: berkas durung kasimpen.\n")
+        mbalekake k
+    iki oyod = oyod_situs_tab(&k, i)
+    yen oyod == "":
+        mbalekake weton_katon(k, "Ora ana situs scripting sing dikenali saka berkas/proyek iki (ora ana layani.konfig utawa _cithakan/ ing oyod-e). Bukak berkas ing folder situs, utawa gawe cithakan situs saka Ctrl+P.\n")
+    iki jinising = "layani"
+    yen priksa:
+        jinising = "layani-priksa"
+    mbalekake wiwit_layani(k, i, asil_jowo.1, oyod, priksa, jinising)
+
+upomo jalan_situs_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake situs_aksi_cara(k, salah)
+
+upomo priksa_situs_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake situs_aksi_cara(k, bener)
+
+# Jalan/Bangun/Priksa Laras saka oyod proyek utawa tab aktif,
+# kanggo perintah Ctrl+P jalan-laras/bangun-laras/priksa-laras.
+upomo laras_aksi_cara(k: kahanan.Kahanan, cara: tulisan) -> kahanan.Kahanan:
+    iki priksa_mlaku = piranti_liyane_mlaku(k)
+    k = priksa_mlaku.0
+    yen priksa_mlaku.1:
+        mbalekake k
+    iki i = aktif(&k)
+    yen i < 0:
+        mbalekake k
+    iki asil_jowo = golek_jowo(k)
+    k = asil_jowo.0
+    yen asil_jowo.1 == "":
+        mbalekake k
+    iki oyod = oyod_laras_tab(&k, i)
+    yen oyod == "":
+        mbalekake weton_katon(k, "Ora ana proyek Laras sing dikenali saka berkas/proyek iki (ora ana laras.konfig ing oyod-e). Bukak berkas ing folder proyek Laras, utawa gawe cithakan proyek Laras saka Ctrl+P.\n")
+    iki asil_simpen_laras = simpen_kabeh_laras(k, salinan(oyod))
+    k = asil_simpen_laras.0
+    yen ora asil_simpen_laras.1:
+        mbalekake weton_katon(k, asil_simpen_laras.2)
+    iki jinising = "laras"
+    yen cara == "bangun":
+        jinising = "laras-bangun"
+    yen cara == "priksa":
+        jinising = "laras-priksa"
+    mbalekake wiwit_laras(k, i, asil_jowo.1, oyod, cara, jinising, asil_simpen_laras.2)
+
+upomo jalan_laras_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake laras_aksi_cara(k, "mlaku")
+
+upomo bangun_laras_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake laras_aksi_cara(k, "bangun")
+
+upomo priksa_laras_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    mbalekake laras_aksi_cara(k, "priksa")
+
+# Cithakan proyek Laras multi-berkas: folder anyar ing oyod
+# proyek (laras-anyar, laras-anyar-2, ...), gawe eksklusif
+# tanpa nimpa, banjur oyod wit pindhah menyang proyek anyar lan
+# inti.jowo dibukak. Gagal ing tengah: pesen jujur dalan sing
+# wis digawe, ora dibusak kanthi meneng.
+upomo cithakan_laras_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki dhasar = salinan(k.oyod_wit)
+    yen dhasar == "" utawa sistem.jinising_dalan(salinan(dhasar)) != "wadhah":
+        dhasar = sistem.wadhah_saiki()
+    iki oyod = ""
+    iki jeneng = ""
+    iki nomer = 1
+    nalika oyod == "" lan nomer <= 99:
+        jeneng = "laras-anyar"
+        yen nomer > 1:
+            jeneng = "laras-anyar-" + dadi_tulisan(nomer)
+        iki calon = logika.gabung_dalan(salinan(dhasar), salinan(jeneng))
+        yen sistem.jinising_dalan(salinan(calon)) == "":
+            oyod = salinan(calon)
+        nomer = nomer + 1
+    yen oyod == "":
+        mbalekake weton_katon(k, "Ora bisa nggawe cithakan proyek Laras: laras-anyar nganti laras-anyar-99 wis ana kabeh ing " + dhasar + ".\n")
+    cocogake sistem.gawe_wadhah_anyar(salinan(oyod)):
+        Kliru(e):
+            mbalekake weton_katon(k, "Ora bisa nggawe folder proyek Laras " + oyod + ": " + e + "\n")
+        Kasil(_ok):
+            iki _siyap = _ok
+    kanggo wadhah_anak ing data_editor.cithakan_laras_wadhah():
+        cocogake sistem.gawe_wadhah_anyar(logika.gabung_dalan(salinan(oyod), salinan(wadhah_anak))):
+            Kliru(e):
+                mbalekake weton_katon(k, "Cithakan proyek Laras gagal ing tengah: ora bisa nggawe " + wadhah_anak + " ing " + oyod + ": " + e + ". Folder sing wis digawe ora dibusak.\n")
+            Kasil(_ok2):
+                iki _siyap2 = _ok2
+    kanggo relatif ing data_editor.cithakan_laras_berkas():
+        iki tujuan = logika.gabung_dalan(salinan(oyod), salinan(relatif))
+        cocogake sistem.gawe_berkas_anyar(salinan(tujuan), data_editor.cithakan_laras_isi(salinan(relatif), salinan(jeneng)), 420):
+            Kliru(e):
+                mbalekake weton_katon(k, "Cithakan proyek Laras gagal ing tengah: ora bisa nulis " + tujuan + ": " + e + ". Berkas sing wis digawe ora dibusak.\n")
+            Kasil(_ok3):
+                iki _siyap3 = _ok3
+    yen gui.atur_oyod_wit("wit", salinan(oyod)):
+        k.oyod_wit = salinan(oyod)
+        k.proyek_terakhir = salinan(oyod)
+        k = simpen_kahanan(k)
+    iki asil = bukak_dalan(k, logika.gabung_dalan(salinan(oyod), "inti.jowo"))
+    k = asil.0
+    k = anyarake_kahanan(k)
+    mbalekake weton_katon(k, "Cithakan proyek Laras digawe ing " + oyod + " (laras.konfig, inti.jowo, rute/web.jowo, rute/api.jowo, pangolah/omah.jowo, model/, migrasi/, cithakan/omah.cithakan, ajeg/gaya.css, README.md). Pencet Jalan kanggo jowo laras mlaku, banjur bukak " + logika.url_laras(salinan(oyod)) + " ing browser.\n")
+
+# Cithakan situs multi-berkas: folder anyar ing oyod proyek
+# (situs-anyar, situs-anyar-2, ...), gawe eksklusif tanpa
+# nimpa, banjur oyod wit pindhah menyang situs anyar lan
+# index.jowo dibukak. Gagal ing tengah: pesen jujur dalan sing
+# wis digawe, ora dibusak kanthi meneng.
+upomo cithakan_situs_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki dhasar = salinan(k.oyod_wit)
+    yen dhasar == "" utawa sistem.jinising_dalan(salinan(dhasar)) != "wadhah":
+        dhasar = sistem.wadhah_saiki()
+    iki oyod = ""
+    iki nomer = 1
+    nalika oyod == "" lan nomer <= 99:
+        iki jeneng = "situs-anyar"
+        yen nomer > 1:
+            jeneng = "situs-anyar-" + dadi_tulisan(nomer)
+        iki calon = logika.gabung_dalan(salinan(dhasar), salinan(jeneng))
+        yen sistem.jinising_dalan(salinan(calon)) == "":
+            oyod = salinan(calon)
+        nomer = nomer + 1
+    yen oyod == "":
+        mbalekake weton_katon(k, "Ora bisa nggawe cithakan situs: situs-anyar nganti situs-anyar-99 wis ana kabeh ing " + dhasar + ".\n")
+    cocogake sistem.gawe_wadhah_anyar(salinan(oyod)):
+        Kliru(e):
+            mbalekake weton_katon(k, "Ora bisa nggawe folder situs " + oyod + ": " + e + "\n")
+        Kasil(_ok):
+            iki _siyap = _ok
+    kanggo wadhah_anak ing ["_cithakan", "ajeg"]:
+        cocogake sistem.gawe_wadhah_anyar(logika.gabung_dalan(salinan(oyod), salinan(wadhah_anak))):
+            Kliru(e):
+                mbalekake weton_katon(k, "Cithakan situs gagal ing tengah: ora bisa nggawe " + wadhah_anak + " ing " + oyod + ": " + e + ". Folder sing wis digawe ora dibusak.\n")
+            Kasil(_ok2):
+                iki _siyap2 = _ok2
+    kanggo relatif ing data_editor.cithakan_situs_berkas():
+        iki tujuan = logika.gabung_dalan(salinan(oyod), salinan(relatif))
+        cocogake sistem.gawe_berkas_anyar(salinan(tujuan), data_editor.cithakan_situs_isi(salinan(relatif)), 420):
+            Kliru(e):
+                mbalekake weton_katon(k, "Cithakan situs gagal ing tengah: ora bisa nulis " + tujuan + ": " + e + ". Berkas sing wis digawe ora dibusak.\n")
+            Kasil(_ok3):
+                iki _siyap3 = _ok3
+    yen gui.atur_oyod_wit("wit", salinan(oyod)):
+        k.oyod_wit = salinan(oyod)
+        k.proyek_terakhir = salinan(oyod)
+        k = simpen_kahanan(k)
+    iki asil = bukak_dalan(k, logika.gabung_dalan(salinan(oyod), "index.jowo"))
+    k = asil.0
+    k = anyarake_kahanan(k)
+    mbalekake weton_katon(k, "Cithakan situs scripting digawe ing " + oyod + " (layani.konfig, index.jowo, _cithakan/rangka.cithakan, _cithakan/omah.cithakan, ajeg/gaya.css). Pencet Jalan kanggo jowo layani, banjur bukak " + logika.url_situs_skrip(salinan(oyod)) + " ing browser.\n")
+
+# --- Wit berkas lan seretan ---
+
+upomo wit_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    yen k.lagi_nyinkron_wit:
+        mbalekake k
+    iki d = gui.dalan_wit_kapilih("wit")
+    yen d != "" lan berkas_ana(d):
+        iki asil = bukak_dalan(k, d)
+        k = asil.0
+    mbalekake k
+
+upomo wit_bukak_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki d = gui.dalan_wit_kapilih("wit")
+    yen d != "" lan berkas_ana(d):
+        iki asil = bukak_dalan(k, d)
+        k = asil.0
+    mbalekake k
+
+upomo wit_anyarake_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    k.lagi_nyinkron_wit = bener
+    gui.anyarake_wit("wit")
+    k.lagi_nyinkron_wit = salah
+    k.proyek_terakhir = salinan(k.oyod_wit)
+    k = simpen_kahanan(k)
+    iki i = aktif(&k)
+    yen i >= 0:
+        iki dalan_saiki_5 = salinan(k.tab_dalan[i])
+        k = sinkron_wit(k, dalan_saiki_5)
+    mbalekake k
+
+upomo wit_salin_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki d = gui.dalan_wit_kapilih("wit")
+    yen d != "":
+        gui.salin_clipboard(salinan(d))
+        k = nuduhake_weton(k, "Dalan disalin: " + d + "\n")
+    mbalekake k
+
+upomo berkas_diseret_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    kanggo d ing gui.berkas_diseret():
+        yen berkas_ana(d):
+            iki asil = bukak_dalan(k, d)
+            k = asil.0
+        liyane:
+            iki tujuan = logika.mutlak(d)
+            yen gui.atur_oyod_wit("wit", salinan(tujuan)):
+                k.oyod_wit = salinan(tujuan)
+                k.proyek_terakhir = salinan(tujuan)
+                k = simpen_kahanan(k)
+                k = anyarake_kahanan(k)
+                iki oyod_saiki = salinan(k.oyod_wit)
+                k = nuduhake_weton(k, "Oyod proyek saiki: " + oyod_saiki + "\n")
+    mbalekake k
+
+# --- Pencarian Ctrl+P: berkas, perintah, bantuan ---
+
+upomo perintah_cocog(k: kahanan.Kahanan, pola: tulisan) -> (kahanan.Kahanan, dhaptar<tulisan>):
+    # Dhaptar perintah urip ing logika (dienggo bareng HTML);
+    # ing kene kode disimpen ing asil, label dibalekake sejajar
+    # kanggo dituduhake ing tabel.
+    iki asil = logika.golek_perintah(salinan(pola))
+    iki i = 0
+    nalika i < dawa(asil.0):
+        tambah(k.asil_golek_jinising, "Perintah")
+        tambah(k.asil_golek_nilai, asil.0[i])
+        i = i + 1
+    mbalekake (k, asil.1)
+
+upomo golek_global_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    # Debounce Ctrl+P (v0.19.1): saben ketikan mung nandhani
+    # kotor; mlaku wadhah proyek tenan ditindakake timer
+    # 230 ms ing golek_global_tenanan, dudu saben aksara.
+    iki pola = gui.isine("isian_golek_global")
+    yen pola == "":
+        k.golek_kotor = salah
+        tampilan.ndhelikake_asil_golek()
+        mbalekake k
+    k.golek_kotor = bener
+    mbalekake k
+
+upomo golek_global_tenanan(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    k.golek_kotor = salah
+    iki pola = gui.isine("isian_golek_global")
+    yen pola == "":
+        tampilan.ndhelikake_asil_golek()
+        mbalekake k
+    # Cache asil pungkasan kanggo pola+oyod sing padha.
+    yen pola == k.golek_cache_pola lan k.oyod_wit == k.golek_cache_oyod lan dawa(k.golek_cache_label) > 0:
+        tampilan.isi_asil_golek(k.asil_golek_jinising, k.golek_cache_label)
+        mbalekake k
+    k.asil_golek_jinising = []
+    k.asil_golek_nilai = []
+    iki asil_perintah = perintah_cocog(k, salinan(pola))
+    k = asil_perintah.0
+    iki label = asil_perintah.1
+    iki tembung_bantuan = "bantuan hansip mulai belajar"
+    yen logika.jeneng_cocog(&tembung_bantuan, &pola):
+        tambah(k.asil_golek_jinising, "Bantuan")
+        tambah(k.asil_golek_nilai, "bantuan")
+        tambah(label, "Bantuan / Tentang Jowo")
+    # Cache daftar berkas 30 detik (anti-beku): pola anyar
+    # nyaring cache, ora mlaku wadhah/symlink maneh saben ketikan.
+    iki saiki_ms = logika.wektu_ms_saiki()
+    yen k.golek_daftar_oyod != k.oyod_wit utawa k.golek_daftar_wektu == 0 utawa saiki_ms == 0 utawa saiki_ms - k.golek_daftar_wektu > 30000:
+        k.golek_daftar_cache = logika.daftar_berkas_proyek(salinan(k.oyod_wit))
+        k.golek_daftar_oyod = salinan(k.oyod_wit)
+        k.golek_daftar_wektu = saiki_ms
+    kanggo dalan ing logika.saring_berkas(salinan(k.golek_daftar_cache), salinan(pola)):
+        tambah(k.asil_golek_jinising, "Berkas")
+        tambah(k.asil_golek_nilai, dalan)
+        tambah(label, dalan)
+    k.golek_cache_pola = salinan(pola)
+    k.golek_cache_oyod = salinan(k.oyod_wit)
+    k.golek_cache_label = label
+    tampilan.isi_asil_golek(k.asil_golek_jinising, label)
+    mbalekake k
+
+upomo lakokake_perintah(k: kahanan.Kahanan, kode: tulisan) -> kahanan.Kahanan:
+    # Kabeh kode saka logika.perintah_kode kudu ana ing kene.
+    yen kode == "anyar":
+        mbalekake anyar_aksi(k)
+    yen kode == "buka":
+        mbalekake bukak_aksi(k)
+    yen kode == "simpan":
+        mbalekake simpen_aksi(k)
+    yen kode == "simpan-minangka":
+        mbalekake simpen_minangka_aksi(k)
+    yen kode == "tutup-tab":
+        mbalekake tutup_tab_aksi(k)
+    yen kode == "salin-dalan":
+        mbalekake salin_dalan_aksi(k)
+    yen kode == "cithakan-dhasar":
+        mbalekake cithakan_dhasar_aksi(k)
+    yen kode == "cithakan-gui":
+        mbalekake cithakan_gui_aksi(k)
+    yen kode == "cithakan-web":
+        mbalekake cithakan_web_aksi(k)
+    yen kode == "cithakan-situs":
+        mbalekake cithakan_situs_aksi(k)
+    yen kode == "jalan-situs":
+        mbalekake jalan_situs_aksi(k)
+    yen kode == "priksa-situs":
+        mbalekake priksa_situs_aksi(k)
+    yen kode == "cithakan-laras":
+        mbalekake cithakan_laras_aksi(k)
+    yen kode == "jalan-laras":
+        mbalekake jalan_laras_aksi(k)
+    yen kode == "bangun-laras":
+        mbalekake bangun_laras_aksi(k)
+    yen kode == "priksa-laras":
+        mbalekake priksa_laras_aksi(k)
+    yen kode == "jalan-berkas":
+        mbalekake lakokake_berkas_aksi(k)
+    yen kode == "bangun-berkas":
+        mbalekake kompile_berkas_aksi(k)
+    yen kode == "golek-ganti":
+        mbalekake golek_panel_aksi(k)
+    yen kode == "rapikake":
+        mbalekake rapikake_aksi(k)
+    yen kode == "peling":
+        mbalekake peling_aksi(k)
+    yen kode == "hansip":
+        mbalekake hansip_aksi(k)
+    yen kode == "jalan":
+        mbalekake lakokake_aksi(k)
+    yen kode == "bangun":
+        mbalekake kompile_aksi(k)
+    yen kode == "batalake":
+        mbalekake batalake_aksi(k)
+    yen kode == "sidebar":
+        mbalekake sisih_aksi(k)
+    yen kode == "panel":
+        mbalekake panel_aksi(k)
+    yen kode == "aksara-gedhe":
+        mbalekake aksara_gedhe_aksi(k)
+    yen kode == "aksara-cilik":
+        mbalekake aksara_cilik_aksi(k)
+    yen kode == "tema-hitam-perak":
+        mbalekake atur_gaya_editor(k, "hitam-perak")
+    yen kode == "tema-teal-baja":
+        mbalekake atur_gaya_editor(k, "teal-baja")
+    yen kode == "tema-biru-profesional":
+        mbalekake atur_gaya_editor(k, "biru-profesional")
+    yen kode == "tema-terang-bersih":
+        mbalekake atur_gaya_editor(k, "terang-bersih")
+    yen kode == "tema-gelap":
+        mbalekake atur_gaya_editor(k, "gelap")
+    yen kode == "mode-otomatis":
+        mbalekake atur_mode_editor(k, "otomatis")
+    yen kode == "mode-raster":
+        mbalekake atur_mode_editor(k, "raster")
+    yen kode == "mode-html":
+        mbalekake atur_mode_editor(k, "html")
+    yen kode == "mode-native":
+        mbalekake atur_mode_editor(k, "native")
+    yen kode == "target-linux-aarch64":
+        mbalekake atur_target_editor(k, "linux-aarch64")
+    yen kode == "target-linux-x86_64":
+        mbalekake atur_target_editor(k, "linux-x86_64")
+    yen kode == "target-windows-x86_64":
+        mbalekake atur_target_editor(k, "windows-x86_64")
+    yen kode == "bantuan":
+        mbalekake bab_aksi(k)
+    mbalekake k
+
+upomo asil_golek_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki baris = gui.baris_kapilih("tabel_asil_golek")
+    yen baris < 0 utawa baris >= dawa(k.asil_golek_nilai):
+        mbalekake k
+    iki jinising = k.asil_golek_jinising[baris]
+    iki nilai = k.asil_golek_nilai[baris]
+    tampilan.ndhelikake_asil_golek()
+    gui.atur_isi("isian_golek_global", "")
+    yen jinising == "Berkas":
+        iki asil = bukak_dalan(k, nilai)
+        mbalekake asil.0
+    yen jinising == "Bantuan":
+        mbalekake bab_aksi(k)
+    mbalekake lakokake_perintah(k, nilai)
+
+upomo golek_global_fokus_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    gui.fokus("isian_golek_global")
+    mbalekake k
+
+# --- Struktur berkas aktif ---
+
+upomo struktur_aksi(k: kahanan.Kahanan) -> kahanan.Kahanan:
+    iki baris = gui.baris_kapilih("tabel_struktur")
+    iki i = aktif(&k)
+    yen i < 0 utawa baris < 0 utawa baris >= dawa(k.struktur_baris):
+        mbalekake k
+    gui.atur_kursor(papan_tab(&k, i), k.struktur_baris[baris], 1)
+    k = anyarake_kursor(k)
+    gui.fokus(papan_tab(&k, i))
+    mbalekake k

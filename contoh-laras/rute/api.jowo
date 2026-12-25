@@ -1,0 +1,49 @@
+# Rute API contoh: halo (tamu), info cache, sumber CRUD
+# karyawan/departemen (kudu mlebu; busak karyawan mung admin),
+# unggah foto. Komentar bahasa Indonesia; kode bahasa Jawa.
+nganggo laras
+nganggo web
+nganggo data
+nganggo "../pangolah/karyawan.jowo" dadi pangolah_karyawan
+nganggo "../pangolah/kaca.jowo" dadi pangolah_kaca
+
+upomo halo(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki objek = data.json_objek_kosong()
+    iki _a = data.json_atur(&owah objek, "pesen", data.json_saka_tulisan("halo saka Laras"))
+    iki param = data.json_objek_kosong()
+    iki _b = data.json_atur(&owah param, "id", data.json_saka_utuh(1))
+    iki _c = data.json_atur(&owah objek, "dalan_karyawan_1", data.json_saka_tulisan(laras.dalan_kanggo("karyawan.tampil", param)))
+    laras.wangsul_json(klien, 200, objek)
+
+upomo gawe_info() -> tulisan:
+    mbalekake "info digawe sepisan banjur disimpen cache 30 detik"
+
+upomo info(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki objek = data.json_objek_kosong()
+    iki _a = data.json_atur(&owah objek, "info", data.json_saka_tulisan(laras.cache_eling("info", 30, gawe_info)))
+    laras.wangsul_json(klien, 200, objek)
+
+upomo unggah_foto(klien: sambungan, p: panjaluk):
+    pangolah_karyawan.unggah_foto(klien, p)
+
+# Rute bebarengan: pangolah kudu bebarengan upomo ing
+# berkas rute iki; logikane ing pangolah/kaca.jowo.
+bebarengan upomo statistik(klien: sambungan, p: panjaluk) -> kosong:
+    ngenteni pangolah_kaca.statistik_bebarengan(klien, p)
+
+upomo ndhaftarake():
+    iki a = laras.rute_jupuk!("/api/halo", halo)
+    iki a2 = laras.rute_jupuk_bebarengan!("/api/statistik-bebarengan", statistik)
+    iki b = laras.rute_jupuk!("/api/info", info)
+    iki _wates = laras.rute_tengah("GET", "/api/info", "wates:600,60")
+    iki c = laras.rute_sumber("/api/karyawan", "karyawan", "mlebu")
+    iki d = laras.rute_sumber("/api/departemen", "departemen", "mlebu")
+    iki _jeneng_c = laras.rute_jeneng("GET", "/api/karyawan/:id", "karyawan.tampil")
+    iki _kebijakan_busak = laras.rute_kebijakan("DELETE", "/api/karyawan/:id", "peran:admin")
+    iki e = laras.rute_kirim!("/api/karyawan/:id/foto", unggah_foto)
+    iki _kebijakan_foto = laras.rute_kebijakan("POST", "/api/karyawan/:id/foto", "mlebu")
+    iki _model_foto = laras.rute_model("POST", "/api/karyawan/:id/foto", "karyawan", "id")

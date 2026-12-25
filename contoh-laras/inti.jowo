@@ -1,0 +1,281 @@
+# Conto aplikasi Laras: siji binari kanggo server, migrasi,
+# seed, worker antrean, jadwal, lan alur. Komentar bahasa
+# Indonesia; kode dan keluaran bahasa Jawa.
+#
+#   jowo laras migrasi
+#   jowo laras seed
+#   jowo laras mlaku          (server; URL tampil sawise siyap,
+#                              gawan http://127.0.0.1:8767/)
+#   jowo laras kerja          (worker, terminal liya)
+#   jowo laras bangun         (binari produksi asil/contoh-laras)
+#
+# Binari produksi tanpa argumen tegese server saka wadhah
+# proyek; --oyod <wadhah proyek> saka wadhah ngendi wae.
+# Bendera njero CLI (--oyod/--port/--dev/--produksi) diurai
+# framework Laras dhewe; aplikasi iki ora ngurai dhewe.
+#   ./asil/contoh-laras migrasi && ./asil/contoh-laras seed
+#   ./asil/contoh-laras
+#   ./asil/contoh-laras bantuan
+
+nganggo laras
+nganggo web
+nganggo data
+nganggo "model/model.jowo" dadi model_conto
+nganggo "migrasi/migrasi.jowo" dadi migrasi_conto
+nganggo "rute/web.jowo" dadi rute_web
+nganggo "rute/api.jowo" dadi rute_api
+nganggo "cithakan_kompile.jowo" dadi cithakan_kompile
+
+# --- Pangolah job ---------------------------------------------------
+# Siji pangirim kanggo kabeh job: jeneng job + isi JSON teks.
+upomo pangolah_kerja(jeneng: tulisan, isi: tulisan) -> bolean:
+    yen jeneng == "kirim-sugeng":
+        iki data_job = data.json_objek_kosong()
+        cocogake data.json_urai(isi):
+            Kasil(objek):
+                data_job = objek
+            Kliru(galat):
+                mbalekake salah
+        iki menyang = ""
+        cocogake data.json_jupuk(data_job, "email"):
+            Ana(nilai):
+                cocogake data.json_isine_tulisan(nilai):
+                    Ana(teks):
+                        menyang = teks
+                    OraAna:
+                        menyang = ""
+            OraAna:
+                menyang = ""
+        yen dawa(menyang) == 0:
+            mbalekake salah
+        cocogake laras.surat_kirim(menyang, "Sugeng rawuh ing Conto Laras", "Halo, akunmu wis siyap dienggo."):
+            Kasil(id):
+                mbalekake bener
+            Kliru(galat2):
+                mbalekake salah
+    yen jeneng == "resiki-siaran":
+        iki wates = 0
+        cocogake laras.sql_lakokake("DELETE FROM laras_siaran WHERE digawe < ?", [dadi_tulisan(wates)]):
+            Kasil(n):
+                mbalekake bener
+            Kliru(galat3):
+                mbalekake salah
+    yen jeneng == "gagal-terus":
+        mbalekake salah
+    mbalekake salah
+
+# --- Pangolah kedadeyan ----------------------------------------------
+upomo pangolah_kedadeyan(jeneng: tulisan, isi: tulisan) -> bolean:
+    yen jeneng == "karyawan-digawe":
+        iki _siaran = laras.siaran_kirim("umum", "Karyawan anyar ditambah: " + isi)
+        cocogake laras.surat_kirim("admin@contoh.id", "Karyawan anyar", "Karyawan anyar ditambah: " + isi):
+            Kasil(id):
+                mbalekake bener
+            Kliru(galat):
+                mbalekake salah
+    mbalekake salah
+
+# --- Seed --------------------------------------------------------------
+# Admin awal saka lingkungan: LARAS_ADMIN_JENENG,
+# LARAS_ADMIN_EMAIL, LARAS_SEED_SANDI. Sandi demo mung kanggo
+# mode pangembangan lokal; gerbang produksi ing ngisor nolak
+# seed produksi tanpa sandi lingkungan sing kuwat. Karyawan
+# conto uga mung disemai ing pangembangan. Seed oleh
+# dilakokake maneh: sing wis ana dilirwakake.
+upomo _mode_produksi_saka_lingkungan() -> bolean:
+    yen sakubeng("LARAS_MODE") == "produksi":
+        mbalekake bener
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        yen argumen(i) == "--produksi":
+            mbalekake bener
+    mbalekake salah
+
+upomo pangolah_seed(jeneng: tulisan) -> bolean:
+    yen jeneng != "dhasar":
+        mbalekake salah
+    iki produksi = _mode_produksi_saka_lingkungan()
+    iki sandi_admin = sakubeng("LARAS_SEED_SANDI")
+    yen dawa(sandi_admin) == 0:
+        yen produksi:
+            mbalekake salah
+        sandi_admin = "sandi-admin-contoh"
+    iki jeneng_admin = sakubeng("LARAS_ADMIN_JENENG")
+    yen dawa(jeneng_admin) == 0:
+        jeneng_admin = "admin"
+    iki email_admin = sakubeng("LARAS_ADMIN_EMAIL")
+    yen dawa(email_admin) == 0:
+        yen produksi:
+            mbalekake salah
+        email_admin = "admin@contoh.id"
+    # Seed tidak pernah menimpa akun yang sudah ada: hasil
+    # daftar dibedakan supaya ringkasannya jujur, dan sandi
+    # yang sudah diubah pengguna tetap berlaku.
+    iki admin_anyar = salah
+    cocogake laras.auth_dhaftar(jeneng_admin, email_admin, sandi_admin, "admin"):
+        Kasil(id_admin):
+            admin_anyar = bener
+        Kliru(galat_admin):
+            # Admin awal otomatis framework (sandi acak, wajib
+            # ganti) diganti sandi seed/demo contoh ini sekali;
+            # akun yang sandinya sudah diganti tidak ditimpa.
+            cocogake laras.sql_takon("SELECT kudu_ganti_sandi FROM laras_panganggo WHERE jeneng = ?", [salinan(jeneng_admin)]):
+                Kasil(baris_admin):
+                    yen dawa(baris_admin) > 0 lan baris_admin[0][0] == "1":
+                        cocogake laras.auth_ganti_sandi(jeneng_admin, sandi_admin):
+                            Kasil(n_admin):
+                                admin_anyar = bener
+                            Kliru(galat_ganti):
+                                admin_anyar = salah
+                Kliru(galat_sql):
+                    admin_anyar = salah
+    iki departemen_id = 0
+    iki q = laras.takon("departemen")
+    iki _ngendi = laras.takon_ngendi(&owah q, "jeneng", "=", data.json_saka_tulisan("Teknik"))
+    cocogake laras.takon_kapisan(q):
+        Kasil(baris):
+            cocogake baris:
+                Ana(isi_baris):
+                    departemen_id = laras.nilai_utuh(isi_baris, "id")
+                OraAna:
+                    iki data_departemen = data.json_objek_kosong()
+                    iki _a = data.json_atur(&owah data_departemen, "jeneng", data.json_saka_tulisan("Teknik"))
+                    iki _b = data.json_atur(&owah data_departemen, "katrangan", data.json_saka_tulisan("Tim teknik lan produk"))
+                    cocogake laras.model_gawe("departemen", data_departemen):
+                        Kasil(baris_anyar):
+                            departemen_id = laras.nilai_utuh(baris_anyar, "id")
+                        Kliru(galat):
+                            mbalekake salah
+        Kliru(galat2):
+            mbalekake salah
+    iki q2 = laras.takon("karyawan")
+    cocogake laras.takon_cacah(q2):
+        Kasil(cacah):
+            yen cacah == 0 lan ora produksi:
+                iki karyawan_conto = [["Arin Sari", "arin@contoh.id"], ["Budi Hartono", "budi@contoh.id"]]
+                kanggo siji ing karyawan_conto:
+                    iki data_karyawan = data.json_objek_kosong()
+                    iki _c = data.json_atur(&owah data_karyawan, "jeneng", data.json_saka_tulisan(siji[0]))
+                    iki _d = data.json_atur(&owah data_karyawan, "email", data.json_saka_tulisan(siji[1]))
+                    iki _e = data.json_atur(&owah data_karyawan, "departemen_id", data.json_saka_utuh(departemen_id))
+                    iki _f = data.json_atur(&owah data_karyawan, "aktif", data.json_saka_bolean(bener))
+                    iki _gawe = laras.model_gawe("karyawan", data_karyawan)
+            yen ora produksi:
+                yen admin_anyar:
+                    nulis("contoh-laras seed: akun admin lokal digawe (jeneng: " + jeneng_admin + "). Sandine saka LARAS_SEED_SANDI yen diatur; yen ora, sandi demo lokal ana ing README conto iki. Sabanjure jalanake: jowo laras mlaku")
+                liyane:
+                    nulis("contoh-laras seed: akun admin wis ana lan ora ditimpa. Sandi sing wis tau diowahi tetep berlaku; yen lali sandine, delengen README conto iki utawa miwiti maneh nganggo basis data lokal anyar. Sabanjure jalanake: jowo laras mlaku")
+            mbalekake bener
+        Kliru(galat3):
+            mbalekake salah
+
+# --- Alur onboarding ---------------------------------------------------
+# wiwit -> sugeng (antre job surat) -> turu 1 detik -> rampung.
+# Checkpoint ing basis data: worker mati ing tengah ora
+# kelangan panggonan.
+upomo pangolah_alur(jeneng: tulisan, langkah: tulisan, data_alur: tulisan) -> tulisan:
+    yen jeneng != "onboarding":
+        mbalekake "gagal:alur ora dikenal"
+    yen langkah == "wiwit":
+        mbalekake "langkah:sugeng:" + data_alur
+    yen langkah == "sugeng":
+        cocogake data.json_urai(data_alur):
+            Kasil(objek):
+                iki _kirim = laras.kerja_kirim("kirim-sugeng", objek)
+                mbalekake "turu:1:cek"
+            Kliru(galat):
+                mbalekake "gagal:data alur rusak"
+    yen langkah == "cek":
+        mbalekake "rampung"
+    mbalekake "gagal:langkah ora dikenal: " + langkah
+
+# --- Gerbang keamanan produksi -------------------------------------------
+# Mode produksi ora oleh mlaku mawa rahasia kosong utawa sandi
+# demo. Priksa iki ing conto dhewe, sadurunge server/worker/
+# seed miwiti, supaya kegagalan cetha lan ora ana URL sing metu.
+# Rahasia mung saka lingkungan (utawa berkas lingkungan 0600
+# sing diwaca systemd/Docker), ora tau saka laras.konfig.
+upomo _ana_argumen(digoleki: tulisan) -> bolean:
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        yen argumen(i) == digoleki:
+            mbalekake bener
+    mbalekake salah
+
+upomo _gerbang_produksi(mode: tulisan, cors_asal: tulisan, surat_cara: tulisan):
+    yen mode != "produksi":
+        mbalekake
+    yen dawa(sakubeng("LARAS_KUNCI_TOTP")) == 0 lan dawa(sakubeng("LARAS_KUNCI")) == 0:
+        nulis_galat("contoh-laras: mode produksi nolak mlaku: LARAS_KUNCI_TOTP (utawa LARAS_KUNCI) kosong.")
+        nulis_galat("Uji lokal wae (loopback, dudu publik): LARAS_MODE=pangembangan ./asil/contoh-laras")
+        nulis_galat("Produksi: gawe rahasia acak dhewe, simpen ing berkas lingkungan 0600 utawa pengelola rahasia, banjur jalanake nganggo LARAS_KUNCI_TOTP saka lingkungan iku; aja nulis rahasia ing laras.konfig utawa prentah sing kasimpen riwayat.")
+        metu(1)
+    yen cors_asal == "*":
+        nulis_galat("contoh-laras: mode produksi nolak cors_asal=* amarga kredensial diidini; tulis asal persis utawa kosongake kanggo siji asal.")
+        metu(1)
+    yen surat_cara == "http" lan dawa(sakubeng("LARAS_SURAT_KUNCI")) == 0:
+        nulis_galat("contoh-laras: surat_cara=http ing produksi butuh LARAS_SURAT_KUNCI ing lingkungan.")
+        metu(1)
+    yen _ana_argumen("seed"):
+        iki sandi_seed = sakubeng("LARAS_SEED_SANDI")
+        yen dawa(sandi_seed) < 12 utawa sandi_seed == "sandi-admin-contoh":
+            nulis_galat("contoh-laras: seed produksi nolak sandi demo/kosong/cendhak. Atur LARAS_SEED_SANDI paling sithik 12 aksara, LARAS_ADMIN_JENENG, lan LARAS_ADMIN_EMAIL ing lingkungan.")
+            metu(1)
+        yen dawa(sakubeng("LARAS_ADMIN_EMAIL")) == 0:
+            nulis_galat("contoh-laras: seed produksi butuh LARAS_ADMIN_EMAIL sing nyata, dudu alamat conto.")
+            metu(1)
+    yen _ana_argumen("panganggo-gawe") lan _ana_argumen("sandi-admin-contoh"):
+        nulis_galat("contoh-laras: mode produksi nolak gawe panganggo mawa sandi demo.")
+        metu(1)
+
+# Peringatan pengembangan lokal sebelum server jalan: bila
+# belum ada akun sama sekali (basis data baru atau lama yang
+# belum di-seed), urutan migrasi lalu seed disebut jelas di
+# terminal. Mode produksi tidak diberi petunjuk demo apa pun;
+# pesan gagal masuk di produksi tetap generik dari framework.
+upomo _elingan_seed_lokal(mode: tulisan):
+    yen mode == "produksi":
+        mbalekake
+    cocogake laras.sql_takon("SELECT COUNT(*) AS cacah FROM laras_panganggo", []):
+        Kasil(baris):
+            yen dawa(baris) > 0 lan tulisan_dadi_utuh(baris[0][0]) == 0:
+                nulis_galat("contoh-laras: durung ana akun ing basis data lokal, dadi mlebu mesthi gagal. Jalanake dhisik kanthi urut: jowo laras migrasi, banjur jowo laras seed, banjur jowo laras mlaku. Akun demo lokal conto iki ana ing README conto iki; aja nganggo akun demo ing server publik.")
+        Kliru(galat):
+            nulis_galat("contoh-laras: basis data lokal durung siyap (" + galat + "). Jalanake dhisik kanthi urut: jowo laras migrasi, banjur jowo laras seed, banjur jowo laras mlaku.")
+
+# --- Rakit aplikasi ------------------------------------------------------
+iki konfig = laras.konfig_saka_berkas("laras.konfig")
+_gerbang_produksi(konfig.mode, konfig.cors_asal, konfig.surat_cara)
+yen konfig.mode == "produksi" lan dawa(konfig.csp) == 0:
+    # style-src isih butuh 'unsafe-inline' amarga kaca
+    # mlebu/dhaftar/galat framework nggawa CSS inline; copot
+    # iku sawise kaca kasebut ngubungake /ajeg/gaya.css.
+    konfig.csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+yen konfig.mode == "produksi" lan konfig.hsts_detik == 0 lan (dawa(konfig.domain) > 0 utawa dawa(konfig.sertifikat) > 0):
+    konfig.hsts_detik = 31536000
+# Pangolah job/kedadeyan/alur oleh bebarengan upomo
+# (oleh ngenteni model/surat/upstream *_bebarengan):
+#   bebarengan upomo pangolah_kerja_bebarengan(jeneng: tulisan, isi: tulisan) -> bolean:
+#       ngenteni laras.surat_kirim_bebarengan(...)
+#       mbalekake bener
+#   konfig.pangolah_kerja_bebarengan = pangolah_kerja_bebarengan
+#   konfig.pangolah_kerja_bebarengan_urip = bener
+# Conto iki tetep nganggo pangolah sinkron ing ngisor.
+konfig.pangolah_kerja = pangolah_kerja
+konfig.pangolah_kedadeyan = pangolah_kedadeyan
+konfig.pangolah_seed = pangolah_seed
+konfig.pangolah_alur = pangolah_alur
+laras.wiwit(konfig)
+cithakan_kompile.ndhaftarake()
+model_conto.ndhaftarake()
+migrasi_conto.ndhaftarake()
+iki _kerja1 = laras.kerja_dhaftar("kirim-sugeng", 3, 60)
+iki _kerja2 = laras.kerja_dhaftar("resiki-siaran", 1, 60)
+iki _kerja3 = laras.kerja_dhaftar("gagal-terus", 2, 10)
+iki _kedadeyan = laras.kedadeyan_dhaftar("karyawan-digawe")
+iki _jadwal = laras.jadwal_dhaftar("resiki-siaran", 3600)
+rute_web.ndhaftarake()
+rute_api.ndhaftarake()
+iki kode_prentah = laras.prentah(konfig)
+yen kode_prentah >= 0:
+    metu(kode_prentah)
+_elingan_seed_lokal(konfig.mode)
+laras.mlaku(konfig)

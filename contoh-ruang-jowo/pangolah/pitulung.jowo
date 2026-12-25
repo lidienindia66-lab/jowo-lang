@@ -1,0 +1,148 @@
+# Pembantu bersama pangolah Ruang Jowo: peran, slug, format
+# angka, oyod proyek, lan validasi jeneng berkas unduhan.
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+# Ora ana wangun data kaca ing kene; wangun ana ing pangolah
+# sing ngrender kaca kasebut.
+nganggo laras
+nganggo web
+nganggo data
+
+# URL publik kanggo canonical/OG/sitemap saka lingkungan
+# LARAS_URL_PUBLIK (tanpa garis miring pungkasan). Kosong
+# tegese canonical/OG absolut ora ditampilake.
+upomo url_publik() -> tulisan:
+    mbalekake sakubeng("LARAS_URL_PUBLIK")
+
+# Jeneng panganggo sing lagi mlebu, utawa kosong kanggo tamu.
+upomo sapa_jeneng(p: &panjaluk) -> tulisan:
+    cocogake laras.sapa(p):
+        Ana(jeneng):
+            mbalekake jeneng
+        OraAna:
+            mbalekake ""
+
+upomo peran_saiki(p: &panjaluk) -> tulisan:
+    mbalekake laras.peran(p)
+
+# Peran sistem: admin kabeh; penulis lan pengajar oleh
+# nambah/ngowahi isine dhewe; panganggo mung ndeleng.
+upomo bisa_nulis(peran: &tulisan) -> bolean:
+    mbalekake *peran == "admin" utawa *peran == "penulis" utawa *peran == "pengajar"
+
+upomo admin_apa(peran: &tulisan) -> bolean:
+    mbalekake *peran == "admin"
+
+upomo cilik(s: &tulisan) -> tulisan:
+    mbalekake data.aksara_cilik(s)
+
+# Slug aman saka judhul: huruf cilik, angka, lan tandha
+# hubung siji-siji; aksara liya dibuwang.
+upomo slug_aman(judhul: &tulisan) -> tulisan:
+    iki sumber = cilik(judhul)
+    iki asil = ""
+    iki pungkasan_hubung = bener
+    kanggo i ing 0 nganti dawa(sumber) - 1:
+        iki b = aksara(sumber, i)
+        yen (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57):
+            asil = asil + potong_tulisan(sumber, i, i + 1)
+            pungkasan_hubung = salah
+        liyane:
+            yen ora pungkasan_hubung:
+                asil = asil + "-"
+                pungkasan_hubung = bener
+    yen dawa(asil) > 0 lan aksara(asil, dawa(asil) - 1) == 45:
+        asil = potong_tulisan(asil, 0, dawa(asil) - 1)
+    yen dawa(asil) == 0:
+        mbalekake "tanpa-judhul"
+    mbalekake asil
+
+# Angka ewunan nganggo titik: 20972 dadi "20.972".
+upomo angka_ewu(n: utuh) -> tulisan:
+    iki tandha = ""
+    iki nilai = n
+    yen nilai < 0:
+        tandha = "-"
+        nilai = 0 - nilai
+    iki teks = dadi_tulisan(nilai)
+    iki asil = ""
+    iki cacah = 0
+    iki i = dawa(teks) - 1
+    nalika i >= 0:
+        yen cacah == 3:
+            asil = "." + asil
+            cacah = 0
+        asil = potong_tulisan(teks, i, i + 1) + asil
+        cacah = cacah + 1
+        i = i - 1
+    mbalekake tandha + asil
+
+# Oyod proyek saka bendera --oyod (binari produksi oleh
+# dilakokake saka wadhah ngendi wae); kosong tegese wadhah
+# saiki, kaya jowo laras mlaku saka folder proyek.
+upomo oyod_proyek() -> tulisan:
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        iki a = argumen(i)
+        yen a == "--oyod" lan i + 1 < cacah_argumen():
+            mbalekake argumen(i + 1)
+        yen wiwitan(a, "--oyod="):
+            mbalekake potong_tulisan(a, 7, dawa(a))
+    mbalekake ""
+
+upomo dalan_unduhan(berkas: &tulisan) -> tulisan:
+    iki oyod = oyod_proyek()
+    yen dawa(oyod) == 0:
+        mbalekake "unduhan/" + *berkas
+    yen aksara(oyod, dawa(oyod) - 1) == 47:
+        mbalekake oyod + "unduhan/" + *berkas
+    mbalekake oyod + "/unduhan/" + *berkas
+
+upomo wadhah_unduhan() -> tulisan:
+    iki oyod = oyod_proyek()
+    yen dawa(oyod) == 0:
+        mbalekake "unduhan"
+    yen aksara(oyod, dawa(oyod) - 1) == 47:
+        mbalekake oyod + "unduhan"
+    mbalekake oyod + "/unduhan"
+
+# Ukuran berkas sing gampang diwaca: bita, KB, utawa MB
+# sak angka ing mburi koma.
+upomo ukuran_teks(bita: utuh) -> tulisan:
+    yen bita < 1024:
+        mbalekake angka_ewu(bita) + " bita"
+    yen bita < 1048576:
+        iki kb10 = bita * 10 / 1024
+        mbalekake dadi_tulisan(kb10 / 10) + "," + dadi_tulisan(kb10 - kb10 / 10 * 10) + " KB"
+    iki mb10 = bita * 10 / 1048576
+    mbalekake angka_ewu(mb10 / 10) + "," + dadi_tulisan(mb10 - mb10 / 10 * 10) + " MB"
+
+# Jeneng berkas unduhan kudu ketat: mung huruf, angka, titik,
+# hubung, garis ngisor; ora oleh titik loro urut, garis
+# miring, utawa diwiwiti titik. Iki tembok kapisan sadurunge
+# dhaptar putih tabel rilis_unduhan dipriksa.
+upomo jeneng_berkas_aman(nama: &tulisan) -> bolean:
+    yen dawa(nama) == 0 utawa dawa(nama) > 120:
+        mbalekake salah
+    yen aksara(nama, 0) == 46:
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(nama) - 1:
+        iki b = aksara(nama, i)
+        iki oleh = (b >= 97 lan b <= 122) utawa (b >= 65 lan b <= 90) utawa (b >= 48 lan b <= 57) utawa b == 46 utawa b == 45 utawa b == 95
+        yen ora oleh:
+            mbalekake salah
+        yen b == 46 lan i + 1 < dawa(nama) lan aksara(nama, i + 1) == 46:
+            mbalekake salah
+    mbalekake bener
+
+upomo pungkasan_teks(s: &tulisan, pungkasan: &tulisan) -> bolean:
+    yen dawa(pungkasan) > dawa(s):
+        mbalekake salah
+    mbalekake potong_tulisan(s, dawa(s) - dawa(pungkasan), dawa(s)) == *pungkasan
+
+# Cacah baris siji model kanggo statistik kaca.
+upomo cacah_model(jeneng_model: &tulisan) -> utuh:
+    iki q = laras.takon(jeneng_model)
+    cocogake laras.takon_cacah(q):
+        Kasil(cacah):
+            mbalekake cacah
+        Kliru(galat):
+            mbalekake 0

@@ -1,0 +1,47 @@
+# Halaman masuk / login demo (dalan /mlebu).
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+#
+# Akun DEMO: jeneng budi, sandi sandi-contoh (atau isi
+# lingkungan JOWO_SANDI_CONTOH bila diisi). Ini hanya untuk
+# belajar di mesin sendiri, bukan pola login sungguhan.
+
+nganggo skrip
+nganggo "_pustaka/data_situs.jowo" dadi data_situs
+
+# Menampilkan formulir masuk. Pesan galat dan nama yang sudah
+# diketik diloloskan dulu sebelum masuk HTML.
+upomo tampil_formulir(kode: utuh, jeneng: tulisan, pesen: tulisan):
+    iki kaca = "<!DOCTYPE html><html lang=\"id\"><head><meta charset=\"utf-8\">"
+    kaca = kaca + "<title>Mlebu — Situs Conto Jowo</title>"
+    kaca = kaca + "<link rel=\"stylesheet\" href=\"/ajeg/gaya.css\"></head><body><main>"
+    kaca = kaca + "<h1>Mlebu</h1>"
+    yen dawa(pesen) > 0:
+        kaca = kaca + "<p class=\"pesen\">" + skrip.lolos(pesen) + "</p>"
+    kaca = kaca + "<p>Akun demo: jeneng <b>budi</b>, sandi <b>sandi-contoh</b>.</p>"
+    kaca = kaca + "<form method=\"post\" action=\"/mlebu\">"
+    # csrf_isian menulis isian tersembunyi token CSRF.
+    kaca = kaca + skrip.csrf_isian()
+    kaca = kaca + "<label>Jeneng <input name=\"jeneng\" value=\"" + skrip.lolos_atribut(jeneng) + "\" autocomplete=\"username\"></label>"
+    kaca = kaca + "<label>Sandi <input name=\"sandi\" type=\"password\" autocomplete=\"current-password\"></label>"
+    kaca = kaca + "<button type=\"submit\">Mlebu</button></form>"
+    kaca = kaca + "<p><a href=\"/\">Bali menyang omah</a></p>"
+    kaca = kaca + "</main></body></html>"
+    skrip.kaca(kode, kaca)
+
+yen skrip.cara() == "POST":
+    # csrf_bener memeriksa token CSRF formulir ini.
+    yen ora skrip.csrf_bener():
+        tampil_formulir(403, "", "Token CSRF ora cocog. Coba maneh saka kaca iki.")
+    liyane:
+        iki jeneng = skrip.isian("jeneng")
+        iki sandi = skrip.isian("sandi")
+        yen data_situs.priksa_mlebu(salinan(jeneng), sandi):
+            # gawe_sesi memulai sesi bersama untuk pengguna ini;
+            # pesen sapisan tampil sekali di beranda lalu hilang.
+            skrip.gawe_sesi(salinan(jeneng))
+            skrip.pesen_sapisan_simpen("Sugeng rawuh maneh, " + jeneng + ".")
+            skrip.alih("/")
+        liyane:
+            tampil_formulir(401, jeneng, "Jeneng utawa sandi kliru.")
+liyane:
+    tampil_formulir(200, "", "")

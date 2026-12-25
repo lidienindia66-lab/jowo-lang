@@ -1,0 +1,37 @@
+# Contoh Docker Compose Conto Laras. BELUM terverifikasi.
+# Berkas lingkungan asli (0600) jangan di-commit.
+services:
+  contoh-laras:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.contoh
+    env_file:
+      - ./lingkungan
+    ports:
+      # Hanya loopback: TLS dipegang reverse proxy di host.
+      - "127.0.0.1:8767:8767"
+    volumes:
+      - laras-data:/var/lib/contoh-laras
+      - laras-simpen:/opt/contoh-laras/simpen
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8767 && printf 'GET /laras/sehat HTTP/1.0\r\n\r\n' >&3 && grep -q sehat <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  contoh-laras-kerja:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.contoh
+    env_file:
+      - ./lingkungan
+    command: ["./contoh-laras", "kerja", "--oyod", "/opt/contoh-laras"]
+    volumes:
+      - laras-data:/var/lib/contoh-laras
+      - laras-simpen:/opt/contoh-laras/simpen
+    restart: unless-stopped
+    stop_grace_period: 30s
+volumes:
+  laras-data:
+  laras-simpen:

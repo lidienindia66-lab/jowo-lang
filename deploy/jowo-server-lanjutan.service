@@ -1,0 +1,60 @@
+# Unit systemd contoh server publik lanjutan Jowo v0.22.0.
+# Belum terverifikasi jalan di mesin produksi; diperiksa dengan
+# systemd-analyze verify. Sesuaikan jalur/pengguna/port dulu.
+#
+# Persiapan kira-kira:
+#   useradd --system --home /var/lib/jowo-server-lanjutan jowo
+#   install -d -o jowo -g jowo /var/lib/jowo-server-lanjutan
+#   kompile contoh: jowo utama.jowo -o server-lanjutan --backend=asli
+#   salin binari + ajeg/ + konfig.txt ke /opt/jowo-server-lanjutan/
+#   rahasia di /etc/jowo-server-lanjutan.env izin 0600 milik root
+#   (JOWO_SANDI_CONTOH=..., JOWO_TOTP_RAHASIA=..., DATABASE_URL=...)
+#   systemctl daemon-reload && systemctl enable --now jowo-server-lanjutan
+#
+# Untuk HTTPS otomatis ACME langsung dari Jowo (tanpa proxy):
+# port 80/443 harus bisa diikat pengguna jowo; aktifkan
+# AmbientCapabilities di bawah dan arahkan wadhah_acme +
+# db ke /var/lib/jowo-server-lanjutan (satu-satunya yang
+# bisa ditulis). Di belakang proxy, port tinggi biasa cukup.
+
+[Unit]
+Description=Server publik lanjutan Jowo (contoh v0.22.0)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jowo
+Group=jowo
+WorkingDirectory=/opt/jowo-server-lanjutan
+EnvironmentFile=-/etc/jowo-server-lanjutan.env
+Environment=JOWO_KONFIG=/opt/jowo-server-lanjutan/konfig.txt
+ExecStart=/opt/jowo-server-lanjutan/server-lanjutan
+Restart=on-failure
+RestartSec=2
+# SIGTERM diteruskan induk ke worker; beri waktu draining.
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# Batas sambungan 10000 per worker butuh fd banyak.
+LimitNOFILE=65536
+
+# Hardening. ReadWritePaths hanya data (db SQLite WAL,
+# wadhah ACME, log berkas bila dipakai).
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/jowo-server-lanjutan
+# Buka komentar dua baris ini hanya untuk port 80/443 langsung:
+# AmbientCapabilities=CAP_NET_BIND_SERVICE
+# CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,44 @@
+# Formulir contoh (dalan /formulir).
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+#
+# GET membaca pitakon ?tembung=... dan menampilkannya lolos.
+# POST hanya untuk yang sudah masuk dan wajib token CSRF;
+# yang belum masuk diminta masuk dulu.
+
+nganggo skrip
+
+upomo tampil(kode: utuh, pesen: tulisan, tembung: tulisan, asil_post: tulisan):
+    iki kaca = "<!DOCTYPE html><html lang=\"id\"><head><meta charset=\"utf-8\">"
+    kaca = kaca + "<title>Formulir — Situs Conto Jowo</title>"
+    kaca = kaca + "<link rel=\"stylesheet\" href=\"/ajeg/gaya.css\"></head><body><main>"
+    kaca = kaca + "<h1>Formulir</h1>"
+    yen dawa(pesen) > 0:
+        kaca = kaca + "<p class=\"pesen\">" + skrip.lolos(pesen) + "</p>"
+    yen dawa(tembung) > 0:
+        kaca = kaca + "<p>Tembung saka pitakon: <b>" + skrip.lolos(salinan(tembung)) + "</b></p>"
+    yen dawa(asil_post) > 0:
+        kaca = kaca + "<p>Pesen sing kokirim: <b>" + skrip.lolos(asil_post) + "</b></p>"
+    kaca = kaca + "<h2>Golek tembung (GET)</h2>"
+    kaca = kaca + "<form method=\"get\" action=\"/formulir\">"
+    kaca = kaca + "<label>Tembung <input name=\"tembung\" value=\"" + skrip.lolos_atribut(tembung) + "\"></label>"
+    kaca = kaca + "<button type=\"submit\">Golek</button></form>"
+    kaca = kaca + "<h2>Kirim pesen (POST, kudu mlebu)</h2>"
+    yen dawa(skrip.sapa_teks()) > 0:
+        kaca = kaca + "<form method=\"post\" action=\"/formulir\">" + skrip.csrf_isian()
+        kaca = kaca + "<label>Pesen <input name=\"pesen\"></label>"
+        kaca = kaca + "<button type=\"submit\">Kirim</button></form>"
+    liyane:
+        kaca = kaca + "<p>Mlebu dhisik supaya bisa ngirim pesen. <a href=\"/mlebu\">Mlebu</a></p>"
+    kaca = kaca + "<p><a href=\"/\">Bali menyang omah</a></p></main></body></html>"
+    skrip.kaca(kode, kaca)
+
+yen skrip.cara() == "POST":
+    yen dawa(skrip.sapa_teks()) == 0:
+        tampil(401, "Mlebu dhisik supaya bisa ngirim pesen.", "", "")
+    liyane:
+        yen ora skrip.csrf_bener():
+            tampil(403, "Token CSRF ora cocog. Coba maneh saka kaca iki.", "", "")
+        liyane:
+            tampil(200, "Pesen ditampa, matur nuwun " + skrip.sapa_teks() + ".", "", skrip.isian("pesen"))
+liyane:
+    tampil(200, "", skrip.isi_pitakon("tembung"), "")

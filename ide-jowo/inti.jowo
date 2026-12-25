@@ -1,0 +1,1617 @@
+# inti — pintu masuk IDE Jowo v0.36.0, tipis kanthi sengaja.
+# v0.36.0 mode Raster: tampilan Hitam Perak HTML/CSS subset
+# tanpa JavaScript (aset-raster/) digambar renderer raster
+# murni Jowo, logikane ing src/raster.jowo. Raster dipilih
+# manual ing tombol Tema; Otomatis durung milih Raster nganti
+# gerbang ujine lulus. Yen Raster gagal dibukak, pesen basa
+# Indonesia dituduhake banjur native cadangan dibukak.
+# v0.23.0 mode scripting: berkas situs (layani.konfig/
+# _cithakan/) Jalan = jowo layani ing latar, Bangun/Hansip
+# template = jowo layani --priksa, cithakan situs folder anyar.
+#
+# Struktur proyek IDE iki pola resmi conto aplikasi Jowo:
+#   inti.jowo        pintu masuk + alur utama + wrapper callback
+#                    + pangolah prentah HTML (trapan)
+#   tampilan.jowo    antarmuka native, tema, tata letak, widget
+#   src/data.jowo    pengaturan, cithakan, teks Bantuan (tanpa UI)
+#   src/kahanan.jowo wangun Kahanan (kahanan editor native)
+#   src/logika.jowo  logika murni dalan/golek/struktur/perintah
+#   src/aksi.jowo    tumindak editor native (tab, berkas, piranti)
+#   aset/            index.html + gaya.css + aplikasi.js (HTML/CSS)
+#   aset-raster/     index.html + gaya.css subset (Raster, tanpa JS)
+#   src/raster.jowo  logika mode Raster
+#   src/aset_tandur.jowo salinan tertanam aset teks
+#
+# Mode tampilan dipilih pangguna ing njero IDE lan disimpen:
+# Otomatis (gawan), Raster, HTML/CSS, utawa Native.
+# Otomatis v0.36.0 memilih Raster (renderer Jowo sendiri,
+# tanpa WebKit/WebView2/GTK, jadi jalan juga di Winlator
+# dan HP proot); HTML manual di proot diganti Raster.
+# Yen Raster/HTML gagal dibukak, pesen basa Indonesia
+# dituduhake banjur native cadangan dibukak ing proses
+# sing padha — ora ilang kanthi meneng. Log lan penanda
+# startup ana ing jejere berkas pengaturan.
+# Siji proses mung nglakokake siji putaran pesen: trapan.mlaku
+# utawa gui.mlaku, dudu kalorone bebarengan.
+#
+# Kenapa inti sing nyekel jembar lan wrapper: callback gui lan
+# pangolah trapan kudu jeneng upomo, variabel modul ora bisa
+# diowahi, lan jembar mung utuh/tulisan/bolean/dhaptar literal.
+# Dadi saben bidang Kahanan disimpen ing kene minangka jembar
+# kapisah, wrapper ngrakit Kahanan, nimbali aksi, banjur nulis
+# bali (rakit/bongkar). Kahanan HTML (unggahan, piranti latar,
+# potongan isi) uga jembar ing kene; logika bersamane tetep ing
+# src/logika.jowo lan src/data.jowo, kalorone tampilan ngirim
+# perintah sing padha (Buka/Simpan/Jalan/Bangun/Hansip/Ctrl+P).
+#
+# Kompile saka wadhah iki:
+#   Linux aarch64/x86_64: jowo --backend=asli inti.jowo -o jowo-editor
+#   Windows/Winlator:     jowo.exe --backend=asli inti.jowo -o jowo-editor.exe
+# Prasyarat: folder pustaka/ di samping binari jowo satu
+# versi. Aset teks tertanam di binari editor sejak v0.43.0:
+# folder aset di samping editor dipakai bila lengkap, bila
+# tidak salinan tertanam ditulis ke folder konfigurasi.
+nganggo gui
+nganggo trapan
+nganggo sistem
+nganggo "tampilan.jowo" dadi tampilan
+nganggo "src/data.jowo" dadi data_editor
+nganggo "src/kahanan.jowo" dadi kahanan
+nganggo "src/logika.jowo" dadi logika
+nganggo "src/aksi.jowo" dadi aksi
+nganggo "src/raster.jowo" dadi raster_ide
+
+# --- Kahanan bersama + native (jembar, siji bidang siji jembar) ---
+wadah tab_id: dhaptar<tulisan> = []
+wadah tab_dalan: dhaptar<tulisan> = []
+wadah tab_kasimpen: dhaptar<tulisan> = []
+wadah tab_jeneng_anyar: dhaptar<tulisan> = []
+wadah tab_kotor: dhaptar<utuh> = []
+wadah cacah_tab_digawe: utuh = 0
+wadah cacah_berkas_anyar: utuh = 0
+wadah gaya_saiki: tulisan = "hitam-perak"
+wadah mode_tampilan: tulisan = "otomatis"
+wadah target_bangun: tulisan = "linux-x86_64"
+wadah ukuran_aksara: utuh = 13
+wadah golek_pungkasan: utuh = -1
+wadah pola_pungkasan: tulisan = ""
+wadah galat_baris: utuh = 0
+wadah galat_kolom: utuh = 0
+wadah sisih_katon: bolean = bener
+wadah panel_katon: bolean = bener
+wadah sisih_pilihan: bolean = bener
+wadah panel_pilihan: bolean = bener
+wadah golek_katon: bolean = salah
+wadah oyod_wit: tulisan = ""
+wadah lagi_nggawe_tab: bolean = salah
+wadah lagi_nyinkron_wit: bolean = salah
+wadah lagi_ngowahi_isi: bolean = salah
+wadah gaweyan: utuh = 0
+wadah jinising_piranti: tulisan = ""
+wadah judhul_piranti: tulisan = ""
+wadah tandha_piranti: tulisan = ""
+wadah slot_piranti: utuh = -1
+wadah isi_piranti: tulisan = ""
+wadah wates_piranti: utuh = 0
+wadah baris_piranti: utuh = 1
+wadah kolom_piranti: utuh = 1
+wadah weton_dituduhake: tulisan = ""
+wadah panel_tab: tulisan = "jalan"
+wadah weton_jalan: tulisan = "Siap. Pencet Jalan kanggo nglakokake tab aktif, Bangun kanggo ngompile, Priksa Hansip kanggo mriksa.\n"
+wadah weton_kabeh: tulisan = ""
+wadah weton_masalah: tulisan = ""
+wadah weton_hansip: tulisan = ""
+wadah status_hansip: tulisan = "Hansip: durung dipriksa"
+wadah cacah_masalah: utuh = 0
+wadah proyek_terakhir: tulisan = ""
+wadah berkas_terakhir: tulisan = ""
+wadah struktur_jeneng: dhaptar<tulisan> = []
+wadah struktur_baris: dhaptar<utuh> = []
+wadah struktur_kotor: bolean = salah
+wadah asil_golek_jinising: dhaptar<tulisan> = []
+wadah asil_golek_nilai: dhaptar<tulisan> = []
+wadah warna_kotor: bolean = salah
+wadah golek_kotor: bolean = salah
+wadah golek_cache_pola: tulisan = ""
+wadah golek_cache_oyod: tulisan = ""
+wadah golek_cache_label: dhaptar<tulisan> = []
+wadah mode_aktif: tulisan = ""
+wadah alasan_mode: tulisan = ""
+wadah owah_wektu: utuh = 0
+wadah golek_daftar_cache: dhaptar<tulisan> = []
+wadah golek_daftar_oyod: tulisan = ""
+wadah golek_daftar_wektu: utuh = 0
+wadah piranti_weton_offset: utuh = 0
+wadah piranti_galat_offset: utuh = 0
+wadah piranti_weton_ekor: tulisan = ""
+wadah piranti_galat_ekor: tulisan = ""
+wadah oyod_piranti: tulisan = ""
+wadah cithakan_dianyari: bolean = salah
+wadah lagi_aksi: bolean = salah
+wadah tab_terdaftar: utuh = 0
+wadah sebab_html: tulisan = ""
+
+# --- Kahanan HTML (trapan) ---
+wadah h_isi_potongan: tulisan = ""
+wadah h_unggah_isi: tulisan = ""
+wadah h_unggah_jinising: tulisan = ""
+wadah h_gaweyan: utuh = 0
+wadah h_jinising: tulisan = ""
+wadah h_judhul: tulisan = ""
+wadah h_tandha: tulisan = ""
+wadah h_wates: utuh = 0
+wadah h_weton: tulisan = ""
+wadah h_masalah: tulisan = ""
+wadah h_cacah_masalah: utuh = 0
+wadah h_status_hansip: tulisan = "Hansip: durung dipriksa"
+wadah h_galat_baris: utuh = 0
+wadah h_galat_kolom: utuh = 0
+wadah h_panel: tulisan = "jalan"
+wadah h_kode: utuh = 0
+wadah h_rampung: bolean = salah
+wadah h_ana_isi: bolean = salah
+wadah h_ganti_weton: bolean = salah
+wadah h_masalah_dikirim: tulisan = "\u0001"
+# Anti-beku v0.19.1: offset+ekor poll piranti HTML lan cache
+# daftar berkas Ctrl+P HTML (umur 30 detik, kunci oyod).
+wadah h_weton_offset: utuh = 0
+wadah h_galat_offset: utuh = 0
+wadah h_weton_ekor: tulisan = ""
+wadah h_galat_ekor: tulisan = ""
+wadah h_golek_daftar_cache: dhaptar<tulisan> = []
+wadah h_golek_daftar_oyod: tulisan = ""
+wadah h_golek_daftar_wektu: utuh = 0
+# Konteks piranti Laras HTML: oyod, ringkesan Bangun, lan
+# tandha cithakan wis terkompile sajrone server mlaku.
+wadah h_oyod_laras: tulisan = ""
+wadah h_ringkesan_bangun: tulisan = ""
+wadah h_binari_laras: tulisan = ""
+wadah h_ukuran_binari: utuh = 0
+wadah h_cithakan_terkompile: bolean = salah
+
+upomo rakit() -> kahanan.Kahanan:
+    lagi_aksi = bener
+    mbalekake kahanan.Kahanan { tab_id: tab_id, tab_dalan: tab_dalan, tab_kasimpen: tab_kasimpen, tab_jeneng_anyar: tab_jeneng_anyar, tab_kotor: tab_kotor, cacah_tab_digawe: cacah_tab_digawe, cacah_berkas_anyar: cacah_berkas_anyar, gaya_saiki: gaya_saiki, mode_tampilan: mode_tampilan, target_bangun: target_bangun, ukuran_aksara: ukuran_aksara, golek_pungkasan: golek_pungkasan, pola_pungkasan: pola_pungkasan, galat_baris: galat_baris, galat_kolom: galat_kolom, sisih_katon: sisih_katon, panel_katon: panel_katon, sisih_pilihan: sisih_pilihan, panel_pilihan: panel_pilihan, golek_katon: golek_katon, oyod_wit: oyod_wit, lagi_nggawe_tab: lagi_nggawe_tab, lagi_nyinkron_wit: lagi_nyinkron_wit, lagi_ngowahi_isi: lagi_ngowahi_isi, gaweyan: gaweyan, jinising_piranti: jinising_piranti, judhul_piranti: judhul_piranti, tandha_piranti: tandha_piranti, slot_piranti: slot_piranti, isi_piranti: isi_piranti, wates_piranti: wates_piranti, baris_piranti: baris_piranti, kolom_piranti: kolom_piranti, weton_dituduhake: weton_dituduhake, panel_tab: panel_tab, weton_jalan: weton_jalan, weton_kabeh: weton_kabeh, weton_masalah: weton_masalah, weton_hansip: weton_hansip, status_hansip: status_hansip, cacah_masalah: cacah_masalah, proyek_terakhir: proyek_terakhir, berkas_terakhir: berkas_terakhir, struktur_jeneng: struktur_jeneng, struktur_baris: struktur_baris, struktur_kotor: struktur_kotor, asil_golek_jinising: asil_golek_jinising, asil_golek_nilai: asil_golek_nilai, warna_kotor: warna_kotor, golek_kotor: golek_kotor, golek_cache_pola: golek_cache_pola, golek_cache_oyod: golek_cache_oyod, golek_cache_label: golek_cache_label, mode_aktif: mode_aktif, alasan_mode: alasan_mode, owah_wektu: owah_wektu, golek_daftar_cache: golek_daftar_cache, golek_daftar_oyod: golek_daftar_oyod, golek_daftar_wektu: golek_daftar_wektu, piranti_weton_offset: piranti_weton_offset, piranti_galat_offset: piranti_galat_offset, piranti_weton_ekor: piranti_weton_ekor, piranti_galat_ekor: piranti_galat_ekor, oyod_piranti: oyod_piranti, cithakan_dianyari: cithakan_dianyari }
+
+upomo pasang_callback_tab(i: utuh):
+    iki id = tab_id[i]
+    gui.nalika_berkas_diseret("kode_" + salinan(id), berkas_diseret_aksi)
+    gui.nalika_owah("kode_" + salinan(id), kode_owah_aksi)
+    gui.nalika_kursor_owah("kode_" + salinan(id), kursor_owah_aksi)
+
+upomo bongkar(k: kahanan.Kahanan):
+    tab_id = k.tab_id
+    tab_dalan = k.tab_dalan
+    tab_kasimpen = k.tab_kasimpen
+    tab_jeneng_anyar = k.tab_jeneng_anyar
+    tab_kotor = k.tab_kotor
+    cacah_tab_digawe = k.cacah_tab_digawe
+    cacah_berkas_anyar = k.cacah_berkas_anyar
+    gaya_saiki = k.gaya_saiki
+    mode_tampilan = k.mode_tampilan
+    target_bangun = k.target_bangun
+    ukuran_aksara = k.ukuran_aksara
+    golek_pungkasan = k.golek_pungkasan
+    pola_pungkasan = k.pola_pungkasan
+    galat_baris = k.galat_baris
+    galat_kolom = k.galat_kolom
+    sisih_katon = k.sisih_katon
+    panel_katon = k.panel_katon
+    sisih_pilihan = k.sisih_pilihan
+    panel_pilihan = k.panel_pilihan
+    golek_katon = k.golek_katon
+    oyod_wit = k.oyod_wit
+    lagi_nggawe_tab = k.lagi_nggawe_tab
+    lagi_nyinkron_wit = k.lagi_nyinkron_wit
+    lagi_ngowahi_isi = k.lagi_ngowahi_isi
+    gaweyan = k.gaweyan
+    jinising_piranti = k.jinising_piranti
+    judhul_piranti = k.judhul_piranti
+    tandha_piranti = k.tandha_piranti
+    slot_piranti = k.slot_piranti
+    isi_piranti = k.isi_piranti
+    wates_piranti = k.wates_piranti
+    baris_piranti = k.baris_piranti
+    kolom_piranti = k.kolom_piranti
+    weton_dituduhake = k.weton_dituduhake
+    panel_tab = k.panel_tab
+    weton_jalan = k.weton_jalan
+    weton_kabeh = k.weton_kabeh
+    weton_masalah = k.weton_masalah
+    weton_hansip = k.weton_hansip
+    status_hansip = k.status_hansip
+    cacah_masalah = k.cacah_masalah
+    proyek_terakhir = k.proyek_terakhir
+    berkas_terakhir = k.berkas_terakhir
+    struktur_jeneng = k.struktur_jeneng
+    struktur_baris = k.struktur_baris
+    struktur_kotor = k.struktur_kotor
+    asil_golek_jinising = k.asil_golek_jinising
+    asil_golek_nilai = k.asil_golek_nilai
+    warna_kotor = k.warna_kotor
+    golek_kotor = k.golek_kotor
+    golek_cache_pola = k.golek_cache_pola
+    golek_cache_oyod = k.golek_cache_oyod
+    golek_cache_label = k.golek_cache_label
+    mode_aktif = k.mode_aktif
+    alasan_mode = k.alasan_mode
+    owah_wektu = k.owah_wektu
+    golek_daftar_cache = k.golek_daftar_cache
+    golek_daftar_oyod = k.golek_daftar_oyod
+    golek_daftar_wektu = k.golek_daftar_wektu
+    piranti_weton_offset = k.piranti_weton_offset
+    piranti_galat_offset = k.piranti_galat_offset
+    piranti_weton_ekor = k.piranti_weton_ekor
+    piranti_galat_ekor = k.piranti_galat_ekor
+    oyod_piranti = k.oyod_piranti
+    cithakan_dianyari = k.cithakan_dianyari
+    lagi_aksi = salah
+    nalika tab_terdaftar < dawa(tab_id):
+        yen tab_id[tab_terdaftar] != "":
+            pasang_callback_tab(tab_terdaftar)
+        tab_terdaftar = tab_terdaftar + 1
+
+# --- Wrapper callback native: siji pola, tanpa menu duplikat ---
+upomo anyar_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.anyar_aksi(rakit()))
+
+upomo bukak_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.bukak_aksi(rakit()))
+
+upomo simpen_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.simpen_aksi(rakit()))
+
+upomo simpen_minangka_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.simpen_minangka_aksi(rakit()))
+
+upomo tutup_tab_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.tutup_tab_aksi(rakit()))
+
+upomo salin_dalan_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.salin_dalan_aksi(rakit()))
+
+upomo metu_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.metu_aksi(rakit()))
+
+upomo bab_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.bab_aksi(rakit()))
+
+upomo golek_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.golek_aksi(rakit()))
+
+upomo ganti_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.ganti_aksi(rakit()))
+
+upomo ganti_kabeh_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.ganti_kabeh_aksi(rakit()))
+
+upomo cithakan_dhasar_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.cithakan_dhasar_aksi(rakit()))
+
+upomo cithakan_gui_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.cithakan_gui_aksi(rakit()))
+
+upomo cithakan_web_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.cithakan_web_aksi(rakit()))
+
+upomo cithakan_situs_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.cithakan_situs_aksi(rakit()))
+
+upomo aksara_cilik_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.aksara_cilik_aksi(rakit()))
+
+upomo aksara_gedhe_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.aksara_gedhe_aksi(rakit()))
+
+upomo batalake_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.batalake_aksi(rakit()))
+
+upomo rapikake_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.rapikake_aksi(rakit()))
+
+upomo peling_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.peling_aksi(rakit()))
+
+upomo hansip_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.hansip_aksi(rakit()))
+
+upomo kompile_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.kompile_aksi(rakit()))
+
+upomo lakokake_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.lakokake_aksi(rakit()))
+
+upomo panel_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.panel_aksi(rakit()))
+
+upomo sisih_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.sisih_aksi(rakit()))
+
+upomo golek_panel_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.golek_panel_aksi(rakit()))
+
+upomo tutup_golek_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.tutup_golek_aksi(rakit()))
+
+upomo wit_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.wit_aksi(rakit()))
+
+upomo wit_bukak_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.wit_bukak_aksi(rakit()))
+
+upomo wit_anyarake_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.wit_anyarake_aksi(rakit()))
+
+upomo wit_salin_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.wit_salin_aksi(rakit()))
+
+upomo berkas_diseret_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.berkas_diseret_aksi(rakit()))
+
+upomo panel_jalan_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.panel_jalan_aksi(rakit()))
+
+upomo panel_masalah_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.panel_masalah_aksi(rakit()))
+
+upomo panel_hansip_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.panel_hansip_aksi(rakit()))
+
+upomo golek_global_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.golek_global_aksi(rakit()))
+
+upomo asil_golek_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.asil_golek_aksi(rakit()))
+
+upomo golek_global_fokus_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.golek_global_fokus_aksi(rakit()))
+
+upomo struktur_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.struktur_aksi(rakit()))
+
+upomo tab_owah():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.tab_owah(rakit()))
+
+upomo kode_owah_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.kode_owah(rakit()))
+
+upomo kursor_owah_aksi():
+    yen lagi_aksi:
+        mbalekake
+    bongkar(aksi.anyarake_kursor(rakit()))
+
+upomo tema_popover_aksi():
+    gui.tutup_popover("popover_lainnya")
+    gui.tutup_popover("popover_target")
+    gui.tampilake_popover("popover_tema")
+
+upomo lainnya_popover_aksi():
+    gui.tutup_popover("popover_tema")
+    gui.tutup_popover("popover_target")
+    gui.tampilake_popover("popover_lainnya")
+
+upomo target_popover_aksi():
+    gui.tutup_popover("popover_tema")
+    gui.tutup_popover("popover_lainnya")
+    gui.tampilake_popover("popover_target")
+
+upomo pilihan_target_aksi():
+    yen lagi_aksi:
+        mbalekake
+    iki id = gui.tombol_kapencet()
+    iki nama = "linux-x86_64"
+    yen id == "target_linux_aarch64":
+        nama = "linux-aarch64"
+    yen id == "target_windows_x86_64":
+        nama = "windows-x86_64"
+    bongkar(aksi.atur_target_editor(rakit(), nama))
+
+upomo pilihan_tema_aksi():
+    # Siji wrapper kanggo limang tombol tema ing popover Tema;
+    # id tombol sing dipencet sing nemtokake temane.
+    yen lagi_aksi:
+        mbalekake
+    iki id = gui.tombol_kapencet()
+    iki nama = "hitam-perak"
+    yen id == "tema_teal_baja":
+        nama = "teal-baja"
+    yen id == "tema_biru_profesional":
+        nama = "biru-profesional"
+    yen id == "tema_terang_bersih":
+        nama = "terang-bersih"
+    yen id == "tema_gelap":
+        nama = "gelap"
+    bongkar(aksi.atur_gaya_editor(rakit(), nama))
+
+upomo pilihan_mode_aksi():
+    yen lagi_aksi:
+        mbalekake
+    iki id = gui.tombol_kapencet()
+    iki nama = "otomatis"
+    yen id == "mode_raster":
+        nama = "raster"
+    yen id == "mode_html":
+        nama = "html"
+    yen id == "mode_native":
+        nama = "native"
+    bongkar(aksi.atur_mode_editor(rakit(), nama))
+
+upomo priksa_semua_aksi():
+    # Timer 230 milidetik (v0.19.1, biyen 90): antrian tutup
+    # tab, piranti latar, debounce warna/struktur, Ctrl+P.
+    yen lagi_aksi:
+        mbalekake
+    iki antrian = gui.isine("antrian_tutup")
+    yen antrian != "":
+        gui.atur_isi("antrian_tutup", "")
+        iki wiwit = 0
+        iki i = 0
+        nalika i < dawa(antrian):
+            yen aksara(antrian, i) == 10:
+                iki id = potong_tulisan(antrian, wiwit, i)
+                yen id != "":
+                    bongkar(aksi.tutup_tab_id(rakit(), id))
+                wiwit = i + 1
+            i = i + 1
+    yen gaweyan != 0:
+        bongkar(aksi.priksa_piranti(rakit()))
+    yen warna_kotor utawa struktur_kotor:
+        bongkar(aksi.anyarake_warna_struktur(rakit()))
+    yen golek_kotor:
+        bongkar(aksi.golek_global_tenanan(rakit()))
+
+# --- Bantuan JSON kanggo pangolah HTML ---
+upomo json_teks(s: tulisan) -> tulisan:
+    mbalekake "\"" + json_lolos(s) + "\""
+
+upomo json_bolean(b: bolean) -> tulisan:
+    yen b:
+        mbalekake "true"
+    mbalekake "false"
+
+upomo galat_json(pesen: tulisan) -> tulisan:
+    mbalekake "{\"galat\":" + json_teks(salinan(pesen)) + "}"
+
+upomo ok_json() -> tulisan:
+    mbalekake "{\"ok\":true}"
+
+upomo simpen_pengaturan_saiki():
+    data_editor.simpen_pengaturan(gaya_saiki, mode_tampilan, sisih_pilihan, panel_pilihan, proyek_terakhir, berkas_terakhir, target_bangun)
+
+upomo wates_potongan(isi: tulisan, wiwit: utuh) -> utuh:
+    # Potongan paling akeh 32768 bita, ora mbelah aksara UTF-8:
+    # mundur saka pungkasan anggere bita kelanjutan (128..191).
+    iki pungkasan = wiwit + 32768
+    yen pungkasan >= dawa(isi):
+        mbalekake dawa(isi)
+    nalika pungkasan > wiwit lan aksara(isi, pungkasan) >= 128 lan aksara(isi, pungkasan) <= 191:
+        pungkasan = pungkasan - 1
+    yen pungkasan == wiwit:
+        pungkasan = wiwit + 1
+    mbalekake pungkasan
+
+upomo cacah_potongan(isi: tulisan) -> utuh:
+    iki cacah = 0
+    iki wiwit = 0
+    nalika wiwit < dawa(isi):
+        wiwit = wates_potongan(salinan(isi), wiwit)
+        cacah = cacah + 1
+    yen cacah == 0:
+        cacah = 1
+    mbalekake cacah
+
+upomo potongan_ing(isi: tulisan, urut: utuh) -> (tulisan, bolean):
+    iki wiwit = 0
+    iki saiki = 0
+    nalika saiki < urut lan wiwit < dawa(isi):
+        wiwit = wates_potongan(salinan(isi), wiwit)
+        saiki = saiki + 1
+    yen wiwit >= dawa(isi):
+        mbalekake ("", bener)
+    iki pungkasan = wates_potongan(salinan(isi), wiwit)
+    mbalekake (potong_tulisan(isi, wiwit, pungkasan), pungkasan >= dawa(isi))
+
+# --- Piranti latar HTML: siji saben wektu, kaya native ---
+upomo html_miwiti_piranti(jinising: tulisan, jowo: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates: utuh, wates_bita: utuh, judhul: tulisan, tandha: tulisan) -> tulisan:
+    yen h_gaweyan != 0:
+        mbalekake galat_json("Piranti liya isih mlaku - enteni utawa pencet Batalake ing panel ngisor.")
+    h_jinising = salinan(jinising)
+    h_judhul = salinan(judhul)
+    h_tandha = salinan(tandha)
+    h_wates = wates
+    h_rampung = salah
+    h_ana_isi = salah
+    h_ganti_weton = salah
+    h_galat_baris = 0
+    h_galat_kolom = 0
+    h_weton_offset = 0
+    h_galat_offset = 0
+    h_weton_ekor = ""
+    h_galat_ekor = ""
+    h_ringkesan_bangun = ""
+    h_binari_laras = ""
+    h_ukuran_binari = 0
+    h_cithakan_terkompile = salah
+    yen jinising != "laras" lan jinising != "laras-bangun" lan jinising != "laras-priksa" lan jinising != "hansip-laras":
+        h_oyod_laras = ""
+    h_weton = judhul + "\nLagi mlaku ing latar; jendela tetep bisa dienggo, Batalake kanggo mandheg.\n"
+    h_gaweyan = sistem.lakokake_latar(jowo, argumen, isian, wadhah, wates, wates_bita)
+    yen h_gaweyan < 0:
+        h_gaweyan = 0
+        mbalekake galat_json(judhul + "\nProsese ora bisa dilakokake: " + sistem.galat_pungkasan())
+    iki binari_awal = ""
+    yen h_oyod_laras != "":
+        binari_awal = logika.dalan_binari_laras(salinan(h_oyod_laras))
+    mbalekake "{\"mlaku\":true,\"judhul\":" + json_teks(salinan(judhul)) + ",\"jinising\":" + json_teks(salinan(jinising)) + ",\"oyod_laras\":" + json_teks(salinan(h_oyod_laras)) + ",\"binari_laras\":" + json_teks(salinan(binari_awal)) + "}"
+
+upomo html_rampung_piranti(kode: utuh, weton: tulisan, galat: tulisan, kapotong: bolean):
+    h_kode = kode
+    h_rampung = bener
+    h_ganti_weton = bener
+    yen h_jinising == "rapikake":
+        yen kode == 0 lan ora kapotong:
+            h_isi_potongan = salinan(weton)
+            h_ana_isi = bener
+            h_weton = "Rapikake: isi editor wis dirapikake. Durung kasimpen nganti Simpan dipencet.\n"
+            h_masalah = ""
+            h_cacah_masalah = 0
+            h_panel = "jalan"
+            mbalekake
+        iki asil_r = logika.karo_mlumpat_galat(logika.asil_proses("Rapikake gagal; isi editor ora diowahi. <stdin> tegese isi editor.", kode, h_wates, weton, galat, kapotong), "<stdin>")
+        h_weton = asil_r.0
+        h_galat_baris = asil_r.1
+        h_galat_kolom = asil_r.2
+        h_masalah = logika.baris_masalah(salinan(h_weton))
+        h_cacah_masalah = logika.cacah_baris(salinan(h_masalah))
+        h_panel = "masalah"
+        mbalekake
+    iki isi = logika.asil_proses(salinan(h_judhul), kode, h_wates, salinan(weton), salinan(galat), kapotong)
+    yen h_jinising == "laras-bangun":
+        h_binari_laras = logika.dalan_binari_saka_weton(salinan(weton), salinan(h_oyod_laras))
+        h_ukuran_binari = logika.ukuran_berkas_aman(salinan(h_binari_laras))
+        h_ringkesan_bangun = logika.ringkesan_bangun_laras(salinan(h_oyod_laras), kode, salinan(weton) + "\n" + salinan(galat))
+        isi = h_ringkesan_bangun + "\n\n" + isi
+    yen h_jinising == "bangun":
+        # Berkas lepas: jalur dan ukuran binari disebut
+        # jelas; binari lama tidak diklaim hasil baru.
+        h_binari_laras = logika.dalan_binari_target(salinan(h_tandha), salinan(target_bangun))
+        h_ukuran_binari = logika.ukuran_berkas_aman(salinan(h_binari_laras))
+        h_ringkesan_bangun = logika.ringkesan_bangun_berkas(salinan(h_binari_laras), kode, salinan(weton) + "\n" + salinan(galat))
+        isi = h_ringkesan_bangun + "\n\n" + isi
+    yen h_jinising == "laras" utawa h_jinising == "laras-bangun" utawa h_jinising == "laras-priksa" utawa h_jinising == "hansip-laras":
+        h_golek_daftar_oyod = ""
+        h_golek_daftar_wektu = 0
+        h_cithakan_terkompile = ngandhut(weton, "cithakan terkompile")
+    yen h_jinising == "peling" utawa h_jinising == "hansip" utawa h_jinising == "hansip-laras" utawa h_jinising == "laras-priksa" utawa (kode != 0 lan kode != -4):
+        iki asil = logika.karo_mlumpat_galat(salinan(isi), salinan(h_tandha))
+        isi = asil.0
+        h_galat_baris = asil.1
+        h_galat_kolom = asil.2
+    h_weton = salinan(isi)
+    h_masalah = logika.baris_masalah(salinan(isi))
+    h_cacah_masalah = logika.cacah_baris(salinan(h_masalah))
+    yen h_jinising == "hansip" utawa h_jinising == "hansip-cithakan" utawa h_jinising == "hansip-laras" utawa h_jinising == "laras-priksa":
+        yen h_jinising == "hansip-laras" utawa h_jinising == "laras-priksa":
+            yen kode == 0:
+                h_status_hansip = "Hansip: laras priksa lolos; kabeh cithakan wis dikompile/divalidasi lan Hansip inti.jowo lolos"
+                h_masalah = ""
+                h_cacah_masalah = 0
+            liyane:
+                h_status_hansip = "Hansip: laras priksa ana masalah; delengen galat cithakan/Hansip ing panel"
+        yen h_jinising == "hansip-cithakan":
+            yen kode == 0:
+                h_status_hansip = "Hansip: layani --priksa lolos; sintaks template dipriksa nalika halaman dirender"
+                h_masalah = ""
+                h_cacah_masalah = 0
+            liyane:
+                h_status_hansip = "Hansip: layani --priksa ana masalah"
+        yen h_jinising == "hansip":
+            yen kode == 0:
+                h_status_hansip = "Hansip: aman"
+                h_masalah = ""
+                h_cacah_masalah = 0
+            liyane:
+                h_status_hansip = "Hansip: ana masalah"
+        h_panel = "hansip"
+        mbalekake
+    yen h_jinising == "peling":
+        yen h_cacah_masalah > 0:
+            h_panel = "masalah"
+        liyane:
+            h_panel = "jalan"
+        mbalekake
+    h_panel = "jalan"
+
+upomo html_piranti_priksa(offset: utuh) -> tulisan:
+    iki kahanan_piranti = "ora"
+    yen h_gaweyan != 0:
+        iki kode = sistem.priksa_latar(h_gaweyan)
+        yen kode == -3:
+            kahanan_piranti = "mlaku"
+            yen h_jinising == "rapikake":
+                h_weton = h_judhul + "\nLagi ngrapikake isi editor ing latar...\n"
+            liyane:
+                # Poll offset/ekor (anti-beku): mung potongan
+                # anyar dijupuk; h_weton dibangun maneh mung
+                # yen ana delta, saka ekor winates 200.000.
+                iki dawa_weton = sistem.dawa_weton_latar(h_gaweyan)
+                iki dawa_galat = sistem.dawa_galat_latar(h_gaweyan)
+                iki ana_anyar = salah
+                yen dawa_weton > h_weton_offset:
+                    h_weton_ekor = h_weton_ekor + sistem.weton_latar_potongan(h_gaweyan, h_weton_offset, dawa_weton - h_weton_offset)
+                    h_weton_offset = dawa_weton
+                    ana_anyar = bener
+                yen dawa_galat > h_galat_offset:
+                    h_galat_ekor = h_galat_ekor + sistem.galat_latar_potongan(h_gaweyan, h_galat_offset, dawa_galat - h_galat_offset)
+                    h_galat_offset = dawa_galat
+                    ana_anyar = bener
+                yen ana_anyar:
+                    yen dawa(h_weton_ekor) > 200000:
+                        h_weton_ekor = potong_tulisan(h_weton_ekor, dawa(h_weton_ekor) - 200000, dawa(h_weton_ekor))
+                    yen dawa(h_galat_ekor) > 200000:
+                        h_galat_ekor = potong_tulisan(h_galat_ekor, dawa(h_galat_ekor) - 200000, dawa(h_galat_ekor))
+                    h_weton = h_judhul + "\nLagi mlaku ing latar; jendela tetep bisa dienggo, Batalake kanggo mandheg.\n\n[weton]\n" + h_weton_ekor + "\n[galat]\n" + h_galat_ekor
+                    h_ganti_weton = bener
+                    yen ngandhut(h_weton_ekor, "cithakan terkompile"):
+                        h_cithakan_terkompile = bener
+        liyane:
+            iki weton = sistem.weton_latar(h_gaweyan)
+            iki galat = sistem.galat_latar(h_gaweyan)
+            iki kapotong = sistem.kapotong_latar(h_gaweyan)
+            sistem.busak_latar(h_gaweyan)
+            h_gaweyan = 0
+            html_rampung_piranti(kode, weton, galat, kapotong)
+            kahanan_piranti = "rampung"
+    liyane:
+        yen h_rampung:
+            kahanan_piranti = "rampung"
+    iki wiwit = offset
+    yen wiwit < 0 utawa wiwit > dawa(h_weton):
+        wiwit = 0
+    iki pungkasan = wiwit + 65536
+    yen pungkasan > dawa(h_weton):
+        pungkasan = dawa(h_weton)
+    nalika pungkasan > wiwit lan pungkasan < dawa(h_weton) lan aksara(h_weton, pungkasan) >= 128 lan aksara(h_weton, pungkasan) <= 191:
+        pungkasan = pungkasan - 1
+    iki delta = potong_tulisan(h_weton, wiwit, pungkasan)
+    iki masalah = salinan(h_masalah)
+    yen dawa(masalah) > 100000:
+        masalah = potong_tulisan(masalah, 0, 100000) + "\n... (masalah liyane kapotong)\n"
+    iki ganti = h_ganti_weton lan wiwit == 0
+    # Field hemat (v0.19.1): masalah mung dikirim yen owah.
+    iki masalah_owah = masalah != h_masalah_dikirim
+    yen masalah_owah:
+        h_masalah_dikirim = salinan(masalah)
+    liyane:
+        masalah = ""
+    mbalekake "{\"masalah_owah\":" + json_bolean(masalah_owah) + ",\"kahanan\":" + json_teks(salinan(kahanan_piranti)) + ",\"kode\":" + dadi_tulisan(h_kode) + ",\"weton_delta\":" + json_teks(salinan(delta)) + ",\"offset\":" + dadi_tulisan(pungkasan) + ",\"ganti\":" + json_bolean(ganti) + ",\"masalah\":" + json_teks(salinan(masalah)) + ",\"cacah_masalah\":" + dadi_tulisan(h_cacah_masalah) + ",\"status_hansip\":" + json_teks(salinan(h_status_hansip)) + ",\"galat_baris\":" + dadi_tulisan(h_galat_baris) + ",\"galat_kolom\":" + dadi_tulisan(h_galat_kolom) + ",\"panel\":" + json_teks(salinan(h_panel)) + ",\"ana_isi\":" + json_bolean(h_ana_isi) + ",\"potongan\":" + dadi_tulisan(cacah_potongan(salinan(h_isi_potongan))) + ",\"jinising\":" + json_teks(salinan(h_jinising)) + ",\"oyod_laras\":" + json_teks(salinan(h_oyod_laras)) + ",\"ringkesan_bangun\":" + json_teks(salinan(h_ringkesan_bangun)) + ",\"binari_laras\":" + json_teks(salinan(h_binari_laras)) + ",\"ukuran_binari\":" + dadi_tulisan(h_ukuran_binari) + ",\"cithakan_terkompile\":" + json_bolean(h_cithakan_terkompile) + "}"
+
+# --- Penangan prentah HTML: siji prentah "ide", aksi divalidasi ---
+upomo pangolah_ide(data: tulisan) -> tulisan:
+    iki aksi_jeneng = trapan.isi_tulisan(data, "aksi")
+    yen aksi_jeneng == "siyap_html":
+        # IDE HTML wis siyap tampil+ketik: penanda mode-aman
+        # dibusak (anti-beku). Yen crash-reload banjur dipateni
+        # sadurunge siyap maneh, kahanan_awal nulis penanda maneh.
+        data_editor.busak_penanda_mode_aman()
+        mbalekake ok_json()
+    yen aksi_jeneng == "kahanan_awal":
+        data_editor.tulis_penanda_mode_aman()
+        iki argumen_json = ""
+        iki n = 0
+        nalika n < cacah_argumen():
+            yen n > 0:
+                argumen_json = argumen_json + ","
+            argumen_json = argumen_json + json_teks(logika.mutlak(argumen(n)))
+            n = n + 1
+        iki proyek_jeneng = logika.jeneng_saka_dalan(salinan(oyod_wit))
+        yen proyek_jeneng == "":
+            proyek_jeneng = "Proyek"
+        iki oyod_situs_awal = logika.oyod_situs_skrip("", salinan(oyod_wit))
+        mbalekake "{\"situs\":" + json_bolean(oyod_situs_awal != "") + ",\"oyod_situs\":" + json_teks(salinan(oyod_situs_awal)) + ",\"versi\":" + json_teks(data_editor.versi()) + ",\"mode_aktif\":" + json_teks(salinan(mode_aktif)) + ",\"alasan_mode\":" + json_teks(salinan(alasan_mode)) + ",\"tema\":" + json_teks(salinan(gaya_saiki)) + ",\"mode\":" + json_teks(salinan(mode_tampilan)) + ",\"target\":" + json_teks(salinan(target_bangun)) + ",\"mesin\":" + json_teks(logika.target_mesin_saiki()) + ",\"sisih\":" + json_bolean(sisih_pilihan) + ",\"panel\":" + json_bolean(panel_pilihan) + ",\"oyod\":" + json_teks(salinan(oyod_wit)) + ",\"proyek\":" + json_teks(salinan(proyek_jeneng)) + ",\"berkas\":" + json_teks(salinan(berkas_terakhir)) + ",\"argumen\":[" + argumen_json + "]}"
+    yen aksi_jeneng == "daftar_wadhah":
+        iki dalan = trapan.isi_tulisan(data, "dalan")
+        yen dalan == "":
+            dalan = salinan(oyod_wit)
+        dalan = logika.mutlak(dalan)
+        yen sistem.jinising_dalan(salinan(dalan)) != "wadhah":
+            mbalekake galat_json("Folder ora ketemu: " + dalan)
+        iki entri = sistem.isi_wadhah_wates(salinan(dalan), 600)
+        iki asil_json = ""
+        iki cacah = 0
+        iki kapotong = salah
+        kanggo jeneng ing entri:
+            yen cacah >= 500:
+                kapotong = bener
+            liyane:
+                iki iku_wadhah = dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) == 47
+                iki resik = salinan(jeneng)
+                yen iku_wadhah:
+                    resik = potong_tulisan(jeneng, 0, dawa(jeneng) - 1)
+                # Tautan simbolik wadhah ora dituduhake supaya
+                # ora bisa dibukak muter (anti-beku); berkas
+                # situs _cithakan/ajeg/layani.konfig tetep katon.
+                iki dalan_entri = logika.gabung_dalan(salinan(dalan), salinan(resik))
+                yen resik != "" lan ora (iku_wadhah lan logika.wadhah_abot_wit(salinan(resik))) lan ora (iku_wadhah lan logika.jeneng_saka_dalan(salinan(dalan)) == "asil") lan ora (iku_wadhah lan sistem.jinising_dalan(salinan(dalan_entri)) == "tautan"):
+                    iki jinising = "berkas"
+                    yen iku_wadhah:
+                        jinising = "wadhah"
+                    yen cacah > 0:
+                        asil_json = asil_json + ","
+                    asil_json = asil_json + "{\"jeneng\":" + json_teks(salinan(resik)) + ",\"jinising\":" + json_teks(salinan(jinising)) + ",\"dalan\":" + json_teks(salinan(dalan_entri)) + "}"
+                    cacah = cacah + 1
+        mbalekake "{\"dalan\":" + json_teks(salinan(dalan)) + ",\"situs\":" + json_bolean(logika.ana_tandha_situs(salinan(dalan))) + ",\"laras\":" + json_bolean(logika.ana_tandha_laras(salinan(dalan))) + ",\"entri\":[" + asil_json + "],\"kapotong\":" + json_bolean(kapotong) + "}"
+    yen aksi_jeneng == "oyod_laras":
+        iki dalan_mentah = trapan.isi_tulisan(data, "dalan")
+        iki dalan = ""
+        yen dalan_mentah != "":
+            dalan = logika.mutlak(dalan_mentah)
+        iki oyod_laras = logika.oyod_laras(salinan(dalan), salinan(oyod_wit))
+        iki oyod_situs = logika.oyod_situs_skrip(salinan(dalan), salinan(oyod_wit))
+        iki iku_laras = logika.jinising_oyod_paling_cedhak(salinan(oyod_laras), salinan(oyod_situs)) == "laras" lan (dalan == "" utawa logika.iku_berkas_laras(salinan(dalan)))
+        iki binari = ""
+        yen oyod_laras != "":
+            binari = logika.dalan_binari_laras(salinan(oyod_laras))
+        mbalekake "{\"oyod\":" + json_teks(salinan(oyod_laras)) + ",\"oyod_situs\":" + json_teks(salinan(oyod_situs)) + ",\"laras\":" + json_bolean(iku_laras) + ",\"binari\":" + json_teks(salinan(binari)) + "}"
+    yen aksi_jeneng == "waca_berkas":
+        # Maca maneh berkas kanggo nyegarkan tab hasil generate;
+        # ora ngowahi berkas/proyek terakhir kaya bukak.
+        iki dalan = logika.mutlak(trapan.isi_tulisan(data, "dalan"))
+        yen ora berkas_ana(salinan(dalan)):
+            mbalekake galat_json("Berkas ora ketemu: " + dalan)
+        iki ukuran = logika.ukuran_berkas_aman(salinan(dalan))
+        yen ukuran > 2000000:
+            mbalekake galat_json("Editor iki mung mbukak berkas nganti 2.000.000 bita supaya entheng ing mesin cilik: " + dalan)
+        iki isi = waca_berkas(salinan(dalan))
+        yen isi == "" lan ukuran > 0:
+            mbalekake galat_json("Berkas ora bisa diwaca minangka tulisan UTF-8, mula ora dibukak supaya isine ora ketimpa: " + dalan)
+        h_isi_potongan = salinan(isi)
+        h_ana_isi = salah
+        mbalekake "{\"dalan\":" + json_teks(salinan(dalan)) + ",\"jeneng\":" + json_teks(logika.jeneng_saka_dalan(salinan(dalan))) + ",\"ukuran\":" + dadi_tulisan(dawa(isi)) + ",\"potongan\":" + dadi_tulisan(cacah_potongan(salinan(isi))) + "}"
+    yen aksi_jeneng == "bukak":
+        iki dalan = logika.mutlak(trapan.isi_tulisan(data, "dalan"))
+        yen ora berkas_ana(salinan(dalan)):
+            mbalekake galat_json("Berkas ora ketemu: " + dalan)
+        iki ukuran = 0
+        cocogake ukuran_berkas(salinan(dalan)):
+            Kasil(u):
+                ukuran = u
+            Kliru(e):
+                mbalekake galat_json("Berkas ora bisa diwaca: " + dalan + " (" + e + ")")
+        yen ukuran > 2000000:
+            mbalekake galat_json("Editor iki mung mbukak berkas nganti 2.000.000 bita supaya entheng ing mesin cilik: " + dalan)
+        iki isi = waca_berkas(salinan(dalan))
+        yen isi == "" lan ukuran > 0:
+            mbalekake galat_json("Berkas ora bisa diwaca minangka tulisan UTF-8, mula ora dibukak supaya isine ora ketimpa: " + dalan)
+        h_isi_potongan = salinan(isi)
+        h_ana_isi = salah
+        berkas_terakhir = salinan(dalan)
+        proyek_terakhir = salinan(oyod_wit)
+        simpen_pengaturan_saiki()
+        mbalekake "{\"dalan\":" + json_teks(salinan(dalan)) + ",\"jeneng\":" + json_teks(logika.jeneng_saka_dalan(salinan(dalan))) + ",\"ukuran\":" + dadi_tulisan(dawa(isi)) + ",\"potongan\":" + dadi_tulisan(cacah_potongan(salinan(isi))) + "}"
+    yen aksi_jeneng == "potongan_isi":
+        iki urut = trapan.isi_utuh(data, "urut")
+        yen urut < 0:
+            urut = 0
+        iki asil = potongan_ing(salinan(h_isi_potongan), urut)
+        mbalekake "{\"isi\":" + json_teks(salinan(asil.0)) + ",\"rampung\":" + json_bolean(asil.1) + "}"
+    yen aksi_jeneng == "unggah_miwiti":
+        iki jinising = trapan.isi_tulisan(data, "jinising")
+        yen jinising != "simpen" lan jinising != "rapikake" lan jinising != "peling":
+            mbalekake galat_json("Jinising unggahan ora dikenal: " + jinising)
+        h_unggah_jinising = salinan(jinising)
+        h_unggah_isi = ""
+        mbalekake ok_json()
+    yen aksi_jeneng == "unggah_potongan":
+        yen h_unggah_jinising == "":
+            mbalekake galat_json("Unggahan durung diwiwiti.")
+        h_unggah_isi = h_unggah_isi + trapan.isi_tulisan(data, "isi")
+        yen dawa(h_unggah_isi) > 4000000:
+            h_unggah_jinising = ""
+            h_unggah_isi = ""
+            mbalekake galat_json("Isi kegedhen (ngluwihi 4.000.000 bita); unggahan dibatalake.")
+        mbalekake ok_json()
+    yen aksi_jeneng == "unggah_rampung":
+        iki jinising = salinan(h_unggah_jinising)
+        iki isi = salinan(h_unggah_isi)
+        h_unggah_jinising = ""
+        h_unggah_isi = ""
+        yen jinising == "simpen":
+            iki dalan = logika.mutlak(trapan.isi_tulisan(data, "dalan"))
+            yen dalan == "":
+                mbalekake galat_json("Dalan simpen isih kosong.")
+            isi = logika.lf(salinan(isi))
+            yen isi != "" lan aksara(isi, dawa(isi) - 1) != 10:
+                isi = isi + "\n"
+            yen ora nulis_berkas(salinan(dalan), salinan(isi)):
+                mbalekake galat_json("Ora bisa nulis menyang " + dalan)
+            berkas_terakhir = salinan(dalan)
+            proyek_terakhir = salinan(oyod_wit)
+            simpen_pengaturan_saiki()
+            mbalekake "{\"dalan\":" + json_teks(salinan(dalan)) + ",\"jeneng\":" + json_teks(logika.jeneng_saka_dalan(salinan(dalan))) + "}"
+        yen jinising == "rapikake" utawa jinising == "peling":
+            iki ketemu = logika.golek_jowo_dalan()
+            yen ketemu.0 == "":
+                mbalekake galat_json(ketemu.1)
+            iki judhul = "Rapikake isi editor"
+            yen jinising == "peling":
+                judhul = "Peling isi editor saiki. <stdin> tegese isi editor."
+            iki wates_bita = 1048576
+            yen jinising == "rapikake":
+                wates_bita = 4194304
+            mbalekake html_miwiti_piranti(salinan(jinising), ketemu.0, [salinan(jinising), "-"], salinan(isi), "", 30, wates_bita, judhul, "<stdin>")
+        mbalekake galat_json("Unggahan durung diwiwiti utawa jinisinge ora dikenal.")
+    yen aksi_jeneng == "anyar":
+        iki cithakan = trapan.isi_tulisan(data, "cithakan")
+        iki isi = data_editor.cithakan_anyar()
+        yen cithakan == "dhasar":
+            isi = data_editor.cithakan_dhasar()
+        yen cithakan == "gui":
+            isi = data_editor.cithakan_gui()
+        yen cithakan == "web":
+            isi = data_editor.cithakan_web()
+        mbalekake "{\"isi\":" + json_teks(salinan(isi)) + "}"
+    yen aksi_jeneng == "golek_global":
+        iki pola = trapan.isi_tulisan(data, "pola")
+        iki asil_json = ""
+        iki cacah = 0
+        iki perintah = logika.golek_perintah(salinan(pola))
+        iki i = 0
+        nalika i < dawa(perintah.0):
+            yen cacah > 0:
+                asil_json = asil_json + ","
+            asil_json = asil_json + "{\"jinising\":\"perintah\",\"label\":" + json_teks(salinan(perintah.1[i])) + ",\"nilai\":" + json_teks(salinan(perintah.0[i])) + "}"
+            cacah = cacah + 1
+            i = i + 1
+        iki saiki_ms = logika.wektu_ms_saiki()
+        yen h_golek_daftar_oyod != oyod_wit utawa h_golek_daftar_wektu == 0 utawa saiki_ms == 0 utawa saiki_ms - h_golek_daftar_wektu > 30000:
+            h_golek_daftar_cache = logika.daftar_berkas_proyek(salinan(oyod_wit))
+            h_golek_daftar_oyod = salinan(oyod_wit)
+            h_golek_daftar_wektu = saiki_ms
+        kanggo dalan ing logika.saring_berkas(salinan(h_golek_daftar_cache), salinan(pola)):
+            yen cacah > 0:
+                asil_json = asil_json + ","
+            asil_json = asil_json + "{\"jinising\":\"berkas\",\"label\":" + json_teks(salinan(dalan)) + ",\"nilai\":" + json_teks(salinan(dalan)) + "}"
+            cacah = cacah + 1
+        yen logika.jeneng_cocog("bantuan", &pola):
+            yen cacah > 0:
+                asil_json = asil_json + ","
+            asil_json = asil_json + "{\"jinising\":\"bantuan\",\"label\":\"Bantuan / Tentang Jowo\",\"nilai\":\"bantuan\"}"
+        mbalekake "{\"asil\":[" + asil_json + "]}"
+    yen aksi_jeneng == "struktur":
+        iki isi = trapan.isi_tulisan(data, "isi")
+        yen dawa(isi) > 120000:
+            isi = potong_tulisan(isi, 0, 120000)
+        iki struktur_asil = logika.struktur_berkas(salinan(isi))
+        iki asil_json = ""
+        iki i = 0
+        nalika i < dawa(struktur_asil.0) lan i < 500:
+            yen i > 0:
+                asil_json = asil_json + ","
+            asil_json = asil_json + "{\"jeneng\":" + json_teks(salinan(struktur_asil.0[i])) + ",\"baris\":" + dadi_tulisan(struktur_asil.1[i]) + "}"
+            i = i + 1
+        mbalekake "{\"struktur\":[" + asil_json + "]}"
+    yen aksi_jeneng == "gawe_situs":
+        # Cithakan situs scripting multi-berkas: folder anyar
+        # ing oyod proyek, gawe eksklusif tanpa nimpa (padha
+        # native aksi.cithakan_situs_aksi).
+        iki dhasar = salinan(oyod_wit)
+        yen dhasar == "" utawa sistem.jinising_dalan(salinan(dhasar)) != "wadhah":
+            dhasar = sistem.wadhah_saiki()
+        iki oyod_anyar = ""
+        iki nomer = 1
+        nalika oyod_anyar == "" lan nomer <= 99:
+            iki jeneng_anyar = "situs-anyar"
+            yen nomer > 1:
+                jeneng_anyar = "situs-anyar-" + dadi_tulisan(nomer)
+            iki calon = logika.gabung_dalan(salinan(dhasar), salinan(jeneng_anyar))
+            yen sistem.jinising_dalan(salinan(calon)) == "":
+                oyod_anyar = salinan(calon)
+            nomer = nomer + 1
+        yen oyod_anyar == "":
+            mbalekake galat_json("Ora bisa nggawe cithakan situs: situs-anyar nganti situs-anyar-99 wis ana kabeh ing " + dhasar)
+        cocogake sistem.gawe_wadhah_anyar(salinan(oyod_anyar)):
+            Kliru(e):
+                mbalekake galat_json("Ora bisa nggawe folder situs " + oyod_anyar + ": " + e)
+            Kasil(_ok):
+                iki _siyap = _ok
+        kanggo wadhah_anak ing ["_cithakan", "ajeg"]:
+            cocogake sistem.gawe_wadhah_anyar(logika.gabung_dalan(salinan(oyod_anyar), salinan(wadhah_anak))):
+                Kliru(e):
+                    mbalekake galat_json("Cithakan situs gagal ing tengah: ora bisa nggawe " + wadhah_anak + " ing " + oyod_anyar + ": " + e + ". Folder sing wis digawe ora dibusak.")
+                Kasil(_ok2):
+                    iki _siyap2 = _ok2
+        kanggo relatif ing data_editor.cithakan_situs_berkas():
+            iki tujuan = logika.gabung_dalan(salinan(oyod_anyar), salinan(relatif))
+            cocogake sistem.gawe_berkas_anyar(salinan(tujuan), data_editor.cithakan_situs_isi(salinan(relatif)), 420):
+                Kliru(e):
+                    mbalekake galat_json("Cithakan situs gagal ing tengah: ora bisa nulis " + tujuan + ": " + e + ". Berkas sing wis digawe ora dibusak.")
+                Kasil(_ok3):
+                    iki _siyap3 = _ok3
+        oyod_wit = salinan(oyod_anyar)
+        proyek_terakhir = salinan(oyod_anyar)
+        berkas_terakhir = logika.gabung_dalan(salinan(oyod_anyar), "index.jowo")
+        simpen_pengaturan_saiki()
+        mbalekake "{\"oyod\":" + json_teks(salinan(oyod_anyar)) + ",\"dalan\":" + json_teks(salinan(berkas_terakhir)) + ",\"url\":" + json_teks(logika.url_situs_skrip(salinan(oyod_anyar))) + "}"
+    yen aksi_jeneng == "gawe_laras":
+        # Cithakan proyek Laras multi-berkas: folder anyar ing
+        # oyod proyek, gawe eksklusif tanpa nimpa (padha native
+        # aksi.cithakan_laras_aksi).
+        iki dhasar = salinan(oyod_wit)
+        yen dhasar == "" utawa sistem.jinising_dalan(salinan(dhasar)) != "wadhah":
+            dhasar = sistem.wadhah_saiki()
+        iki oyod_anyar = ""
+        iki jeneng_anyar = ""
+        iki nomer = 1
+        nalika oyod_anyar == "" lan nomer <= 99:
+            jeneng_anyar = "laras-anyar"
+            yen nomer > 1:
+                jeneng_anyar = "laras-anyar-" + dadi_tulisan(nomer)
+            iki calon = logika.gabung_dalan(salinan(dhasar), salinan(jeneng_anyar))
+            yen sistem.jinising_dalan(salinan(calon)) == "":
+                oyod_anyar = salinan(calon)
+            nomer = nomer + 1
+        yen oyod_anyar == "":
+            mbalekake galat_json("Ora bisa nggawe cithakan proyek Laras: laras-anyar nganti laras-anyar-99 wis ana kabeh ing " + dhasar)
+        cocogake sistem.gawe_wadhah_anyar(salinan(oyod_anyar)):
+            Kliru(e):
+                mbalekake galat_json("Ora bisa nggawe folder proyek Laras " + oyod_anyar + ": " + e)
+            Kasil(_ok):
+                iki _siyap = _ok
+        kanggo wadhah_anak ing data_editor.cithakan_laras_wadhah():
+            cocogake sistem.gawe_wadhah_anyar(logika.gabung_dalan(salinan(oyod_anyar), salinan(wadhah_anak))):
+                Kliru(e):
+                    mbalekake galat_json("Cithakan proyek Laras gagal ing tengah: ora bisa nggawe " + wadhah_anak + " ing " + oyod_anyar + ": " + e + ". Folder sing wis digawe ora dibusak.")
+                Kasil(_ok2):
+                    iki _siyap2 = _ok2
+        kanggo relatif ing data_editor.cithakan_laras_berkas():
+            iki tujuan = logika.gabung_dalan(salinan(oyod_anyar), salinan(relatif))
+            cocogake sistem.gawe_berkas_anyar(salinan(tujuan), data_editor.cithakan_laras_isi(salinan(relatif), salinan(jeneng_anyar)), 420):
+                Kliru(e):
+                    mbalekake galat_json("Cithakan proyek Laras gagal ing tengah: ora bisa nulis " + tujuan + ": " + e + ". Berkas sing wis digawe ora dibusak.")
+                Kasil(_ok3):
+                    iki _siyap3 = _ok3
+        oyod_wit = salinan(oyod_anyar)
+        proyek_terakhir = salinan(oyod_anyar)
+        berkas_terakhir = logika.gabung_dalan(salinan(oyod_anyar), "inti.jowo")
+        simpen_pengaturan_saiki()
+        mbalekake "{\"oyod\":" + json_teks(salinan(oyod_anyar)) + ",\"dalan\":" + json_teks(salinan(berkas_terakhir)) + ",\"url\":" + json_teks(logika.url_laras(salinan(oyod_anyar))) + ",\"binari\":" + json_teks(logika.dalan_binari_laras(salinan(oyod_anyar))) + "}"
+    yen aksi_jeneng == "piranti_miwiti":
+        # Jinising: jalan/bangun/hansip (cara ditemtokake berkas:
+        # situs -> layani/--priksa, .jowo njaba situs -> biyasa),
+        # jalan-situs/priksa-situs (meksa situs), lan
+        # jalan-berkas/bangun-berkas (meksa berkas dhewe).
+        iki jinising = trapan.isi_tulisan(data, "jinising")
+        iki dalan = logika.mutlak(trapan.isi_tulisan(data, "dalan"))
+        yen jinising != "jalan" lan jinising != "bangun" lan jinising != "hansip" lan jinising != "jalan-situs" lan jinising != "priksa-situs" lan jinising != "jalan-laras" lan jinising != "bangun-laras" lan jinising != "priksa-laras" lan jinising != "jalan-berkas" lan jinising != "bangun-berkas":
+            mbalekake galat_json("Jinising piranti ora dikenal: " + jinising)
+        yen ora berkas_ana(salinan(dalan)):
+            mbalekake galat_json("Berkas durung kasimpen utawa ora ketemu: " + dalan)
+        iki ketemu = logika.golek_jowo_dalan()
+        yen ketemu.0 == "":
+            mbalekake galat_json(ketemu.1)
+        iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+        iki pungkasan = logika.pungkasan_berkas(salinan(dalan))
+        iki oyod_situs = logika.oyod_situs_skrip(salinan(dalan), salinan(oyod_wit))
+        iki oyod_laras = logika.oyod_laras(salinan(dalan), salinan(oyod_wit))
+        iki cedhak = logika.jinising_oyod_paling_cedhak(salinan(oyod_laras), salinan(oyod_situs))
+        yen jinising == "jalan-laras" utawa jinising == "bangun-laras" utawa jinising == "priksa-laras":
+            yen oyod_laras == "":
+                iki panel_galat = "jalan"
+                yen jinising == "priksa-laras":
+                    panel_galat = "hansip"
+                    h_status_hansip = "Hansip: ora ana proyek Laras sing dikenali"
+                mbalekake "{\"pesen\":" + json_teks("Ora ana proyek Laras sing dikenali saka berkas/proyek iki (ora ana laras.konfig ing oyod-e). Bukak berkas ing folder proyek Laras, utawa gawe cithakan proyek Laras saka Ctrl+P.\n") + ",\"panel\":" + json_teks(salinan(panel_galat)) + ",\"status_hansip\":" + json_teks(salinan(h_status_hansip)) + "}"
+            h_oyod_laras = salinan(oyod_laras)
+            yen jinising == "jalan-laras":
+                mbalekake html_miwiti_piranti("laras", ketemu.0, ["laras", "mlaku", salinan(oyod_laras)], "", salinan(oyod_laras), 3600, 1048576, logika.pesen_jalan_laras(salinan(oyod_laras)), salinan(oyod_laras))
+            yen jinising == "bangun-laras":
+                mbalekake html_miwiti_piranti("laras-bangun", ketemu.0, ["laras", "bangun", salinan(oyod_laras)], "", salinan(oyod_laras), 900, 1048576, "jowo sing dienggo IDE: " + ketemu.0 + "\n" + logika.pesen_bangun_laras(salinan(oyod_laras)), salinan(oyod_laras))
+            h_status_hansip = "Hansip: laras priksa lagi ngompile cithakan lan mriksa inti.jowo..."
+            mbalekake html_miwiti_piranti("laras-priksa", ketemu.0, ["laras", "priksa", salinan(oyod_laras)], "", salinan(oyod_laras), 900, 1048576, logika.pesen_hansip_cithakan_laras() + logika.pesen_priksa_laras(salinan(oyod_laras)), salinan(oyod_laras))
+        yen jinising == "jalan-situs" utawa jinising == "priksa-situs":
+            yen oyod_situs == "":
+                mbalekake "{\"pesen\":" + json_teks("Ora ana situs scripting sing dikenali saka berkas/proyek iki (ora ana layani.konfig utawa _cithakan/ ing oyod-e). Bukak berkas ing folder situs, utawa gawe cithakan situs saka Ctrl+P.\n") + ",\"panel\":\"jalan\"}"
+            yen jinising == "jalan-situs":
+                mbalekake html_miwiti_piranti("layani", ketemu.0, ["layani", salinan(oyod_situs)], "", salinan(oyod_situs), 3600, 1048576, "Jalan situs scripting " + salinan(oyod_situs) + "\n" + logika.pesen_jalan_situs(salinan(oyod_situs)), salinan(oyod_situs))
+            mbalekake html_miwiti_piranti("layani-priksa", ketemu.0, ["layani", salinan(oyod_situs), "--priksa"], "", salinan(oyod_situs), 900, 1048576, "Priksa situs scripting " + salinan(oyod_situs) + " (--priksa)\n" + logika.pesen_bangun_situs(salinan(oyod_situs)), salinan(oyod_situs))
+        yen jinising == "hansip":
+            yen cedhak == "laras":
+                h_oyod_laras = salinan(oyod_laras)
+                h_status_hansip = "Hansip: laras priksa lagi ngompile cithakan lan mriksa inti.jowo..."
+                mbalekake html_miwiti_piranti("hansip-laras", ketemu.0, ["laras", "priksa", salinan(oyod_laras)], "", salinan(oyod_laras), 900, 1048576, logika.pesen_hansip_cithakan_laras() + logika.pesen_priksa_laras(salinan(oyod_laras)), salinan(oyod_laras))
+            yen pungkasan != ".jowo":
+                yen oyod_situs != "" lan (logika.iku_cithakan(salinan(dalan)) utawa logika.jeneng_saka_dalan(salinan(dalan)) == "layani.konfig" utawa pungkasan == ".konfig"):
+                    h_status_hansip = "Hansip: template/konfig dipriksa layani --priksa..."
+                    mbalekake html_miwiti_piranti("hansip-cithakan", ketemu.0, ["layani", salinan(oyod_situs), "--priksa"], "", salinan(oyod_situs), 900, 1048576, "Priksa Hansip template/konfig " + salinan(dalan) + "\n" + logika.pesen_hansip_cithakan() + logika.pesen_bangun_situs(salinan(oyod_situs)), salinan(oyod_situs))
+                h_status_hansip = "Hansip: ora mriksa berkas iki"
+                mbalekake "{\"pesen\":" + json_teks(logika.pesen_hansip_berkas_situs(salinan(dalan))) + ",\"panel\":\"hansip\",\"status_hansip\":" + json_teks(salinan(h_status_hansip)) + "}"
+            h_status_hansip = "Hansip: lagi mriksa..."
+            mbalekake html_miwiti_piranti("hansip", ketemu.0, ["hansip", salinan(dalan)], "", salinan(wadhah), 120, 1048576, "Priksa Hansip " + salinan(dalan), salinan(dalan))
+        yen jinising == "bangun":
+            yen cedhak == "laras" lan logika.iku_berkas_laras(salinan(dalan)):
+                h_oyod_laras = salinan(oyod_laras)
+                mbalekake html_miwiti_piranti("laras-bangun", ketemu.0, ["laras", "bangun", salinan(oyod_laras)], "", salinan(oyod_laras), 900, 1048576, "jowo sing dienggo IDE: " + ketemu.0 + "\n" + logika.pesen_bangun_laras(salinan(oyod_laras)), salinan(oyod_laras))
+            yen cedhak == "situs" lan logika.iku_berkas_situs(salinan(dalan)):
+                mbalekake html_miwiti_piranti("layani-priksa", ketemu.0, ["layani", salinan(oyod_situs), "--priksa"], "", salinan(oyod_situs), 900, 1048576, "Bangun situs scripting " + salinan(oyod_situs) + " (--priksa)\n" + logika.pesen_bangun_situs(salinan(oyod_situs)), salinan(oyod_situs))
+            jinising = "bangun-berkas"
+        yen jinising == "jalan":
+            yen cedhak == "laras" lan logika.iku_berkas_laras(salinan(dalan)):
+                h_oyod_laras = salinan(oyod_laras)
+                mbalekake html_miwiti_piranti("laras", ketemu.0, ["laras", "mlaku", salinan(oyod_laras)], "", salinan(oyod_laras), 3600, 1048576, logika.pesen_jalan_laras(salinan(oyod_laras)), salinan(oyod_laras))
+            yen cedhak == "situs" lan logika.iku_berkas_situs(salinan(dalan)):
+                mbalekake html_miwiti_piranti("layani", ketemu.0, ["layani", salinan(oyod_situs)], "", salinan(oyod_situs), 3600, 1048576, "Jalan situs scripting " + salinan(oyod_situs) + "\n" + logika.pesen_jalan_situs(salinan(oyod_situs)), salinan(oyod_situs))
+            jinising = "jalan-berkas"
+        yen pungkasan != ".jowo":
+            mbalekake "{\"pesen\":" + json_teks("Jalan/Bangun mung kanggo kode .jowo, berkas situs scripting, utawa berkas proyek Laras. Berkas iki ora ana ing oyod situs/Laras (ora ana layani.konfig/_cithakan utawa laras.konfig ing induk-e); gawe cithakan situs/Laras saka Ctrl+P utawa selehake berkas ing folder proyek.\n") + ",\"panel\":\"jalan\"}"
+        yen jinising == "bangun-berkas":
+            iki weton = logika.dalan_binari_target(salinan(dalan), salinan(target_bangun))
+            iki cathetan = logika.cathetan_target(waca_berkas(salinan(dalan)), salinan(target_bangun))
+            mbalekake html_miwiti_piranti("bangun", ketemu.0, ["--backend=asli", "--target", logika.triple_target(salinan(target_bangun)), salinan(dalan), "-o", salinan(weton)], "", salinan(wadhah), 900, 1048576, cathetan + "Bangun " + salinan(dalan) + " dadi " + salinan(weton) + " [" + logika.jeneng_target(salinan(target_bangun)) + "]", salinan(dalan))
+        iki wates = trapan.isi_utuh(data, "wates")
+        yen wates < 5 utawa wates > 3600:
+            wates = 60
+        mbalekake html_miwiti_piranti("jalan", ketemu.0, ["--backend=asli", salinan(dalan)], "", salinan(wadhah), wates, 1048576, logika.cathetan_jalan(salinan(target_bangun)) + "Jalan " + salinan(dalan) + " [mesin saiki: " + logika.jeneng_target(logika.target_mesin_saiki()) + "]", salinan(dalan))
+    yen aksi_jeneng == "piranti_priksa":
+        mbalekake html_piranti_priksa(trapan.isi_utuh(data, "offset"))
+    yen aksi_jeneng == "piranti_batalake":
+        yen h_gaweyan != 0:
+            sistem.pateni_latar(h_gaweyan)
+        mbalekake ok_json()
+    yen aksi_jeneng == "bantuan":
+        mbalekake "{\"teks\":" + json_teks(data_editor.teks_bantuan()) + "}"
+    yen aksi_jeneng == "atur_tema":
+        gaya_saiki = data_editor.gaya_saka_lawas(trapan.isi_tulisan(data, "tema"))
+        simpen_pengaturan_saiki()
+        mbalekake ok_json()
+    yen aksi_jeneng == "atur_mode":
+        mode_tampilan = data_editor.mode_saka_lawas(trapan.isi_tulisan(data, "mode"))
+        simpen_pengaturan_saiki()
+        mbalekake ok_json()
+    yen aksi_jeneng == "atur_target":
+        iki target_anyar = logika.target_saka_lawas(trapan.isi_tulisan(data, "target"))
+        yen target_anyar == "":
+            target_anyar = logika.target_mesin_saiki()
+        target_bangun = target_anyar
+        simpen_pengaturan_saiki()
+        mbalekake "{\"target\":" + json_teks(salinan(target_bangun)) + "}"
+    yen aksi_jeneng == "atur_tampilan":
+        sisih_pilihan = trapan.isi_bolean(data, "sisih")
+        panel_pilihan = trapan.isi_bolean(data, "panel")
+        simpen_pengaturan_saiki()
+        mbalekake ok_json()
+    yen aksi_jeneng == "cathet_berkas":
+        iki dalan = trapan.isi_tulisan(data, "dalan")
+        iki oyod = trapan.isi_tulisan(data, "oyod")
+        yen dalan != "":
+            berkas_terakhir = logika.mutlak(dalan)
+        yen oyod != "":
+            proyek_terakhir = logika.mutlak(oyod)
+            oyod_wit = salinan(proyek_terakhir)
+        simpen_pengaturan_saiki()
+        mbalekake ok_json()
+    mbalekake galat_json("Aksi IDE ora dikenal: " + aksi_jeneng)
+
+# Flag uji mulai (v0.19.1, kanggo skrip uji-jowo-0.19.1.sh):
+# JOWO_IDE_UJI_MULAI=1 ngredam dialog modal fallback HTML lan
+# nulis siji baris JOWO_IDE_UJI_SIYAP ing stdout sadurunge
+# jendela dibukak, supaya skrip bisa ngukur wektu mulai/RSS
+# tanpa nggantung ing dialog. Tanpa flag iki prilaku normal
+# ora owah babar blas.
+upomo uji_mulai() -> bolean:
+    mbalekake sakubeng("JOWO_IDE_UJI_MULAI") == "1"
+
+upomo dialog_fallback():
+    yen ora uji_mulai():
+        trapan.dialog_pesen("IDE Jowo - tampilan native cadangan", salinan(sebab_html))
+
+# --- Nyoba tampilan HTML/CSS; salah = tiba menyang native ---
+upomo coba_html() -> bolean:
+    yen ora trapan.kasedhiya():
+        sebab_html = "Tampilan HTML/CSS tidak bisa dibuka karena mesin WebView trapan tidak tersedia di mesin ini."
+        yen sistem.ing_windows():
+            sebab_html = sebab_html + "\nDi Windows/Winlator trapan butuh Microsoft Edge WebView2 Runtime (Evergreen); di Winlator Runtime itu tidak ada, jadi IDE memakai tampilan native cadangan."
+        liyane:
+            sebab_html = sebab_html + "\nDi Linux trapan butuh WebKitGTK 4.1 (paket libwebkit2gtk-4.1-0) dan layar desktop."
+        sebab_html = sebab_html + "\nDetail teknis: " + trapan.galat_pungkasan() + "\n\nIDE sekarang dibuka dengan tampilan native cadangan. Jika ingin selalu native, pilih Mode tampilan: Native di tombol Tema."
+        dialog_fallback()
+        mbalekake salah
+    # Aset samping lengkap dipakai apa adanya; bila hilang
+    # atau tidak lengkap, salinan tertanam di binari editor
+    # ditulis ke folder konfigurasi dan catatannya masuk log
+    # serta panel lewat alasan mode.
+    iki siap_aset = data_editor.siapke_aset_ide("html")
+    data_editor.tulis_log_startup("aset html: " + siap_aset.2)
+    yen ora siap_aset.0:
+        sebab_html = siap_aset.2 + "\n\nIDE sekarang dibuka dengan tampilan native cadangan."
+        dialog_fallback()
+        mbalekake salah
+    yen ngandhut(siap_aset.2, "tertanam"):
+        alasan_mode = alasan_mode + " " + siap_aset.2
+    iki wadhah_aset = salinan(siap_aset.1)
+    yen ora trapan.jendela("ide", "Jowo IDE", salinan(wadhah_aset), 1024, 640):
+        sebab_html = "Jendela HTML/CSS IDE tidak bisa dibuat, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
+        dialog_fallback()
+        mbalekake salah
+    yen ora trapan.ndhaptarake_prentah("ide", "ide", pangolah_ide):
+        sebab_html = "Perintah IDE tidak bisa didaftarkan ke jembatan trapan, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
+        dialog_fallback()
+        mbalekake salah
+    yen ora trapan.mlaku():
+        sebab_html = "Tampilan HTML/CSS IDE berhenti karena jendelanya gagal berjalan, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
+        dialog_fallback()
+        mbalekake salah
+    mbalekake bener
+
+# --- Tampilan native cadangan ---
+upomo mlaku_native():
+    gui.jendela("utama", "Jowo IDE", 1024, 640)
+    gui.atur_kelas("utama", "ed")
+    gui.atur_pinggir("utama", 6)
+    gui.atur_jarak("utama", 0)
+    gui.tandha("utama", "antrian_tutup", "")
+    gui.atur_katon("antrian_tutup", salah)
+    tampilan.sirah_awal(data_editor.versi())
+    tampilan.sirah_pungkasan()
+    gui.tombol("sirah", "tombol_bantuan", "?", bab_aksi)
+    gui.atur_kelas("tombol_bantuan", "ed-ikon")
+    gui.atur_tooltip("tombol_bantuan", "Bantuan / Tentang Jowo")
+
+    tampilan.bilah_pill_awal()
+    gui.tombol("bilah_pill", "tombol_bukak", "Buka", bukak_aksi)
+    gui.atur_kelas("tombol_bukak", "ed-pill")
+    gui.atur_tooltip("tombol_bukak", "Buka berkas (Ctrl+O)")
+    gui.tombol("bilah_pill", "tombol_simpen", "Simpan", simpen_aksi)
+    gui.atur_kelas("tombol_simpen", "ed-pill")
+    gui.atur_tooltip("tombol_simpen", "Simpan tab aktif (Ctrl+S)")
+    gui.tombol("bilah_pill", "tombol_lakokake", "Jalan", lakokake_aksi)
+    gui.atur_kelas("tombol_lakokake", "ed-pill-jalan")
+    gui.atur_tooltip("tombol_lakokake", "Jalan tab aktif ing latar (F5)")
+    gui.tombol("bilah_pill", "tombol_kompile", "Bangun", kompile_aksi)
+    gui.atur_kelas("tombol_kompile", "ed-pill")
+    gui.atur_tooltip("tombol_kompile", "Bangun/Kompile tab aktif ing latar")
+    gui.tombol("bilah_pill", "tombol_target", "Target: Linux x86_64", target_popover_aksi)
+    gui.atur_kelas("tombol_target", "ed-target")
+    gui.atur_tooltip("tombol_target", "Pilih target Bangun: Linux aarch64, Linux x86_64, utawa Windows x86_64")
+    iki proyek_jeneng = logika.jeneng_saka_dalan(salinan(oyod_wit))
+    yen proyek_jeneng == "":
+        proyek_jeneng = "Proyek"
+    tampilan.bilah_pill_tengah(proyek_jeneng)
+    gui.tombol("bilah_pill", "tombol_tema", "Tema", tema_popover_aksi)
+    gui.atur_kelas("tombol_tema", "ed-tema")
+    gui.atur_tooltip("tombol_tema", "Pilih tema lan mode tampilan")
+    gui.tombol("bilah_pill", "tombol_lainnya", "...", lainnya_popover_aksi)
+    gui.atur_kelas("tombol_lainnya", "ed-ikon")
+    gui.atur_tooltip("tombol_lainnya", "Perintah liyane (anyar, cithakan, rapikake, peling, aksara)")
+    tampilan.popover_awal()
+    gui.tombol("kolom_tema", "tema_hitam_perak", "Hitam Perak", pilihan_tema_aksi)
+    gui.atur_kelas("tema_hitam_perak", "ed-pilihan")
+    gui.tombol("kolom_tema", "tema_teal_baja", "Teal Baja", pilihan_tema_aksi)
+    gui.atur_kelas("tema_teal_baja", "ed-pilihan")
+    gui.tombol("kolom_tema", "tema_biru_profesional", "Biru Profesional", pilihan_tema_aksi)
+    gui.atur_kelas("tema_biru_profesional", "ed-pilihan")
+    gui.tombol("kolom_tema", "tema_terang_bersih", "Terang Bersih", pilihan_tema_aksi)
+    gui.atur_kelas("tema_terang_bersih", "ed-pilihan")
+    gui.tombol("kolom_tema", "tema_gelap", "Gelap", pilihan_tema_aksi)
+    gui.atur_kelas("tema_gelap", "ed-pilihan")
+    gui.tombol("kolom_mode", "mode_otomatis", "Otomatis", pilihan_mode_aksi)
+    gui.atur_kelas("mode_otomatis", "ed-pilihan")
+    gui.tombol("kolom_mode", "mode_raster", "Raster", pilihan_mode_aksi)
+    gui.atur_kelas("mode_raster", "ed-pilihan")
+    gui.tombol("kolom_mode", "mode_html", "HTML/CSS", pilihan_mode_aksi)
+    gui.atur_kelas("mode_html", "ed-pilihan")
+    gui.tombol("kolom_mode", "mode_native", "Native", pilihan_mode_aksi)
+    gui.atur_kelas("mode_native", "ed-pilihan")
+    gui.tombol("kolom_target", "target_linux_aarch64", "Linux aarch64", pilihan_target_aksi)
+    gui.atur_kelas("target_linux_aarch64", "ed-pilihan")
+    gui.tombol("kolom_target", "target_linux_x86_64", "Linux x86_64", pilihan_target_aksi)
+    gui.atur_kelas("target_linux_x86_64", "ed-pilihan")
+    gui.tombol("kolom_target", "target_windows_x86_64", "Windows x86_64", pilihan_target_aksi)
+    gui.atur_kelas("target_windows_x86_64", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_anyar", "Berkas anyar    Ctrl+N", anyar_aksi)
+    gui.atur_kelas("lain_anyar", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_simpen_minangka", "Simpan sebagai    Ctrl+Shift+S", simpen_minangka_aksi)
+    gui.atur_kelas("lain_simpen_minangka", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_tutup_tab", "Tutup tab    Ctrl+W", tutup_tab_aksi)
+    gui.atur_kelas("lain_tutup_tab", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_salin_dalan", "Salin dalan berkas", salin_dalan_aksi)
+    gui.atur_kelas("lain_salin_dalan", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_cithakan_dhasar", "Cithakan program dhasar", cithakan_dhasar_aksi)
+    gui.atur_kelas("lain_cithakan_dhasar", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_cithakan_gui", "Cithakan jendela GUI", cithakan_gui_aksi)
+    gui.atur_kelas("lain_cithakan_gui", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_cithakan_web", "Cithakan situs web lokal", cithakan_web_aksi)
+    gui.atur_kelas("lain_cithakan_web", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_cithakan_situs", "Cithakan situs scripting", cithakan_situs_aksi)
+    gui.atur_kelas("lain_cithakan_situs", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_golek", "Golek lan ganti    Ctrl+F", golek_panel_aksi)
+    gui.atur_kelas("lain_golek", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_rapikake", "Rapikake", rapikake_aksi)
+    gui.atur_kelas("lain_rapikake", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_peling", "Peling", peling_aksi)
+    gui.atur_kelas("lain_peling", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_aksara_gedhe", "Aksara luwih gedhe    Ctrl++", aksara_gedhe_aksi)
+    gui.atur_kelas("lain_aksara_gedhe", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_aksara_cilik", "Aksara luwih cilik    Ctrl+-", aksara_cilik_aksi)
+    gui.atur_kelas("lain_aksara_cilik", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_anyarake_wit", "Anyarake wit berkas", wit_anyarake_aksi)
+    gui.atur_kelas("lain_anyarake_wit", "ed-pilihan")
+    gui.tombol("kolom_lainnya", "lain_metu", "Metu", metu_aksi)
+    gui.atur_kelas("lain_metu", "ed-pilihan")
+
+    tampilan.asil_golek()
+    gui.nalika_owah("isian_golek_global", golek_global_aksi)
+    gui.nalika_owah("tabel_asil_golek", asil_golek_aksi)
+
+    oyod_wit = tampilan.tengah(salinan(oyod_wit))
+    gui.nalika_owah("wit", wit_aksi)
+    gui.nalika_aktif_wit("wit", wit_bukak_aksi)
+    gui.nalika_berkas_diseret("wit", berkas_diseret_aksi)
+    gui.nalika_owah("tabel_struktur", struktur_aksi)
+    gui.nalika_owah("tab", tab_owah)
+    gui.tombol("baris_golek", "tombol_golek", "Golek", golek_aksi)
+    gui.atur_kelas("tombol_golek", "ed-cilik")
+    gui.tombol("baris_golek", "tombol_ganti", "Ganti", ganti_aksi)
+    gui.atur_kelas("tombol_ganti", "ed-cilik")
+    gui.tombol("baris_golek", "tombol_ganti_kabeh", "Ganti kabeh", ganti_kabeh_aksi)
+    gui.atur_kelas("tombol_ganti_kabeh", "ed-cilik")
+    gui.tombol_ikon("baris_golek", "tombol_tutup_golek", "tutup", "Tutup (Escape)", tutup_golek_aksi)
+    gui.atur_kelas("tombol_tutup_golek", "ed-ikon-cilik")
+
+    tampilan.panel_awal()
+    gui.tombol("baris_weton", "panel_jalan", "Jalan", panel_jalan_aksi)
+    gui.atur_kelas("panel_jalan", "ed-panel-tab")
+    gui.tombol("baris_weton", "panel_masalah", "Masalah", panel_masalah_aksi)
+    gui.atur_kelas("panel_masalah", "ed-panel-tab")
+    gui.tombol("baris_weton", "panel_hansip", "Hansip", panel_hansip_aksi)
+    gui.atur_kelas("panel_hansip", "ed-panel-tab")
+    iki wates_awal = 60
+    iki wates_teks = sakubeng("JOWO_EDITOR_WATES")
+    yen wates_teks == "":
+        wates_teks = sakubeng("WOJO_EDITOR_WATES")
+    iki wates_sakubeng = tulisan_dadi_utuh(wates_teks)
+    yen wates_sakubeng >= 5 lan wates_sakubeng <= 3600:
+        wates_awal = wates_sakubeng
+    tampilan.panel_tengah(wates_awal)
+    gui.tombol("baris_weton", "tombol_hansip", "Priksa Hansip", hansip_aksi)
+    gui.atur_kelas("tombol_hansip", "ed-cilik")
+    gui.atur_tooltip("tombol_hansip", "Priksa Hansip tab aktif, tanpa rustc lan tanpa binari")
+    gui.tombol("baris_weton", "tombol_batalake", "Batalake", batalake_aksi)
+    gui.atur_kelas("tombol_batalake", "ed-cilik")
+    gui.atur_tooltip("tombol_batalake", "Pateni piranti sing lagi mlaku ing latar")
+    gui.atur_katon("tombol_batalake", salah)
+    gui.tombol_ikon("baris_weton", "tombol_tutup_panel", "tutup", "Tutup panel (Ctrl+J)", panel_aksi)
+    gui.atur_kelas("tombol_tutup_panel", "ed-ikon-cilik")
+    tampilan.panel_pungkasan()
+    tampilan.kahanan()
+    gui.tombol("baris_kahanan", "tombol_sisih_toggle", "Sidebar", sisih_aksi)
+    gui.atur_kelas("tombol_sisih_toggle", "ed-toggle")
+    gui.atur_tooltip("tombol_sisih_toggle", "Tampilkan/sembunyikan sidebar Proyek lan Struktur (Ctrl+B)")
+    gui.tombol("baris_kahanan", "tombol_panel_toggle", "Panel", panel_aksi)
+    gui.atur_kelas("tombol_panel_toggle", "ed-toggle")
+    gui.atur_tooltip("tombol_panel_toggle", "Tampilkan/sembunyikan panel Jalan/Masalah/Hansip (Ctrl+J)")
+    tampilan.pasang_gaya(gaya_saiki, data_editor.versi())
+    tampilan.tandhani_panel_tab(panel_tab)
+    bongkar(aksi.terapake_tampilan_awal(rakit()))
+
+    gui.pintasan("utama", "ctrl+n", anyar_aksi)
+    gui.pintasan("utama", "ctrl+o", bukak_aksi)
+    gui.pintasan("utama", "ctrl+s", simpen_aksi)
+    gui.pintasan("utama", "ctrl+shift+s", simpen_minangka_aksi)
+    gui.pintasan("utama", "ctrl+w", tutup_tab_aksi)
+    gui.pintasan("utama", "ctrl+f", golek_panel_aksi)
+    gui.pintasan("utama", "ctrl+p", golek_global_fokus_aksi)
+    gui.pintasan("utama", "ctrl+b", sisih_aksi)
+    gui.pintasan("utama", "ctrl+j", panel_aksi)
+    gui.pintasan("utama", "ctrl+plus", aksara_gedhe_aksi)
+    gui.pintasan("utama", "ctrl+equal", aksara_gedhe_aksi)
+    gui.pintasan("utama", "ctrl+minus", aksara_cilik_aksi)
+    gui.pintasan("utama", "F5", lakokake_aksi)
+    gui.pintasan("utama", "Escape", tutup_golek_aksi)
+    gui.nalika_berkas_diseret("utama", berkas_diseret_aksi)
+    gui.nalika_arep_tutup("utama", metu_aksi)
+    gui.saben("priksa_semua", 230, priksa_semua_aksi)
+    # Status mode aktif + alasan Otomatis (v0.19.1), tanpa
+    # button tambahan; ganti mode tetep liwat Tema/Ctrl+P.
+    iki label_mode = "Native"
+    yen mode_tampilan == "otomatis":
+        label_mode = "Otomatis -> Raster (gagal -> Native)"
+    yen mode_tampilan == "html":
+        label_mode = "HTML/CSS (manual, gagal -> Native)"
+    yen mode_tampilan == "raster":
+        label_mode = "Raster (manual, gagal -> Native)"
+    gui.atur_isi("mode_status", label_mode)
+    gui.atur_tooltip("mode_status", salinan(alasan_mode))
+
+    # Tab wiwitan: kabeh argumen, utawa berkas pungkasan saka
+    # pengaturan, utawa siji berkas anyar.
+    yen cacah_argumen() > 0:
+        iki kapisan = -1
+        iki n = 0
+        nalika n < cacah_argumen():
+            iki dijaluk = logika.mutlak(argumen(n))
+            iki slot = -1
+            yen berkas_ana(salinan(dijaluk)):
+                iki asil_bukak = aksi.bukak_dalan(rakit(), salinan(dijaluk))
+                bongkar(asil_bukak.0)
+                slot = asil_bukak.1
+            liyane:
+                iki wis = -1
+                iki j = 0
+                nalika j < dawa(tab_id):
+                    yen tab_id[j] != "" lan tab_dalan[j] != "" lan sistem.dalan_padha(tab_dalan[j], salinan(dijaluk)):
+                        wis = j
+                    j = j + 1
+                yen wis >= 0:
+                    slot = wis
+                    bongkar(aksi.pilih_tab(rakit(), slot))
+                liyane:
+                    iki asil_tab = aksi.gawe_tab(rakit(), salinan(dijaluk), data_editor.cithakan_anyar(), "", "")
+                    bongkar(asil_tab.0)
+                    slot = asil_tab.1
+                    gui.atur_kursor("kode_" + tab_id[slot], 2, 1)
+                    bongkar(aksi.pilih_tab(rakit(), slot))
+                    bongkar(aksi.nuduhake_weton(rakit(), "Berkas durung ana, dianggep anyar ing dalan iki: " + dijaluk + "\n"))
+            yen kapisan < 0 lan slot >= 0:
+                kapisan = slot
+            n = n + 1
+        yen kapisan >= 0:
+            bongkar(aksi.pilih_tab(rakit(), kapisan))
+        liyane:
+            anyar_aksi()
+    liyane:
+        yen berkas_terakhir != "" lan berkas_ana(salinan(berkas_terakhir)):
+            iki asil_bukak = aksi.bukak_dalan(rakit(), salinan(berkas_terakhir))
+            bongkar(asil_bukak.0)
+        liyane:
+            anyar_aksi()
+
+    yen sebab_html != "":
+        # Pesen fallback kudu katon sanajan pilihan panel mati:
+        # panel ditampilake sauntara, pilihan ora diowahi.
+        bongkar(aksi.tampilake_panel(rakit()))
+        bongkar(aksi.nuduhake_weton(rakit(), sebab_html + "\n"))
+
+    yen ora gui.mlaku():
+        yen sistem.ing_windows():
+            nulis_galat("Galat: Jowo IDE ora bisa mlaku (butuh desktop Windows + layar)")
+        liyane:
+            nulis_galat("Galat: Jowo IDE ora bisa mlaku (butuh Linux desktop + GTK3 + layar)")
+        metu(1)
+
+# --- Alur utama: maca pengaturan, milih tampilan ---
+iki pengaturan = data_editor.muat_pengaturan()
+gaya_saiki = pengaturan.0
+mode_tampilan = pengaturan.1
+sisih_pilihan = pengaturan.2
+panel_pilihan = pengaturan.3
+proyek_terakhir = pengaturan.4
+berkas_terakhir = pengaturan.5
+target_bangun = pengaturan.6
+sisih_katon = sisih_pilihan
+panel_katon = panel_pilihan
+
+iki argumen_kapisan = ""
+yen cacah_argumen() > 0:
+    argumen_kapisan = argumen(0)
+oyod_wit = logika.oyod_wiwitan(sistem.wadhah_saiki(), salinan(argumen_kapisan))
+# Proyek/berkas terakhir yang sudah hilang tidak diganti
+# diam-diam: pesannya tampil di panel mode apa pun.
+iki pesen_ilang = ""
+yen argumen_kapisan == "" lan proyek_terakhir != "":
+    yen sistem.jinising_dalan(salinan(proyek_terakhir)) == "wadhah":
+        oyod_wit = salinan(proyek_terakhir)
+    liyane:
+        pesen_ilang = logika.pesen_proyek_terakhir_ilang(salinan(proyek_terakhir))
+yen argumen_kapisan == "" lan berkas_terakhir != "" lan ora berkas_ana(salinan(berkas_terakhir)):
+    yen pesen_ilang != "":
+        pesen_ilang = pesen_ilang + " "
+    pesen_ilang = pesen_ilang + logika.pesen_berkas_terakhir_ilang(salinan(berkas_terakhir))
+
+# Otomatis cerdas (v0.19.1): putusan murni logika.mode_aktif_saiki.
+# Berkas pengaturan ora diowahi dening putusan iki; mode sing
+# kasimpen tetep otomatis/html/native kaya pilihan pangguna.
+iki putusan = logika.mode_aktif_saiki(salinan(mode_tampilan))
+mode_aktif = putusan.0
+alasan_mode = putusan.1
+# Penanda mode-aman antar-startup (anti-beku v0.19.1): sesi
+# HTML sadurunge sing durung siyap/membeku ninggalake penanda.
+# Otomatis dipaksa Native kanthi pemberitahuan (pengaturan
+# tetep Otomatis); HTML manual tetep dihormati kanthi
+# peringatan pengaman sing cetha; Native ngresiki penanda basi.
+iki penanda_ana = data_editor.ana_penanda_mode_aman()
+yen penanda_ana lan mode_tampilan == "otomatis" lan mode_aktif == "html":
+    mode_aktif = "native"
+    alasan_mode = "Mode aman: sesi HTML/CSS sebelumnya belum sempat siap atau membeku, jadi kali ini Otomatis memakai Native supaya IDE tidak membeku. Pengaturan tetap Otomatis; HTML/CSS tetap bisa dipilih manual di tombol Tema sesudah IDE dibuka ulang."
+    sebab_html = alasan_mode
+    data_editor.busak_penanda_mode_aman()
+yen penanda_ana lan mode_tampilan == "html":
+    alasan_mode = alasan_mode + " Mode aman: sesi HTML/CSS sebelumnya belum sempat siap atau membeku. Pilihan HTML/CSS manual tetap dihormati dan dicoba lagi; bila membeku lagi, tutup IDE lalu pilih Otomatis atau Native di tombol Tema. Berkas di disk aman."
+    sebab_html = alasan_mode
+yen mode_aktif == "native" lan mode_tampilan != "html":
+    data_editor.busak_penanda_mode_aman()
+# Penanda startup v0.36.0: sesi sebelumnya yang keluar
+# tidak normal (trap 101, dibunuh, membeku) tidak diulang
+# diam-diam pada jalur yang sama. Jalur HTML/Native yang
+# gagal diganti Raster; Raster yang gagal diganti Native.
+# Pengaturan pengguna tidak diubah.
+iki penanda_startup_ana = data_editor.ana_penanda_startup()
+iki penanda_mode = data_editor.mode_penanda_startup()
+iki penanda_sadurunge = data_editor.mode_penanda_sadurunge()
+iki penanda_mode_log = salinan(penanda_mode)
+yen penanda_startup_ana lan penanda_mode == "":
+    # Penanda lama tanpa nama mode: dianggap mode yang akan
+    # dipakai, tetapi log menyebutnya tidak dikenal supaya
+    # catatan startup tidak mengarang fakta.
+    penanda_mode = mode_aktif
+    penanda_mode_log = "ora-dikenal"
+iki putusan_penanda = logika.putusan_penanda_rante(salinan(mode_aktif), salinan(penanda_mode), salinan(penanda_sadurunge), logika.proot_terdeteksi())
+yen putusan_penanda.1 != "":
+    mode_aktif = putusan_penanda.0
+    alasan_mode = putusan_penanda.1 + " " + alasan_mode
+    sebab_html = alasan_mode
+yen pesen_ilang != "":
+    alasan_mode = alasan_mode + " " + pesen_ilang
+    yen sebab_html == "":
+        sebab_html = pesen_ilang
+    liyane:
+        sebab_html = sebab_html + " " + pesen_ilang
+iki mode_awal_startup = salinan(mode_aktif)
+data_editor.tulis_log_startup("startup mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " penanda_sadurunge=" + json_bolean(penanda_startup_ana) + " penanda_mode=" + salinan(penanda_mode_log) + " penanda_rante=" + salinan(penanda_sadurunge) + " alasan=" + salinan(alasan_mode))
+# Rantai penanda sesi ini: mode gagal sebelumnya hanya
+# diteruskan bila penanda memang ada; sesi bersih mulai
+# rantai baru.
+iki rante_sadurunge = ""
+yen penanda_startup_ana:
+    yen mode_aktif == penanda_mode lan penanda_sadurunge != "":
+        # Mode yang sama dicoba lagi (proot atau dua mode
+        # sudah gagal): rantai lama diteruskan apa adanya.
+        rante_sadurunge = salinan(penanda_sadurunge)
+    liyane:
+        rante_sadurunge = salinan(penanda_mode)
+data_editor.tulis_penanda_startup(salinan(mode_aktif), salinan(rante_sadurunge))
+yen uji_mulai():
+    nulis "JOWO_IDE_UJI_SIYAP mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " alasan=" + salinan(alasan_mode)
+iki html_rampung = salah
+yen mode_aktif == "raster":
+    # Mode Raster manual: renderer raster murni Jowo, tanpa
+    # WebKit/WebView2/GTK. Gagal dibukak -> pesen cetha banjur
+    # native cadangan ing proses sing padha, ora ilang meneng.
+    raster_ide.atur_pesen_startup(salinan(alasan_mode))
+    iki asil_raster = raster_ide.mlaku_ide_raster(salinan(gaya_saiki), salinan(mode_tampilan), salinan(target_bangun), sisih_pilihan, panel_pilihan, salinan(oyod_wit), salinan(proyek_terakhir), salinan(berkas_terakhir))
+    gaya_saiki = asil_raster.2
+    mode_tampilan = asil_raster.3
+    target_bangun = asil_raster.4
+    sisih_pilihan = asil_raster.5
+    panel_pilihan = asil_raster.6
+    proyek_terakhir = asil_raster.7
+    berkas_terakhir = asil_raster.8
+    sisih_katon = sisih_pilihan
+    panel_katon = panel_pilihan
+    yen asil_raster.7 != "":
+        oyod_wit = salinan(asil_raster.7)
+    html_rampung = asil_raster.0
+    yen ora html_rampung:
+        sebab_html = asil_raster.1
+        yen logika.proot_terdeteksi():
+            # Di HP/proot native cadangan adalah GTK, jalur
+            # yang trap batas tumpukan pada sesi v0.41.0.
+            # Berhenti dengan log dan pesan Indonesia yang
+            # jelas, bukan masuk GTK lalu hilang diam-diam.
+            data_editor.tulis_log_startup("raster gagal ing proot, ora tiba menyang native GTK: " + salinan(sebab_html))
+            nulis_galat("Galat: Jowo IDE ora bisa mbukak tampilan Raster ing HP/proot iki, lan native GTK ora dicoba amarga jalur iku trap ing sesi sadurunge. Detail: " + salinan(sebab_html) + " Log startup ana ing jejere berkas pengaturan.")
+            metu(1)
+        dialog_fallback()
+        mode_aktif = "native"
+        # Penanda mengikuti mode yang benar-benar berjalan:
+        # bila native cadangan ini juga keluar tidak normal,
+        # rantai mencatat Raster lalu Native, bukan Raster
+        # dua kali.
+        data_editor.tulis_penanda_startup("native", "raster")
+        data_editor.tulis_log_startup("fallback raster menyang native ing sesi sing padha: " + salinan(sebab_html))
+        alasan_mode = alasan_mode + " Tampilan Raster gagal dibuka, jadi native cadangan yang dipakai (detail di panel bawah)."
+yen mode_aktif == "html":
+    data_editor.tulis_penanda_mode_aman()
+    html_rampung = coba_html()
+    # Metu normal utawa gagal menyang native: penanda dibusak.
+    # Yen proses dipateni/membeku sadurunge siyap_html, penanda
+    # tetep ana kanggo wiwitan sabanjure.
+    data_editor.busak_penanda_mode_aman()
+    yen ora html_rampung:
+        mode_aktif = "native"
+        data_editor.tulis_penanda_startup("native", "html")
+        data_editor.tulis_log_startup("fallback html menyang native ing sesi sing padha: " + salinan(sebab_html))
+        alasan_mode = alasan_mode + " Tampilan HTML/CSS gagal dibuka, jadi native cadangan yang dipakai (detail di panel bawah)."
+yen ora html_rampung:
+    yen mode_tampilan == "otomatis" lan mode_aktif == "native" lan sebab_html == "":
+        # Native langsung amarga Otomatis (proot/RAM cilik):
+        # alasan katon ing panel, tanpa dialog modal lan
+        # tanpa muat WebKit.
+        sebab_html = alasan_mode
+    mlaku_native()
+# Sesi selesai normal: penanda startup dibersihkan supaya
+# startup berikutnya tidak mengira sesi ini gagal.
+data_editor.busak_penanda_startup()
+data_editor.tulis_log_startup("rampung normal mode_awal=" + salinan(mode_awal_startup) + " mode_aktif=" + salinan(mode_aktif))

@@ -1,0 +1,590 @@
+# Pangolah isi Ruang Jowo: artikel/tutorial, contoh proyek,
+# lan kegiatan belajar — kaca publik lan kelola CRUD miturut
+# peran. Komentar bahasa Indonesia; kode bahasa Jawa.
+#
+# Kaca publik lan kelola bertipe: baris dijupuk
+# model_kabeh_bertipe/model_golek_bertipe dadi wangun, kertu
+# kelola dirakit pangolah mawa tandha bisa_owahi saben baris.
+# Formulir tambah miwiti kosong; galat validasi katon liwat
+# galat_dhaptar. isian_lawas.<field> sing durung ana isine
+# dirender kosong (old-input v0.30.0).
+# JSON mung kanggo data tulis validasi/model (kontrak tulis),
+# ditandhani komentar ing panggonane. Otorisasi dipriksa
+# server saben panjaluk: admin kabeh, penulis/pengajar mung
+# isine dhewe, panganggo biasa mung ndeleng. CSRF dipriksa
+# framework ing panjaluk_miwiti kanggo kabeh formulir POST.
+nganggo laras
+nganggo web
+nganggo data
+nganggo "pitulung.jowo" dadi pitulung
+
+wangun Artikel:
+    id: utuh
+    judhul: tulisan
+    slug: tulisan
+    jinis: tulisan
+    ringkesan: tulisan
+    isi: tulisan
+    panganggo: tulisan
+    diterbitake: bolean
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+wangun ContohProyek:
+    id: utuh
+    jeneng: tulisan
+    slug: tulisan
+    katrangan: tulisan
+    kode: tulisan
+    panganggo: tulisan
+    diterbitake: bolean
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+wangun Kegiatan:
+    id: utuh
+    judhul: tulisan
+    katrangan: tulisan
+    tanggal: tulisan
+    panganggo: tulisan
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+wangun DataArtikelDhaptar:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    artikel_kabeh: dhaptar<Artikel>
+
+wangun DataArtikelSiji:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    artikel: Artikel
+
+wangun DataContohDhaptar:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    contoh_kabeh: dhaptar<ContohProyek>
+
+wangun DataContohSiji:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    contoh: ContohProyek
+
+wangun DataKegiatan:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    kegiatan_kabeh: dhaptar<Kegiatan>
+
+# Kertu kelola: baris + apa sing lagi mlebu oleh ngowahi.
+wangun KertuArtikel:
+    artikel: Artikel
+    bisa_owahi: bolean
+
+wangun DataKelolaArtikel:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    peran: tulisan
+    kertu_kabeh: dhaptar<KertuArtikel>
+
+wangun KertuContoh:
+    contoh: ContohProyek
+    bisa_owahi: bolean
+
+wangun DataKelolaContoh:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    peran: tulisan
+    kertu_kabeh: dhaptar<KertuContoh>
+
+wangun KertuKegiatan:
+    kegiatan: Kegiatan
+    bisa_owahi: bolean
+
+wangun DataKelolaKegiatan:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    peran: tulisan
+    kertu_kabeh: dhaptar<KertuKegiatan>
+
+upomo _tuladha_artikel() -> Artikel:
+    mbalekake Artikel { id: 0, judhul: "", slug: "", jinis: "", ringkesan: "", isi: "", panganggo: "", diterbitake: salah, digawe: 0, diowahi: 0, dibusak: 0 }
+
+upomo _tuladha_contoh() -> ContohProyek:
+    mbalekake ContohProyek { id: 0, jeneng: "", slug: "", katrangan: "", kode: "", panganggo: "", diterbitake: salah, digawe: 0, diowahi: 0, dibusak: 0 }
+
+upomo _tuladha_kegiatan() -> Kegiatan:
+    mbalekake Kegiatan { id: 0, judhul: "", katrangan: "", tanggal: "", panganggo: "", digawe: 0, diowahi: 0, dibusak: 0 }
+
+# Oleh ngowahi baris iki? Admin kabeh; penulis/pengajar mung
+# duweke dhewe; panganggo biasa ora oleh babar pisan.
+upomo _oleh_owahi(p: &panjaluk, duweke: &tulisan) -> bolean:
+    iki peran = pitulung.peran_saiki(p)
+    yen pitulung.admin_apa(peran):
+        mbalekake bener
+    yen pitulung.bisa_nulis(peran) lan pitulung.sapa_jeneng(p) == *duweke:
+        mbalekake bener
+    mbalekake salah
+
+# Slug unik ing model: yen slug wis dienggo baris liya,
+# tambah -2, -3, lan sakteruse.
+upomo _slug_unik_artikel(slug: &tulisan, kajaba_id: utuh) -> tulisan:
+    iki calon = salinan(*slug)
+    iki nomer = 2
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<dhaptar<Artikel>, tulisan> = laras.model_kabeh_bertipe("artikel", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki tabrakan = bener
+            nalika tabrakan:
+                tabrakan = salah
+                kanggo siji ing kabeh:
+                    yen siji.slug == calon lan siji.id != kajaba_id:
+                        tabrakan = bener
+                yen tabrakan:
+                    calon = *slug + "-" + dadi_tulisan(nomer)
+                    nomer = nomer + 1
+            mbalekake calon
+        Kliru(galat):
+            mbalekake calon
+
+upomo _slug_unik_contoh(slug: &tulisan, kajaba_id: utuh) -> tulisan:
+    iki calon = salinan(*slug)
+    iki nomer = 2
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<dhaptar<ContohProyek>, tulisan> = laras.model_kabeh_bertipe("contoh_proyek", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki tabrakan = bener
+            nalika tabrakan:
+                tabrakan = salah
+                kanggo siji ing kabeh:
+                    yen siji.slug == calon lan siji.id != kajaba_id:
+                        tabrakan = bener
+                yen tabrakan:
+                    calon = *slug + "-" + dadi_tulisan(nomer)
+                    nomer = nomer + 1
+            mbalekake calon
+        Kliru(galat):
+            mbalekake calon
+
+# --- Kaca publik ---------------------------------------------------------
+upomo artikel_dhaptar(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<dhaptar<Artikel>, tulisan> = laras.model_kabeh_bertipe("artikel", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki katon: dhaptar<Artikel> = []
+            kanggo siji ing kabeh:
+                yen siji.diterbitake:
+                    tambah(katon, siji)
+            iki data_kaca = DataArtikelDhaptar { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/artikel", judhul: "Artikel lan Tutorial Jowo — Ruang Jowo", katrangan: "Artikel lan tutorial basa Jowo saka basis data Ruang Jowo, ditulis penulis lan pengajar.", artikel_kabeh: katon }
+            laras.cithakan_bertipe(klien, p, 200, "artikel_dhaptar.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data artikel ora bisa diwaca.")
+
+upomo artikel_siji(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<mbokmenawa<Artikel>, tulisan> = laras.model_golek_bertipe("artikel", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(artikel):
+                    yen ora artikel.diterbitake lan ora _oleh_owahi(p, artikel.panganggo):
+                        laras.galat(klien, p, 404, "Artikel ora ketemu.")
+                        mbalekake
+                    iki data_kaca = DataArtikelSiji { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/artikel/" + dadi_tulisan(artikel.id), judhul: artikel.judhul + " — Ruang Jowo", katrangan: artikel.ringkesan, artikel: artikel }
+                    laras.cithakan_bertipe(klien, p, 200, "artikel_siji.cithakan", data_kaca)
+                OraAna:
+                    laras.galat(klien, p, 404, "Artikel ora ketemu.")
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data artikel ora bisa diwaca.")
+
+upomo contoh_dhaptar(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<dhaptar<ContohProyek>, tulisan> = laras.model_kabeh_bertipe("contoh_proyek", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki katon: dhaptar<ContohProyek> = []
+            kanggo siji ing kabeh:
+                yen siji.diterbitake:
+                    tambah(katon, siji)
+            iki data_kaca = DataContohDhaptar { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/contoh", judhul: "Contoh Proyek Jowo — Ruang Jowo", katrangan: "Contoh proyek lan kode Jowo saka basis data Ruang Jowo.", contoh_kabeh: katon }
+            laras.cithakan_bertipe(klien, p, 200, "contoh_dhaptar.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data contoh ora bisa diwaca.")
+
+upomo contoh_siji(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<mbokmenawa<ContohProyek>, tulisan> = laras.model_golek_bertipe("contoh_proyek", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(contoh):
+                    yen ora contoh.diterbitake lan ora _oleh_owahi(p, contoh.panganggo):
+                        laras.galat(klien, p, 404, "Contoh ora ketemu.")
+                        mbalekake
+                    iki data_kaca = DataContohSiji { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/contoh/" + dadi_tulisan(contoh.id), judhul: contoh.jeneng + " — Ruang Jowo", katrangan: contoh.katrangan, contoh: contoh }
+                    laras.cithakan_bertipe(klien, p, 200, "contoh_siji.cithakan", data_kaca)
+                OraAna:
+                    laras.galat(klien, p, 404, "Contoh ora ketemu.")
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data contoh ora bisa diwaca.")
+
+upomo kegiatan_dhaptar(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki tuladha: Kegiatan = _tuladha_kegiatan()
+    iki asil: asil<dhaptar<Kegiatan>, tulisan> = laras.model_kabeh_bertipe("kegiatan", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki data_kaca = DataKegiatan { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/kegiatan", judhul: "Kegiatan Belajar Jowo — Ruang Jowo", katrangan: "Kegiatan belajar basa Jowo: kelas, bengkel, lan uji coba bareng.", kegiatan_kabeh: kabeh }
+            laras.cithakan_bertipe(klien, p, 200, "kegiatan.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data kegiatan ora bisa diwaca.")
+
+# --- Kelola artikel --------------------------------------------------------
+upomo kelola_artikel(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu mung oleh ndeleng. Kelola artikel kanggo admin, penulis, lan pengajar.")
+        mbalekake
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<dhaptar<Artikel>, tulisan> = laras.model_kabeh_bertipe("artikel", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki kertu_kabeh: dhaptar<KertuArtikel> = []
+            kanggo siji ing kabeh:
+                tambah(kertu_kabeh, KertuArtikel { bisa_owahi: _oleh_owahi(p, siji.panganggo), artikel: siji })
+            iki data_kaca = DataKelolaArtikel { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/kelola/artikel", judhul: "Kelola Artikel — Ruang Jowo", katrangan: "Kelola artikel lan tutorial Ruang Jowo miturut peran.", peran: pitulung.peran_saiki(p), kertu_kabeh: kertu_kabeh }
+            laras.cithakan_bertipe(klien, p, 200, "kelola_artikel.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data artikel ora bisa diwaca.")
+
+upomo tambah_artikel(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu ora oleh nambah artikel.")
+        mbalekake
+    iki aturan = ["judhul:wajib|teks|dawa_min:3|dawa_maks:160", "slug:teks|dawa_maks:120", "jinis:wajib|teks|ing:artikel,tutorial", "ringkesan:teks|dawa_maks:300", "isi:wajib|teks|dawa_maks:20000"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            # JSON data tulis validasi/model, dudu data template.
+            iki slug = laras.isian(p, "slug")
+            yen dawa(slug) == 0:
+                slug = pitulung.slug_aman(laras.isian(p, "judhul"))
+            liyane:
+                slug = pitulung.slug_aman(slug)
+            iki _a = data.json_atur(&owah data_bersih, "slug", data.json_saka_tulisan(_slug_unik_artikel(slug, 0)))
+            iki _b = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(pitulung.sapa_jeneng(p)))
+            iki _c = data.json_atur(&owah data_bersih, "diterbitake", data.json_saka_bolean(laras.isian(p, "diterbitake") == "1"))
+            cocogake laras.model_gawe("artikel", data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Artikel wis ditambah.")
+                    laras.alih(klien, "/kelola/artikel")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo owahi_artikel(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<mbokmenawa<Artikel>, tulisan> = laras.model_golek_bertipe("artikel", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(artikel):
+                    yen ora _oleh_owahi(p, artikel.panganggo):
+                        laras.galat(klien, p, 403, "Artikel iki dudu duwekmu.")
+                        mbalekake
+                    iki aturan = ["judhul:wajib|teks|dawa_min:3|dawa_maks:160", "slug:teks|dawa_maks:120", "jinis:wajib|teks|ing:artikel,tutorial", "ringkesan:teks|dawa_maks:300", "isi:wajib|teks|dawa_maks:20000"]
+                    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+                        Ana(data_bersih):
+                            # JSON data tulis validasi/model.
+                            iki slug = laras.isian(p, "slug")
+                            yen dawa(slug) == 0:
+                                slug = pitulung.slug_aman(laras.isian(p, "judhul"))
+                            liyane:
+                                slug = pitulung.slug_aman(slug)
+                            iki _a = data.json_atur(&owah data_bersih, "slug", data.json_saka_tulisan(_slug_unik_artikel(slug, id)))
+                            iki _b = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(artikel.panganggo))
+                            iki _c = data.json_atur(&owah data_bersih, "diterbitake", data.json_saka_bolean(laras.isian(p, "diterbitake") == "1"))
+                            cocogake laras.model_owahi("artikel", id, data_bersih):
+                                Kasil(baris):
+                                    laras.pesen_sapisan_simpen(klien, p, "Artikel wis diowahi.")
+                                    laras.alih(klien, "/kelola/artikel")
+                                Kliru(galat):
+                                    laras.galat(klien, p, 422, galat)
+                        OraAna:
+                            iki _liwat = 0
+                OraAna:
+                    laras.galat(klien, p, 404, "Artikel ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data artikel ora bisa diwaca.")
+
+upomo busak_artikel(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: Artikel = _tuladha_artikel()
+    iki asil: asil<mbokmenawa<Artikel>, tulisan> = laras.model_golek_bertipe("artikel", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(artikel):
+                    yen ora _oleh_owahi(p, artikel.panganggo):
+                        laras.galat(klien, p, 403, "Artikel iki dudu duwekmu.")
+                        mbalekake
+                    cocogake laras.model_busak("artikel", id):
+                        Kasil(cacah):
+                            laras.pesen_sapisan_simpen(klien, p, "Artikel wis dibusak.")
+                            laras.alih(klien, "/kelola/artikel")
+                        Kliru(galat):
+                            laras.galat(klien, p, 422, galat)
+                OraAna:
+                    laras.galat(klien, p, 404, "Artikel ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data artikel ora bisa diwaca.")
+
+# --- Kelola contoh proyek --------------------------------------------------
+upomo kelola_contoh(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu mung oleh ndeleng. Kelola contoh kanggo admin, penulis, lan pengajar.")
+        mbalekake
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<dhaptar<ContohProyek>, tulisan> = laras.model_kabeh_bertipe("contoh_proyek", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki kertu_kabeh: dhaptar<KertuContoh> = []
+            kanggo siji ing kabeh:
+                tambah(kertu_kabeh, KertuContoh { bisa_owahi: _oleh_owahi(p, siji.panganggo), contoh: siji })
+            iki data_kaca = DataKelolaContoh { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/kelola/contoh", judhul: "Kelola Contoh Proyek — Ruang Jowo", katrangan: "Kelola contoh proyek Ruang Jowo miturut peran.", peran: pitulung.peran_saiki(p), kertu_kabeh: kertu_kabeh }
+            laras.cithakan_bertipe(klien, p, 200, "kelola_contoh.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data contoh ora bisa diwaca.")
+
+upomo tambah_contoh(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu ora oleh nambah contoh.")
+        mbalekake
+    iki aturan = ["jeneng:wajib|teks|dawa_min:3|dawa_maks:160", "slug:teks|dawa_maks:120", "katrangan:teks|dawa_maks:300", "kode:wajib|teks|dawa_maks:20000"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            # JSON data tulis validasi/model, dudu data template.
+            iki slug = laras.isian(p, "slug")
+            yen dawa(slug) == 0:
+                slug = pitulung.slug_aman(laras.isian(p, "jeneng"))
+            liyane:
+                slug = pitulung.slug_aman(slug)
+            iki _a = data.json_atur(&owah data_bersih, "slug", data.json_saka_tulisan(_slug_unik_contoh(slug, 0)))
+            iki _b = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(pitulung.sapa_jeneng(p)))
+            iki _c = data.json_atur(&owah data_bersih, "diterbitake", data.json_saka_bolean(laras.isian(p, "diterbitake") == "1"))
+            cocogake laras.model_gawe("contoh_proyek", data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Contoh wis ditambah.")
+                    laras.alih(klien, "/kelola/contoh")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo owahi_contoh(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<mbokmenawa<ContohProyek>, tulisan> = laras.model_golek_bertipe("contoh_proyek", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(contoh):
+                    yen ora _oleh_owahi(p, contoh.panganggo):
+                        laras.galat(klien, p, 403, "Contoh iki dudu duwekmu.")
+                        mbalekake
+                    iki aturan = ["jeneng:wajib|teks|dawa_min:3|dawa_maks:160", "slug:teks|dawa_maks:120", "katrangan:teks|dawa_maks:300", "kode:wajib|teks|dawa_maks:20000"]
+                    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+                        Ana(data_bersih):
+                            # JSON data tulis validasi/model.
+                            iki slug = laras.isian(p, "slug")
+                            yen dawa(slug) == 0:
+                                slug = pitulung.slug_aman(laras.isian(p, "jeneng"))
+                            liyane:
+                                slug = pitulung.slug_aman(slug)
+                            iki _a = data.json_atur(&owah data_bersih, "slug", data.json_saka_tulisan(_slug_unik_contoh(slug, id)))
+                            iki _b = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(contoh.panganggo))
+                            iki _c = data.json_atur(&owah data_bersih, "diterbitake", data.json_saka_bolean(laras.isian(p, "diterbitake") == "1"))
+                            cocogake laras.model_owahi("contoh_proyek", id, data_bersih):
+                                Kasil(baris):
+                                    laras.pesen_sapisan_simpen(klien, p, "Contoh wis diowahi.")
+                                    laras.alih(klien, "/kelola/contoh")
+                                Kliru(galat):
+                                    laras.galat(klien, p, 422, galat)
+                        OraAna:
+                            iki _liwat = 0
+                OraAna:
+                    laras.galat(klien, p, 404, "Contoh ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data contoh ora bisa diwaca.")
+
+upomo busak_contoh(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: ContohProyek = _tuladha_contoh()
+    iki asil: asil<mbokmenawa<ContohProyek>, tulisan> = laras.model_golek_bertipe("contoh_proyek", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(contoh):
+                    yen ora _oleh_owahi(p, contoh.panganggo):
+                        laras.galat(klien, p, 403, "Contoh iki dudu duwekmu.")
+                        mbalekake
+                    cocogake laras.model_busak("contoh_proyek", id):
+                        Kasil(cacah):
+                            laras.pesen_sapisan_simpen(klien, p, "Contoh wis dibusak.")
+                            laras.alih(klien, "/kelola/contoh")
+                        Kliru(galat):
+                            laras.galat(klien, p, 422, galat)
+                OraAna:
+                    laras.galat(klien, p, 404, "Contoh ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data contoh ora bisa diwaca.")
+
+# --- Kelola kegiatan ---------------------------------------------------------
+upomo kelola_kegiatan(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu mung oleh ndeleng. Kelola kegiatan kanggo admin, penulis, lan pengajar.")
+        mbalekake
+    iki tuladha: Kegiatan = _tuladha_kegiatan()
+    iki asil: asil<dhaptar<Kegiatan>, tulisan> = laras.model_kabeh_bertipe("kegiatan", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            iki kertu_kabeh: dhaptar<KertuKegiatan> = []
+            kanggo siji ing kabeh:
+                tambah(kertu_kabeh, KertuKegiatan { bisa_owahi: _oleh_owahi(p, siji.panganggo), kegiatan: siji })
+            iki data_kaca = DataKelolaKegiatan { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/kelola/kegiatan", judhul: "Kelola Kegiatan — Ruang Jowo", katrangan: "Kelola kegiatan belajar Ruang Jowo miturut peran.", peran: pitulung.peran_saiki(p), kertu_kabeh: kertu_kabeh }
+            laras.cithakan_bertipe(klien, p, 200, "kelola_kegiatan.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data kegiatan ora bisa diwaca.")
+
+upomo tambah_kegiatan(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.bisa_nulis(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Peranmu ora oleh nambah kegiatan.")
+        mbalekake
+    iki aturan = ["judhul:wajib|teks|dawa_min:3|dawa_maks:160", "katrangan:teks|dawa_maks:500", "tanggal:teks|dawa_maks:40"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            # JSON data tulis validasi/model, dudu data template.
+            iki _a = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(pitulung.sapa_jeneng(p)))
+            cocogake laras.model_gawe("kegiatan", data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Kegiatan wis ditambah.")
+                    laras.alih(klien, "/kelola/kegiatan")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo owahi_kegiatan(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: Kegiatan = _tuladha_kegiatan()
+    iki asil: asil<mbokmenawa<Kegiatan>, tulisan> = laras.model_golek_bertipe("kegiatan", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(kegiatan):
+                    yen ora _oleh_owahi(p, kegiatan.panganggo):
+                        laras.galat(klien, p, 403, "Kegiatan iki dudu duwekmu.")
+                        mbalekake
+                    iki aturan = ["judhul:wajib|teks|dawa_min:3|dawa_maks:160", "katrangan:teks|dawa_maks:500", "tanggal:teks|dawa_maks:40"]
+                    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+                        Ana(data_bersih):
+                            # JSON data tulis validasi/model.
+                            iki _a = data.json_atur(&owah data_bersih, "panganggo", data.json_saka_tulisan(kegiatan.panganggo))
+                            cocogake laras.model_owahi("kegiatan", id, data_bersih):
+                                Kasil(baris):
+                                    laras.pesen_sapisan_simpen(klien, p, "Kegiatan wis diowahi.")
+                                    laras.alih(klien, "/kelola/kegiatan")
+                                Kliru(galat):
+                                    laras.galat(klien, p, 422, galat)
+                        OraAna:
+                            iki _liwat = 0
+                OraAna:
+                    laras.galat(klien, p, 404, "Kegiatan ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data kegiatan ora bisa diwaca.")
+
+upomo busak_kegiatan(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki tuladha: Kegiatan = _tuladha_kegiatan()
+    iki asil: asil<mbokmenawa<Kegiatan>, tulisan> = laras.model_golek_bertipe("kegiatan", id, tuladha)
+    cocogake asil:
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(kegiatan):
+                    yen ora _oleh_owahi(p, kegiatan.panganggo):
+                        laras.galat(klien, p, 403, "Kegiatan iki dudu duwekmu.")
+                        mbalekake
+                    cocogake laras.model_busak("kegiatan", id):
+                        Kasil(cacah):
+                            laras.pesen_sapisan_simpen(klien, p, "Kegiatan wis dibusak.")
+                            laras.alih(klien, "/kelola/kegiatan")
+                        Kliru(galat):
+                            laras.galat(klien, p, 422, galat)
+                OraAna:
+                    laras.galat(klien, p, 404, "Kegiatan ora ketemu.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data kegiatan ora bisa diwaca.")

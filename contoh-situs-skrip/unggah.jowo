@@ -1,0 +1,54 @@
+# Unggahan berkas aman (dalan /unggah).
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+#
+# Hanya untuk yang sudah masuk, wajib CSRF, hanya ekstensi
+# txt/png/jpg, paling besar 2 MiB (unggahan_wates di konfig).
+# Berkas disimpan simpen_unggahan ke _data/unggahan dengan nama
+# baru buatan server; nama asli dari pengguna tidak dipakai
+# sebagai jalur, dan folder _data tidak dilayani ke browser.
+
+nganggo skrip
+
+upomo tampil(kode: utuh, pesen: tulisan):
+    iki kaca = "<!DOCTYPE html><html lang=\"id\"><head><meta charset=\"utf-8\">"
+    kaca = kaca + "<title>Unggah — Situs Conto Jowo</title>"
+    kaca = kaca + "<link rel=\"stylesheet\" href=\"/ajeg/gaya.css\"></head><body><main>"
+    kaca = kaca + "<h1>Unggah berkas</h1>"
+    yen dawa(pesen) > 0:
+        kaca = kaca + "<p class=\"pesen\">" + skrip.lolos(pesen) + "</p>"
+    yen dawa(skrip.sapa_teks()) > 0:
+        kaca = kaca + "<p>Mung txt, png, utawa jpg, paling gedhe 2 MiB.</p>"
+        kaca = kaca + "<form method=\"post\" action=\"/unggah\" enctype=\"multipart/form-data\">"
+        kaca = kaca + skrip.csrf_isian()
+        kaca = kaca + "<label>Berkas <input type=\"file\" name=\"berkas\"></label>"
+        kaca = kaca + "<button type=\"submit\">Unggah</button></form>"
+    liyane:
+        kaca = kaca + "<p>Mlebu dhisik supaya bisa ngunggah. <a href=\"/mlebu\">Mlebu</a></p>"
+    kaca = kaca + "<p><a href=\"/\">Bali menyang omah</a></p></main></body></html>"
+    skrip.kaca(kode, kaca)
+
+yen skrip.cara() == "POST":
+    yen dawa(skrip.sapa_teks()) == 0:
+        tampil(401, "Mlebu dhisik supaya bisa ngunggah.")
+    liyane:
+        yen ora skrip.csrf_bener():
+            tampil(403, "Token CSRF ora cocog. Coba maneh saka kaca iki.")
+        liyane:
+            # berkas_unggahan mencari bageyan formulir bernama
+            # berkas; hasilnya Ana(indeks), atau OraAna bila tidak ada.
+            iki indeks = -1
+            cocogake skrip.berkas_unggahan("berkas"):
+                Ana(i): indeks = i
+                OraAna: indeks = -1
+            yen indeks < 0:
+                tampil(400, "Ora ana berkas sing diunggah.")
+            liyane:
+                # simpen_unggahan memeriksa ekstensi dan ukuran,
+                # lalu menyimpan dengan nama baru yang aman.
+                cocogake skrip.simpen_unggahan(indeks, "_data/unggahan", &["txt", "png", "jpg"]):
+                    Kasil(jeneng_asil):
+                        tampil(200, "Berkas kasimpen minangka " + jeneng_asil + " ing _data/unggahan.")
+                    Kliru(pesen):
+                        tampil(400, "Unggahan ditolak: " + pesen)
+liyane:
+    tampil(200, "")

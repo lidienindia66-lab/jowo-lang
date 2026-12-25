@@ -1,0 +1,1272 @@
+# logika — logika murni IDE Jowo: dalan, golek tulisan, galat
+# kompiler, struktur upomo, golek berkas proyek, golek
+# binari jowo, lan dhaptar perintah Ctrl+P. Helper ing ngisor
+# dienggo bareng aksi native lan handler HTML ing inti, mula
+# ora oleh ngimpor gui utawa trapan ing kene.
+# Ora ana UI lan ora ana kahanan editor ing kene: kabeh upomo
+# nampa nilai lan mbalekake nilai, mula gampang diuji dhewe lan
+# dienggo bareng inti/tampilan/aksi/data. Paugeran dalan native
+# tetep urusane modul sistem (dalan_mutlak/dalan_padha), ing kene
+# mung sing cilik sing ora ana ing sistem.
+nganggo sistem
+
+upomo pamisah_dalan() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "\\"
+    mbalekake "/"
+
+upomo aksara_pamisah(b: utuh) -> bolean:
+    mbalekake b == 47 utawa (sistem.ing_windows() lan b == 92)
+
+upomo aksara_cilik(b: utuh) -> utuh:
+    yen b >= 65 lan b <= 90:
+        mbalekake b + 32
+    mbalekake b
+
+upomo gabung_dalan(wadhah: tulisan, jeneng: tulisan) -> tulisan:
+    yen wadhah == "":
+        mbalekake jeneng
+    yen aksara_pamisah(aksara(wadhah, dawa(wadhah) - 1)):
+        mbalekake wadhah + jeneng
+    mbalekake wadhah + pamisah_dalan() + jeneng
+
+upomo panggon_pamisah(d: tulisan) -> utuh:
+    iki panggon = -1
+    iki i = 0
+    nalika i < dawa(d):
+        yen aksara_pamisah(aksara(d, i)):
+            panggon = i
+        i = i + 1
+    mbalekake panggon
+
+upomo jeneng_saka_dalan(d: tulisan) -> tulisan:
+    iki panggon = panggon_pamisah(salinan(d))
+    yen panggon < 0:
+        mbalekake d
+    yen panggon == dawa(d) - 1:
+        mbalekake d
+    mbalekake potong_tulisan(d, panggon + 1, dawa(d))
+
+upomo wadhah_saka_dalan(d: tulisan) -> tulisan:
+    iki panggon = panggon_pamisah(salinan(d))
+    yen panggon < 0:
+        mbalekake ""
+    yen panggon == 0:
+        mbalekake potong_tulisan(d, 0, 1)
+    yen sistem.ing_windows() lan panggon == 2 lan aksara(d, 1) == 58:
+        # C:\berkas: wadhah-e oyod C:\ wutuh, dudu C: relatif-drive.
+        mbalekake potong_tulisan(d, 0, 3)
+    mbalekake potong_tulisan(d, 0, panggon)
+
+upomo mutlak(d: tulisan) -> tulisan:
+    mbalekake sistem.dalan_mutlak(d)
+
+upomo dalan_ing_ngisor(d: tulisan, oyod: tulisan) -> bolean:
+    # Mlaku munggah induk-e, dudu awalan tulisan: /proyek-liya dudu
+    # ing ngisor /proyek, oyod / lan C:\ lan share UNC padha wae,
+    # lan dalan_padha sing mutusake aksara gedhe/cilik Windows.
+    iki saiki = salinan(d)
+    nalika saiki != "":
+        yen sistem.dalan_padha(saiki, oyod):
+            mbalekake bener
+        iki induk = wadhah_saka_dalan(salinan(saiki))
+        yen induk == saiki:
+            mbalekake salah
+        saiki = induk
+    mbalekake salah
+
+upomo oyod_wiwitan(saiki: tulisan, argumen_kapisan: tulisan) -> tulisan:
+    # Oyod wit: wadhah berkas argumen kapisan, liyane wadhah gaweyan
+    # saiki. Klik pindho ing Explorer biyasa cwd-ne wadhah editor-e
+    # dhewe; sing siji sing cetha dudu panggonan gaweyan yaiku
+    # System32 (peluncur/admin), mula mung kuwi sing diganti wadhah
+    # binari editor ing Windows. Cwd asing liyane dihormati apa anane,
+    # lan Linux ora owah babar blas.
+    yen argumen_kapisan != "":
+        iki wadhah_argumen = wadhah_saka_dalan(mutlak(argumen_kapisan))
+        yen wadhah_argumen != "":
+            mbalekake wadhah_argumen
+    yen saiki == "":
+        mbalekake ""
+    yen sistem.ing_windows():
+        iki oyod_sistem = sakubeng("SystemRoot")
+        yen oyod_sistem != "" lan sistem.dalan_padha(saiki, gabung_dalan(oyod_sistem, "System32")):
+            iki jejere = sistem.wadhah_binari()
+            yen jejere != "":
+                mbalekake mutlak(jejere)
+    mbalekake mutlak(saiki)
+
+upomo jeneng_jowo() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "jowo.exe"
+    mbalekake "jowo"
+
+upomo cocog_ing(isi: &tulisan, pola: &tulisan, panggon: utuh) -> bolean:
+    yen panggon < 0 utawa panggon + dawa(pola) > dawa(isi):
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(pola):
+        yen aksara(isi, panggon + i) != aksara(pola, i):
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo golek_saka(isi: &tulisan, pola: &tulisan, wiwit: utuh) -> utuh:
+    # Bita, kaya dawa/aksara lan panggonan kursor bita; -1 yen ora ana.
+    iki i = wiwit
+    yen i < 0:
+        i = 0
+    nalika i + dawa(pola) <= dawa(isi):
+        yen cocog_ing(isi, pola, i):
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo angka_sawise(teks: &tulisan, wiwit: utuh) -> utuh:
+    iki nilai = 0
+    iki ana = salah
+    iki i = wiwit
+    nalika i < dawa(teks) lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+        nilai = nilai * 10 + aksara(teks, i) - 48
+        ana = bener
+        i = i + 1
+    yen ora ana:
+        mbalekake -1
+    mbalekake nilai
+
+upomo pungkasan_angka(teks: &tulisan, wiwit: utuh) -> utuh:
+    iki i = wiwit
+    nalika i < dawa(teks) lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+        i = i + 1
+    mbalekake i
+
+upomo cocog_dalan_ing(isi: &tulisan, pola: &tulisan, panggon: utuh) -> bolean:
+    # Kaya cocog_ing, nanging kanggo dalan: ing Windows pamisah
+    # kalorone padha lan aksara gedhe/cilik ASCII ora preduli, amarga
+    # kompiler nulis dalan kanonik sing aksara-ne bisa beda karo sing
+    # diketik utawa dipilih pangguna. Golek-ganti isi ora liwat kene.
+    yen panggon < 0 utawa panggon + dawa(pola) > dawa(isi):
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(pola):
+        iki a = aksara(isi, panggon + i)
+        iki b = aksara(pola, i)
+        yen sistem.ing_windows():
+            yen aksara_pamisah(a) lan aksara_pamisah(b):
+                a = 47
+                b = 47
+            a = aksara_cilik(a)
+            b = aksara_cilik(b)
+        yen a != b:
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+upomo golek_dalan_saka(isi: &tulisan, pola: &tulisan, wiwit: utuh) -> utuh:
+    iki i = wiwit
+    yen i < 0:
+        i = 0
+    nalika i + dawa(pola) <= dawa(isi):
+        yen cocog_dalan_ing(isi, pola, i):
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo tandha_verbatim(d: tulisan) -> tulisan:
+    # Wangun sing ditulis canonicalize Windows ing galat kompiler:
+    # C:\proyek\a.jowo dadi \\?\C:\proyek\a.jowo lan UNC dadi
+    # \\?\UNC\server\share\a.jowo. "" yen dudu kalorone.
+    yen ora sistem.ing_windows():
+        mbalekake ""
+    yen wiwitan(d, "\\\\"):
+        mbalekake "\\\\?\\UNC\\" + potong_tulisan(d, 2, dawa(d))
+    yen dawa(d) >= 3 lan aksara(d, 1) == 58:
+        mbalekake "\\\\?\\" + d
+    mbalekake ""
+
+upomo dipungkasi_exe(d: tulisan) -> bolean:
+    yen dawa(d) < 4:
+        mbalekake salah
+    mbalekake aksara(d, dawa(d) - 4) == 46 lan aksara_cilik(aksara(d, dawa(d) - 3)) == 101 lan aksara_cilik(aksara(d, dawa(d) - 2)) == 120 lan aksara_cilik(aksara(d, dawa(d) - 1)) == 101
+
+upomo mawa_ganti_baris(t: tulisan) -> tulisan:
+    yen t == "":
+        mbalekake "(kosong)\n"
+    yen aksara(t, dawa(t) - 1) == 10:
+        mbalekake t
+    mbalekake t + "\n"
+
+upomo tandha_dipateni() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "prosese dipateni sak Job Object-e (anak-putune melu; yen Job Object ora bisa dipasang, mung anak langsung)"
+    mbalekake "sak grombolan prosese dipateni"
+
+upomo asil_proses(judhul: tulisan, kode: utuh, wates: utuh, weton: tulisan, galat: tulisan, kapotong: bolean) -> tulisan:
+    iki isi = judhul + "\n"
+    yen kode == -2:
+        isi = isi + "Wates wektu " + dadi_tulisan(wates) + " detik liwat; " + tandha_dipateni() + ".\n"
+    liyane:
+        yen kode == -4:
+            isi = isi + "Dibatalake pangguna; " + tandha_dipateni() + ".\n"
+        liyane:
+            yen kode == -1:
+                isi = isi + "Prosese ora bisa dilakokake.\n"
+            liyane:
+                isi = isi + "Kode weton: " + dadi_tulisan(kode) + "\n"
+    yen kapotong:
+        isi = isi + "Weton ngluwihi wates ukuran; sisane dibuwang.\n"
+    isi = isi + "\n[weton]\n" + mawa_ganti_baris(weton)
+    isi = isi + "\n[galat]\n" + mawa_ganti_baris(galat)
+    mbalekake isi
+
+# --- Galat kompiler: murni, mbalekake (ketemu, baris, kolom) ---
+
+upomo golek_galat(teks: &tulisan, tandha: &tulisan) -> (bolean, utuh, utuh):
+    # Wangun galat/peling kompiler: <dalan>:<baris>:<kolom>: ...
+    # Digoleki tandha berkas iki dhewe supaya dalan modul liya utawa
+    # tulisan program ora nggawa kursor menyang panggon sing salah.
+    iki i = 0
+    nalika i >= 0:
+        i = golek_dalan_saka(teks, tandha, i)
+        yen i < 0:
+            mbalekake (salah, 0, 0)
+        iki sawise = i + dawa(tandha)
+        yen aksara(teks, sawise) == 58:
+            iki baris = angka_sawise(teks, sawise + 1)
+            iki tengah = pungkasan_angka(teks, sawise + 1)
+            yen baris > 0 lan aksara(teks, tengah) == 58:
+                iki kolom = angka_sawise(teks, tengah + 1)
+                yen kolom > 0:
+                    mbalekake (bener, baris, kolom)
+        i = i + 1
+    mbalekake (salah, 0, 0)
+
+upomo karo_mlumpat_galat(weton: tulisan, tandha: tulisan) -> (tulisan, utuh, utuh):
+    # Kompiler nulis dalan kanonik, tab nyimpen dalan tekstual: ing
+    # Linux kalorone biyasa padha kajaba tautan simbolik, ing Windows
+    # kanonik-e mawa awalan verbatim \\?\ lan aksara tenane ing
+    # cakram. Dicoba urut tandha apa anane, verbatim-e, kanonik-e,
+    # banjur verbatim kanonik-e; sing isih ora ketemu mung ora
+    # mlumpat, panel-e tetep nuduhake galat-e wutuh.
+    iki asil = golek_galat(&weton, &tandha)
+    yen ora asil.0:
+        iki verbatim = tandha_verbatim(salinan(tandha))
+        yen verbatim != "":
+            asil = golek_galat(&weton, &verbatim)
+    yen ora asil.0:
+        iki kanonik = sistem.dalan_kanonik(tandha)
+        yen kanonik != "" lan kanonik != tandha:
+            asil = golek_galat(&weton, &kanonik)
+            yen ora asil.0:
+                iki verbatim_kanonik = tandha_verbatim(salinan(kanonik))
+                yen verbatim_kanonik != "":
+                    asil = golek_galat(&weton, &verbatim_kanonik)
+    yen ora asil.0:
+        mbalekake (weton, 0, 0)
+    mbalekake (weton + "\nKursor dipindhah menyang baris " + dadi_tulisan(asil.1) + ", kolom " + dadi_tulisan(asil.2) + ".\n", asil.1, asil.2)
+
+upomo dalan_binari(d: tulisan) -> tulisan:
+    # Dalan binari asil Kompile kanggo berkas d: tanpa .jowo, ing
+    # Windows mawa .exe persis kompiler (a.exe.jowo ora dadi
+    # a.exe.exe).
+    iki tujuan = salinan(d)
+    yen dawa(tujuan) >= 5 lan potong_tulisan(tujuan, dawa(tujuan) - 5, dawa(tujuan)) == ".jowo":
+        tujuan = potong_tulisan(tujuan, 0, dawa(tujuan) - 5)
+    liyane:
+        tujuan = tujuan + "-binari"
+    yen tujuan == "" utawa aksara_pamisah(aksara(tujuan, dawa(tujuan) - 1)):
+        tujuan = tujuan + "program"
+    yen sistem.ing_windows() lan ora dipungkasi_exe(salinan(tujuan)):
+        tujuan = tujuan + ".exe"
+    mbalekake tujuan
+
+# --- Target Bangun: Linux aarch64, Linux x86_64, Windows x86_64 ---
+# Nilai target sing disimpen: "linux-aarch64", "linux-x86_64",
+# utawa "windows-x86_64". Triple kompiler sing tenan didhukung
+# backend asli (delengen jowo --help lan kompiler/cli_dhasar.jowo):
+# aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu, lan
+# x86_64-pc-windows-gnu. Aja ngarang triple liya ing kene.
+
+upomo target_saka_lawas(nilai: tulisan) -> tulisan:
+    # Nilai sah tetep; triple kompiler dipetakan menyang nilai
+    # target; liyane "" supaya sing nimbali nganggo mesin saiki.
+    yen nilai == "linux-aarch64" utawa nilai == "aarch64-unknown-linux-gnu" utawa nilai == "aarch64-unknown-linux-musl":
+        mbalekake "linux-aarch64"
+    yen nilai == "linux-x86_64" utawa nilai == "x86_64-unknown-linux-gnu" utawa nilai == "x86_64-unknown-linux-musl":
+        mbalekake "linux-x86_64"
+    yen nilai == "windows-x86_64" utawa nilai == "x86_64-pc-windows-gnu":
+        mbalekake "windows-x86_64"
+    mbalekake ""
+
+upomo target_mesin_saiki() -> tulisan:
+    # Mesin sing nglakokake IDE iki: Windows tansah x86_64 ing
+    # backend asli; Linux saka mesin_iki (2 = aarch64).
+    yen sistem.ing_windows():
+        mbalekake "windows-x86_64"
+    yen mesin_iki() == 2:
+        mbalekake "linux-aarch64"
+    mbalekake "linux-x86_64"
+
+# --- Mode tampilan aktif (v0.19.1): Otomatis cerdas ---
+# Putusan murni supaya bisa diuji tabel: (mode aktif, alasan
+# basa Indonesia kanggo status/panel). Manual Raster/Native
+# dihormati persis; HTML manual di proot/HP diganti Raster
+# (pengaturan tetap html) supaya WebKit tidak dimuat.
+# Otomatis v0.36.0 memilih Raster di Linux dan Windows
+# sesudah harness gerbang IDE raster lulus (1024x640 dan
+# 1180x760, lima tema, proyek besar, ketik/Ctrl+S ke disk,
+# dialog Ctrl+P/Escape, diam 10 detik): renderer Jowo
+# sendiri tanpa WebKit/WebView2/GTK, ringan untuk HP.
+# Bila Raster gagal dibuka, inti memberi dialog Indonesia
+# lalu memakai Native cadangan dalam proses yang sama.
+upomo putusan_mode(mode: tulisan, windows: bolean, aarch64: bolean, proot: bolean, ram_kb: utuh) -> (tulisan, tulisan):
+    yen mode == "raster":
+        mbalekake ("raster", "Mode Raster dipilih manual: tampilan digambar renderer raster Jowo sendiri tanpa WebKit/WebView2/GTK. Bila gagal dibuka, IDE memakai native cadangan.")
+    yen mode == "html":
+        yen proot:
+            # HTML manual tersimpan dari versi lama tidak
+            # lagi memaksa WebKit di proot/HP: sesi v0.35.0
+            # keluar 101 sesudah jendela muncul. Raster
+            # dipakai kali ini, pengaturan tetap html, dan
+            # pengguna bisa mengganti ke Otomatis/Raster/
+            # Native di tombol Tema.
+            mbalekake ("raster", "Mode HTML/CSS tersimpan, tetapi di HP/proot IDE memakai Raster supaya tidak memuat WebKit dan tidak keluar diam-diam. Pengaturan tetap HTML/CSS; ganti ke Otomatis atau Raster di tombol Tema supaya pilihan ini menetap.")
+        yen ram_kb > 0 lan ram_kb < 4194304:
+            mbalekake ("html", "Mode HTML/CSS dipilih manual. Di RAM kecil tampilan ini bisa terasa berat; bila lambat, ganti ke Otomatis atau Native di tombol Tema.")
+        mbalekake ("html", "Mode HTML/CSS dipilih manual.")
+    yen mode == "native":
+        yen proot:
+            # Native manual tersimpan dari versi lama tidak
+            # lagi memaksa GTK di proot/HP: sesi v0.41.0 di
+            # Ubuntu HP masuk GTK (dbind/GLib) lalu trap
+            # batas tumpukan dan kembali ke prompt. Raster
+            # dipakai kali ini, pengaturan tetap native.
+            mbalekake ("raster", "Mode Native tersimpan, tetapi di HP/proot IDE memakai Raster supaya tidak memuat GTK dan tidak keluar diam-diam. Pengaturan tetap Native; ganti ke Otomatis atau Raster di tombol Tema supaya pilihan ini menetap.")
+        mbalekake ("native", "Mode Native dipilih manual.")
+    yen windows:
+        mbalekake ("raster", "Mode Otomatis: Raster dipakai, digambar renderer Jowo sendiri tanpa WebView2 (jadi tetap jalan di Winlator). Bila gagal dibuka, IDE memberi tahu lalu memakai native cadangan.")
+    yen proot:
+        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena terdeteksi proot/Andronix di HP, supaya IDE ringan tanpa memuat WebKit/GTK. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
+    yen ram_kb > 0 lan ram_kb < 4194304:
+        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena RAM mesin ini kecil (di bawah 4 GiB), supaya IDE ringan tanpa memuat WebKit. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
+    yen ram_kb == 0 lan aarch64:
+        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena RAM mesin aarch64 ini tidak bisa dibaca, supaya IDE tetap ringan. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
+    mbalekake ("raster", "Mode Otomatis: Raster dipakai, digambar renderer Jowo sendiri tanpa WebKit/WebView2/GTK. Bila gagal dibuka, IDE memberi tahu lalu memakai native cadangan.")
+
+# Sinyal proot/Andronix persis webkit (wk_render_cpu):
+# variabel lingkungan berawalan PROOT_ apa pun (dibaca
+# dari /proc/self/environ, bukan hanya tiga nama yang
+# dikenal), osrelease ngemot andronix, utawa TracerPid
+# numerik ora 0 (proot nge-trace proses anak). Ora maca
+# /proc ing Windows.
+upomo proot_terdeteksi() -> bolean:
+    yen sistem.ing_windows():
+        mbalekake salah
+    iki lingkungan_mentah = waca_berkas("/proc/self/environ")
+    yen wiwitan(lingkungan_mentah, "PROOT_"):
+        mbalekake bener
+    iki i = 0
+    nalika i + 7 < dawa(lingkungan_mentah):
+        yen aksara(lingkungan_mentah, i) == 0 lan potong_tulisan(lingkungan_mentah, i + 1, i + 7) == "PROOT_":
+            mbalekake bener
+        i = i + 1
+    yen sakubeng("PROOT_TMP_DIR") != "" utawa sakubeng("PROOT_NO_SECCOMP") != "" utawa sakubeng("PROOT_L2S_DIR") != "":
+        mbalekake bener
+    iki rilis = waca_berkas("/proc/sys/kernel/osrelease")
+    yen ngandhut(rilis, "andronix") utawa ngandhut(rilis, "Andronix"):
+        mbalekake bener
+    iki status = waca_berkas("/proc/self/status")
+    iki tandha_tracer = "TracerPid:"
+    iki panggon = golek_saka(&status, &tandha_tracer, 0)
+    yen panggon >= 0:
+        iki j = panggon + 10
+        nalika j < dawa(status) lan (aksara(status, j) == 32 utawa aksara(status, j) == 9):
+            j = j + 1
+        yen angka_sawise(&status, j) > 0:
+            mbalekake bener
+    mbalekake salah
+
+# RAM total saka /proc/meminfo (kB); 0 yen ora bisa diwaca.
+upomo ram_total_kb() -> utuh:
+    yen sistem.ing_windows():
+        mbalekake 0
+    iki isi = waca_berkas("/proc/meminfo")
+    iki tandha_mem = "MemTotal:"
+    iki panggon = golek_saka(&isi, &tandha_mem, 0)
+    yen panggon < 0:
+        mbalekake 0
+    iki i = panggon + 9
+    nalika i < dawa(isi) lan (aksara(isi, i) == 32 utawa aksara(isi, i) == 9):
+        i = i + 1
+    mbalekake angka_sawise(&isi, i)
+
+# Putusan penanda startup: penanda_mode adalah mode sesi
+# sebelumnya yang keluar tidak normal ("" bila tidak ada).
+# Bila mode tersimpan yang gagal, coba cadangan sekali:
+# Raster gagal -> Native (di proot tetap Raster, karena
+# Native GTK trap di HP), HTML/Native gagal -> Raster.
+# Bila cadangan itu juga gagal (penanda mencatat mode
+# cadangan, bukan mode tersimpan), startup berikutnya
+# kembali ke mode tersimpan, bukan memaksa cadangan yang
+# sama berulang tanpa akhir.
+upomo putusan_penanda(mode_aktif: tulisan, penanda_mode: tulisan, proot: bolean) -> (tulisan, tulisan):
+    yen penanda_mode == "":
+        mbalekake (mode_aktif, "")
+    yen penanda_mode != mode_aktif:
+        mbalekake (mode_aktif, "Sesi cadangan " + penanda_mode + " sebelumnya juga keluar tidak normal, jadi kali ini kembali ke mode tersimpan " + mode_aktif + " supaya tidak berputar pada cadangan yang gagal. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+    yen mode_aktif == "raster":
+        yen proot:
+            mbalekake ("raster", "Sesi Raster IDE sebelumnya keluar tidak normal, tetapi di HP/proot Raster tetap dipakai karena native GTK trap pada sesi sebelumnya. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+        mbalekake ("native", "Sesi Raster IDE sebelumnya keluar tidak normal, jadi kali ini Native cadangan dipakai. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+    mbalekake ("raster", "Sesi IDE sebelumnya keluar tidak normal, jadi kali ini Raster dipakai supaya IDE tetap terbuka tanpa WebKit/GTK. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+
+# Putusan penanda berantai (v0.43.0): penanda mencatat mode
+# sesi yang keluar tidak normal dan mode gagal sebelumnya.
+# Tanpa rantai ini dua mode yang sama-sama gagal bergantian
+# tanpa akhir (Native gagal -> Raster -> Raster gagal ->
+# Native -> ...), karena setiap startup mengira mode lain
+# adalah cadangan yang belum dicoba. Bila rantai menunjukkan
+# mode tersimpan dan cadangannya sudah sama-sama gagal
+# berurutan, startup berikutnya tetap pada mode tersimpan
+# yang sama (tidak berganti-ganti) dengan pemberitahuan
+# jelas; pengguna memperbaiki penyebabnya dari log startup.
+upomo putusan_penanda_rante(mode_aktif: tulisan, penanda_mode: tulisan, penanda_sadurunge: tulisan, proot: bolean) -> (tulisan, tulisan):
+    yen penanda_sadurunge != "" lan penanda_sadurunge != penanda_mode lan (mode_aktif == penanda_mode utawa mode_aktif == penanda_sadurunge):
+        mbalekake (mode_aktif, "Dua sesi IDE sebelumnya keluar tidak normal berturut-turut (mode " + penanda_sadurunge + " lalu mode " + penanda_mode + "), jadi kali ini IDE tetap memakai mode tersimpan " + mode_aktif + " dan tidak berganti-ganti cadangan. Pengaturan tidak diubah; periksa log startup di samping berkas pengaturan untuk penyebabnya.")
+    mbalekake putusan_penanda(mode_aktif, penanda_mode, proot)
+
+# Ringkasan Bangun berkas lepas (tanpa proyek Laras/situs):
+# jalur binari dan ukurannya selalu disebut, dan binari lama
+# tidak pernah diklaim hasil baru bila kompile gagal atau
+# hasil tidak ditemukan/kosong sesudah kode 0.
+upomo ringkesan_bangun_berkas(dalan_binari: tulisan, kode: utuh, weton: tulisan) -> tulisan:
+    iki ukuran = ukuran_berkas_aman(salinan(dalan_binari))
+    yen kode == 0 lan ukuran > 0:
+        mbalekake "Bangun rampung. Binari: " + dalan_binari + " (" + dadi_tulisan(ukuran) + " bita)."
+    yen kode == 0:
+        mbalekake "Bangun gagal: proses rampung kode 0 nanging binari ora ketemu utawa kosong ing " + dalan_binari + ". Aja nganggo binari lawas minangka asil anyar."
+    iki sebab = ""
+    iki baris_galat = baris_galat_kapisan(salinan(weton))
+    yen baris_galat != "":
+        sebab = "\nSebab: " + baris_galat
+    yen ukuran >= 0:
+        mbalekake "Bangun gagal (kode " + dadi_tulisan(kode) + "). Binari lawas ing " + dalan_binari + " (" + dadi_tulisan(ukuran) + " bita) ora dianyari; benerna galat ing ngisor banjur Bangun maneh." + sebab
+    mbalekake "Bangun gagal (kode " + dadi_tulisan(kode) + "). Ora ana binari ing " + dalan_binari + "; benerna galat ing ngisor banjur Bangun maneh." + sebab
+
+# Pesan startup bila proyek/berkas terakhir tersimpan sudah
+# tidak ada: IDE membuka berkas baru, tetapi pengguna diberi
+# tahu jalur mana yang hilang, bukan diam-diam pindah.
+upomo pesen_berkas_terakhir_ilang(dalan: tulisan) -> tulisan:
+    mbalekake "Berkas terakhir tersimpan tidak ditemukan lagi: " + dalan + ". IDE membuka berkas baru; berkas itu mungkin sudah dipindah atau dihapus di luar IDE."
+
+upomo pesen_proyek_terakhir_ilang(dalan: tulisan) -> tulisan:
+    mbalekake "Folder proyek terakhir tersimpan tidak ditemukan lagi: " + dalan + ". Sidebar memakai folder kerja saat ini; folder itu mungkin sudah dipindah atau dihapus di luar IDE."
+
+# Putusan kanggo mesin sing lagi mlaku iki.
+upomo mode_aktif_saiki(mode: tulisan) -> (tulisan, tulisan):
+    mbalekake putusan_mode(mode, sistem.ing_windows(), mesin_iki() == 2, proot_terdeteksi(), ram_total_kb())
+
+upomo jeneng_target(target: tulisan) -> tulisan:
+    yen target == "linux-aarch64":
+        mbalekake "Linux aarch64"
+    yen target == "windows-x86_64":
+        mbalekake "Windows x86_64"
+    mbalekake "Linux x86_64"
+
+upomo triple_target(target: tulisan) -> tulisan:
+    yen target == "linux-aarch64":
+        mbalekake "aarch64-unknown-linux-gnu"
+    yen target == "windows-x86_64":
+        mbalekake "x86_64-pc-windows-gnu"
+    mbalekake "x86_64-unknown-linux-gnu"
+
+upomo akhiran_target(target: tulisan) -> tulisan:
+    # Akhiran jeneng hasil Bangun supaya asil saben target ora
+    # nimpa asil target liya: program-linux-aarch64,
+    # program-linux-x86_64, program-windows-x86_64.exe.
+    yen target == "linux-aarch64":
+        mbalekake "-linux-aarch64"
+    yen target == "windows-x86_64":
+        mbalekake "-windows-x86_64.exe"
+    mbalekake "-linux-x86_64"
+
+upomo dalan_binari_target(d: tulisan, target: tulisan) -> tulisan:
+    iki tujuan = salinan(d)
+    yen dawa(tujuan) >= 5 lan potong_tulisan(tujuan, dawa(tujuan) - 5, dawa(tujuan)) == ".jowo":
+        tujuan = potong_tulisan(tujuan, 0, dawa(tujuan) - 5)
+    liyane:
+        tujuan = tujuan + "-binari"
+    yen tujuan == "" utawa aksara_pamisah(aksara(tujuan, dawa(tujuan) - 1)):
+        tujuan = tujuan + "program"
+    # .exe lawas ing batang dicopot supaya ora dadi .exe.exe utawa
+    # program.exe-linux-x86_64; akhiran target sing nemtokake.
+    yen dipungkasi_exe(salinan(tujuan)):
+        tujuan = potong_tulisan(tujuan, 0, dawa(tujuan) - 4)
+    iki akhiran = akhiran_target(salinan(target))
+    yen dawa(tujuan) >= dawa(akhiran) lan potong_tulisan(tujuan, dawa(tujuan) - dawa(akhiran), dawa(tujuan)) == akhiran:
+        mbalekake tujuan
+    mbalekake tujuan + akhiran
+
+upomo nganggo_modul(isi: tulisan, jeneng: tulisan) -> bolean:
+    # Priksa baris "nganggo <jeneng>" ing berkas aktif wae (dudu
+    # impor transitif, dudu komentar ing tengah baris). Iki mung
+    # kanggo cathetan sadurunge kompile; kompiler tetep sing
+    # mutusake lan galat tenane saka kompiler.
+    iki tandha = "nganggo " + jeneng
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(isi):
+        yen i == dawa(isi) utawa aksara(isi, i) == 10:
+            iki baris = potong_tulisan(isi, wiwit, i)
+            iki j = 0
+            nalika j < dawa(baris) lan (aksara(baris, j) == 32 utawa aksara(baris, j) == 9):
+                j = j + 1
+            yen cocog_ing(&baris, &tandha, j):
+                iki sawise = j + dawa(tandha)
+                yen sawise >= dawa(baris) utawa ora aksara_jeneng(aksara(baris, sawise)):
+                    mbalekake bener
+            wiwit = i + 1
+        i = i + 1
+    mbalekake salah
+
+upomo cathetan_target(isi: tulisan, target: tulisan) -> tulisan:
+    # Penjelasan basa Indonesia sadurunge kompile: target, asil,
+    # lan modul sing ora kasedhiya ing target iku, sejauh sing
+    # dingerteni saka berkas aktif. Hansip CLI ora mriksa target
+    # (jowo hansip --help: target urusan kompile), mula cathetan
+    # iki saka IDE; kompile tetep dilakokake lan galat kompiler
+    # sing dadi bukti pungkasan.
+    iki teks = "Target Bangun: " + jeneng_target(salinan(target)) + " (" + triple_target(salinan(target)) + ").\n"
+    yen target != target_mesin_saiki():
+        teks = teks + "Hasil Bangun target ini tidak dijalankan di mesin ini; Jalan selalu memakai mesin saat ini (" + jeneng_target(target_mesin_saiki()) + ").\n"
+    iki ana_gui = nganggo_modul(salinan(isi), "gui")
+    iki ana_webkit = nganggo_modul(salinan(isi), "webkit")
+    iki ana_webview2 = nganggo_modul(salinan(isi), "webview2")
+    iki ana_trapan = nganggo_modul(salinan(isi), "trapan")
+    iki ana_bebarengan = nganggo_modul(salinan(isi), "bebarengan")
+    yen ana_bebarengan:
+        teks = teks + "Catatan modul: bebarengan/ngenteni adalah async inti backend asli (satu ulir kooperatif per proses); ulir sungguhan dihapus di v0.34.0, migrasikan ke bebarengan/ngenteni.\n"
+    yen ana_gui lan ana_webview2:
+        teks = teks + "Catatan modul: gui + webview2 ditolak kompiler di semua target (dua putaran pesan Win32); buat program gui dan browser webview2 terpisah.\n"
+    yen target == "windows-x86_64":
+        yen ana_webkit:
+            teks = teks + "Catatan modul: webkit tidak tersedia di Windows (WebKitGTK Linux); kompiler akan menolak. Browser Windows memakai webview2, aplikasi HTML lokal memakai trapan.\n"
+        yen ana_trapan lan ana_webview2:
+            teks = teks + "Catatan modul: trapan + webview2 ditolak kompiler di Windows; buat terpisah.\n"
+        yen ana_gui lan ana_trapan:
+            teks = teks + "Catatan modul: gui + trapan di Windows hanya boleh satu putaran pesan per proses (gui.mlaku atau trapan.mlaku); kompiler lama sampai v0.18.4 menolak kombinasi ini.\n"
+        yen ana_trapan utawa ana_webview2:
+            teks = teks + "Prasyarat target: WebView2Loader.dll disalin kompiler di samping .exe, dan Microsoft Edge WebView2 Runtime wajib ada di Windows tujuan; di Winlator Runtime itu tidak ada.\n"
+    liyane:
+        yen ana_webview2:
+            teks = teks + "Catatan modul: webview2 hanya untuk Windows x86_64; kompiler akan menolak target Linux ini. Browser Linux memakai webkit.\n"
+        yen ana_gui utawa ana_trapan:
+            teks = teks + "Prasyarat target: gui/trapan Linux butuh GTK3 di mesin tujuan"
+            yen ana_trapan utawa ana_webkit:
+                teks = teks + " dan WebKitGTK 4.1"
+            teks = teks + ".\n"
+        liyane:
+            yen ana_webkit:
+                teks = teks + "Prasyarat target: webkit Linux butuh GTK3 dan WebKitGTK 4.1 di mesin tujuan.\n"
+    mbalekake teks
+
+upomo cathetan_jalan(target: tulisan) -> tulisan:
+    # Jalan tansah mesin saiki, dudu target Bangun sing dipilih.
+    yen target == target_mesin_saiki():
+        mbalekake ""
+    mbalekake "Catatan: Jalan memakai mesin saat ini (" + jeneng_target(target_mesin_saiki()) + "); target Bangun " + jeneng_target(salinan(target)) + " tidak dijalankan.\n"
+
+# --- Struktur berkas aktif: upomo lan wangun ---
+
+upomo aksara_jeneng(b: utuh) -> bolean:
+    mbalekake (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 95 utawa b >= 128
+
+upomo jeneng_sawise_tembung(baris: &tulisan, tembung: tulisan) -> tulisan:
+    # "upomo jeneng(...)" / "wangun Jeneng:" ing wiwitan baris
+    # (sawise spasi) -> jeneng-e; "" yen dudu.
+    iki i = 0
+    nalika i < dawa(baris) lan (aksara(baris, i) == 32 utawa aksara(baris, i) == 9):
+        i = i + 1
+    yen ora cocog_ing(baris, &tembung, i):
+        mbalekake ""
+    i = i + dawa(tembung)
+    yen i >= dawa(baris) utawa (aksara(baris, i) != 32 lan aksara(baris, i) != 9):
+        mbalekake ""
+    nalika i < dawa(baris) lan (aksara(baris, i) == 32 utawa aksara(baris, i) == 9):
+        i = i + 1
+    iki wiwit = i
+    nalika i < dawa(baris) lan aksara_jeneng(aksara(baris, i)):
+        i = i + 1
+    yen i == wiwit:
+        mbalekake ""
+    mbalekake potong_tulisan(*baris, wiwit, i)
+
+upomo jeneng_ing_wiwitan(isi: &tulisan, wiwit: utuh, tembung: tulisan) -> tulisan:
+    # Kaya jeneng_sawise_tembung nanging ing isi wutuh saka
+    # geser wiwitan baris, tanpa motong baris dadi tulisan
+    # anyar (v0.19.1).
+    iki i = wiwit
+    nalika i < dawa(isi) lan (aksara(isi, i) == 32 utawa aksara(isi, i) == 9):
+        i = i + 1
+    yen ora cocog_ing(isi, &tembung, i):
+        mbalekake ""
+    i = i + dawa(tembung)
+    yen i >= dawa(isi) utawa (aksara(isi, i) != 32 lan aksara(isi, i) != 9):
+        mbalekake ""
+    nalika i < dawa(isi) lan (aksara(isi, i) == 32 utawa aksara(isi, i) == 9):
+        i = i + 1
+    iki wiwit_jeneng = i
+    nalika i < dawa(isi) lan aksara_jeneng(aksara(isi, i)):
+        i = i + 1
+    yen i == wiwit_jeneng:
+        mbalekake ""
+    mbalekake potong_tulisan(*isi, wiwit_jeneng, i)
+
+
+upomo tandha_struktur_ing_wiwitan(isi: &tulisan, wiwit: utuh) -> tulisan:
+    # Struktur v0.20.0: upomo/wangun lawas tetep katon, lan
+    # wangun anyar (modul/makro/gabungan/abstrak/tetep/pamilih/
+    # watak) uga katon. Awalan publik/aman/bebaya/warisan sadurunge
+    # upomo/wangun dilewati supaya jenenge tetep ketemu.
+    # Mung maca wiwitan baris, tanpa motong baris (anti-beku).
+    iki tembung: dhaptar<tulisan> = ["upomo", "wangun", "modul", "makro", "gabungan", "pamilih", "watak", "tetep"]
+    kanggo t ing tembung:
+        iki jeneng = jeneng_ing_wiwitan(isi, wiwit, salinan(t))
+        yen jeneng != "":
+            yen t == "upomo" utawa t == "makro":
+                mbalekake t + " " + jeneng + "()"
+            mbalekake t + " " + jeneng
+    iki awalan: dhaptar<tulisan> = ["publik", "aman", "bebaya", "warisan", "abstrak"]
+    kanggo a ing awalan:
+        iki sawise = jeneng_ing_wiwitan(isi, wiwit, salinan(a))
+        yen sawise != "":
+            # Golek wiwitan tembung sabanjure ing baris sing padha:
+            # lewati spasi, awalan, spasi, banjur priksa maneh.
+            iki i = wiwit
+            nalika i < dawa(isi) lan (aksara(isi, i) == 32 utawa aksara(isi, i) == 9):
+                i = i + 1
+            i = i + dawa(a)
+            nalika i < dawa(isi) lan (aksara(isi, i) == 32 utawa aksara(isi, i) == 9):
+                i = i + 1
+            iki asil = tandha_struktur_ing_wiwitan(isi, i)
+            yen asil != "":
+                mbalekake a + " " + asil
+            yen a == "abstrak":
+                mbalekake ""
+            mbalekake ""
+    mbalekake ""
+
+upomo struktur_berkas(isi: tulisan) -> (dhaptar<tulisan>, dhaptar<utuh>):
+    # Dhaptar (tandha, baris) kanggo panel STRUKTUR: saben
+    # upomo/wangun/modul/makro/gabungan/abstrak/tetep ing
+    # berkas, urut katon-e. Baris wiwit 1.
+    iki jeneng: dhaptar<tulisan> = []
+    iki panggon: dhaptar<utuh> = []
+    iki baris = 1
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(isi):
+        yen i == dawa(isi) utawa aksara(isi, i) == 10:
+            iki tandha = tandha_struktur_ing_wiwitan(&isi, wiwit)
+            yen tandha != "":
+                tambah(jeneng, tandha)
+                tambah(panggon, baris)
+            baris = baris + 1
+            wiwit = i + 1
+        i = i + 1
+    mbalekake (jeneng, panggon)
+
+upomo upomo_ing_baris(isi: tulisan, baris_kursor: utuh) -> tulisan:
+    # Jeneng upomo sing ngemot baris kursor (kanggo breadcrumb);
+    # "" yen kursor sadurunge upomo apa wae. Mung maca nganti
+    # baris kursor, ora nggawe dhaptar, supaya entheng saben
+    # kursor pindhah.
+    iki saiki = ""
+    iki baris = 1
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(isi) lan baris <= baris_kursor:
+        yen i == dawa(isi) utawa aksara(isi, i) == 10:
+            iki tandha = tandha_struktur_ing_wiwitan(&isi, wiwit)
+            yen tandha != "" lan wiwitan(tandha, "upomo "):
+                saiki = potong_tulisan(tandha, 10, dawa(tandha))
+            liyane:
+                yen tandha != "" lan (wiwitan(tandha, "publik upomo ") utawa wiwitan(tandha, "aman upomo ") utawa wiwitan(tandha, "bebaya upomo ") utawa wiwitan(tandha, "warisan upomo ")):
+                    iki p = 0
+                    nalika p < dawa(tandha) lan ora cocog_ing(&tandha, &"upomo ", p):
+                        p = p + 1
+                    yen p < dawa(tandha):
+                        saiki = potong_tulisan(tandha, p + 10, dawa(tandha))
+            baris = baris + 1
+            wiwit = i + 1
+        i = i + 1
+    mbalekake saiki
+
+# --- Golek berkas proyek (Ctrl+P) ---
+
+upomo jeneng_cocog(jeneng: &tulisan, pola: &tulisan) -> bolean:
+    # Cocog tanpa preduli aksara gedhe/cilik ASCII; pola kosong
+    # cocog kabeh.
+    yen dawa(pola) == 0:
+        mbalekake bener
+    iki i = 0
+    nalika i + dawa(pola) <= dawa(jeneng):
+        iki cocog = bener
+        iki j = 0
+        nalika j < dawa(pola):
+            yen aksara_cilik(aksara(jeneng, i + j)) != aksara_cilik(aksara(pola, j)):
+                cocog = salah
+            j = j + 1
+        yen cocog:
+            mbalekake bener
+        i = i + 1
+    mbalekake salah
+
+# Wadhah abot sing ora tau direkursi Ctrl+P/pindai berkas
+# (anti-beku v0.19.1): asil bangun, dependensi, lingkungan
+# Python, VCS.
+upomo wadhah_abot(jeneng: tulisan) -> bolean:
+    mbalekake jeneng == "target" utawa jeneng == "asil" utawa jeneng == "node_modules" utawa jeneng == "__pycache__" utawa jeneng == "venv" utawa jeneng == ".venv" utawa jeneng == "build" utawa jeneng == "dist" utawa jeneng == "vendor" utawa jeneng == ".git" utawa jeneng == ".hg" utawa jeneng == ".svn"
+
+# Pohon proyek tetap menampilkan asil/ supaya binari hasil
+# Bangun mudah ditemukan. Isi asil/ dibatasi pemanggil pohon
+# (tanpa rekursi subfolder) dan Ctrl+P tetap melewatinya.
+upomo wadhah_abot_wit(jeneng: tulisan) -> bolean:
+    mbalekake jeneng != "asil" lan wadhah_abot(salinan(jeneng))
+
+# Anggaran kunjungan Ctrl+P: luwih cilik ing proot/RAM cilik
+# (HP) supaya pola ora cocog ora ngentekake CPU saben ketikan.
+upomo anggaran_kunjungan() -> utuh:
+    yen proot_terdeteksi():
+        mbalekake 5000
+    iki ram = ram_total_kb()
+    yen ram > 0 lan ram < 4194304:
+        mbalekake 5000
+    mbalekake 20000
+
+upomo golek_berkas_ing(wadhah: tulisan, pola: tulisan, jerone: utuh, asil: dhaptar<tulisan>, sisa_kunjungan: &owah dhaptar<utuh>, wates_asil: utuh) -> dhaptar<tulisan>:
+    # Mlaku mudhun wadhah proyek: jerone winates, sing
+    # didhelikake lan wadhah abot dilewati, tautan simbolik
+    # wadhah ORA direkursi (anti-beku: loop symlink biyen
+    # ngentekake anggaran saben pola anyar). Isi saben wadhah
+    # diwatesi sadurunge stat+urut (isi_wadhah_wates).
+    yen jerone > 6 utawa dawa(asil) >= wates_asil utawa sisa_kunjungan[0] <= 0:
+        mbalekake asil
+    kanggo jeneng ing sistem.isi_wadhah_wates(salinan(wadhah), 1000):
+        yen dawa(asil) >= wates_asil utawa sisa_kunjungan[0] <= 0:
+            mbalekake asil
+        sisa_kunjungan[0] = sisa_kunjungan[0] - 1
+        iki iku_wadhah = dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) == 47
+        iki resik = salinan(jeneng)
+        yen iku_wadhah:
+            resik = potong_tulisan(jeneng, 0, dawa(jeneng) - 1)
+        yen resik != "" lan ora wiwitan(resik, "."):
+            iki dalan = gabung_dalan(salinan(wadhah), salinan(resik))
+            yen iku_wadhah:
+                yen ora wadhah_abot(salinan(resik)) lan sistem.jinising_dalan(salinan(dalan)) != "tautan":
+                    asil = golek_berkas_ing(dalan, salinan(pola), jerone + 1, asil, sisa_kunjungan, wates_asil)
+            liyane:
+                yen jeneng_cocog(&resik, &pola):
+                    tambah(asil, dalan)
+    mbalekake asil
+
+upomo golek_berkas_proyek(oyod: tulisan, pola: tulisan) -> dhaptar<tulisan>:
+    iki kosong: dhaptar<tulisan> = []
+    yen oyod == "":
+        mbalekake kosong
+    iki sisa_kunjungan: dhaptar<utuh> = [anggaran_kunjungan()]
+    mbalekake golek_berkas_ing(oyod, pola, 0, kosong, &owah sisa_kunjungan, 60)
+
+# Daftar berkas proyek kanggo cache Ctrl+P (anti-beku): pola
+# kosong cocog kabeh, wates asil luwih gedhe, banjur pola
+# sabanjure nyaring cache ing memori tanpa mlaku wadhah maneh.
+# Mode scripting v0.23.0: wadhah _cithakan/, ajeg/, _galat/,
+# _pustaka/ lan berkas layani.konfig, .cithakan, .css, .html,
+# .txt melu kedaftar amarga sing didhelikake mung sing diwiwiti
+# titik; wadhah abot lan tautan simbolik wadhah tetep dilewati
+# lan anggaran kunjungan/wates asil ora owah (anti-beku).
+upomo daftar_berkas_proyek(oyod: tulisan) -> dhaptar<tulisan>:
+    iki kosong: dhaptar<tulisan> = []
+    yen oyod == "":
+        mbalekake kosong
+    iki sisa_kunjungan: dhaptar<utuh> = [anggaran_kunjungan()]
+    mbalekake golek_berkas_ing(oyod, "", 0, kosong, &owah sisa_kunjungan, 2000)
+
+# Saring cache daftar berkas miturut jeneng berkas (dudu dalan
+# wutuh), paling akeh 60, urutan cache tetep.
+upomo saring_berkas(daftar: dhaptar<tulisan>, pola: tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    kanggo dalan ing daftar:
+        yen dawa(asil) >= 60:
+            mbalekake asil
+        iki jeneng = jeneng_saka_dalan(salinan(dalan))
+        yen jeneng_cocog(&jeneng, &pola):
+            tambah(asil, dalan)
+    mbalekake asil
+
+# Wektu epoch milidetik kanggo debounce/cache IDE; 0 yen ora
+# bisa diwaca (debounce banjur dianggep wis liwat).
+upomo wektu_ms_saiki() -> utuh:
+    mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
+
+# --- Panel Masalah: baris galat saka weton piranti ---
+
+upomo baris_masalah(weton: tulisan) -> tulisan:
+    # Baris sing katon galat/peling saka weton piranti pungkasan,
+    # kanggo tab Masalah panel ngisor. Kosong yen ora ana.
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(weton):
+        yen i == dawa(weton) utawa aksara(weton, i) == 10:
+            iki siji = potong_tulisan(weton, wiwit, i)
+            yen siji != "[galat]" lan siji != "[weton]" lan (ngandhut(siji, "Bosok!") utawa ngandhut(siji, "galat") utawa ngandhut(siji, "Galat") utawa ngandhut(siji, "peling") utawa ngandhut(siji, "Peling") utawa ngandhut(siji, "gagal") utawa ngandhut(siji, "ora bisa") utawa ngandhut(siji, "Kode weton: ") lan ora ngandhut(siji, "Kode weton: 0")):
+                asil = asil + siji + "\n"
+            wiwit = i + 1
+        i = i + 1
+    mbalekake asil
+
+upomo cacah_baris(teks: tulisan) -> utuh:
+    iki cacah = 0
+    iki i = 0
+    nalika i < dawa(teks):
+        yen aksara(teks, i) == 10:
+            cacah = cacah + 1
+        i = i + 1
+    mbalekake cacah
+
+upomo lf(teks: tulisan) -> tulisan:
+    # RichEdit Windows mbalekake CRLF; berkas Jowo ing disk LF.
+    # Normalake supaya tandha kotor lan simpen ora kleru.
+    # Potong rentang utuh, dudu per bita: potong per bita
+    # ngrusak aksara UTF-8 multibita. Tanpa CR babar blas
+    # (Linux/HP) teks dibalekake apa anane tanpa salinan
+    # (v0.19.1; wis_owah nimbali iki saben ketikan).
+    yen ora ngandhut(teks, "\r"):
+        mbalekake teks
+    iki asil = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(teks):
+        yen aksara(teks, i) == 13 lan i + 1 < dawa(teks) lan aksara(teks, i + 1) == 10:
+            asil = asil + potong_tulisan(teks, wiwit, i)
+            i = i + 1
+            wiwit = i
+        i = i + 1
+    asil = asil + potong_tulisan(teks, wiwit, dawa(teks))
+    mbalekake asil
+
+# --- Golek binari jowo: dienggo bareng native lan HTML ---
+
+upomo golek_jowo_dalan() -> (tulisan, tulisan):
+    # Bali (dalan jowo, galat): persis siji sing isi. Urutan:
+    # JOWO_BIN/WOJO_BIN (yen disetel nanging ora bisa
+    # dilakokake iku galat cetha, ora tiba menyang jowo liya
+    # kanthi meneng), jowo ing jejere binari editor utawa wadhah
+    # induk-e, /usr/lib/jowo/jowo lan /usr/bin/jowo ing Linux,
+    # banjur PATH. pustaka/ ora digoleki ing kene: kompiler
+    # nggoleki ing jejere binari-ne dhewe, mula sing penting
+    # jowo sing dilakokake iku sing pustaka-ne jangkep ing
+    # jejere (paket Windows: jowo-editor.exe + jowo.exe +
+    # pustaka ing oyod sing padha).
+    iki saka_sakubeng = sakubeng("JOWO_BIN")
+    yen saka_sakubeng == "":
+        saka_sakubeng = sakubeng("WOJO_BIN")
+    yen saka_sakubeng != "":
+        iki ketemu = sistem.golek_program(saka_sakubeng)
+        yen ketemu == "":
+            mbalekake ("", "JOWO_BIN disetel menyang " + saka_sakubeng + ", nanging kuwi ora bisa dilakokake.\nBenerake utawa busaken JOWO_BIN; editor ora tiba menyang jowo liya kanthi meneng.\n")
+        mbalekake (mutlak(ketemu), "")
+    iki jejere = sistem.wadhah_binari()
+    yen jejere != "":
+        iki ing_jejere = gabung_dalan(salinan(jejere), jeneng_jowo())
+        yen sistem.bisa_dilakokake(ing_jejere):
+            mbalekake (ing_jejere, "")
+        iki induk = wadhah_saka_dalan(salinan(jejere))
+        yen induk != "" lan induk != jejere:
+            iki ing_induk = gabung_dalan(induk, jeneng_jowo())
+            yen sistem.bisa_dilakokake(ing_induk):
+                mbalekake (ing_induk, "")
+    yen ora sistem.ing_windows():
+        yen sistem.bisa_dilakokake("/usr/lib/jowo/jowo"):
+            mbalekake ("/usr/lib/jowo/jowo", "")
+        yen sistem.bisa_dilakokake("/usr/bin/jowo"):
+            mbalekake ("/usr/bin/jowo", "")
+        # Pemasangan tanpa root: sesi desktop sering tidak
+        # memuat ~/.local/bin di PATH, jadi cari langsung.
+        iki omah = sakubeng("HOME")
+        yen omah != "":
+            iki ing_lokal = gabung_dalan(salinan(omah), ".local/jowo/usr/lib/jowo/jowo")
+            yen sistem.bisa_dilakokake(ing_lokal):
+                mbalekake (ing_lokal, "")
+            iki ing_lokal_bin = gabung_dalan(omah, ".local/bin/jowo")
+            yen sistem.bisa_dilakokake(ing_lokal_bin):
+                mbalekake (ing_lokal_bin, "")
+    iki ing_path = sistem.golek_program("jowo")
+    yen ing_path != "":
+        mbalekake (mutlak(ing_path), "")
+    yen sistem.ing_windows():
+        mbalekake ("", "Binari jowo.exe ora ketemu.\nDigoleki urut: JOWO_BIN, jowo.exe ing jejere editor iki, jowo.exe ing wadhah induk-e, jowo ing PATH.\nSelehake jowo-editor.exe, jowo.exe, lan wadhah pustaka ing wadhah sing padha (paket Windows), utawa aturen JOWO_BIN.\n")
+    mbalekake ("", "Binari jowo ora ketemu.\nDigoleki urut: JOWO_BIN, jowo ing jejere editor iki utawa wadhah induk-e (zip), /usr/lib/jowo/jowo lan /usr/bin/jowo (.deb), ~/.local/jowo/usr/lib/jowo/jowo lan ~/.local/bin/jowo (pasang tanpa root), jowo ing PATH.\nPasangen paket Jowo, utawa selehake editor iki ing jejere binari jowo.\n")
+
+# --- Dhaptar perintah Ctrl+P: kode lan label sejajar ---
+
+upomo perintah_kode() -> dhaptar<tulisan>:
+    iki kode: dhaptar<tulisan> = ["anyar", "buka", "simpan", "simpan-minangka", "tutup-tab", "salin-dalan", "cithakan-dhasar", "cithakan-gui", "cithakan-web", "cithakan-situs", "jalan-situs", "priksa-situs", "cithakan-laras", "jalan-laras", "bangun-laras", "priksa-laras", "jalan-berkas", "bangun-berkas", "golek-ganti", "rapikake", "peling", "hansip", "jalan", "bangun", "batalake", "sidebar", "panel", "aksara-gedhe", "aksara-cilik", "tema-hitam-perak", "tema-teal-baja", "tema-biru-profesional", "tema-terang-bersih", "tema-gelap", "mode-otomatis", "mode-raster", "mode-html", "mode-native", "target-linux-aarch64", "target-linux-x86_64", "target-windows-x86_64", "bantuan"]
+    mbalekake kode
+
+upomo perintah_label() -> dhaptar<tulisan>:
+    iki label: dhaptar<tulisan> = ["Berkas baru (Ctrl+N)", "Buka berkas (Ctrl+O)", "Simpan (Ctrl+S)", "Simpan sebagai (Ctrl+Shift+S)", "Tutup tab (Ctrl+W)", "Salin dalan berkas aktif", "Cithakan program dhasar", "Cithakan jendela GUI", "Cithakan situs web lokal", "Cithakan situs scripting (folder anyar)", "Jalan situs scripting (jowo layani)", "Priksa situs scripting (jowo layani --priksa)", "Cithakan proyek Laras (folder anyar)", "Jalan aplikasi Laras (jowo laras mlaku)", "Bangun aplikasi Laras (jowo laras bangun)", "Priksa proyek Laras (jowo laras priksa)", "Jalan berkas aktif sendiri (bukan situs/Laras)", "Bangun berkas aktif sendiri (bukan situs/Laras)", "Cari dan ganti (Ctrl+F)", "Rapikake kode", "Peling isi editor", "Priksa Hansip", "Jalan (F5)", "Bangun / Kompile", "Batalake piranti latar", "Sidebar proyek (Ctrl+B)", "Panel bawah (Ctrl+J)", "Aksara lebih besar (Ctrl++)", "Aksara lebih kecil (Ctrl+-)", "Tema: Hitam Perak", "Tema: Teal Baja", "Tema: Biru Profesional", "Tema: Terang Bersih", "Tema: Gelap", "Mode tampilan: Otomatis (berlaku sesudah dibuka ulang)", "Mode tampilan: Raster (berlaku sesudah dibuka ulang)", "Mode tampilan: HTML/CSS (berlaku sesudah dibuka ulang)", "Mode tampilan: Native (berlaku sesudah dibuka ulang)", "Target Bangun: Linux aarch64", "Target Bangun: Linux x86_64", "Target Bangun: Windows x86_64", "Bantuan / Tentang Jowo"]
+    mbalekake label
+
+upomo golek_perintah(pola: tulisan) -> (dhaptar<tulisan>, dhaptar<tulisan>):
+    # Saringan substring label, ora preduli aksara gedhe/cilik
+    # ASCII (jeneng_cocog); pola kosong mbalekake kabeh perintah.
+    iki kode_kabeh = perintah_kode()
+    iki label_kabeh = perintah_label()
+    iki kode: dhaptar<tulisan> = []
+    iki label: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < dawa(label_kabeh):
+        yen jeneng_cocog(&label_kabeh[i], &pola):
+            tambah(kode, kode_kabeh[i])
+            tambah(label, label_kabeh[i])
+        i = i + 1
+    mbalekake (kode, label)
+
+# --- Mode scripting v0.23.0: kenali situs, URL, pesen jujur ---
+# Situs scripting dikenali saka layani.konfig utawa wadhah
+# _cithakan/ ing oyod-e (padha tandha sing dienggo supervisor
+# jowo layani). Kabeh ing kene murni kajaba maca tandha/konfig
+# cilik ing cakram; ora ana mlaku wadhah rekursif, mung munggah
+# induk paling akeh 16 tingkat, mula ora bisa membeku kaya
+# pindai proyek gedhe. Tautan simbolik ora ditututi: jinising
+# dalan nganggo lstat, tandha sing tautan ora dianggep situs.
+
+upomo pungkasan_berkas(d: tulisan) -> tulisan:
+    # Ekstensi aksara cilik kalebu titik (".jowo"); "" yen ora ana.
+    iki jeneng = jeneng_saka_dalan(salinan(d))
+    iki panggon = -1
+    iki i = 0
+    nalika i < dawa(jeneng):
+        yen aksara(jeneng, i) == 46:
+            panggon = i
+        i = i + 1
+    yen panggon <= 0 utawa panggon == dawa(jeneng) - 1:
+        mbalekake ""
+    # Aksara gedhe dicilikake kanthi mbandhingake kode ASCII;
+    # ekstensi sing dikenal kabeh ASCII, liyane tetep apa anane.
+    iki asil = potong_tulisan(jeneng, panggon, dawa(jeneng))
+    iki abjad_cilik = "abcdefghijklmnopqrstuvwxyz"
+    iki j = 0
+    nalika j < dawa(asil):
+        iki kode = aksara(asil, j)
+        yen kode >= 65 lan kode <= 90:
+            asil = potong_tulisan(asil, 0, j) + potong_tulisan(abjad_cilik, kode - 65, kode - 64) + potong_tulisan(asil, j + 1, dawa(asil))
+        j = j + 1
+    mbalekake asil
+
+upomo iku_berkas_situs(d: tulisan) -> bolean:
+    # Berkas sing oleh dibukak/diowahi kanggo situs scripting.
+    yen jeneng_saka_dalan(salinan(d)) == "layani.konfig":
+        mbalekake bener
+    iki p = pungkasan_berkas(salinan(d))
+    mbalekake p == ".jowo" utawa p == ".cithakan" utawa p == ".konfig" utawa p == ".css" utawa p == ".html" utawa p == ".txt"
+
+upomo iku_cithakan(d: tulisan) -> bolean:
+    mbalekake pungkasan_berkas(salinan(d)) == ".cithakan"
+
+upomo ana_tandha_situs(wadhah: tulisan) -> bolean:
+    # Bener yen wadhah iki oyod situs scripting: layani.konfig
+    # berkas tenan utawa _cithakan/ wadhah tenan (dudu tautan).
+    yen wadhah == "":
+        mbalekake salah
+    yen sistem.jinising_dalan(gabung_dalan(salinan(wadhah), "layani.konfig")) == "berkas":
+        mbalekake bener
+    mbalekake sistem.jinising_dalan(gabung_dalan(salinan(wadhah), "_cithakan")) == "wadhah"
+
+upomo oyod_situs_skrip(dalan: tulisan, oyod_proyek: tulisan) -> tulisan:
+    # Oyod situs kanggo berkas (utawa wadhah) dalan: munggah saka
+    # wadhah berkas nganti ketemu tandha situs, paling akeh 16
+    # tingkat. oyod_proyek dipriksa uga yen berkas durung nduwe
+    # dalan (tab anyar ing proyek situs). "" yen dudu situs;
+    # sing nimbali banjur nganggo Jalan/Bangun berkas biyasa.
+    iki saiki = ""
+    yen dalan != "":
+        iki mutlak_dalan = mutlak(salinan(dalan))
+        yen sistem.jinising_dalan(salinan(mutlak_dalan)) == "wadhah":
+            saiki = salinan(mutlak_dalan)
+        liyane:
+            saiki = wadhah_saka_dalan(salinan(mutlak_dalan))
+    iki tingkat = 0
+    nalika saiki != "" lan tingkat < 16:
+        yen ana_tandha_situs(salinan(saiki)):
+            mbalekake saiki
+        iki induk = wadhah_saka_dalan(salinan(saiki))
+        yen induk == saiki:
+            saiki = ""
+        liyane:
+            saiki = induk
+        tingkat = tingkat + 1
+    yen oyod_proyek != "":
+        iki oyod = mutlak(salinan(oyod_proyek))
+        yen ana_tandha_situs(salinan(oyod)):
+            yen dalan == "" utawa dalan_ing_ngisor(mutlak(salinan(dalan)), salinan(oyod)):
+                mbalekake oyod
+    mbalekake ""
+
+upomo nilai_konfig_layani(isi: &tulisan, kunci: tulisan) -> tulisan:
+    # Nilai baris "kunci = nilai" utawa "kunci=nilai" ing
+    # layani.konfig; komentar # lan spasi pinggir dibuwang.
+    # "" yen ora ana. Mung kanggo URL panel; validasi tenan
+    # urusane jowo layani dhewe.
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(isi):
+        yen i == dawa(isi) utawa aksara(isi, i) == 10:
+            iki baris = potong_tulisan(*isi, wiwit, i)
+            iki j = 0
+            nalika j < dawa(baris) lan (aksara(baris, j) == 32 utawa aksara(baris, j) == 9):
+                j = j + 1
+            yen j < dawa(baris) lan aksara(baris, j) != 35 lan cocog_ing(&baris, &kunci, j):
+                iki k = j + dawa(kunci)
+                nalika k < dawa(baris) lan (aksara(baris, k) == 32 utawa aksara(baris, k) == 9):
+                    k = k + 1
+                yen k < dawa(baris) lan aksara(baris, k) == 61:
+                    k = k + 1
+                    nalika k < dawa(baris) lan (aksara(baris, k) == 32 utawa aksara(baris, k) == 9):
+                        k = k + 1
+                    iki pungkasan = dawa(baris)
+                    nalika pungkasan > k lan (aksara(baris, pungkasan - 1) == 32 utawa aksara(baris, pungkasan - 1) == 9 utawa aksara(baris, pungkasan - 1) == 13):
+                        pungkasan = pungkasan - 1
+                    mbalekake potong_tulisan(baris, k, pungkasan)
+            wiwit = i + 1
+        i = i + 1
+    mbalekake ""
+
+upomo url_situs_skrip(oyod: tulisan) -> tulisan:
+    # URL saka layani.konfig (alamat/port), gawan 127.0.0.1:8765
+    # padha gawan jowo layani. Lingkungan JOWO_ALAMAT/JOWO_PORT
+    # bisa nimpa ing supervisor; log layani ing panel sing dadi
+    # bukti pungkasan. Konfig kegedhen ora diwaca wutuh.
+    iki alamat = "127.0.0.1"
+    iki port = "8765"
+    iki dalan_konfig = gabung_dalan(salinan(oyod), "layani.konfig")
+    yen sistem.jinising_dalan(salinan(dalan_konfig)) == "berkas":
+        iki isi = waca_berkas(salinan(dalan_konfig))
+        yen dawa(isi) <= 65536:
+            iki alamat_konfig = nilai_konfig_layani(&isi, "alamat")
+            yen alamat_konfig != "" lan ora ngandhut(alamat_konfig, " "):
+                alamat = alamat_konfig
+            iki port_konfig = nilai_konfig_layani(&isi, "port")
+            iki port_angka = tulisan_dadi_utuh(salinan(port_konfig))
+            yen port_angka >= 1 lan port_angka <= 65535 lan dadi_tulisan(port_angka) == port_konfig:
+                port = port_konfig
+    yen ngandhut(alamat, ":") lan ora wiwitan(alamat, "["):
+        alamat = "[" + alamat + "]"
+    mbalekake "http://" + alamat + ":" + port + "/"
+
+upomo pesen_jalan_situs(oyod: tulisan) -> tulisan:
+    mbalekake "Jalan situs scripting: jowo layani " + oyod + "\nURL: " + url_situs_skrip(salinan(oyod)) + " (saka layani.konfig/gawan; log layani ing ngisor bukti pungkasan yen lingkungan nimpa alamat/port)\nServer mlaku ing latar IDE; bukak URL ing browser. Pencet Batalake kanggo mandhegake server. Wates piranti latar IDE 3600 detik. Tab liya sing durung kasimpen ora melu; simpen dhisik. Mode dev muat ulang otomatis saben owahan berkas kasimpen.\n"
+
+upomo pesen_bangun_situs(oyod: tulisan) -> tulisan:
+    mbalekake "Bangun situs scripting: jowo layani " + oyod + " --priksa\n--priksa mindai situs, validasi layani.konfig, lan kompile kabeh halaman + host tanpa layani. Deploy situs scripting dudu siji binari: kirim folder situs iki bebarengan binari jowo lan folder pustaka/ sak versi menyang mesin tujuan, banjur lakokake jowo layani <folder situs> ing kana. Target Bangun ing bilah ndhuwur ora ngefek kanggo situs.\n"
+
+upomo pesen_hansip_cithakan() -> tulisan:
+    mbalekake "Hansip ora mriksa sintaks template .cithakan dhewe, lan IDE ora ngaku wis mriksa. Sing dipriksa tenan: jowo layani --priksa mindai template (cacah, ukuran, tautan metu _cithakan ditolak), validasi layani.konfig, lan kompile halaman + host; sintaks template dhewe dipriksa host nalika halaman dirender (Jalan situs banjur bukak halamane). Asil --priksa ing ngisor iki.\n"
+
+upomo pesen_hansip_berkas_situs(dalan: tulisan) -> tulisan:
+    # Kanggo .css/.html/.txt/.konfig tanpa oyod situs ketemu.
+    yen jeneng_saka_dalan(salinan(dalan)) == "layani.konfig" utawa pungkasan_berkas(salinan(dalan)) == ".konfig":
+        mbalekake "Hansip ora mriksa berkas konfigurasi. layani.konfig divalidasi jowo layani --priksa ing oyod situs; berkas iki ora ketemu ing oyod situs (ora ana layani.konfig/_cithakan ing induk-e), mula ora ana sing dilakokake. Aja nulis rahasia ing layani.konfig.\n"
+    mbalekake "Hansip mung mriksa kode .jowo. Berkas statis iki (" + jeneng_saka_dalan(salinan(dalan)) + ") ora dipriksa Hansip lan ora diaku wis dipriksa; ing situs scripting berkas ajeg/ dilayani apa anane dening jowo layani.\n"
+
+# --- Framework Laras v0.24.0: kenali oyod, URL, pesen jujur ---
+# Proyek Laras dikenali dari laras.konfig berkas sungguhan di
+# oyodnya (inti.jowo, rute/, pangolah/, model/, migrasi/,
+# cithakan/, ajeg/). Pola sama dengan situs scripting: munggah
+# induk paling akeh 16 tingkat, tautan simbolik ora ditututi,
+# ora ana mlaku wadhah rekursif (anti-beku). Sidebar/Ctrl+P
+# wis nuduhake rute/model/migrasi/cithakan/ajeg amarga daftar
+# berkas proyek umum; asil/ hasil bangun tampil di pohon
+# proyek, tetapi tetap dilewati pindai Ctrl+P.
+
+upomo iku_berkas_laras(d: tulisan) -> bolean:
+    # Berkas sing Jalan/Bangun-e tegese aplikasi Laras wutuh.
+    yen jeneng_saka_dalan(salinan(d)) == "laras.konfig":
+        mbalekake bener
+    iki p = pungkasan_berkas(salinan(d))
+    mbalekake p == ".jowo" utawa p == ".cithakan" utawa p == ".konfig" utawa p == ".css" utawa p == ".html" utawa p == ".txt" utawa p == ".md"
+
+upomo ana_tandha_laras(wadhah: tulisan) -> bolean:
+    # Bener yen wadhah iki oyod proyek Laras: laras.konfig
+    # berkas tenan (dudu tautan).
+    yen wadhah == "":
+        mbalekake salah
+    mbalekake sistem.jinising_dalan(gabung_dalan(salinan(wadhah), "laras.konfig")) == "berkas"
+
+upomo oyod_laras(dalan: tulisan, oyod_proyek: tulisan) -> tulisan:
+    # Oyod Laras kanggo berkas (utawa wadhah) dalan: munggah
+    # saka wadhah berkas nganti ketemu laras.konfig, paling
+    # akeh 16 tingkat. oyod_proyek dipriksa uga yen berkas
+    # durung nduwe dalan. "" yen dudu proyek Laras.
+    iki saiki = ""
+    yen dalan != "":
+        iki mutlak_dalan = mutlak(salinan(dalan))
+        yen sistem.jinising_dalan(salinan(mutlak_dalan)) == "wadhah":
+            saiki = salinan(mutlak_dalan)
+        liyane:
+            saiki = wadhah_saka_dalan(salinan(mutlak_dalan))
+    iki tingkat = 0
+    nalika saiki != "" lan tingkat < 16:
+        yen ana_tandha_laras(salinan(saiki)):
+            mbalekake saiki
+        iki induk = wadhah_saka_dalan(salinan(saiki))
+        yen induk == saiki:
+            saiki = ""
+        liyane:
+            saiki = induk
+        tingkat = tingkat + 1
+    yen oyod_proyek != "":
+        iki oyod = mutlak(salinan(oyod_proyek))
+        yen ana_tandha_laras(salinan(oyod)):
+            yen dalan == "" utawa dalan_ing_ngisor(mutlak(salinan(dalan)), salinan(oyod)):
+                mbalekake oyod
+    mbalekake ""
+
+upomo url_laras(oyod: tulisan) -> tulisan:
+    # URL saka laras.konfig (alamat/port), gawan 127.0.0.1:8767
+    # padha gawan jowo laras mlaku. Konfig kegedhen ora diwaca
+    # wutuh; log aplikasi ing panel sing dadi bukti pungkasan.
+    iki alamat = "127.0.0.1"
+    iki port = "8767"
+    iki dalan_konfig = gabung_dalan(salinan(oyod), "laras.konfig")
+    yen sistem.jinising_dalan(salinan(dalan_konfig)) == "berkas":
+        iki isi = waca_berkas(salinan(dalan_konfig))
+        yen dawa(isi) <= 65536:
+            iki alamat_konfig = nilai_konfig_layani(&isi, "alamat")
+            yen alamat_konfig != "" lan ora ngandhut(alamat_konfig, " "):
+                alamat = alamat_konfig
+            iki port_konfig = nilai_konfig_layani(&isi, "port")
+            iki port_angka = tulisan_dadi_utuh(salinan(port_konfig))
+            yen port_angka >= 1 lan port_angka <= 65535 lan dadi_tulisan(port_angka) == port_konfig:
+                port = port_konfig
+    yen ngandhut(alamat, ":") lan ora wiwitan(alamat, "["):
+        alamat = "[" + alamat + "]"
+    mbalekake "http://" + alamat + ":" + port + "/"
+
+upomo jeneng_binari_laras_sah(jeneng: tulisan) -> bolean:
+    # Aturan persis jeneng_proyek_sah CLI Laras:
+    # [A-Za-z_][A-Za-z0-9_-]{0,63}.
+    yen dawa(jeneng) == 0 utawa dawa(jeneng) > 64:
+        mbalekake salah
+    iki kapisan = aksara(jeneng, 0)
+    yen ora ((kapisan >= 65 lan kapisan <= 90) utawa (kapisan >= 97 lan kapisan <= 122) utawa kapisan == 95):
+        mbalekake salah
+    kanggo i ing 1 nganti dawa(jeneng) - 1:
+        iki b = aksara(jeneng, i)
+        yen ora ((b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 95 utawa b == 45):
+            mbalekake salah
+    mbalekake bener
+
+upomo dalan_binari_laras(oyod: tulisan) -> tulisan:
+    # Jalur persis hasil jowo laras bangun <oyod> tanpa --target:
+    # jeneng sah dari laras.konfig, selain itu nama folder oyod
+    # bila sah, selain itu laras-app; Windows memakai .exe.
+    iki jeneng = ""
+    iki dalan_konfig = gabung_dalan(salinan(oyod), "laras.konfig")
+    yen sistem.jinising_dalan(salinan(dalan_konfig)) == "berkas":
+        iki isi = waca_berkas(salinan(dalan_konfig))
+        yen dawa(isi) <= 65536:
+            jeneng = nilai_konfig_layani(&isi, "jeneng")
+    yen ora jeneng_binari_laras_sah(salinan(jeneng)):
+        jeneng = jeneng_saka_dalan(salinan(oyod))
+    yen ora jeneng_binari_laras_sah(salinan(jeneng)):
+        jeneng = "laras-app"
+    iki dalan = gabung_dalan(gabung_dalan(salinan(oyod), "asil"), jeneng)
+    yen sistem.ing_windows() lan ora dipungkasi_exe(salinan(dalan)):
+        dalan = dalan + ".exe"
+    mbalekake dalan
+
+upomo ukuran_berkas_aman(dalan: tulisan) -> utuh:
+    iki ukuran = 0 - 1
+    cocogake ukuran_berkas(salinan(dalan)):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            iki _liwat = e
+    mbalekake ukuran
+
+upomo dalan_binari_saka_weton(weton: tulisan, oyod: tulisan) -> tulisan:
+    # Bukti utama jalur hasil adalah baris CLI sendiri.
+    iki tandha = "Binari produksi Laras: "
+    iki i = 0
+    nalika i + dawa(tandha) <= dawa(weton):
+        yen cocog_ing(&weton, &tandha, i):
+            iki wiwit = i + dawa(tandha)
+            iki pungkasan = wiwit
+            nalika pungkasan < dawa(weton) lan aksara(weton, pungkasan) != 10 lan aksara(weton, pungkasan) != 13:
+                pungkasan = pungkasan + 1
+            yen pungkasan > wiwit:
+                mbalekake potong_tulisan(weton, wiwit, pungkasan)
+        i = i + 1
+    mbalekake dalan_binari_laras(salinan(oyod))
+
+upomo baris_galat_kapisan(weton: tulisan) -> tulisan:
+    # Baris galat pertama supaya sebab gagal langsung terlihat
+    # di ringkasan panel, tanpa harus menggulir keluaran panjang.
+    iki wiwit = 0
+    nalika wiwit <= dawa(weton):
+        iki pungkasan = wiwit
+        nalika pungkasan < dawa(weton) lan aksara(weton, pungkasan) != 10:
+            pungkasan = pungkasan + 1
+        iki baris = potong_tulisan(weton, wiwit, pungkasan)
+        yen ngandhut(baris, "galat cithakan:") utawa ngandhut(baris, "ora bisa dikompile") utawa ngandhut(baris, "Bosok!") utawa wiwitan(baris, "galat:") utawa wiwitan(baris, "jowo:") utawa ngandhut(baris, "GAGAL"):
+            mbalekake baris
+        yen pungkasan >= dawa(weton):
+            mbalekake ""
+        wiwit = pungkasan + 1
+    mbalekake ""
+
+upomo ringkesan_bangun_laras(oyod: tulisan, kode: utuh, weton: tulisan) -> tulisan:
+    # Sukses penuh hanya bila CLI sendiri menyebut binari
+    # hasil; kode 0 + binari lama bukan bukti diperbarui.
+    iki ana_baris_binari = ngandhut(weton, "Binari produksi Laras: ")
+    iki dalan = dalan_binari_saka_weton(salinan(weton), salinan(oyod))
+    iki ukuran = ukuran_berkas_aman(salinan(dalan))
+    iki sebab = ""
+    yen kode != 0:
+        iki baris_galat = baris_galat_kapisan(salinan(weton))
+        yen baris_galat != "":
+            sebab = "\nSebab: " + baris_galat
+    yen kode == 0 lan ana_baris_binari lan ukuran > 0:
+        iki prentah_lokal = "LARAS_MODE=pangembangan " + dalan + " --oyod " + oyod
+        yen sistem.ing_windows():
+            prentah_lokal = "set LARAS_MODE=pangembangan&& " + dalan + " --oyod " + oyod
+        mbalekake "Bangun Laras rampung. Binari: " + dalan + " (" + dadi_tulisan(ukuran) + " bita).\nJalan uji lokal (mode pangembangan, mung loopback): " + prentah_lokal + "\nUtawa pencet Jalan ing IDE. Produksi publik butuh rahasia saka lingkungan/berkas 0600, aja nganggo mode pangembangan."
+    yen kode == 0 lan ora ana_baris_binari:
+        mbalekake "Bangun Laras durung kabukten: proses rampung kode 0 nanging ora ana baris Binari produksi Laras saka CLI, mula binari ing " + dalan + " bisa wae lawas lan ora dianggep asil anyar. Priksa dalan/versi jowo sing dienggo IDE ing judhul panel."
+    yen kode == 0:
+        mbalekake "Bangun Laras gagal: proses rampung kode 0 nanging binari ora ketemu utawa kosong ing " + dalan + ". Aja nganggo binari lawas minangka asil anyar."
+    yen ukuran >= 0:
+        mbalekake "Bangun Laras gagal (kode " + dadi_tulisan(kode) + "). Binari lawas ing " + dalan + " (" + dadi_tulisan(ukuran) + " bita) ora dianyari; benerna galat ing ngisor banjur Bangun maneh." + sebab
+    mbalekake "Bangun Laras gagal (kode " + dadi_tulisan(kode) + "). Ora ana binari ing " + dalan + "; benerna galat ing ngisor banjur Bangun maneh." + sebab
+
+upomo jinising_oyod_paling_cedhak(oyod_laras: tulisan, oyod_situs: tulisan) -> tulisan:
+    yen oyod_laras != "" lan dawa(oyod_laras) >= dawa(oyod_situs):
+        mbalekake "laras"
+    yen oyod_situs != "":
+        mbalekake "situs"
+    mbalekake ""
+
+upomo pesen_jalan_laras(oyod: tulisan) -> tulisan:
+    mbalekake "Jalan aplikasi Laras: jowo laras mlaku " + oyod + "\nURL: " + url_laras(salinan(oyod)) + " (saka laras.konfig/gawan; log aplikasi ing ngisor bukti pungkasan)\nKabeh tab kotor ing oyod Laras iki kasimpen dhisik, banjur kabeh cithakan .cithakan dikompile/divalidasi sadurunge server mlaku. Server mlaku ing latar IDE; bukak URL ing browser. Pencet Batalake kanggo mandhegake server. Wates piranti latar IDE 3600 detik.\n"
+
+upomo pesen_bangun_laras(oyod: tulisan) -> tulisan:
+    mbalekake "Bangun aplikasi Laras: jowo laras bangun " + oyod + "\nBinari produksi: " + dalan_binari_laras(salinan(oyod)) + "\nKabeh tab kotor ing oyod Laras iki kasimpen dhisik, banjur kabeh cithakan .cithakan dikompile/divalidasi. Yen ana galat cithakan, Bangun gagal lan binari lawas ora dianyari. Target Bangun ing bilah ndhuwur ora ngefek kanggo aplikasi Laras ing IDE iki; kanggo target liya nganggoa jowo laras bangun --target <triple> ing terminal.\n"
+
+upomo pesen_priksa_laras(oyod: tulisan) -> tulisan:
+    mbalekake "Priksa proyek Laras: jowo laras priksa " + oyod + "\nKabeh tab kotor ing oyod Laras iki kasimpen dhisik. Struktur proyek, laras.konfig, kabeh cithakan .cithakan, lan Hansip inti.jowo dipriksa tanpa nglakokake aplikasi.\n"
+
+upomo pesen_hansip_cithakan_laras() -> tulisan:
+    mbalekake "Hansip Laras: jowo laras priksa ngompile/divalidasi kabeh cithakan .cithakan menyang cithakan_kompile.jowo, mriksa struktur proyek, laras.konfig, lan Hansip inti.jowo. Galat sintaks, rangka/kalebu/komponen ilang, lan field cithakan bertipe sing salah kudu katon ing kene sadurunge Jalan/Bangun. Fallback dinamis sing sah tetep dicathet kanthi label ing weton.\n"

@@ -1,0 +1,355 @@
+# Contoh server publik lanjutan Jowo v0.22.0.
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+#
+# Jalankan dari folder ini (langsung jalan, HTTP lokal):
+#   jowo utama.jowo
+# Lalu buka http://127.0.0.1:8766/ di browser.
+# Berhenti dengan Ctrl-C (mandheg rapi).
+#
+# Yang ditunjukkan: HTTP/2 h2c prior-knowledge + HTTP/1.1 di port
+# yang sama, sesi bersama SQLite WAL antarworker, login dengan
+# lockout + TOTP, cache bersama, antrean kerja, WebSocket
+# event-driven dengan heartbeat, berkas statis ETag/Range,
+# CORS/CSP/HSTS, Prometheus + readiness, konfigurasi berkas,
+# dan rahasia dari lingkungan. HTTPS otomatis (ACME) opsional
+# lewat konfigurasi domain; bawaannya mati supaya contoh ini
+# langsung jalan di HP/VM tanpa DNS dan port publik.
+#
+# Konfigurasi: salin konfig.contoh.txt menjadi konfig.txt lalu
+# ubah isinya, atau tunjuk berkas lain dengan JOWO_KONFIG.
+# Rahasia TIDAK ditulis di konfigurasi: sandi contoh dari
+# JOWO_SANDI_CONTOH, rahasia TOTP dari JOWO_TOTP_RAHASIA.
+# Tanpa keduanya contoh tetap jalan dengan sandi demo
+# "sandi-contoh" dan TOTP tidak diwajibkan; jangan pakai
+# bawaan demo itu di server sungguhan.
+#
+# Pengguna contoh: budi. Alur uji cepat:
+#   curl http://127.0.0.1:8766/api/info
+#   curl --http2-prior-knowledge http://127.0.0.1:8766/api/info
+#   curl -i http://127.0.0.1:8766/ajeg/contoh.txt   (lihat ETag)
+#   curl http://127.0.0.1:8766/metrik
+#   curl http://127.0.0.1:8766/siyap
+
+nganggo web
+nganggo layanan
+nganggo sistem
+nganggo data
+
+# --- Pembantu konfigurasi -------------------------------------
+# konfigurasi_waca membalikkan dhaptar "kunci=nilai" yang sudah
+# tervalidasi; pembantu ini mengambil satu nilai menurut kunci.
+
+upomo nilai_konfig(baris: &dhaptar<tulisan>, kunci: &tulisan, gawan: &tulisan) -> tulisan:
+    iki ater = *kunci + "="
+    kanggo i ing 0 nganti dawa(*baris) - 1:
+        yen wiwitan(baris[i], ater):
+            mbalekake data.aksara_potong(baris[i], dawa(ater), dawa(baris[i]))
+    mbalekake *gawan
+
+# --- Pangolah --------------------------------------------------
+
+upomo omah(klien: sambungan, p: panjaluk):
+    iki isi = [web.html_judhul(1, "Server Jowo lanjutan"), web.html_paragraf("Protokol: " + web.http_protokol(p) + ", skema: " + web.http_skema(p) + ", alamat klien: " + web.http_alamat_klien(p)), web.html_dhaptar_ora_urut([web.html_tautan("/mlebu", "Mlebu (login)"), web.html_tautan("/kerja", "Antrean kerja"), web.html_tautan("/api/info", "Info JSON"), web.html_tautan("/ajeg/contoh.txt", "Berkas ajeg (ETag)"), web.html_tautan("/sehat", "Sehat"), web.html_tautan("/siyap", "Siyap"), web.html_tautan("/metrik", "Metrik Prometheus")])]
+    web.rute_kaca(klien, 200, web.html_kaca("Server Jowo lanjutan", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama(isi)]))
+
+# Info JSON sekalian menunjukkan cache bersama: nilai pertama
+# disimpan 10 detik, panjaluk berikutnya membaca dari cache
+# (sama untuk semua worker karena SQLite bersama).
+upomo info(klien: sambungan, p: panjaluk):
+    iki sumber = "cache"
+    cocogake layanan.jupuk_cache("info-protokol"):
+        Ana(nilai):
+            iki _tetep = nilai
+        OraAna:
+            sumber = "anyar"
+            iki _simpen = layanan.simpen_cache("info-protokol", web.http_protokol(p), 10)
+    web.rute_json(klien, 200, "{\"protokol\":\"" + web.http_protokol(p) + "\",\"skema\":\"" + web.http_skema(p) + "\",\"alamat_klien\":\"" + web.http_alamat_klien(p) + "\",\"cache\":\"" + sumber + "\"}")
+
+upomo kaca_mlebu(klien: sambungan, p: panjaluk):
+    iki formulir = web.html_formulir("mlebu", "/mlebu", "post", [web.html_isian("sapa", "Jeneng pangguna", "text", "budi", "", bener), web.html_isian("sandi", "Sandi", "password", "", "", bener), web.html_isian("kode_totp", "Kode TOTP (yen diwajibake)", "text", "", "6 angka", salah), web.html_tombol("Mlebu", "utama")])
+    web.rute_kaca(klien, 200, web.html_kaca("Mlebu", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Mlebu"), formulir])]))
+
+# Login: tandha CSRF terikat sesi sehingga belum ada sebelum
+# login; kuki sesi SameSite=Lax + rate limit + lockout yang
+# menjaga di sini. CSRF wajib sesudah login (lihat /kerja).
+# Rate limit per IP, lockout diperiksa
+# SEBELUM sandi (Argon2 mahal dan sandi benar pun harus ditolak
+# selama terkunci), gagal dicatat, sukses membersihkan catatan
+# dan merotasi sesi lewat gawe_sesi_saka.
+upomo mlebu(klien: sambungan, p: panjaluk):
+    iki ip = web.http_alamat_klien(p)
+    yen ora layanan.wates_oleh("mlebu:" + ip, 20, 60):
+        web.rute_galat_json(klien, 429, "kakehan nyoba, ngenteni sedhela")
+        mbalekake
+    iki sapa = web.rute_isian(p, "sapa")
+    yen layanan.mlebu_dikunci(sapa, ip) > 0:
+        web.rute_galat_json(klien, 429, "akun lagi dikunci, ngenteni sedhela")
+        mbalekake
+    iki cithakan = ""
+    cocogake layanan.jupuk_cache("cithakan-" + sapa):
+        Ana(nilai):
+            cithakan = nilai
+        OraAna:
+            cithakan = ""
+    yen dawa(cithakan) == 0 utawa ora layanan.sandi_cocog(web.rute_isian(p, "sandi"), cithakan):
+        iki _gagal = layanan.catet_gagal_mlebu(sapa, ip)
+        web.rute_galat_json(klien, 401, "jeneng utawa sandi kliru")
+        mbalekake
+    # TOTP wajib hanya bila rahasianya disetel dari lingkungan;
+    # totp_priksa_sapisan menolak kode yang sama dipakai ulang.
+    iki rahasia_totp = ""
+    cocogake layanan.jupuk_cache("totp-" + sapa):
+        Ana(nilai2):
+            rahasia_totp = nilai2
+        OraAna:
+            rahasia_totp = ""
+    yen dawa(rahasia_totp) > 0 lan ora layanan.totp_priksa_sapisan(sapa, rahasia_totp, web.rute_isian(p, "kode_totp")):
+        iki _gagal2 = layanan.catet_gagal_mlebu(sapa, ip)
+        web.rute_galat_json(klien, 401, "kode TOTP kliru utawa wis dienggo")
+        mbalekake
+    iki _resik = layanan.resiki_gagal_mlebu(sapa, ip)
+    iki tandha = layanan.gawe_sesi_saka(p, sapa)
+    layanan.kirim_karo_sesi(klien, 200, "mlebu kasil, sugeng rawuh " + sapa, tandha, web.http_skema(p) == "https")
+
+upomo sapa_iki(klien: sambungan, p: panjaluk):
+    cocogake layanan.sesi_sapa(p):
+        Ana(jeneng):
+            web.rute_json(klien, 200, "{\"sapa\":\"" + web.rute_json_lolos(jeneng) + "\"}")
+        OraAna:
+            web.rute_galat_json(klien, 401, "durung mlebu")
+
+upomo metu_sesi_kaca(klien: sambungan, p: panjaluk):
+    iki _metu = layanan.metu_sesi(p)
+    web.rute_alih(klien, "/")
+
+# Halaman pendaftaran TOTP sesudah login. Di server sungguhan
+# rahasia hanya ditunjukkan sekali saat pendaftaran dan disimpan
+# terenkripsi per pengguna; di sini dari lingkungan/demo.
+upomo kaca_totp(klien: sambungan, p: panjaluk):
+    cocogake layanan.sesi_sapa(p):
+        Ana(jeneng):
+            iki rahasia = ""
+            cocogake layanan.jupuk_cache("totp-" + jeneng):
+                Ana(nilai):
+                    rahasia = nilai
+                OraAna:
+                    rahasia = ""
+            yen dawa(rahasia) == 0:
+                web.rute_kaca(klien, 200, web.html_kaca("TOTP", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "TOTP durung diuripake"), web.html_paragraf("Setel JOWO_TOTP_RAHASIA sadurunge server mlaku kanggo mewajibake TOTP.")])]))
+                mbalekake
+            iki url = layanan.totp_url(jeneng, rahasia, "Jowo Conto")
+            web.rute_kaca(klien, 200, web.html_kaca("TOTP", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Dhaptarake TOTP"), web.html_paragraf("Lebokake alamat iki ing aplikasi autentikator: " + url)])]))
+        OraAna:
+            web.rute_alih(klien, "/mlebu")
+
+# Antrean kerja: POST mengantre (sesudah login + CSRF), GET
+# mengambil satu kerja dengan sewa lalu menandainya rampung.
+# Di produksi pengambilnya proses worker terpisah yang membuka
+# basis data bersama yang sama; di sini ditunjukkan sebaris.
+upomo kaca_kerja(klien: sambungan, p: panjaluk):
+    cocogake layanan.sesi_sapa(p):
+        Ana(jeneng):
+            iki formulir = web.html_formulir("kerja", "/kerja", "post", [web.html_isian_dhelik("tandha_csrf", layanan.tandha_csrf(p)), web.html_isian("isi", "Isi kerja", "text", "", "tuladhane: kirim email", bener), web.html_tombol("Antreake", "utama")])
+            web.rute_kaca(klien, 200, web.html_kaca("Antrean kerja", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Antrean kerja"), formulir, web.html_paragraf(web.html_tautan("/kerja/jupuk", "Jupuk siji kerja"))])]))
+        OraAna:
+            web.rute_alih(klien, "/mlebu")
+
+upomo antre(klien: sambungan, p: panjaluk):
+    yen ora layanan.csrf_bener(p):
+        web.rute_galat_json(klien, 403, "tandha CSRF ora cocog")
+        mbalekake
+    cocogake layanan.sesi_sapa(p):
+        Ana(jeneng):
+            cocogake layanan.antre_kerja("email", "saka " + jeneng + ": " + web.rute_isian(p, "isi"), 0):
+                Kasil(id):
+                    web.rute_json(klien, 200, "{\"kerja_id\":" + dadi_tulisan(id) + "}")
+                Kliru(galat):
+                    web.rute_galat_json(klien, 500, "antre gagal")
+        OraAna:
+            web.rute_galat_json(klien, 401, "durung mlebu")
+
+upomo jupuk_kerja(klien: sambungan, p: panjaluk):
+    cocogake layanan.jupuk_kerja("email", 30):
+        Kasil(baris):
+            yen dawa(baris) == 0:
+                web.rute_json(klien, 200, "{\"kerja\":\"kosong\"}")
+                mbalekake
+            iki id = tulisan_dadi_utuh(baris[0][0])
+            iki _rampung = layanan.rampung_kerja(id)
+            web.rute_json(klien, 200, "{\"kerja_id\":" + dadi_tulisan(id) + ",\"isi\":\"" + web.rute_json_lolos(baris[0][1]) + "\",\"kahanan\":\"rampung\"}")
+        Kliru(galat):
+            web.rute_galat_json(klien, 500, "jupuk kerja gagal")
+
+# WebSocket event-driven: callback pesen/tutup, kiriman diantre
+# (tidak memblokir), heartbeat ping/pong diatur di utama().
+# Broadcast antarworker tidak dijanjikan; sambungan ini milik
+# worker yang menerimanya.
+upomo nalika_pesen(klien: sambungan, pesen: tulisan):
+    iki _kirim = layanan.kirim_pesen(klien, "echo: " + pesen)
+
+upomo nalika_tutup(klien: sambungan, kode: tulisan):
+    nulis_galat("websocket tutup: " + kode)
+
+upomo ws(klien: sambungan, p: panjaluk):
+    yen ora layanan.websocket_miwiti(klien, p, nalika_pesen, nalika_tutup):
+        web.rute_galat_json(klien, 400, "dudu panjaluk websocket")
+
+# Readiness: dependensi bersama bisa dibaca. Beda dengan
+# /sehat (liveness proses saja) di dalan_kahanan.
+upomo priksa_siyap() -> bolean:
+    cocogake layanan.jupuk_cache("siyap"):
+        Ana(nilai):
+            mbalekake nilai == "siyap"
+        OraAna:
+            mbalekake salah
+
+# Pangolah tunggal mode HTTPS otomatis: layani_https_otomatis
+# menerima satu pangolah, bukan tabel rute, jadi dalan dipilih
+# manual di sini dan pangolah yang sama dipakai ulang. Berkas
+# ajeg dan preflight CORS tabel rute tidak ikut mode ini.
+upomo nangani_https(klien: sambungan, p: panjaluk):
+    iki dalan = web.http_jalur(p)
+    iki cara = web.http_cara(p)
+    yen dalan == "/" lan cara == "GET":
+        omah(klien, p)
+        mbalekake
+    yen dalan == "/api/info" lan cara == "GET":
+        info(klien, p)
+        mbalekake
+    yen dalan == "/mlebu" lan cara == "GET":
+        kaca_mlebu(klien, p)
+        mbalekake
+    yen dalan == "/mlebu" lan cara == "POST":
+        mlebu(klien, p)
+        mbalekake
+    yen dalan == "/api/sapa" lan cara == "GET":
+        sapa_iki(klien, p)
+        mbalekake
+    yen dalan == "/ws" lan cara == "GET":
+        ws(klien, p)
+        mbalekake
+    yen dalan == "/sehat" utawa dalan == "/siyap":
+        yen priksa_siyap():
+            web.rute_json(klien, 200, "{\"kahanan\":\"siyap\"}")
+        liyane:
+            web.rute_json(klien, 503, "{\"kahanan\":\"durung siyap\"}")
+        mbalekake
+    yen dalan == "/metrik" lan cara == "GET":
+        web.rute_wangsulan(klien, 200, "text/plain; version=0.0.4", web.http_metrik_prometheus())
+        mbalekake
+    web.rute_galat_json(klien, 404, "dalan ora ketemu")
+
+upomo utama():
+    # Konfigurasi berkas (opsional). Berkas yang ditunjuk
+    # JOWO_KONFIG wajib sah; konfig.txt bawaan boleh tidak ada.
+    iki baris_konfig: dhaptar<tulisan> = []
+    iki dalan_konfig = sakubeng("JOWO_KONFIG")
+    iki wajib_konfig = dawa(dalan_konfig) > 0
+    yen ora wajib_konfig:
+        dalan_konfig = "konfig.txt"
+    cocogake sistem.konfigurasi_waca(dalan_konfig):
+        Kasil(baris):
+            baris_konfig = baris
+        Kliru(galat):
+            yen wajib_konfig:
+                nulis_galat("galat: konfigurasi " + dalan_konfig + " ora bisa diwaca: " + galat)
+                metu(1)
+    iki alamat = nilai_konfig(baris_konfig, "alamat", "127.0.0.1")
+    iki port = tulisan_dadi_utuh(nilai_konfig(baris_konfig, "port", "8766"))
+    iki worker = tulisan_dadi_utuh(nilai_konfig(baris_konfig, "worker", "0"))
+    iki dalan_db = nilai_konfig(baris_konfig, "db", "bersama.db")
+    iki domain = nilai_konfig(baris_konfig, "domain", "")
+    yen dawa(sakubeng("JOWO_ALAMAT")) > 0:
+        alamat = sakubeng("JOWO_ALAMAT")
+    yen dawa(sakubeng("JOWO_PORT")) > 0:
+        port = tulisan_dadi_utuh(sakubeng("JOWO_PORT"))
+    yen dawa(sakubeng("JOWO_DOMAIN")) > 0:
+        domain = sakubeng("JOWO_DOMAIN")
+
+    # Fondasi v0.21.0 + lanjutan v0.22.0.
+    iki _worker = web.http_atur_worker(worker)
+    iki _sambungan = web.http_atur_sambungan_akeh(10000)
+    iki _wates_ip = web.rute_atur_wates(10000, 1000000)
+    iki _http2 = web.http_atur_http2(bener)
+    iki _http2c = web.http_atur_http2c(bener)
+    iki _wates_panjaluk = web.http_atur_wates_panjaluk(1048576, 16384)
+    # CORS: ganti asal ini dengan asal situsmu sendiri.
+    iki _cors = web.rute_atur_cors(["https://contoh.id"], "GET, POST", "Content-Type, X-Tandha-Csrf", 600, bener)
+    iki _csp = web.rute_atur_csp("default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:")
+    iki _hsts = web.rute_atur_hsts(31536000)
+    iki _jantung = layanan.websocket_atur_jantung(15, 10)
+    iki _wates_ws = layanan.websocket_atur_wates(60, 65536)
+    # Proxy tepercaya hanya bila dikonfigurasi: tanpa ini sirah
+    # X-Forwarded-* dari klien langsung tidak dipercaya.
+    iki proxy = nilai_konfig(baris_konfig, "proxy_tepercaya", "")
+    yen dawa(proxy) > 0:
+        iki _proxy = web.http_atur_proxy_tepercaya([proxy])
+    iki log_berkas = nilai_konfig(baris_konfig, "log_berkas", "")
+    yen dawa(log_berkas) > 0:
+        iki _log = web.http_atur_cathetan_berkas(log_berkas, 10485760, 5)
+
+    # Penyimpanan bersama SQLite WAL: sesi/CSRF/cache/antrean/
+    # wates/lockout/TOTP bersama antarworker dan antarinstans
+    # satu mesin. Banyak mesin: layanan.bersama_postgres(pool).
+    cocogake layanan.bersama_sqlite(dalan_db):
+        Kasil(n):
+            iki _siyap = layanan.simpen_cache("siyap", "siyap", 86400)
+        Kliru(galat2):
+            nulis_galat("galat: panyimpen bersama gagal: " + galat2)
+            metu(1)
+
+    # Pengguna contoh: cithakan Argon2id dari sandi lingkungan,
+    # disimpan di cache bersama supaya semua worker membacanya.
+    iki sandi = "sandi-contoh"
+    cocogake sistem.rahasia_saka_sakubeng("JOWO_SANDI_CONTOH"):
+        Kasil(nilai):
+            sandi = nilai
+        Kliru(galat3):
+            nulis_galat("cathetan: JOWO_SANDI_CONTOH ora disetel, nganggo sandi demo")
+    cocogake layanan.sandi_digawe(sandi):
+        Kasil(cithakan):
+            iki _simpen = layanan.simpen_cache("cithakan-budi", cithakan, 86400)
+        Kliru(galat4):
+            nulis_galat("galat: gawe cithakan sandi gagal: " + galat4)
+            metu(1)
+    cocogake sistem.rahasia_saka_sakubeng("JOWO_TOTP_RAHASIA"):
+        Kasil(rahasia):
+            iki _simpen2 = layanan.simpen_cache("totp-budi", rahasia, 86400)
+            nulis_galat("cathetan: TOTP diwajibake kanggo budi")
+        Kliru(galat5):
+            iki _busak = layanan.busak_cache("totp-budi")
+
+    # HTTPS otomatis opsional: butuh DNS domain menunjuk mesin
+    # ini dan port 80 (http-01) atau 443 (tls-alpn-01) terbuka.
+    # Coba direktori staging dulu (konfig direktori_acme).
+    yen dawa(domain) > 0:
+        iki _kontak = layanan.acme_atur_kontak(nilai_konfig(baris_konfig, "email_acme", ""))
+        iki _wadhah = layanan.acme_atur_wadhah(nilai_konfig(baris_konfig, "wadhah_acme", ".jowo-acme"))
+        iki _tantangan = layanan.acme_atur_tantangan(nilai_konfig(baris_konfig, "tantangan", "http-01"))
+        iki direktori = nilai_konfig(baris_konfig, "direktori_acme", "")
+        yen dawa(direktori) > 0:
+            iki _direktori = layanan.acme_atur_direktori(direktori)
+        nulis "Server Jowo HTTPS otomatis kanggo " + domain + " ing " + alamat + ":" + dadi_tulisan(port)
+        layanan.layani_https_otomatis(alamat, port, [domain], nangani_https)
+        mbalekake
+
+    iki a = web.rute_jupuk("/", omah)
+    iki b = web.rute_jupuk("/api/info", info)
+    iki c = web.rute_jupuk("/mlebu", kaca_mlebu)
+    iki d = web.rute_kirim("/mlebu", mlebu)
+    iki e = web.rute_jupuk("/api/sapa", sapa_iki)
+    iki f = web.rute_jupuk("/metu", metu_sesi_kaca)
+    iki g = web.rute_jupuk("/totp", kaca_totp)
+    iki h = web.rute_kirim("/kerja", antre)
+    iki h2 = web.rute_jupuk("/kerja", kaca_kerja)
+    iki i = web.rute_jupuk("/kerja/jupuk", jupuk_kerja)
+    iki j = web.rute_jupuk("/ws", ws)
+    iki k = web.rute_dalan_kahanan("/sehat")
+    iki l = web.rute_dalan_siyap("/siyap", priksa_siyap)
+    iki m = web.rute_dalan_metrik_prometheus("/metrik")
+    iki n = web.rute_ajeg("/ajeg", "ajeg")
+    iki o = web.rute_ajeg_atur("/ajeg", 86400, salah)
+    nulis "Server Jowo lanjutan mlaku ing http://" + alamat + ":" + dadi_tulisan(port) + " worker=" + dadi_tulisan(web.http_cacah_worker())
+    web.rute_mlaku(alamat, port)
+
+utama()

@@ -1,0 +1,23 @@
+# Contoh Docker Conto Laras. BELUM terverifikasi: belum ada
+# image resmi Jowo/Laras dan binari harus dibangun dulu untuk
+# arsitektur server (jowo laras bangun), lalu folder proyek
+# (laras.konfig, cithakan/, ajeg/, migrasi/) ikut disalin.
+# Konteks build = folder contoh-laras yang sudah berisi binari
+# asil/contoh-laras dan laras.konfig produksi.
+FROM debian:bookworm-slim
+RUN useradd --system --home /opt/contoh-laras contoh-laras \
+ && mkdir -p /opt/contoh-laras/simpen /var/lib/contoh-laras \
+ && chown -R contoh-laras:contoh-laras /opt/contoh-laras /var/lib/contoh-laras
+WORKDIR /opt/contoh-laras
+COPY --chown=contoh-laras:contoh-laras asil/contoh-laras ./contoh-laras
+COPY --chown=contoh-laras:contoh-laras laras.konfig ./laras.konfig
+COPY --chown=contoh-laras:contoh-laras cithakan ./cithakan
+COPY --chown=contoh-laras:contoh-laras ajeg ./ajeg
+COPY --chown=contoh-laras:contoh-laras migrasi ./migrasi
+USER contoh-laras
+ENV LARAS_MODE=produksi
+EXPOSE 8767
+# Migrasi dijalankan sekali sebelum server, bukan di CMD:
+#   docker compose run --rm contoh-laras ./contoh-laras migrasi --oyod /opt/contoh-laras
+#   docker compose run --rm contoh-laras ./contoh-laras seed --oyod /opt/contoh-laras
+CMD ["./contoh-laras", "--oyod", "/opt/contoh-laras"]

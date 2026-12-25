@@ -1,0 +1,253 @@
+# Pangolah kaca publik (beranda, fitur, babagan, robots,
+# sitemap), dashboard admin, lan departemen. Komentar bahasa
+# Indonesia; kode dan keluaran bahasa Jawa.
+# Tamu mung nampa cacah agregat saka basis data; jeneng, email,
+# lan gaji karyawan mung ing kaca sing kudu mlebu.
+#
+# Data kaca bertipe (v0.30.0): saben kaca nduwe wangun data
+# dhewe lan dirender laras.cithakan_bertipe. Generator
+# `jowo laras bangun` ngompile .cithakan dadi render langsung
+# saka wangun iki; field sing ilang utawa salah jinising
+# ditolak nganggo pesen Jawa nalika bangun, dudu nalika
+# panjaluk mlaku. Variabel framework sapa, pesen_sapisan,
+# galat_dhaptar, lan isian_lawas ora ana ing wangun: iku
+# disedhiyakake framework saben panjaluk (sesi, flash galat
+# lan isian lawas saka validasi, tandha CSRF), dadi perilaku
+# mlebu/flash/CSRF tetep kaya sadurunge.
+nganggo laras
+nganggo web
+nganggo data
+
+# Wangun baris departemen: field cocog kolom model
+# departemen ing model/model.jowo, kalebu id lan cap
+# wektu digawe/diowahi/dibusak saka basis data.
+wangun Departemen:
+    id: utuh
+    jeneng: tulisan
+    katrangan: tulisan
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+wangun DataOmah:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    jeneng: tulisan
+    cacah_karyawan: utuh
+    cacah_departemen: utuh
+    cacah_aktif: utuh
+
+wangun DataFitur:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+
+wangun DataBabagan:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    cacah_karyawan: utuh
+    cacah_departemen: utuh
+
+wangun DataDashboard:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    cacah_karyawan: utuh
+    cacah_departemen: utuh
+    cacah_aktif: utuh
+    peran: tulisan
+    cacah_kerja_gagal: utuh
+
+wangun DataDepartemen:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    departemen_kabeh: dhaptar<Departemen>
+
+# Cacah agregat kanggo beranda/babagan/dashboard.
+wangun Statistik:
+    cacah_karyawan: utuh
+    cacah_departemen: utuh
+    cacah_aktif: utuh
+
+# URL publik kanggo canonical/OG/sitemap saka lingkungan
+# LARAS_URL_PUBLIK (tanpa garis miring pungkasan, tuladhane
+# https://situs.example). Kosong tegese canonical/OG absolut
+# ora ditampilake lan sitemap nganggo inang panjaluk.
+upomo _url_publik() -> tulisan:
+    mbalekake sakubeng("LARAS_URL_PUBLIK")
+
+upomo _cacah_model(jeneng_model: tulisan) -> utuh:
+    iki q = laras.takon(jeneng_model)
+    cocogake laras.takon_cacah(q):
+        Kasil(cacah):
+            mbalekake cacah
+        Kliru(galat):
+            mbalekake 0
+
+upomo _cacah_aktif() -> utuh:
+    iki q = laras.takon("karyawan")
+    iki _ngendi = laras.takon_ngendi(&owah q, "aktif", "=", data.json_saka_bolean(bener))
+    cocogake laras.takon_cacah(q):
+        Kasil(cacah):
+            mbalekake cacah
+        Kliru(galat):
+            mbalekake 0
+
+# Statistik agregat publik di-cache ing memori worker 5
+# detik: beranda/dashboard ora mbayar telung query COUNT
+# saben panjaluk, cacah oleh basi paling suwe 5 detik lan
+# bisa beda sithik antar worker. Data karyawan dhewe ora
+# tau mlebu cache iki, mung cacah agregat.
+upomo _statistik_teks() -> tulisan:
+    mbalekake dadi_tulisan(_cacah_model("karyawan")) + "," + dadi_tulisan(_cacah_model("departemen")) + "," + dadi_tulisan(_cacah_aktif())
+
+upomo _statistik() -> Statistik:
+    iki teks = laras.cache_proses_eling("contoh-statistik", 5, _statistik_teks)
+    iki cacah_karyawan = 0
+    iki cacah_departemen = 0
+    iki cacah_aktif = 0
+    iki wiwit = 0
+    iki indeks = 0
+    kanggo i ing 0 nganti dawa(teks):
+        yen i == dawa(teks) utawa aksara(teks, i) == 44:
+            iki nilai = tulisan_dadi_utuh(potong_tulisan(teks, wiwit, i))
+            yen indeks == 0:
+                cacah_karyawan = nilai
+            yen indeks == 1:
+                cacah_departemen = nilai
+            yen indeks == 2:
+                cacah_aktif = nilai
+            indeks = indeks + 1
+            wiwit = i + 1
+    mbalekake Statistik { cacah_karyawan: cacah_karyawan, cacah_departemen: cacah_departemen, cacah_aktif: cacah_aktif }
+
+upomo omah(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki statistik = _statistik()
+    iki data_kaca = DataOmah { jeneng_situs: "Conto Laras", url_publik: _url_publik(), dalan_kaca: "/", jeneng: laras.pitakon(p, "jeneng"), cacah_karyawan: statistik.cacah_karyawan, cacah_departemen: statistik.cacah_departemen, cacah_aktif: statistik.cacah_aktif }
+    laras.cithakan_bertipe(klien, p, 200, "omah.cithakan", data_kaca)
+
+upomo fitur(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki data_kaca = DataFitur { jeneng_situs: "Conto Laras", url_publik: _url_publik(), dalan_kaca: "/fitur" }
+    laras.cithakan_bertipe(klien, p, 200, "fitur.cithakan", data_kaca)
+
+upomo babagan(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki statistik = _statistik()
+    iki data_kaca = DataBabagan { jeneng_situs: "Conto Laras", url_publik: _url_publik(), dalan_kaca: "/babagan", cacah_karyawan: statistik.cacah_karyawan, cacah_departemen: statistik.cacah_departemen }
+    laras.cithakan_bertipe(klien, p, 200, "babagan.cithakan", data_kaca)
+
+# Dashboard: tujuan alih sawise mlebu formulir web kasil
+# (303 saka framework), lan kaca ringkesan admin.
+upomo dashboard(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki statistik = _statistik()
+    iki data_kaca = DataDashboard { jeneng_situs: "Conto Laras", url_publik: _url_publik(), dalan_kaca: "/dashboard", cacah_karyawan: statistik.cacah_karyawan, cacah_departemen: statistik.cacah_departemen, cacah_aktif: statistik.cacah_aktif, peran: laras.peran(p), cacah_kerja_gagal: laras.kerja_gagal_cacah() }
+    laras.cithakan_bertipe(klien, p, 200, "dashboard.cithakan", data_kaca)
+
+upomo kaca_departemen(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    # Model bertipe: baris departemen langsung dadi
+    # dhaptar<Departemen> urut id, tanpa objek JSON baris.
+    # Wangun tuladha kosong mung nemtokake jinising asil;
+    # isine ora dienggo.
+    iki tuladha_departemen = Departemen { id: 0, jeneng: "", katrangan: "", digawe: 0, diowahi: 0, dibusak: 0 }
+    iki asil_departemen: asil<dhaptar<Departemen>, tulisan> = laras.model_kabeh_bertipe("departemen", tuladha_departemen)
+    cocogake asil_departemen:
+        Kasil(departemen_kabeh):
+            iki data_kaca = DataDepartemen { jeneng_situs: "Conto Laras", url_publik: _url_publik(), dalan_kaca: "/departemen", departemen_kabeh: departemen_kabeh }
+            laras.cithakan_bertipe(klien, p, 200, "departemen.cithakan", data_kaca)
+        Kliru(galat):
+            laras.galat(klien, p, 500, "Data departemen ora bisa diwaca.")
+
+upomo tambah_departemen(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki aturan = ["jeneng:wajib|teks|dawa_min:2|dawa_maks:80", "katrangan:oleh_kosong|teks|dawa_maks:200"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            cocogake laras.model_gawe("departemen", data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Departemen " + laras.nilai_teks(baris, "jeneng") + " wis ditambah.")
+                    laras.alih(klien, "/departemen")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo robots(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki isi = "User-agent: *\nAllow: /\nDisallow: /dashboard\nDisallow: /karyawan\nDisallow: /departemen\nDisallow: /inertia/\nDisallow: /api/\nDisallow: /laras/\n"
+    yen dawa(_url_publik()) > 0:
+        isi = isi + "Sitemap: " + _url_publik() + "/sitemap.xml\n"
+    laras.wangsul_teks(klien, 200, isi)
+
+upomo sitemap(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki oyod = _url_publik()
+    yen dawa(oyod) == 0:
+        # Tanpa URL publik, nganggo inang panjaluk; aksara sing
+        # bisa ngrusak XML ditolak supaya ora ana suntikan sirah.
+        iki inang = laras.sirah(p, "host")
+        iki aman = dawa(inang) > 0
+        kanggo i ing 0 nganti dawa(inang) - 1:
+            iki b = aksara(inang, i)
+            yen b < 33 utawa b == 60 utawa b == 62 utawa b == 38 utawa b == 34 utawa b == 39:
+                aman = salah
+        yen aman:
+            oyod = "http://" + inang
+    iki isi = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    kanggo dalan ing ["/", "/fitur", "/babagan"]:
+        isi = isi + "<url><loc>" + oyod + dalan + "</loc></url>\n"
+    isi = isi + "</urlset>\n"
+    laras.wangsul_teks(klien, 200, isi)
+
+# Statistik publik bebarengan (v0.26.0): handler async inti
+# liwat framework Laras. Wangsulane API JSON, dadi tetep
+# JSON kanthi sengaja, dudu data template. Cacah agregat
+# wae (kaya beranda,
+# tanpa jeneng/email/gaji), dijupuk nganggo model
+# *_bebarengan supaya query PostgreSQL parkir fd lan ora
+# nahan worker; SQLite tetep FFI sinkron sedhela.
+bebarengan upomo statistik_bebarengan(klien: sambungan, p: panjaluk) -> kosong:
+    yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
+        mbalekake
+    iki q_karyawan = laras.takon("karyawan")
+    iki cacah_karyawan = 0
+    cocogake ngenteni laras.takon_cacah_bebarengan(q_karyawan):
+        Kasil(cacah):
+            cacah_karyawan = cacah
+        Kliru(galat):
+            cacah_karyawan = 0
+    iki q_departemen = laras.takon("departemen")
+    iki cacah_departemen = 0
+    cocogake ngenteni laras.takon_cacah_bebarengan(q_departemen):
+        Kasil(cacah2):
+            cacah_departemen = cacah2
+        Kliru(galat2):
+            cacah_departemen = 0
+    iki q_aktif = laras.takon("karyawan")
+    iki _ngendi = laras.takon_ngendi(&owah q_aktif, "aktif", "=", data.json_saka_bolean(bener))
+    iki cacah_aktif = 0
+    cocogake ngenteni laras.takon_cacah_bebarengan(q_aktif):
+        Kasil(cacah3):
+            cacah_aktif = cacah3
+        Kliru(galat3):
+            cacah_aktif = 0
+    iki objek = data.json_objek_kosong()
+    iki _a = data.json_atur(&owah objek, "cacah_karyawan", data.json_saka_utuh(cacah_karyawan))
+    iki _b = data.json_atur(&owah objek, "cacah_departemen", data.json_saka_utuh(cacah_departemen))
+    iki _c = data.json_atur(&owah objek, "cacah_aktif", data.json_saka_utuh(cacah_aktif))
+    iki _d = data.json_atur(&owah objek, "bebarengan", data.json_saka_bolean(bener))
+    laras.wangsul_json(klien, 200, objek)

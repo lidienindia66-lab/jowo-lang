@@ -1,0 +1,163 @@
+# Pangolah karyawan: kaca dhaptar cithakan, tambah saka formulir,
+# unggah foto, lan kaca Inertia-ala. Komentar bahasa Indonesia;
+# kode dan keluaran bahasa Jawa.
+#
+# Kaca dhaptar bertipe (v0.30.0): data kaca wangun
+# DataKaryawan dirender laras.cithakan_bertipe, baris
+# karyawan/departemen dijupuk model_kabeh_bertipe. Model
+# bertipe mung memetakan kolom tabel dhewe, dadi relasi
+# karyawan.departemen sing dienggo komponen kertu_karyawan
+# dirakit pangolah: KertuKaryawan nggawa departemen
+# mbokmenawa<DepartemenRingkes> saka peta departemen sing
+# wis dijupuk kanggo pilihan formulir (ora ana query
+# tambahan, ora ana JSON ing jalur kaca iki). Variabel
+# framework sapa/pesen_sapisan/galat_dhaptar/isian_lawas
+# disedhiyakake framework saben panjaluk, dudu field wangun.
+nganggo laras
+nganggo web
+nganggo data
+
+# Wangun baris departemen: field cocog kolom model
+# departemen ing model/model.jowo, kalebu id lan cap
+# wektu digawe/diowahi/dibusak saka basis data.
+wangun DepartemenRingkes:
+    id: utuh
+    jeneng: tulisan
+    katrangan: tulisan
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+# Wangun baris karyawan: field cocog kolom model karyawan.
+wangun Karyawan:
+    id: utuh
+    jeneng: tulisan
+    email: tulisan
+    departemen_id: utuh
+    gaji: pecahan
+    aktif: bolean
+    foto: tulisan
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+# Wangun kertu kanggo komponen bageyan/kertu_karyawan:
+# departemen bersarang, OraAna yen departemen_id ora
+# ketemu (template mriksa {% yen karyawan.departemen %}).
+wangun KertuKaryawan:
+    jeneng: tulisan
+    email: tulisan
+    departemen: mbokmenawa<DepartemenRingkes>
+
+wangun DataKaryawan:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    karyawan_kabeh: dhaptar<KertuKaryawan>
+    departemen_kabeh: dhaptar<DepartemenRingkes>
+
+upomo kaca_dhaptar(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    # Departemen dhisik: kanggo pilihan formulir lan peta
+    # relasi kertu karyawan.
+    # Wangun tuladha kosong mung nemtokake jinising asil
+    # model bertipe; isine ora dienggo.
+    iki tuladha_departemen = DepartemenRingkes { id: 0, jeneng: "", katrangan: "", digawe: 0, diowahi: 0, dibusak: 0 }
+    iki asil_departemen: asil<dhaptar<DepartemenRingkes>, tulisan> = laras.model_kabeh_bertipe("departemen", tuladha_departemen)
+    cocogake asil_departemen:
+        Kasil(departemen_kabeh):
+            iki tuladha_karyawan = Karyawan { id: 0, jeneng: "", email: "", departemen_id: 0, gaji: 0.0, aktif: salah, foto: "", digawe: 0, diowahi: 0, dibusak: 0 }
+            iki asil_karyawan: asil<dhaptar<Karyawan>, tulisan> = laras.model_kabeh_bertipe("karyawan", tuladha_karyawan)
+            cocogake asil_karyawan:
+                Kasil(karyawan_kabeh):
+                    iki kertu_kabeh: dhaptar<KertuKaryawan> = []
+                    kanggo karyawan ing karyawan_kabeh:
+                        iki departemen_kertu: mbokmenawa<DepartemenRingkes> = OraAna
+                        kanggo departemen ing departemen_kabeh:
+                            yen departemen.id == karyawan.departemen_id:
+                                departemen_kertu = Ana(departemen)
+                        tambah(kertu_kabeh, KertuKaryawan { jeneng: karyawan.jeneng, email: karyawan.email, departemen: departemen_kertu })
+                    # Urut jeneng munggah, kaya query takon
+                    # sadurunge (takon_urut jeneng).
+                    kanggo i ing 0 nganti dawa(kertu_kabeh) - 1:
+                        kanggo j ing 0 nganti dawa(kertu_kabeh) - 2 - i:
+                            yen kertu_kabeh[j].jeneng > kertu_kabeh[j + 1].jeneng:
+                                iki sauntara = kertu_kabeh[j]
+                                kertu_kabeh[j] = kertu_kabeh[j + 1]
+                                kertu_kabeh[j + 1] = sauntara
+                    iki data_kaca = DataKaryawan { jeneng_situs: "Conto Laras", url_publik: sakubeng("LARAS_URL_PUBLIK"), dalan_kaca: "/karyawan", karyawan_kabeh: kertu_kabeh, departemen_kabeh: departemen_kabeh }
+                    laras.cithakan_bertipe(klien, p, 200, "karyawan.cithakan", data_kaca)
+                Kliru(galat):
+                    laras.galat(klien, p, 500, "Data karyawan ora bisa diwaca.")
+        Kliru(galat2):
+            laras.galat(klien, p, 500, "Data departemen ora bisa diwaca.")
+
+# Tambah karyawan saka formulir web: validasi gagal bali menyang
+# formulir mawa galat lan isian lawas (pesen sapisan).
+# Jalur iki tetep JSON kanthi sengaja: data_bersih asil
+# validasi lan baris model_gawe iku data tulis API/model,
+# dudu data template; kaca formulire dhewe wis bertipe.
+upomo tambah(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki aturan = ["jeneng:wajib|teks|dawa_min:3|dawa_maks:80", "email:wajib|email|dawa_maks:120", "departemen_id:wajib|utuh", "gaji:pecahan|paling_sithik:0"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            iki _aktif = data.json_atur(&owah data_bersih, "aktif", data.json_saka_bolean(bener))
+            cocogake laras.model_gawe("karyawan", data_bersih):
+                Kasil(baris):
+                    iki kedadeyan = data.json_objek_kosong()
+                    iki _a = data.json_atur(&owah kedadeyan, "jeneng", data.json_saka_tulisan(laras.nilai_teks(baris, "jeneng")))
+                    iki _b = data.json_atur(&owah kedadeyan, "email", data.json_saka_tulisan(laras.nilai_teks(baris, "email")))
+                    iki _kirim = laras.kedadeyan_kirim("karyawan-digawe", kedadeyan)
+                    laras.pesen_sapisan_simpen(klien, p, "Karyawan " + laras.nilai_teks(baris, "jeneng") + " wis ditambah.")
+                    laras.alih(klien, "/karyawan")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+# Unggah foto karyawan (multipart, mung gambar/txt sing isine
+# cocog karo ekstensine). Ikatan model njamin karyawan ana.
+upomo unggah_foto(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    cocogake laras.model_kaiket(p):
+        Ana(baris):
+            cocogake laras.unggahan_simpen(p, 0, ["png", "jpg", "jpeg", "gif", "webp", "txt"]):
+                Kasil(dalan):
+                    iki owahan = data.json_objek_kosong()
+                    iki _a = data.json_atur(&owah owahan, "foto", data.json_saka_tulisan(dalan))
+                    cocogake laras.model_owahi("karyawan", laras.nilai_utuh(baris, "id"), owahan):
+                        Kasil(baris_anyar):
+                            iki wadhah = data.json_objek_kosong()
+                            iki _b = data.json_atur(&owah wadhah, "data", baris_anyar)
+                            laras.wangsul_json(klien, 200, wadhah)
+                        Kliru(galat):
+                            laras.galat_json(klien, 422, galat)
+                Kliru(galat2):
+                    laras.galat_json(klien, 422, galat2)
+        OraAna:
+            laras.galat_json(klien, 404, "Karyawan ora ketemu.")
+
+# Kaca Inertia-ala tetep JSON kanthi sengaja: props
+# Inertia iku kontrak JSON menyang klien, dudu template
+# .cithakan, dadi ora ana cithakan_bertipe ing kene.
+upomo kaca_inertia(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki q = laras.takon("karyawan")
+    laras.takon_karo(&owah q, "departemen")
+    cocogake laras.takon_lakokake(q):
+        Kasil(karyawan_kabeh):
+            iki props = data.json_objek_kosong()
+            iki _a = data.json_atur(&owah props, "karyawan_kabeh", karyawan_kabeh)
+            cocogake laras.sapa(p):
+                Ana(jeneng):
+                    iki _b = data.json_atur(&owah props, "sapa", data.json_saka_tulisan(jeneng))
+                OraAna:
+                    iki _c = data.json_atur(&owah props, "sapa", data.json_saka_tulisan(""))
+            laras.inertia(klien, p, "Karyawan/Dhaptar", props)
+        Kliru(galat):
+            laras.galat_json(klien, 500, "Data karyawan ora bisa diwaca.")

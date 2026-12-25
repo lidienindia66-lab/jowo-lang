@@ -1,0 +1,52 @@
+# Contoh server web async inti Jowo (v0.26.0), tanpa Laras.
+# Handler bebarengan mlaku minangka tugas fiber scheduler
+# inti ing reactor worker sing padha: handler sing ngenteni
+# timer ora nahan sambungan liya, sanajan mung 1 worker.
+# Laras mung framework ing ndhuwur inti iki; conto iki cukup
+# nganggo modul web.
+#
+# Cara mlaku: jowo contoh-web-async/utama.jowo
+# Banjur bukak http://127.0.0.1:8765/ ing browser, utawa:
+#   curl http://127.0.0.1:8765/alon
+#   curl http://127.0.0.1:8765/barang/42
+# Mandheg: Ctrl+C.
+
+nganggo web
+
+# Handler sinkron lawas tetep mlaku kaya biyasa. Cathetan:
+# handler sinkron sing mblokir suwe tetep nahan worker-e;
+# kanggo ngenteni, nganggoa handler bebarengan ing ngisor.
+upomo halo(klien: sambungan, p: panjaluk):
+    web.rute_json(klien, 200, "{\"pesen\":\"halo saka Jowo\"}")
+
+# Handler bebarengan cepet: JSON tanpa ngenteni.
+bebarengan upomo json_cepak(klien: sambungan, p: panjaluk) -> kosong:
+    web.rute_json(klien, 200, "{\"pesen\":\"cepet\",\"bebarengan\":true}")
+
+# Handler bebarengan alon: ngenteni timer 200 ms. Sajrone
+# ngenteni, worker ngladeni sambungan liya (coba bukak
+# /alon lan / bebarengan; / mangsuli dhisik).
+bebarengan upomo alon(klien: sambungan, p: panjaluk) -> kosong:
+    ngenteni turu_milidhetik(200)
+    web.rute_json(klien, 200, "{\"pesen\":\"alon rampung\"}")
+
+# Isian dalan :id tetep bener sawise ngenteni, amarga pola
+# rute disimpen minangka konteks tugas, dudu global.
+bebarengan upomo barang(klien: sambungan, p: panjaluk) -> kosong:
+    ngenteni turu_milidhetik(50)
+    iki id = web.rute_isi_dalan(p, "id")
+    web.rute_json(klien, 200, "{\"id\":\"" + id + "\"}")
+
+# POST bebarengan.
+bebarengan upomo kirim(klien: sambungan, p: panjaluk) -> kosong:
+    ngenteni turu_milidhetik(20)
+    web.rute_json(klien, 201, "{\"pesen\":\"katampa\"}")
+
+iki a = web.rute_jupuk("/", halo)
+iki b = web.rute_jupuk_bebarengan("/json", json_cepak)
+iki c = web.rute_jupuk_bebarengan("/alon", alon)
+iki d = web.rute_dalan_bebarengan("GET", "/barang/:id", barang)
+iki e = web.rute_kirim_bebarengan("/kirim", kirim)
+iki f = web.http_atur_worker(1)
+nulis "Server web async Jowo mlaku ing http://127.0.0.1:8765/ (mandheg: Ctrl+C)"
+web.rute_mlaku("127.0.0.1", 8765)

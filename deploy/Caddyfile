@@ -1,0 +1,41 @@
+# Caddy di depan contoh server publik lanjutan Jowo v0.22.0.
+# Belum terverifikasi jalan (caddy tidak ada di VM
+# pengembangan); periksa dengan `caddy validate` di mesin
+# tujuan.
+#
+# Caddy mengambil sertifikat Let's Encrypt sendiri (butuh
+# DNS contoh.id menunjuk mesin ini, port 80/443 terbuka) dan
+# melayani HTTP/2 ke browser; Jowo mendengar HTTP lokal.
+# Di konfig.txt Jowo setel proxy_tepercaya=127.0.0.1/32
+# supaya X-Forwarded-For/Proto dari Caddy dipercaya.
+# Alternatif tanpa Caddy: ACME bawaan Jowo
+# (layani_https_otomatis), lihat dokumentasi bab 25.
+#
+# Banyak instans: sesi bersama PostgreSQL bila beda mesin.
+# WebSocket tidak di-broadcast antarinstans; `lb_policy
+# ip_hash` di bawah membuat satu klien tetap ke instans yang
+# sama, hapus baris itu bila tidak perlu.
+
+contoh.id {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8766 127.0.0.1:8767 {
+		lb_policy ip_hash
+		health_uri /sehat
+		health_interval 10s
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Request-Id {http.request.uuid}
+	}
+
+	# Metrik Prometheus hanya untuk pemantau lokal.
+	@metrik path /metrik
+	handle @metrik {
+		@bukan_lokal not remote_ip 127.0.0.1 ::1
+		respond @bukan_lokal 403
+		reverse_proxy 127.0.0.1:8766
+	}
+
+	log {
+		output file /var/log/caddy/contoh.id.log
+	}
+}

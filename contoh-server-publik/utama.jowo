@@ -1,0 +1,68 @@
+# Contoh server publik Jowo v0.21.0.
+# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
+#
+# Jalankan dari folder ini:
+#   jowo utama.jowo
+# Lalu buka http://127.0.0.1:8765/ di browser.
+# Berhenti dengan Ctrl-C (mandheg rapi: panjaluk sing lagi mlaku
+# dirampungake dhisik).
+#
+# Alamat lan port bisa diganti saka lingkungan:
+#   JOWO_ALAMAT=::1 JOWO_PORT=9000 jowo utama.jowo
+# Alamat sing ditampa: IPv4, IPv6 (tuladhane ::1 utawa ::),
+# localhost, utawa jeneng inang (DNS). Aja nganggo 0.0.0.0 utawa ::
+# yen durung siyap mbukak menyang jaringan.
+
+nganggo web
+
+# Pangolah omah: kaca HTML aman saka komponen web.html_*.
+upomo omah(klien: sambungan, p: panjaluk):
+    web.rute_kaca(klien, 200, web.html_kaca("Server Jowo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo, iki server Jowo"), web.html_paragraf("Worker, epoll, lan wangsulan mili wis mlaku.")])]))
+
+# Pangolah alon kanggo mbuktekake worker: turu 2 dhetik.
+# Kanthi worker luwih saka siji, panjaluk cepet liyane ora
+# ketahan panjaluk iki.
+upomo alon(klien: sambungan, p: panjaluk):
+    turu(2.0)
+    web.rute_json(klien, 200, "{\"kahanan\":\"alon rampung\"}")
+
+# Wangsulan mili chunked: potongan dikirim siji-siji tanpa
+# ngenteni kabeh isi rampung digawe.
+upomo mili(klien: sambungan, p: panjaluk):
+    iki siyap = web.http_miwiti_wangsulan(klien, 200, "text/plain; charset=utf-8")
+    yen siyap:
+        kanggo i ing 1 nganti 5:
+            iki _potongan = web.http_kirim_potongan(klien, "potongan " + dadi_tulisan(i) + "\n")
+        iki _rampung = web.http_rampung_wangsulan(klien)
+
+upomo utama():
+    # Worker: 0 tegese cacah inti CPU. Ing Windows worker > 1
+    # ditolak (bali salah), server tetep mlaku siji worker.
+    iki worker_siyap = web.http_atur_worker(0)
+    iki sambungan_siyap = web.http_atur_sambungan_akeh(10000)
+    iki tulis_siyap = web.http_atur_wates_tulis(30)
+    iki cathetan_siyap = web.http_atur_rupa_cathetan("json")
+    # Batas saben IP: gawan mung 16 bebarengan. Server publik
+    # ing mburi NAT butuh luwih akeh, nanging aja tanpa wates.
+    iki ip_siyap = web.rute_atur_wates(10000, 1000000)
+    yen ora sambungan_siyap utawa ora tulis_siyap utawa ora cathetan_siyap utawa ora ip_siyap:
+        nulis_galat("galat: pangaturan server ditolak")
+        metu(1)
+    yen ora worker_siyap:
+        nulis_galat("cathetan: worker akeh ora didhukung ing platform iki, mlaku siji worker")
+    iki a = web.rute_jupuk("/", omah)
+    iki b = web.rute_jupuk("/alon", alon)
+    iki c = web.rute_jupuk("/mili", mili)
+    iki d = web.rute_dalan_kahanan("/sehat")
+    iki e = web.rute_ajeg("/ajeg", "ajeg")
+    iki alamat = sakubeng("JOWO_ALAMAT")
+    yen dawa(alamat) == 0:
+        alamat = "127.0.0.1"
+    iki port_teks = sakubeng("JOWO_PORT")
+    iki port = 8765
+    yen dawa(port_teks) > 0:
+        port = tulisan_dadi_utuh(port_teks)
+    nulis "Server Jowo mlaku ing " + alamat + ":" + dadi_tulisan(port) + " worker=" + dadi_tulisan(web.http_cacah_worker())
+    web.rute_mlaku(alamat, port)
+
+utama()

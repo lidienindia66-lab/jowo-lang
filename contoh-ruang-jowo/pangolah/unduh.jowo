@@ -1,0 +1,235 @@
+# Pangolah unduhan Ruang Jowo: kaca Unduh Jowo, rute unduh
+# berkas rilis, lan kelola daftar rilis kanggo admin.
+# Komentar bahasa Indonesia; kode bahasa Jawa.
+#
+# Berkas rilis ora ditanam ing conto iki: deploy nyelehake
+# berkas nyata ing folder unduhan/ oyod proyek (waca
+# unduhan/README.md). Dhaptar putih rute unduh iku baris aktif
+# tabel rilis_unduhan ditambah validasi jeneng berkas ketat
+# (pitulung.jeneng_berkas_aman nolak ../, %2e%2e sing wis
+# diurai, garis miring, lan aksara njaba dhaptar). Ukuran lan
+# SHA-256 diitung saka berkas nyata ing folder iku.
+#
+# Berkas teks (.sh/.txt) dikirim pangolah iki mawa sirah
+# Content-Disposition: attachment. Berkas biner (.tar.gz/.deb)
+# dialihake menyang berkas ajeg /berkas-rilis/ sing kadhaptar
+# ing inti.jowo, amarga isi wangsulan tulisan Jowo iku UTF-8
+# lan ora bisa nggawa bita biner apa anane; dalan ajeg ngirim
+# bita persis mawa Range/ETag. Wates iki dicathet ing README.
+nganggo laras
+nganggo web
+nganggo data
+nganggo layanan
+nganggo "pitulung.jowo" dadi pitulung
+
+wangun RilisUnduhan:
+    id: utuh
+    jeneng_berkas: tulisan
+    versi: tulisan
+    platform: tulisan
+    katrangan: tulisan
+    urutan: utuh
+    aktif: bolean
+    digawe: utuh
+    diowahi: utuh
+    dibusak: utuh
+
+wangun KertuRilis:
+    jeneng_berkas: tulisan
+    versi: tulisan
+    platform: tulisan
+    katrangan: tulisan
+    ana: bolean
+    ukuran_teks: tulisan
+    sha256: tulisan
+    dalan_unduh: tulisan
+
+wangun DataUnduh:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    kertu_kabeh: dhaptar<KertuRilis>
+
+wangun KertuKelolaRilis:
+    rilis: RilisUnduhan
+
+wangun DataKelolaRilis:
+    jeneng_situs: tulisan
+    url_publik: tulisan
+    dalan_kaca: tulisan
+    judhul: tulisan
+    katrangan: tulisan
+    kertu_kabeh: dhaptar<KertuKelolaRilis>
+
+upomo _tuladha_rilis() -> RilisUnduhan:
+    mbalekake RilisUnduhan { id: 0, jeneng_berkas: "", versi: "", platform: "", katrangan: "", urutan: 0, aktif: salah, digawe: 0, diowahi: 0, dibusak: 0 }
+
+upomo _rilis_kabeh() -> dhaptar<RilisUnduhan>:
+    iki tuladha: RilisUnduhan = _tuladha_rilis()
+    iki asil: asil<dhaptar<RilisUnduhan>, tulisan> = laras.model_kabeh_bertipe("rilis_unduhan", tuladha)
+    cocogake asil:
+        Kasil(kabeh):
+            # Urut urutan munggah, banjur id.
+            kanggo i ing 0 nganti dawa(kabeh) - 1:
+                kanggo j ing 0 nganti dawa(kabeh) - 2 - i:
+                    yen kabeh[j].urutan > kabeh[j + 1].urutan:
+                        iki sauntara = kabeh[j]
+                        kabeh[j] = kabeh[j + 1]
+                        kabeh[j + 1] = sauntara
+            mbalekake kabeh
+        Kliru(galat):
+            iki kosong: dhaptar<RilisUnduhan> = []
+            mbalekake kosong
+
+# SHA-256 berkas nyata: berkas dadi base64url dhisik, banjur
+# sidik bita saka layanan kripto pustaka sistem.
+upomo _sha256_berkas(dalan: &tulisan) -> tulisan:
+    cocogake layanan.berkas_dadi_base64url(dalan):
+        Kasil(b64):
+            cocogake layanan.kripto_sha256_bita(b64):
+                Kasil(sidik):
+                    mbalekake sidik
+                Kliru(galat):
+                    mbalekake ""
+        Kliru(galat2):
+            mbalekake ""
+
+upomo _ukuran_berkas(dalan: &tulisan) -> utuh:
+    cocogake ukuran_berkas(dalan):
+        Kasil(ukuran):
+            mbalekake ukuran
+        Kliru(galat):
+            mbalekake 0
+
+upomo kaca_unduh(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki kertu_kabeh: dhaptar<KertuRilis> = []
+    kanggo rilis ing _rilis_kabeh():
+        yen rilis.aktif:
+            iki dalan = pitulung.dalan_unduhan(rilis.jeneng_berkas)
+            iki ana = berkas_ana(dalan)
+            iki ukuran = ""
+            iki sidik = ""
+            yen ana:
+                ukuran = pitulung.ukuran_teks(_ukuran_berkas(dalan))
+                sidik = _sha256_berkas(dalan)
+            tambah(kertu_kabeh, KertuRilis { jeneng_berkas: rilis.jeneng_berkas, versi: rilis.versi, platform: rilis.platform, katrangan: rilis.katrangan, ana: ana, ukuran_teks: ukuran, sha256: sidik, dalan_unduh: "/unduh/" + rilis.jeneng_berkas })
+    iki data_kaca = DataUnduh { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/unduh", judhul: "Unduh Jowo v0.43.0 — Ruang Jowo", katrangan: "Unduh Jowo v0.43.0: .deb aarch64/amd64 lan skrip pasang/uji/bootstrap Linux, .tar.gz Windows, contoh, source, source IDE, lan SHA256SUMS.", kertu_kabeh: kertu_kabeh }
+    laras.cithakan_bertipe(klien, p, 200, "unduh.cithakan", data_kaca)
+
+upomo _jinis_isi(nama: &tulisan) -> tulisan:
+    yen pitulung.pungkasan_teks(nama, ".sh"):
+        mbalekake "text/x-shellscript; charset=utf-8"
+    yen pitulung.pungkasan_teks(nama, ".txt"):
+        mbalekake "text/plain; charset=utf-8"
+    yen pitulung.pungkasan_teks(nama, ".tar.gz"):
+        mbalekake "application/gzip"
+    yen pitulung.pungkasan_teks(nama, ".deb"):
+        mbalekake "application/vnd.debian.binary-package"
+    mbalekake "application/octet-stream"
+
+upomo unduh_berkas(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    iki nama = laras.isi_dalan(p, "berkas")
+    yen ora pitulung.jeneng_berkas_aman(nama):
+        laras.galat(klien, p, 403, "Jeneng berkas ora sah.")
+        mbalekake
+    iki ketemu = salah
+    kanggo rilis ing _rilis_kabeh():
+        yen rilis.aktif lan rilis.jeneng_berkas == nama:
+            ketemu = bener
+    yen ora ketemu:
+        laras.galat(klien, p, 404, "Berkas iku ora ana ing dhaptar rilis aktif. Delengen dhaptar ing kaca /unduh.")
+        mbalekake
+    iki dalan = pitulung.dalan_unduhan(nama)
+    yen ora berkas_ana(dalan):
+        laras.galat(klien, p, 404, "Berkas " + nama + " durung dilebokake ing folder unduhan/ oyod proyek. Selehna berkas rilis ing kana dhisik, banjur muat maneh kaca /unduh.")
+        mbalekake
+    yen pitulung.pungkasan_teks(nama, ".sh") utawa pitulung.pungkasan_teks(nama, ".txt"):
+        iki isi = waca_berkas(dalan)
+        yen dawa(isi) > 0 utawa _ukuran_berkas(dalan) == 0:
+            iki _sirah = web.rute_sirah(klien, "Content-Disposition", "attachment; filename=\"" + nama + "\"")
+            web.rute_wangsulan(klien, 200, _jinis_isi(nama), isi)
+            mbalekake
+    # Biner: dalan ajeg ngirim bita persis (waca cathetan
+    # ing sirah berkas iki lan README bab wates Content-
+    # Disposition berkas biner).
+    laras.alih(klien, "/berkas-rilis/" + nama)
+
+# --- Kelola rilis (admin wae) ---------------------------------------------
+upomo kelola_rilis(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.admin_apa(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Kelola rilis mung kanggo admin.")
+        mbalekake
+    iki kertu_kabeh: dhaptar<KertuKelolaRilis> = []
+    kanggo rilis ing _rilis_kabeh():
+        tambah(kertu_kabeh, KertuKelolaRilis { rilis: rilis })
+    iki data_kaca = DataKelolaRilis { jeneng_situs: "Ruang Jowo", url_publik: pitulung.url_publik(), dalan_kaca: "/kelola/rilis", judhul: "Kelola Rilis Unduhan — Ruang Jowo", katrangan: "Kelola daftar rilis unduhan Ruang Jowo, admin wae.", kertu_kabeh: kertu_kabeh }
+    laras.cithakan_bertipe(klien, p, 200, "kelola_rilis.cithakan", data_kaca)
+
+upomo tambah_rilis(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.admin_apa(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Kelola rilis mung kanggo admin.")
+        mbalekake
+    yen ora pitulung.jeneng_berkas_aman(laras.isian(p, "jeneng_berkas")):
+        laras.galat(klien, p, 422, "Jeneng berkas ora sah: mung huruf, angka, titik, hubung, garis ngisor, tanpa titik loro urut.")
+        mbalekake
+    iki aturan = ["jeneng_berkas:wajib|teks|dawa_maks:120", "versi:wajib|teks|dawa_maks:20", "platform:wajib|teks|dawa_maks:80", "katrangan:teks|dawa_maks:300", "urutan:utuh"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            # JSON data tulis validasi/model, dudu data template.
+            iki _a = data.json_atur(&owah data_bersih, "aktif", data.json_saka_bolean(laras.isian(p, "aktif") == "1"))
+            cocogake laras.model_gawe("rilis_unduhan", data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Rilis wis ditambah.")
+                    laras.alih(klien, "/kelola/rilis")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo owahi_rilis(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.admin_apa(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Kelola rilis mung kanggo admin.")
+        mbalekake
+    yen ora pitulung.jeneng_berkas_aman(laras.isian(p, "jeneng_berkas")):
+        laras.galat(klien, p, 422, "Jeneng berkas ora sah: mung huruf, angka, titik, hubung, garis ngisor, tanpa titik loro urut.")
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    iki aturan = ["jeneng_berkas:wajib|teks|dawa_maks:120", "versi:wajib|teks|dawa_maks:20", "platform:wajib|teks|dawa_maks:80", "katrangan:teks|dawa_maks:300", "urutan:utuh"]
+    cocogake laras.validasi_utawa_galat(klien, p, aturan):
+        Ana(data_bersih):
+            # JSON data tulis validasi/model, dudu data template.
+            iki _a = data.json_atur(&owah data_bersih, "aktif", data.json_saka_bolean(laras.isian(p, "aktif") == "1"))
+            cocogake laras.model_owahi("rilis_unduhan", id, data_bersih):
+                Kasil(baris):
+                    laras.pesen_sapisan_simpen(klien, p, "Rilis wis diowahi.")
+                    laras.alih(klien, "/kelola/rilis")
+                Kliru(galat):
+                    laras.galat(klien, p, 422, galat)
+        OraAna:
+            iki _liwat = 0
+
+upomo busak_rilis(klien: sambungan, p: panjaluk):
+    yen ora laras.panjaluk_miwiti(klien, p):
+        mbalekake
+    yen ora pitulung.admin_apa(pitulung.peran_saiki(p)):
+        laras.galat(klien, p, 403, "Kelola rilis mung kanggo admin.")
+        mbalekake
+    iki id = tulisan_dadi_utuh(laras.isi_dalan(p, "id"))
+    cocogake laras.model_busak("rilis_unduhan", id):
+        Kasil(cacah):
+            laras.pesen_sapisan_simpen(klien, p, "Rilis wis dibusak.")
+            laras.alih(klien, "/kelola/rilis")
+        Kliru(galat):
+            laras.galat(klien, p, 422, galat)

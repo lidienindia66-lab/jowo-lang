@@ -1,0 +1,70 @@
+# Contoh layanan async inti Jowo (v0.26.0), tanpa Laras.
+# Handler bebarengan memanggil upstream lambat dan SQLite
+# lewat API layanan *_bebarengan: menunggu soket parkir
+# fiber, jadi halo tetap cepat walau upstream lambat,
+# sanajan mung 1 worker. Laras mung framework ing ndhuwur
+# inti iki; conto iki cukup nganggo web + layanan.
+#
+# Cara mlaku: jowo contoh-layanan-async/utama.jowo
+# Banjur coba bebarengan:
+#   curl http://127.0.0.1:8766/upstream &
+#   curl http://127.0.0.1:8766/          (mangsuli dhisik)
+#   curl http://127.0.0.1:8766/db
+# Port bisa diganti nganggo sakubeng PORT. Mandheg: Ctrl+C.
+
+nganggo web
+nganggo layanan
+
+iki port = 8766
+iki port_teks = lingkungan("PORT")
+yen dawa(port_teks) > 0:
+    port = tulisan_dadi_utuh(port_teks)
+
+
+upomo halo(klien: sambungan, p: panjaluk):
+    web.rute_json(klien, 200, "{\"pesen\":\"halo saka Jowo\"}")
+
+# Upstream alon ing server sing padha (ngenteni timer).
+bebarengan upomo alon(klien: sambungan, p: panjaluk) -> kosong:
+    ngenteni turu_milidhetik(100)
+    web.rute_json(klien, 200, "{\"pesen\":\"alon rampung\"}")
+
+# Handler sing memanggil upstream alon nganggo klien HTTP
+# bebarengan: ngenteni wangsulan parkir fiber ing soket,
+# worker tetep ngladeni halo lan sambungan liya.
+bebarengan upomo upstream(klien: sambungan, p: panjaluk) -> kosong:
+    iki port_saiki = 8766
+    yen dawa(lingkungan("PORT")) > 0:
+        port_saiki = tulisan_dadi_utuh(lingkungan("PORT"))
+    iki url = "http://127.0.0.1:" + dadi_tulisan(port_saiki) + "/alon"
+    iki asil = ngenteni layanan.http_kirim_bebarengan("GET", url, [], "", "", 5000)
+    cocogake asil:
+        Kasil(w):
+            web.rute_json(klien, 200, "{\"upstream\":" + dadi_tulisan(w.kode) + ",\"isi\":" + w.isi + "}")
+        Kliru(sebab):
+            web.rute_json(klien, 502, "{\"galat\":\"upstream gagal\"}")
+
+# Handler DB SQLite bebarengan. Kolam digawe saben
+# panjaluk amarga state modul global durung ana; ing
+# program async biasa kolam sing padha dienggo bareng
+# nganggo salinan(kolam) supaya watesane tenan.
+bebarengan upomo db(klien: sambungan, p: panjaluk) -> kosong:
+    cocogake layanan.gawe_kolam_sqlite("contoh-layanan-async.db", 2):
+        Kasil(kolam):
+            iki _gawe = ngenteni layanan.lakokake_sqlite_bebarengan(salinan(kolam), "CREATE TABLE IF NOT EXISTS cathetan (isi TEXT)", [], 2000)
+            iki asil = ngenteni layanan.takon_sqlite_bebarengan(salinan(kolam), "SELECT count(*) FROM cathetan", [], 2000)
+            cocogake asil:
+                Kasil(baris):
+                    web.rute_json(klien, 200, "{\"cacah\":" + baris[0][0] + "}")
+                Kliru(_sebab):
+                    web.rute_json(klien, 500, "{\"galat\":\"db gagal\"}")
+        Kliru(_sebab2):
+            web.rute_json(klien, 500, "{\"galat\":\"kolam db gagal\"}")
+
+iki a = web.rute_jupuk("/", halo)
+iki b = web.rute_jupuk_bebarengan("/alon", alon)
+iki c = web.rute_jupuk_bebarengan("/upstream", upstream)
+iki d = web.rute_jupuk_bebarengan("/db", db)
+iki e = web.http_atur_worker(1)
+nulis "Server layanan async Jowo mlaku ing http://127.0.0.1:" + dadi_tulisan(port) + "/ (mandheg: Ctrl+C)"
+web.rute_mlaku("127.0.0.1", port)

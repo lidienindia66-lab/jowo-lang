@@ -1,0 +1,643 @@
+# data — data editor IDE Jowo, tanpa UI babar blas.
+#
+# Berkas iki sing ngurusi: pengaturan pangguna (tema, mode
+# tampilan, sidebar/panel, proyek lan berkas pungkasan),
+# cithakan program anyar, lan teks Bantuan. Ora ana widget sing
+# digawe ing kene; tampilan ora maca berkas pengaturan dhewe,
+# inti sing maca liwat kene banjur menehake nilai menyang
+# tampilan/aksi minangka nilai.
+#
+# Berkas pengaturan internal pangguna (dudu terminal, dudu
+# berkas sing kudu diowahi tangan): Linux
+# $XDG_CONFIG_HOME/jowo/editor-pengaturan.txt utawa
+# $HOME/.config/jowo/editor-pengaturan.txt; Windows
+# %APPDATA%\Jowo\editor-pengaturan.txt (cadangan
+# %USERPROFILE%\AppData\Roaming\Jowo\...). Isine baris
+# gaya=<tema>, mode=otomatis|raster|html|native, sisih=1|0, panel=1|0,
+# proyek=<dalan>, berkas=<dalan>,
+# target=linux-aarch64|linux-x86_64|windows-x86_64, dan
+# recent1..recent5=<dalan folder terakhir dibuka> (v0.45.1,
+# ditulis fungsi recent di bawah; simpen_pengaturan
+# mempertahankannya supaya tidak hilang tiap simpan), ditulis
+# dening nulis_berkas
+# (wadhah induk digawe dhewe). Tema v0.19.0: hitam-perak
+# (gawan), teal-baja, biru-profesional, terang-bersih, gelap.
+# Jeneng lawas dimigrasi kanthi aman nalika diwaca (riwayat
+# migrasi: glossy/kaca-perak dadi teal-baja, terang/padhang
+# dadi terang-bersih, peteng dadi gelap). Yen dalane ora ana
+# utawa ora bisa ditulis, pengaturan mung kanggo sesi iki lan
+# editor tetep mlaku — ora ana galat sing ngganggu.
+nganggo sistem
+nganggo "logika.jowo" dadi logika
+nganggo "aset_tandur.jowo" dadi aset_tandur
+
+upomo versi() -> tulisan:
+    mbalekake "0.45.2"
+
+upomo dalan_pengaturan_editor() -> tulisan:
+    yen sistem.ing_windows():
+        iki appdata = sakubeng("APPDATA")
+        yen appdata != "":
+            mbalekake logika.gabung_dalan(logika.gabung_dalan(appdata, "Jowo"), "editor-pengaturan.txt")
+        iki profil = sakubeng("USERPROFILE")
+        yen profil != "":
+            mbalekake logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(profil, "AppData"), "Roaming"), "Jowo"), "editor-pengaturan.txt")
+        mbalekake ""
+    iki xdg = sakubeng("XDG_CONFIG_HOME")
+    yen xdg != "":
+        mbalekake logika.gabung_dalan(logika.gabung_dalan(xdg, "jowo"), "editor-pengaturan.txt")
+    iki omah = sakubeng("HOME")
+    yen omah == "":
+        mbalekake ""
+    mbalekake logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(omah, ".config"), "jowo"), "editor-pengaturan.txt")
+
+# --- Penanda mode-aman antar-startup (anti-beku v0.19.1) ---
+# Berkas cilik ing jejere pengaturan: ditulis sadurunge
+# tampilan HTML/CSS dibukak, dibusak sawise IDE HTML ngabari
+# siyap (aksi siyap_html) lan nalika metu normal. Yen penanda
+# isih ana ing wiwitan sabanjure, sesi HTML sadurunge durung
+# siyap/membeku/dipateni: mode Otomatis dipaksa Native kanthi
+# pemberitahuan, HTML manual tetep dihormati kanthi peringatan.
+# Pengaturan pangguna ora diowahi dening penanda iki.
+upomo dalan_penanda_mode_aman() -> tulisan:
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake ""
+    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    yen wadhah == "":
+        mbalekake ""
+    mbalekake logika.gabung_dalan(salinan(wadhah), "editor-mode-aman.txt")
+
+upomo ana_penanda_mode_aman() -> bolean:
+    iki dalan = dalan_penanda_mode_aman()
+    yen dalan == "":
+        mbalekake salah
+    mbalekake sistem.ana_dalan(salinan(dalan))
+
+upomo tulis_penanda_mode_aman():
+    iki dalan = dalan_penanda_mode_aman()
+    yen dalan != "":
+        iki _kasimpen = nulis_berkas(dalan, "Sesi HTML/CSS IDE Jowo durung siyap. Yen berkas iki isih ana ing wiwitan sabanjure, mode Otomatis bakal nganggo Native dhisik supaya IDE ora membeku.\n")
+
+upomo busak_penanda_mode_aman():
+    iki dalan = dalan_penanda_mode_aman()
+    yen dalan != "" lan sistem.ana_dalan(salinan(dalan)):
+        cocogake sistem.busak_berkas(salinan(dalan)):
+            Kasil(_ok):
+                mbalekake
+            Kliru(_e):
+                mbalekake
+
+# --- Log dan penanda startup (v0.36.0) ---
+# IDE tidak boleh hilang diam-diam: setiap startup menulis
+# satu baris log di samping pengaturan (mode tersimpan,
+# mode aktif, alasan), dan penanda sesi ditulis sebelum
+# tampilan dibuka lalu dihapus sesudah sesi selesai
+# normal. Bila penanda masih ada pada startup berikutnya,
+# sesi sebelumnya keluar tidak normal (misalnya trap
+# 101); inti memakai Raster dan memberi tahu pengguna,
+# bukan mengulang jalur yang sama diam-diam.
+upomo dalan_log_startup() -> tulisan:
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake ""
+    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    yen wadhah == "":
+        mbalekake ""
+    mbalekake logika.gabung_dalan(salinan(wadhah), "editor-startup.log")
+
+upomo tulis_log_startup(pesen: tulisan):
+    iki dalan = dalan_log_startup()
+    yen dalan == "":
+        mbalekake
+    iki lawas = waca_berkas(salinan(dalan))
+    yen dawa(lawas) > 16384:
+        lawas = potong_tulisan(lawas, dawa(lawas) - 16384, dawa(lawas))
+    iki _kasimpen = nulis_berkas(dalan, lawas + pesen + "\n")
+
+upomo dalan_penanda_startup() -> tulisan:
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake ""
+    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    yen wadhah == "":
+        mbalekake ""
+    mbalekake logika.gabung_dalan(salinan(wadhah), "editor-startup-penanda.txt")
+
+upomo ana_penanda_startup() -> bolean:
+    iki dalan = dalan_penanda_startup()
+    yen dalan == "":
+        mbalekake salah
+    mbalekake sistem.ana_dalan(salinan(dalan))
+
+# Mode yang dicatat penanda sesi sebelumnya; "" bila tidak
+# ada penanda atau isinya tidak dikenal. Penanda mencatat
+# mode yang gagal supaya cadangan yang juga gagal tidak
+# dipaksa berulang (loop Raster abnormal -> Native crash
+# -> Native lagi pada HP v0.41.0).
+upomo mode_penanda_startup() -> tulisan:
+    iki dalan = dalan_penanda_startup()
+    yen dalan == "" utawa ora sistem.ana_dalan(salinan(dalan)):
+        mbalekake ""
+    iki isi = waca_berkas(salinan(dalan))
+    kanggo mode ing ["raster", "native", "html"]:
+        yen ngandhut(isi, "mode " + mode + " "):
+            mbalekake mode
+    mbalekake ""
+
+# Mode gagal sebelum mode penanda (rantai dua kegagalan
+# berurutan, v0.43.0); "" bila penanda lama tidak mencatatnya.
+# Tanpa rantai ini dua mode yang sama-sama gagal bergantian
+# tanpa akhir pada setiap startup.
+upomo mode_penanda_sadurunge() -> tulisan:
+    iki dalan = dalan_penanda_startup()
+    yen dalan == "" utawa ora sistem.ana_dalan(salinan(dalan)):
+        mbalekake ""
+    iki isi = waca_berkas(salinan(dalan))
+    kanggo mode ing ["raster", "native", "html"]:
+        yen ngandhut(isi, "sadurunge mode " + mode + " "):
+            mbalekake mode
+    mbalekake ""
+
+upomo tulis_penanda_startup(mode_aktif: tulisan, mode_sadurunge: tulisan):
+    iki dalan = dalan_penanda_startup()
+    yen dalan != "":
+        iki rante = ""
+        yen mode_sadurunge != "" lan mode_sadurunge != mode_aktif:
+            rante = " Sadurunge mode " + mode_sadurunge + " uga metu ora normal."
+        iki _kasimpen = nulis_berkas(dalan, "Sesi IDE Jowo mode " + mode_aktif + " lagi mlaku utawa durung rampung normal." + rante + " Yen berkas iki isih ana ing wiwitan sabanjure, sesi sadurunge metu ora normal lan IDE bakal nganggo mode cadangan utawa tetep ing mode kasimpen yen kalorone wis gagal.\n")
+
+upomo busak_penanda_startup():
+    iki dalan = dalan_penanda_startup()
+    yen dalan != "" lan sistem.ana_dalan(salinan(dalan)):
+        cocogake sistem.busak_berkas(salinan(dalan)):
+            Kasil(_ok):
+                mbalekake
+            Kliru(_e):
+                mbalekake
+
+# --- Aset tampilan tertanam (v0.43.0) ---
+# Aset teks IDE (aset/ dan aset-raster/) ditanam ke binari
+# editor lewat src/aset_tandur.jowo. Urutan pemakaian:
+# 1. folder aset di samping binari bila lengkap (paket
+#    terpasang tetap memakai asetnya sendiri);
+# 2. salinan tertanam yang ditulis ke folder konfigurasi
+#    pengguna (aset-ide-<versi>/) bila aset samping hilang
+#    atau tidak lengkap, misalnya editor dipindah sendiri.
+# Font raster, lisensinya, dan ikon PNG ditanam sebagai
+# base64url di src/aset_tandur.jowo lalu ditulis menjadi
+# byte persis ke folder aset tertanam. Folder pustaka/
+# tetap di samping binari jowo untuk kompile program.
+
+# Folder font raster dari pustaka Jowo terpasang; "" bila
+# tidak ditemukan. Kandidat: JOWO_PUSTAKA, pustaka di
+# samping binari jowo yang ditemukan IDE, pustaka di
+# samping/induk binari editor, lalu folder kerja.
+upomo golek_wadhah_font() -> tulisan:
+    iki calon: dhaptar<tulisan> = []
+    iki saka_sakubeng = sakubeng("JOWO_PUSTAKA")
+    yen saka_sakubeng != "":
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(saka_sakubeng, "trapan"), "font"))
+    iki ketemu = logika.golek_jowo_dalan()
+    yen ketemu.0 != "":
+        iki wadhah_jowo = logika.wadhah_saka_dalan(salinan(ketemu.0))
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(salinan(wadhah_jowo), "pustaka"), "trapan"), "font"))
+        iki induk_jowo = logika.wadhah_saka_dalan(salinan(wadhah_jowo))
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(induk_jowo, "pustaka"), "trapan"), "font"))
+    iki wadhah_binari = sistem.wadhah_binari()
+    yen wadhah_binari != "":
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(salinan(wadhah_binari), "pustaka"), "trapan"), "font"))
+        tambah(calon, logika.gabung_dalan(salinan(wadhah_binari), "trapan/font"))
+        iki induk_binari = logika.wadhah_saka_dalan(salinan(wadhah_binari))
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(induk_binari, "pustaka"), "trapan"), "font"))
+    tambah(calon, "pustaka/trapan/font")
+    kanggo siji ing calon:
+        yen berkas_ana(logika.gabung_dalan(salinan(siji), "DejaVuSans-Jowo.ttf")) lan berkas_ana(logika.gabung_dalan(salinan(siji), "DejaVuSansMono-Jowo.ttf")):
+            mbalekake siji
+    mbalekake ""
+
+# Apakah renderer raster akan menemukan kedua font untuk
+# folder aset ini? Kandidatnya persis kandidat renderer:
+# JOWO_PUSTAKA, pustaka di samping/induk binari editor,
+# folder kerja, dan relatif terhadap folder aset. Font di
+# pustaka samping binari jowo saja tidak cukup untuk
+# renderer; kasus itu ditangani aset tertanam yang menyalin
+# font ke folder asetnya sendiri.
+upomo font_raster_ana(wadhah_aset: tulisan) -> bolean:
+    iki calon: dhaptar<tulisan> = []
+    iki saka_sakubeng = sakubeng("JOWO_PUSTAKA")
+    yen saka_sakubeng != "":
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(saka_sakubeng, "trapan"), "font"))
+    iki wadhah_binari = sistem.wadhah_binari()
+    yen wadhah_binari != "":
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(salinan(wadhah_binari), "pustaka"), "trapan"), "font"))
+        tambah(calon, logika.gabung_dalan(salinan(wadhah_binari), "trapan/font"))
+        iki induk_binari = logika.wadhah_saka_dalan(salinan(wadhah_binari))
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(induk_binari, "pustaka"), "trapan"), "font"))
+    tambah(calon, "pustaka/trapan/font")
+    iki induk = logika.wadhah_saka_dalan(salinan(wadhah_aset))
+    tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(salinan(induk), "pustaka"), "trapan"), "font"))
+    tambah(calon, logika.gabung_dalan(salinan(wadhah_aset), "font"))
+    kanggo siji ing calon:
+        yen berkas_ana(logika.gabung_dalan(salinan(siji), "DejaVuSans-Jowo.ttf")) lan berkas_ana(logika.gabung_dalan(salinan(siji), "DejaVuSansMono-Jowo.ttf")):
+            mbalekake bener
+    mbalekake salah
+
+# Salin satu berkas biner bila ukuran tujuan berbeda.
+# Folder induk tujuan dibuat dulu karena simpen_bita tidak
+# membuatnya sendiri seperti nulis_berkas.
+upomo salin_berkas_bita(saka: tulisan, menyang: tulisan) -> bolean:
+    iki induk = logika.wadhah_saka_dalan(salinan(menyang))
+    yen induk != "":
+        cocogake sistem.gawe_wadhah(salinan(induk)):
+            Kasil(_ok):
+                iki _liwat = 0
+            Kliru(_e):
+                mbalekake salah
+    iki ukuran_saka = logika.ukuran_berkas_aman(salinan(saka))
+    yen ukuran_saka <= 0:
+        mbalekake salah
+    yen logika.ukuran_berkas_aman(salinan(menyang)) == ukuran_saka:
+        mbalekake bener
+    iki asil = salah
+    cocogake waca_bita(saka):
+        Kasil(bita):
+            cocogake simpen_bita(menyang, bita):
+                Kasil(_n):
+                    asil = logika.ukuran_berkas_aman(salinan(menyang)) == ukuran_saka
+                Kliru(_e):
+                    asil = salah
+        Kliru(_e2):
+            asil = salah
+    mbalekake asil
+
+# Tulis byte berkas biner tertanam bila ukuran tujuan beda,
+# lalu verifikasi ukurannya persis.
+upomo tulis_bita_tandur(jeneng: tulisan, menyang: tulisan) -> bolean:
+    iki ukuran = aset_tandur.ukuran_bita_aset(salinan(jeneng))
+    yen ukuran <= 0:
+        mbalekake salah
+    yen logika.ukuran_berkas_aman(salinan(menyang)) == ukuran:
+        mbalekake bener
+    iki induk = logika.wadhah_saka_dalan(salinan(menyang))
+    yen induk != "":
+        cocogake sistem.gawe_wadhah(salinan(induk)):
+            Kasil(_ok):
+                iki _liwat = 0
+            Kliru(_e):
+                mbalekake salah
+    iki asil = salah
+    cocogake simpen_bita(menyang, aset_tandur.bita_aset(salinan(jeneng))):
+        Kasil(_n):
+            asil = logika.ukuran_berkas_aman(salinan(menyang)) == ukuran
+        Kliru(_e2):
+            asil = salah
+    mbalekake asil
+
+# Siapkan folder aset satu mode tampilan ("raster"/"html").
+# Bali (sukses, folder aset, catatan): catatan menjelaskan
+# aset mana yang dipakai atau sebab gagalnya, bahasa
+# Indonesia, supaya pemanggil bisa menampilkannya di panel,
+# dialog, atau log startup.
+upomo siapke_aset_ide(jinising: tulisan) -> (bolean, tulisan, tulisan):
+    iki jeneng_wadhah = aset_tandur.wadhah_aset(salinan(jinising))
+    iki wajib = aset_tandur.berkas_wajib(salinan(jinising))
+    iki ilang = ""
+    cocogake wadhah_gawan(jeneng_wadhah + "/index.html"):
+        Kasil(wadhah):
+            iki wadhah_aset = logika.gabung_dalan(salinan(wadhah), salinan(jeneng_wadhah))
+            kanggo berkas ing wajib:
+                iki dalan = logika.gabung_dalan(salinan(wadhah_aset), salinan(berkas))
+                yen logika.ukuran_berkas_aman(salinan(dalan)) <= 0:
+                    ilang = ilang + " " + jeneng_wadhah + "/" + berkas
+            yen ilang == "" lan (jinising != "raster" utawa font_raster_ana(salinan(wadhah_aset))):
+                mbalekake (bener, wadhah_aset, "Aset tampilan di samping binari dipakai: " + wadhah_aset)
+            yen ilang == "":
+                ilang = " font raster DejaVuSans-Jowo.ttf/DejaVuSansMono-Jowo.ttf di pustaka/trapan/font"
+        Kliru(_e):
+            ilang = " folder " + jeneng_wadhah + "/ di samping binari editor"
+    # Aset samping hilang/tidak lengkap: tulis salinan
+    # tertanam ke folder konfigurasi pengguna.
+    iki dalan_pengaturan = dalan_pengaturan_editor()
+    yen dalan_pengaturan == "":
+        mbalekake (salah, "", "Aset tampilan IDE tidak lengkap (hilang:" + ilang + ") dan folder konfigurasi pengguna tidak ditemukan untuk menulis aset tertanam. Pasang paket Jowo lengkap satu versi, atau letakkan folder " + jeneng_wadhah + "/ di samping binari editor.")
+    iki wadhah_konfig = logika.wadhah_saka_dalan(salinan(dalan_pengaturan))
+    iki tujuan = logika.gabung_dalan(logika.gabung_dalan(salinan(wadhah_konfig), "aset-ide-" + versi()), salinan(jeneng_wadhah))
+    kanggo berkas ing wajib:
+        iki isi = aset_tandur.isi_aset(jeneng_wadhah + "/" + berkas)
+        iki dalan = logika.gabung_dalan(salinan(tujuan), salinan(berkas))
+        yen waca_berkas(salinan(dalan)) != isi:
+            yen ora nulis_berkas(salinan(dalan), salinan(isi)):
+                mbalekake (salah, "", "Aset tampilan IDE tidak lengkap (hilang:" + ilang + ") dan aset tertanam gagal ditulis ke " + dalan + ". Periksa izin folder konfigurasi, atau pasang paket Jowo lengkap satu versi.")
+        yen waca_berkas(salinan(dalan)) != isi:
+            mbalekake (salah, "", "Aset tertanam IDE gagal diverifikasi sesudah ditulis ke " + dalan + ". Periksa izin/ruang folder konfigurasi, atau pasang paket Jowo lengkap satu versi.")
+    yen jinising == "raster":
+        kanggo jeneng_font ing ["DejaVuSans-Jowo.ttf", "DejaVuSansMono-Jowo.ttf", "LISENSI-DejaVu.txt"]:
+            iki menyang = logika.gabung_dalan(logika.gabung_dalan(salinan(tujuan), "font"), salinan(jeneng_font))
+            yen ora tulis_bita_tandur(salinan(jeneng_font), salinan(menyang)):
+                mbalekake (salah, "", "Font raster tertanam " + jeneng_font + " gagal ditulis ke " + menyang + ". Periksa izin/ruang folder konfigurasi, atau pasang paket Jowo lengkap satu versi.")
+        iki dalan_ikon = logika.gabung_dalan(salinan(tujuan), "jowo-icon-256.png")
+        yen ora tulis_bita_tandur("jowo-icon-256.png", salinan(dalan_ikon)):
+            mbalekake (salah, "", "Ikon IDE tertanam gagal ditulis ke " + dalan_ikon + ". Periksa izin/ruang folder konfigurasi, atau pasang paket Jowo lengkap satu versi.")
+    mbalekake (bener, tujuan, "Aset tampilan di samping binari tidak lengkap (hilang:" + ilang + "), jadi aset tertanam IDE v" + versi() + " dipakai dari " + tujuan + ".")
+
+upomo gaya_saka_lawas(nilai: tulisan) -> tulisan:
+    # Migrasi jeneng tema: sing anyar tetep, sing lawas
+    # dipetakan, sing ora dikenal utawa kosong bali hitam-perak
+    # (gawan v0.19.0). Riwayat migrasi: glossy/kaca-perak dadi
+    # teal-baja, terang/padhang dadi terang-bersih, peteng dadi
+    # gelap.
+    yen nilai == "hitam-perak" utawa nilai == "teal-baja" utawa nilai == "biru-profesional" utawa nilai == "terang-bersih" utawa nilai == "gelap":
+        mbalekake nilai
+    yen nilai == "glossy" utawa nilai == "kaca-perak":
+        mbalekake "teal-baja"
+    yen nilai == "terang" utawa nilai == "padhang":
+        mbalekake "terang-bersih"
+    yen nilai == "peteng":
+        mbalekake "gelap"
+    mbalekake "hitam-perak"
+
+upomo jeneng_gaya(gaya: tulisan) -> tulisan:
+    yen gaya == "teal-baja":
+        mbalekake "Teal Baja"
+    yen gaya == "biru-profesional":
+        mbalekake "Biru Profesional"
+    yen gaya == "terang-bersih":
+        mbalekake "Terang Bersih"
+    yen gaya == "gelap":
+        mbalekake "Gelap"
+    mbalekake "Hitam Perak"
+
+upomo mode_saka_lawas(nilai: tulisan) -> tulisan:
+    # Mode tampilan: sing dikenal tetep, liyane otomatis.
+    yen nilai == "otomatis" utawa nilai == "raster" utawa nilai == "html" utawa nilai == "native":
+        mbalekake nilai
+    mbalekake "otomatis"
+
+upomo jeneng_mode(mode: tulisan) -> tulisan:
+    yen mode == "raster":
+        mbalekake "Raster"
+    yen mode == "html":
+        mbalekake "HTML/CSS"
+    yen mode == "native":
+        mbalekake "Native"
+    mbalekake "Otomatis"
+
+upomo nilai_baris(isi: tulisan, kunci: tulisan) -> tulisan:
+    # Nilai baris "kunci=nilai" ing berkas pengaturan; "" yen ora ana.
+    iki tandha = kunci + "="
+    iki i = 0
+    nalika i + dawa(tandha) <= dawa(isi):
+        yen (i == 0 utawa aksara(isi, i - 1) == 10) lan logika.cocog_ing(&isi, &tandha, i):
+            iki wiwit = i + dawa(tandha)
+            iki pungkasan = wiwit
+            nalika pungkasan < dawa(isi) lan aksara(isi, pungkasan) != 10:
+                pungkasan = pungkasan + 1
+            iki nilai = potong_tulisan(isi, wiwit, pungkasan)
+            yen dawa(nilai) > 0 lan aksara(nilai, dawa(nilai) - 1) == 13:
+                nilai = potong_tulisan(nilai, 0, dawa(nilai) - 1)
+            mbalekake nilai
+        i = i + 1
+    mbalekake ""
+
+upomo muat_pengaturan() -> (tulisan, tulisan, bolean, bolean, tulisan, tulisan, tulisan):
+    # (gaya, mode, sisih, panel, proyek_terakhir,
+    # berkas_terakhir, target_bangun). Gawan: Hitam Perak,
+    # Otomatis, sidebar lan panel katon, target mesin saiki.
+    # sisih/panel mung salah yen nilai ing berkas persis "0";
+    # kunci sing durung ana dianggep katon. Target sing ora
+    # dikenal utawa durung ana bali menyang mesin saiki.
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "" utawa ora berkas_ana(dalan):
+        mbalekake ("hitam-perak", "otomatis", bener, bener, "", "", logika.target_mesin_saiki())
+    iki isi = waca_berkas(dalan)
+    iki target = logika.target_saka_lawas(nilai_baris(salinan(isi), "target"))
+    yen target == "":
+        target = logika.target_mesin_saiki()
+    mbalekake (gaya_saka_lawas(nilai_baris(salinan(isi), "gaya")), mode_saka_lawas(nilai_baris(salinan(isi), "mode")), nilai_baris(salinan(isi), "sisih") != "0", nilai_baris(salinan(isi), "panel") != "0", nilai_baris(salinan(isi), "proyek"), nilai_baris(salinan(isi), "berkas"), target)
+
+upomo simpen_pengaturan(gaya: tulisan, mode: tulisan, sisih: bolean, panel: bolean, proyek: tulisan, berkas: tulisan, target: tulisan):
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan != "":
+        iki sisih_teks = "0"
+        yen sisih:
+            sisih_teks = "1"
+        iki panel_teks = "0"
+        yen panel:
+            panel_teks = "1"
+        # Baris recent1..5 dipertahankan apa adanya: berkas
+        # ini ditulis ulang utuh di sini, jadi tanpa ini
+        # folder terakhir hilang setiap pengaturan disimpan.
+        iki recent_teks = ""
+        iki recent = muat_recent()
+        kanggo i ing 0 nganti dawa(recent) - 1:
+            recent_teks = recent_teks + "recent" + dadi_tulisan(i + 1) + "=" + recent[i] + "\n"
+        iki _kasimpen = nulis_berkas(dalan, "# Pengaturan IDE Jowo; dipilih saka njero aplikasi.\ngaya=" + gaya + "\nmode=" + mode + "\nsisih=" + sisih_teks + "\npanel=" + panel_teks + "\nproyek=" + proyek + "\nberkas=" + berkas + "\ntarget=" + target + "\n" + recent_teks)
+
+# --- Folder terakhir dibuka (recent, v0.45.1) ---
+# Paling banyak lima folder, yang terbaru di depan, disimpan
+# sebagai baris recent1..recent5 di berkas pengaturan yang
+# sama. Fungsi ini tambahan; tanda tangan muat_pengaturan
+# dan simpen_pengaturan tidak berubah, dan keduanya tidak
+# menghapus baris recent.
+
+upomo muat_recent() -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "" utawa ora berkas_ana(dalan):
+        mbalekake asil
+    iki isi = waca_berkas(dalan)
+    kanggo i ing 1 nganti 5:
+        iki nilai = nilai_baris(salinan(isi), "recent" + dadi_tulisan(i))
+        yen nilai != "":
+            tambah(asil, nilai)
+    mbalekake asil
+
+# Tulis daftar recent tanpa menghapus kunci pengaturan lain:
+# baris bukan recent dipertahankan apa adanya, baris recent
+# lama diganti daftar baru (paling banyak lima).
+upomo simpen_recent(recent: dhaptar<tulisan>):
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake
+    iki lawas = ""
+    yen berkas_ana(salinan(dalan)):
+        lawas = waca_berkas(salinan(dalan))
+    iki tetep = ""
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(lawas):
+        yen i == dawa(lawas) utawa aksara(lawas, i) == 10:
+            iki baris = potong_tulisan(lawas, wiwit, i)
+            yen baris != "" lan ora wiwitan(baris, "recent1=") lan ora wiwitan(baris, "recent2=") lan ora wiwitan(baris, "recent3=") lan ora wiwitan(baris, "recent4=") lan ora wiwitan(baris, "recent5="):
+                tetep = tetep + baris + "\n"
+            wiwit = i + 1
+        i = i + 1
+    yen tetep == "":
+        tetep = "# Pengaturan IDE Jowo; dipilih saka njero aplikasi.\n"
+    iki cacah = dawa(recent)
+    yen cacah > 5:
+        cacah = 5
+    kanggo j ing 0 nganti cacah - 1:
+        tetep = tetep + "recent" + dadi_tulisan(j + 1) + "=" + recent[j] + "\n"
+    iki _kasimpen = nulis_berkas(dalan, tetep)
+
+# Catat folder yang baru dibuka: pindah ke depan, duplikat
+# dibuang, paling banyak lima, lalu disimpan. Bali daftar
+# terbarunya supaya pemanggil tidak membaca berkas lagi.
+upomo tambah_recent(dalan_folder: tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    yen dalan_folder != "":
+        tambah(asil, salinan(dalan_folder))
+    kanggo siji ing muat_recent():
+        yen dawa(asil) < 5 lan ora sistem.dalan_padha(salinan(siji), salinan(dalan_folder)):
+            tambah(asil, siji)
+    simpen_recent(salinan(asil))
+    mbalekake asil
+
+# --- Cithakan program anyar ---
+
+upomo cithakan_anyar() -> tulisan:
+    mbalekake "# Tulis program Jowo ing kene\nnulis \"Halo, Jowo\"\n"
+
+upomo cithakan_dhasar() -> tulisan:
+    mbalekake "# Program Jowo anyar.\n# Pencet Jalan kanggo nglakokake, Bangun kanggo nggawe binari.\n\nupomo sapa(jeneng: tulisan) -> tulisan:\n    mbalekake \"Halo, \" + jeneng + \"!\"\n\niki cacah = 0\nkanggo i ing 1 nganti 5:\n    cacah = cacah + i\n\nnulis sapa(\"Jowo\")\nnulis \"Gunggung 1 nganti 5:\", cacah\n"
+
+upomo cithakan_gui() -> tulisan:
+    mbalekake "# Jendela GUI native Jowo (GTK3 ing Linux, Win32 ing Windows).\nnganggo gui\n\nupomo pencet():\n    gui.atur_isi(\"kahanan\", \"Halo, \" + gui.isine(\"jeneng\") + \"!\")\n\ngui.gaya(\"peteng\")\ngui.jendela(\"utama\", \"Trapanku\", 420, 240)\ngui.isian(\"utama\", \"jeneng\", \"\")\ngui.pituduh(\"jeneng\", \"Jenengmu\")\ngui.tombol(\"utama\", \"halo\", \"Halo\", pencet)\ngui.tandha(\"utama\", \"kahanan\", \"Siap\")\nyen ora gui.mlaku():\n    nulis_galat(\"Galat: GUI ora bisa dibukak (layar utawa runtime GUI ora ana?)\")\n    metu(1)\n"
+
+upomo cithakan_web() -> tulisan:
+    mbalekake "# Situs lokal Jowo. Jalan, banjur bukaken\n# http://127.0.0.1:8766/ ing browser. Mung lokal, dudu internet publik.\nnganggo web\n\nupomo omah(klien: sambungan, p: panjaluk):\n    web.rute_kaca(klien, 200, web.html_kaca(\"Situsku\", \"id\", web.css_gaya(\"otomatis\"), \"\", [web.html_isi_utama([web.html_judhul(1, \"Halo, Jowo\"), web.html_paragraf(\"Kaca iki ditulis Jowo.\")])]))\n\niki dalan_omah = web.rute_jupuk(\"/\", omah)\nnulis \"Situs mlaku ing http://127.0.0.1:8766/ (Ctrl+C kanggo mandheg)\"\nweb.rute_mlaku(\"127.0.0.1\", 8766)\n"
+
+# Cithakan situs scripting multi-berkas (v0.23.0): dhaptar
+# dalan relatif lan isine. Sing nggawe folder/berkas tenan
+# aksi native utawa pangolah HTML ing inti, nganggo gawe
+# eksklusif supaya ora nimpa berkas pangguna. Komentar basa
+# Indonesia, kode/nama/keluaran basa Jawa.
+upomo cithakan_situs_berkas() -> dhaptar<tulisan>:
+    iki berkas: dhaptar<tulisan> = ["layani.konfig", "index.jowo", "_cithakan/rangka.cithakan", "_cithakan/omah.cithakan", "ajeg/gaya.css"]
+    mbalekake berkas
+
+upomo cithakan_situs_isi(relatif: tulisan) -> tulisan:
+    yen relatif == "layani.konfig":
+        mbalekake "# Konfigurasi situs scripting Jowo.\n# Jangan taruh rahasia (sandi, token, kunci TLS) di berkas ini;\n# rahasia datang dari lingkungan (environment).\njeneng_situs = Situsku\nmode = dev\nalamat = 127.0.0.1\nport = 8765\nworker = 1\ncsrf_wajib = urip\n"
+    yen relatif == "index.jowo":
+        mbalekake "# Halaman beranda situs scripting (dalan /).\n# Kode tingkat atas jalan setiap ada permintaan, seperti PHP.\n# Pencet Jalan di IDE untuk menjalankan jowo layani, lalu\n# buka URL yang tampil di panel Jalan.\nnganggo skrip\nnganggo data\n\niki isi = data.json_objek_kosong()\niki _a = data.json_atur(isi, \"jeneng_situs\", data.json_saka_tulisan(skrip.konfig(\"jeneng_situs\")))\nskrip.cithakan_kaca(200, \"omah.cithakan\", isi)\n"
+    yen relatif == "_cithakan/rangka.cithakan":
+        mbalekake "<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{% panggon judhul %}{{ jeneng_situs }}{% rampung %}</title>\n<link rel=\"stylesheet\" href=\"/ajeg/gaya.css\">\n</head>\n<body>\n<main>\n{% panggon isi %}{% rampung %}\n</main>\n</body>\n</html>\n"
+    yen relatif == "_cithakan/omah.cithakan":
+        mbalekake "{# Cithakan beranda. Komentar iki ora dikirim menyang browser. #}\n{% rangka \"rangka.cithakan\" %}\n{% bageyan judhul %}Omah — {{ jeneng_situs }}{% rampung %}\n{% bageyan isi %}\n<h1>Sugeng rawuh ing {{ jeneng_situs }}</h1>\n<p>Situs scripting Jowo wis mlaku. Owahi index.jowo lan cithakan iki, simpen, banjur muat ulang browser.</p>\n{% rampung %}\n"
+    yen relatif == "ajeg/gaya.css":
+        mbalekake "/* Gaya situs scripting; dilayani apa anane saka ajeg/. */\nbody { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; line-height: 1.6; }\nh1 { font-size: 1.6rem; }\n"
+    mbalekake ""
+
+# Cithakan proyek Laras multi-berkas (v0.24.0): dhaptar dalan
+# relatif lan isine, padha karo cithakan `jowo laras gawe` ing
+# kompiler/laras_cli.jowo (IDE ora ngimpor kompiler, mula isi
+# cithakan disalin ing kene lan kudu dijaga padha). Sing nggawe
+# folder/berkas tenan aksi native nganggo gawe eksklusif supaya
+# ora nimpa berkas pangguna. Komentar basa Indonesia, kode/
+# nama/keluaran basa Jawa.
+upomo cithakan_laras_berkas() -> dhaptar<tulisan>:
+    iki berkas: dhaptar<tulisan> = ["laras.konfig", "inti.jowo", "rute/web.jowo", "rute/api.jowo", "pangolah/omah.jowo", "model/README.md", "migrasi/README.md", "cithakan/omah.cithakan", "ajeg/gaya.css", "README.md"]
+    mbalekake berkas
+
+upomo cithakan_laras_wadhah() -> dhaptar<tulisan>:
+    iki wadhah: dhaptar<tulisan> = ["rute", "pangolah", "model", "migrasi", "cithakan", "ajeg"]
+    mbalekake wadhah
+
+upomo cithakan_laras_isi(relatif: tulisan, jeneng: tulisan) -> tulisan:
+    yen relatif == "laras.konfig":
+        mbalekake "# Konfigurasi proyek Laras " + jeneng + ".\n# Format kunci=nilai. Jangan taruh rahasia (sandi, token,\n# kunci TLS) di berkas ini; rahasia datang dari lingkungan\n# (environment), misalnya LARAS_PORT atau LARAS_MODE.\njeneng = " + jeneng + "\nmode = pangembangan\nalamat = 127.0.0.1\nport = 8767\nworker = 0\ndb = laras.db\ndb_jinis = sqlite\n"
+    yen relatif == "inti.jowo":
+        mbalekake "# inti.jowo — pintu masuk aplikasi Laras " + jeneng + ".\n# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.\n# Jalankan: jowo laras mlaku\n# Periksa:  jowo laras priksa\n# Bangun:   jowo laras bangun\n# Perintah aplikasi: jowo laras migrasi / seed / kerja / jadwal\nnganggo laras\nnganggo \"rute/web.jowo\" dadi rute_web\nnganggo \"rute/api.jowo\" dadi rute_api\n\n# Oyod proyek dari --oyod (diberikan jowo laras mlaku dan\n# perintah aplikasi); tanpa --oyod folder kerja yang dipakai.\n# --port dan --dev/--produksi dari CLI menimpa laras.konfig.\niki oyod = \".\"\niki port_bendera = 0\niki mode_bendera = \"\"\nkanggo i ing 0 nganti cacah_argumen() - 1:\n    yen argumen(i) == \"--oyod\" lan i + 1 < cacah_argumen():\n        oyod = argumen(i + 1)\n    yen argumen(i) == \"--port\" lan i + 1 < cacah_argumen():\n        port_bendera = tulisan_dadi_utuh(argumen(i + 1))\n    yen argumen(i) == \"--dev\":\n        mode_bendera = \"pangembangan\"\n    yen argumen(i) == \"--produksi\":\n        mode_bendera = \"produksi\"\niki dalan_konfig = oyod + \"/laras.konfig\"\niki konfig = laras.konfig_saka_berkas(dalan_konfig)\nyen oyod != \".\":\n    konfig.wadhah_cithakan = oyod + \"/\" + konfig.wadhah_cithakan\n    konfig.wadhah_ajeg = oyod + \"/\" + konfig.wadhah_ajeg\n    konfig.wadhah_simpen = oyod + \"/\" + konfig.wadhah_simpen\n    yen ora wiwitan(konfig.db, \"/\"):\n        konfig.db = oyod + \"/\" + konfig.db\nyen port_bendera > 0:\n    konfig.port = port_bendera\nyen mode_bendera != \"\":\n    konfig.mode = mode_bendera\nlaras.wiwit(konfig)\nrute_web.ndhaftarake()\nrute_api.ndhaftarake()\niki kode_prentah = laras.prentah(konfig)\nyen kode_prentah >= 0:\n    metu(kode_prentah)\nlaras.mlaku(konfig)\n"
+    yen relatif == "rute/web.jowo":
+        mbalekake "# rute/web.jowo — pendaftaran rute halaman web.\n# Tambah rute dari terminal, misalnya:\n#   jowo laras gawe-pangolah Barang\n#   jowo laras gawe-rute GET /barang barang\n# Penangan rute harus upomo di berkas ini; logikanya\n# tinggal di pangolah/.\nnganggo laras\nnganggo web\nnganggo data\nnganggo \"../pangolah/omah.jowo\" dadi pangolah_omah\n\nupomo omah(klien: sambungan, p: panjaluk):\n    pangolah_omah.omah(klien, p)\n\nupomo ndhaftarake():\n    iki a = laras.rute_jupuk!(\"/\", omah)\n    # laras-rute: pendaftaran rute anyar dilebokake ing ndhuwur baris iki\n"
+    yen relatif == "rute/api.jowo":
+        mbalekake "# rute/api.jowo — pendaftaran rute API.\n# Tambah rute API dari terminal, misalnya:\n#   jowo laras gawe-rute GET /api/barang barang --api\nnganggo laras\nnganggo web\nnganggo data\n\nupomo halo(klien: sambungan, p: panjaluk):\n    yen ora laras.panjaluk_miwiti(klien, p):\n        mbalekake\n    iki objek = data.json_objek_kosong()\n    iki _a = data.json_atur(&owah objek, \"pesen\", data.json_saka_tulisan(\"halo saka Laras\"))\n    laras.wangsul_json(klien, 200, objek)\n\n# Rute bebarengan (async inti, Laras mung framework):\n# pangolah bebarengan upomo oleh ngenteni timer/soket/\n# model *_bebarengan tanpa nahan worker. Coba bukak\n# /api/halo-bebarengan lan /api/halo bebarengan; halo\n# mangsuli dhisik sanajan mung siji worker.\nbebarengan upomo halo_bebarengan(klien: sambungan, p: panjaluk) -> kosong:\n    yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):\n        mbalekake\n    ngenteni turu_milidhetik(200)\n    iki objek = data.json_objek_kosong()\n    iki _a = data.json_atur(&owah objek, \"pesen\", data.json_saka_tulisan(\"halo bebarengan saka Laras\"))\n    laras.wangsul_json(klien, 200, objek)\n\nupomo ndhaftarake():\n    iki a = laras.rute_jupuk!(\"/api/halo\", halo)\n    iki b = laras.rute_jupuk_bebarengan!(\"/api/halo-bebarengan\", halo_bebarengan)\n    # laras-rute: pendaftaran rute anyar dilebokake ing ndhuwur baris iki\n"
+    yen relatif == "pangolah/omah.jowo":
+        mbalekake "# pangolah/omah.jowo — pangolah halaman beranda.\n# Rutenya didaftarkan di rute/web.jowo (GET /).\nnganggo laras\nnganggo web\nnganggo data\n\nupomo omah(klien: sambungan, p: panjaluk):\n    yen ora laras.panjaluk_miwiti(klien, p):\n        mbalekake\n    iki data_kaca = data.json_objek_kosong()\n    iki _a = data.json_atur(&owah data_kaca, \"jeneng_situs\", data.json_saka_tulisan(\"" + jeneng + "\"))\n    laras.cithakan(klien, p, 200, \"omah.cithakan\", data_kaca)\n"
+    yen relatif == "model/README.md":
+        mbalekake "# model/\n\nModel data aplikasi Laras tinggal di folder ini.\nBuat model baru dari terminal:\n\n    jowo laras gawe-model Pangguna\n\nLalu daftarkan di inti.jowo sebelum laras.prentah:\nimpor berkas modelnya dan panggil ndhaftarake()-nya\n(petunjuk persisnya ada di berkas model hasil generator).\n"
+    yen relatif == "migrasi/README.md":
+        mbalekake "# migrasi/\n\nMigrasi basis data tinggal di folder ini, berurutan\nmenurut nomor di awal nama berkasnya. Buat migrasi baru:\n\n    jowo laras gawe-migrasi gawe_tabel_pangguna\n\nLalu daftarkan di inti.jowo sebelum laras.prentah\n(petunjuk persisnya ada di berkas migrasi hasil generator).\n\nJalankan dengan `jowo laras migrasi`, mundur dengan\n`jowo laras migrasi-mundur`, lihat keadaan dengan\n`jowo laras migrasi-kahanan`.\n"
+    yen relatif == "cithakan/omah.cithakan":
+        mbalekake "<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{{ jeneng_situs }}</title>\n<link rel=\"stylesheet\" href=\"/ajeg/gaya.css\">\n</head>\n<body>\n<main>\n<h1>Sugeng rawuh ing {{ jeneng_situs }}</h1>\n<p>Aplikasi Laras wis mlaku. Owahi cithakan/omah.cithakan iki, simpen, banjur muat ulang browser.</p>\n</main>\n</body>\n</html>\n"
+    yen relatif == "ajeg/gaya.css":
+        mbalekake "/* Gaya aplikasi Laras; dilayani apa adanya dari ajeg/. */\nbody { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; line-height: 1.6; }\nh1 { font-size: 1.6rem; }\n"
+    yen relatif == "README.md":
+        mbalekake "# " + jeneng + "\n\nAplikasi web Laras (framework Jowo).\n\n## Menjalankan\n\n    jowo laras mlaku\n\nLalu buka URL yang tampil di terminal (bawaan\nhttp://127.0.0.1:8767/). Berhenti dengan Ctrl-C.\n\n## Perintah\n\n    jowo laras priksa              Hansip + struktur proyek\n    jowo laras bangun              kompile binari produksi ke asil/\n    jowo laras uji                 jalankan uji/*.jowo proyek\n    jowo laras gawe-model Pangguna\n    jowo laras gawe-migrasi gawe_tabel_pangguna\n    jowo laras gawe-pangolah Barang\n    jowo laras gawe-rute GET /barang barang\n    jowo laras gawe-kerja KirimSurel\n    jowo laras migrasi             jalankan migrasi basis data\n    jowo laras seed                isi data awal\n    jowo laras --help              bantuan lengkap\n\n## Struktur\n\n- `inti.jowo` pintu masuk aplikasi (`nganggo laras`)\n- `rute/web.jowo`, `rute/api.jowo` pendaftaran rute\n- `pangolah/` pangolah rute, `model/` model data\n- `migrasi/` migrasi basis data, `cithakan/` template\n- `ajeg/` berkas statis, `laras.konfig` konfigurasi\n\nJangan taruh rahasia (sandi, token, kunci) di\n`laras.konfig`; rahasia datang dari lingkungan.\n"
+    mbalekake ""
+
+# --- Teks Bantuan / Tentang Jowo ---
+
+upomo teks_bantuan() -> tulisan:
+    # Isi wajib ana lan bisa digulir ing Linux (dialog
+    # gui.dialog_pesen digulir); Windows nganggo ringkesan isi
+    # sing padha amarga MessageBox ora bisa digulir lan kudu muat
+    # ing layar 1024x640 Winlator sak tombol-e. Aja dikosongake
+    # maneh: regresi ing uji/editor_e2e.py.
+    iki runtime = "GTK3 di Linux"
+    iki panggonan = "Binari jowo dicari dari JOWO_BIN, di samping editor ini atau folder induknya (zip), /usr/lib/jowo/jowo dan /usr/bin/jowo (.deb), lalu PATH."
+    yen sistem.ing_windows():
+        runtime = "Win32 di Windows"
+        panggonan = "Binari jowo.exe dicari dari JOWO_BIN, di samping editor ini atau folder induknya, lalu PATH; folder pustaka harus di samping jowo.exe."
+    yen sistem.ing_windows():
+        iki ringkes = "IDE Jowo v" + versi() + " (" + runtime + ")\nJowo, ditempa kaya wojo.\n\n"
+        ringkes = ringkes + "KENAPA JOWO DIBUAT\n"
+        ringkes = ringkes + "Jowo dibuat agar penutur Jawa dan Indonesia bisa belajar memprogram dengan sintaks Jawa yang mudah dibaca, tetapi kuat seperti Rust. Satu bahasa untuk aplikasi desktop GUI (nganggo gui), trapan HTML/CSS/JavaScript seperti Tauri (nganggo trapan), server web, olah data, dan olah media.\n\n"
+        ringkes = ringkes + "PERJALANAN NAMANYA\n"
+        ringkes = ringkes + "Mula-mula Jawascript, lalu Wojo dari waja (baja), dan final Jowo. Istilah modern boleh dipinjam, misalnya upomo. Hansip memeriksa sintaks, modul, nama, tipe, dan memori sebelum kode menjadi binari, lalu menjelaskan sebab dan cara memperbaikinya.\n\n"
+        ringkes = ringkes + "MULAI BELAJAR\n"
+        ringkes = ringkes + "1. halo.jowo isi: nulis \"Halo, Jowo!\"\n"
+        ringkes = ringkes + "2. jowo halo.jowo\n"
+        ringkes = ringkes + "3. jowo halo.jowo -o halo\n"
+        ringkes = ringkes + "4. jowo hansip halo.jowo\n"
+        ringkes = ringkes + "5. jowo rapikake halo.jowo\n"
+        ringkes = ringkes + "Pintasan IDE: Ctrl+N berkas baru, Ctrl+O buka folder, Ctrl+S simpan, Ctrl+F cari dan ganti, Ctrl+B sidebar, Ctrl+J panel bawah, Ctrl+P cari berkas, F5 menjalankan tab aktif. Di mode Raster, tombol Buka Folder (Ctrl+O) membuka pemilih folder satu tingkat dengan folder terakhir (recent) yang bisa diklik langsung, Ctrl+P mencari berkas dari daftar proyek yang di-cache, dan autocomplete saran kata kunci dan simbol muncul otomatis saat mengetik di berkas kecil atau dengan Ctrl+Space kapan saja; Ctrl+Panah memilih, Ctrl+Enter atau klik menyisipkan, Esc menutup.\n\n"
+        ringkes = ringkes + "TAMPILAN HITAM PERAK\n"
+        ringkes = ringkes + "Warna bawaan Hitam Perak. Satu button Tema membuka lima tema: Hitam Perak, Teal Baja, Biru Profesional, Terang Bersih, Gelap; pilihan disimpan. Di tempat yang sama ada mode tampilan Otomatis, Raster, HTML/CSS, atau Native; mode berlaku sesudah IDE dibuka ulang supaya berkas yang diedit tidak hilang. Mode Raster (v0.36.0) menggambar HTML/CSS subset IDE dengan renderer raster Jowo sendiri tanpa WebKit/WebView2/GTK dan tanpa JavaScript; Otomatis v0.36.0 memilih Raster di Linux dan Windows (alasan di status/panel, pengaturan tetap Otomatis), termasuk HP proot/Andronix dan Winlator, tanpa memuat WebKit/WebView2/GTK. HTML/CSS manual tetap bisa dipilih di desktop; di HP/proot pilihan HTML tersimpan diganti Raster supaya IDE tidak keluar diam-diam. Jika Raster/HTML gagal dibuka, IDE menampilkan pesan lalu membuka native cadangan. Mode Raster di Winlator/HP belum terbukti di perangkat sungguhan sampai diuji di sana. Tanpa minimap; sidebar dan panel bawah Jalan/Masalah/Hansip bisa disembunyikan.\n\n"
+        ringkes = ringkes + "TARGET BANGUN\n"
+        ringkes = ringkes + "Di samping button Bangun ada pilihan target: Linux aarch64, Linux x86_64, atau Windows x86_64. Pilihan tersimpan. Hasilnya diberi akhiran target, misalnya program-linux-aarch64, program-linux-x86_64, program-windows-x86_64.exe, supaya tidak saling menimpa. Jalan selalu memakai mesin saat ini; hasil target lain tidak dijalankan. Sebelum kompile, panel menjelaskan modul yang tidak tersedia di target itu sejauh diketahui dari berkas aktif; Hansip sendiri tidak memeriksa target.\n\n"
+        ringkes = ringkes + "MODE SCRIPTING WEB (v0.23.0)\n"
+        ringkes = ringkes + "Folder situs dikenali dari layani.konfig atau _cithakan/. Di berkas situs (.jowo halaman, .cithakan, layani.konfig, ajeg/), Jalan menjalankan jowo layani <oyod situs> di latar dan panel menampilkan URL+log; Batalake menghentikan server (batas latar IDE 3600 detik). Bangun menjalankan jowo layani <oyod> --priksa; deploy bukan satu binari, melainkan folder situs + binari jowo + pustaka/ satu versi. Hansip halaman .jowo normal; template .cithakan tidak diperiksa Hansip sendiri: --priksa memindai template dan mengompile halaman+host, sintaks template diperiksa saat halaman dirender. Cithakan situs folder baru ada di menu lain/Ctrl+P.\n\n"
+        ringkes = ringkes + "FRAMEWORK LARAS (v0.24.0)\n"
+        ringkes = ringkes + "Proyek Laras dikenali dari laras.konfig (inti.jowo, rute/, pangolah/, model/, migrasi/, cithakan/, ajeg/). Di berkas proyek Laras, Jalan menjalankan jowo laras mlaku di latar dan panel menampilkan URL+log; Batalake menghentikan server. Bangun menjalankan jowo laras bangun (binari produksi ke asil/). Hansip .jowo normal; template .cithakan/laras.konfig menjalankan jowo laras priksa. Cithakan proyek Laras folder baru ada di Ctrl+P. Generator dan migrasi lewat terminal: jowo laras --help.\n\n"
+        ringkes = ringkes + "STRUKTUR DAN PRASYARAT\n"
+        ringkes = ringkes + "Source IDE: inti.jowo, tampilan.jowo, src/data.jowo, src/kahanan.jowo, src/logika.jowo, src/aksi.jowo, src/raster.jowo, src/aset_tandur.jowo, aset/ (index.html, gaya.css, aplikasi.js), dan aset-raster/ (index.html, gaya.css); kompile dari inti.jowo. Aset teks tertanam di binari editor: bila folder aset di samping editor hilang, IDE menulis salinan tertanam ke folder konfigurasi pengguna. Folder pustaka/ tetap harus di samping binari jowo satu versi, termasuk font raster di pustaka/trapan/font.\n\n"
+        ringkes = ringkes + panggonan + "\n\nTerima kasih sudah memakai Jowo."
+        mbalekake ringkes
+    iki teks = "IDE Jowo v" + versi() + " (" + runtime + ")\nJowo, ditempa kaya wojo.\n\n"
+    teks = teks + "KENAPA JOWO DIBUAT\n"
+    teks = teks + "Jowo berawal dari keinginan sederhana seorang penutur bahasa Jawa: membuat bahasa pemrograman dengan sintaks Jawa yang mudah dipelajari, tetapi kuat seperti Rust. Tujuannya bukan sekadar mengganti kata kunci bahasa lain, melainkan membuka pintu bagi orang berbahasa Jawa dan Indonesia supaya bisa belajar memprogram tanpa harus mulai dari istilah asing.\n\n"
+    teks = teks + "Dengan Jowo, satu bahasa dipakai untuk membuat aplikasi desktop GUI, backend server, olah data, dan olah media. Ada GUI native yang ringan (nganggo gui), ada trapan seperti Tauri untuk antarmuka HTML/CSS/JavaScript dengan logika Jowo (nganggo trapan), dan ada modul web, data, sistem, media, serta layanan yang ringkas per kebutuhan.\n\n"
+    teks = teks + "PERJALANAN NAMANYA\n"
+    teks = teks + "Bahasa ini mula-mula bernama Jawascript, lalu menjadi Wojo dari kata waja, baja: lambang kekuatan dan ketahanan. Nama finalnya Jowo, dengan slogan \"Jowo, ditempa kaya wojo\" — ditempa seperti baja, sedikit demi sedikit, sampai kuat dipakai sungguhan.\n\n"
+    teks = teks + "Istilah modern boleh dipinjam bila bahasa Jawa belum punya padanan yang jelas, misalnya upomo. Itu disengaja: yang penting mudah dipahami, bukan memaksakan kata kuno yang membingungkan. Istilah ciptaan sendiri juga dipakai apa adanya, misalnya Hansip, penjaga yang memeriksa sintaks, modul, nama, tipe, dan memori sebelum kode menjadi binari. Kalau kode bermasalah, Hansip menolaknya lebih dulu dengan sebab dan cara memperbaikinya.\n\n"
+    teks = teks + "Tujuan akhirnya bahasa yang mandiri, cepat, dan ramping: kompiler Jowo ditulis dengan Jowo sendiri, backend asli menulis binari Linux dan Windows tanpa Rust, dan sejak v0.34.0 tidak ada mode Rust: flag lama --backend=rust/--rust adalah galat migrasi, dan paket/source tidak memuat jowo-rust, rustc, Cargo, atau berkas .rs.\n\n"
+    teks = teks + "MULAI BELAJAR\n"
+    teks = teks + "1. Buat berkas halo.jowo, isi: nulis \"Halo, Jowo!\"\n"
+    teks = teks + "2. Jalankan dari terminal: jowo halo.jowo\n"
+    teks = teks + "3. Kompile jadi binari: jowo halo.jowo -o halo\n"
+    teks = teks + "4. Periksa tanpa membuat binari: jowo hansip halo.jowo\n"
+    teks = teks + "5. Rapikan kode: jowo rapikake halo.jowo\n\n"
+    teks = teks + "Di IDE ini: Ctrl+N berkas baru, Ctrl+O buka folder, Ctrl+S simpan, Ctrl+F cari dan ganti, Ctrl+P cari berkas, Ctrl+B sidebar Proyek/Struktur, Ctrl+J panel bawah Jalan/Masalah/Hansip, F5 menjalankan tab aktif. Di mode Raster, tombol Buka Folder (Ctrl+O) membuka pemilih folder satu tingkat (klik folder untuk masuk, tombol Induk untuk naik, ketik jalur, lalu Buka Folder Ini) beserta lima folder terakhir yang bisa diklik langsung; menu lain berisi Buka berkas dan Folder terakhir. Ctrl+P mencari berkas dari daftar proyek yang dipindai sekali lalu di-cache selama sesi, disaring sambil mengetik, klik untuk membuka tab. Autocomplete muncul otomatis saat mengetik di berkas sampai 16.000 bita dan dengan Ctrl+Space kapan saja, termasuk berkas besar. Cithakan Dhasar, GUI, dan Web lokal untuk mulai cepat bisa dipilih lewat Ctrl+P. Bangun dan Jalan berjalan di latar, keluarannya mengalir ke panel, dan ada tombol Batalake. Program yang dijalankan dari IDE stdin-nya kosong, jadi program yang butuh ketikan lebih cocok di terminal.\n\n"
+    teks = teks + "MODE SCRIPTING WEB (v0.23.0)\n"
+    teks = teks + "Sejak v0.23.0 Jowo punya mode scripting web seperti PHP: satu berkas .jowo adalah satu halaman (index.jowo menjadi /, mlebu.jowo menjadi /mlebu, barang/[id].jowo menjadi /barang/:id), template HTML ada di _cithakan/*.cithakan, berkas statis di ajeg/, modul bersama di _pustaka/, halaman galat di _galat/404.jowo dan 500.jowo, dan konfigurasi di layani.konfig. IDE mengenali folder situs dari layani.konfig atau _cithakan/; sidebar Proyek dan Ctrl+P menampilkan berkas situs itu, dan dialog Buka/Simpan menerima .jowo, .cithakan, .konfig, .css, .html, dan .txt. Pewarnaan .cithakan di tampilan HTML/CSS mengenal {{ }}, {{{ }}}, {% %}, {# #}, HTML, dan direktif yen/liyane/rampung/kanggo/ing/kalebu/komponen/rangka/bageyan/panggon/csrf; di native pewarnaan Jowo yang ada dipakai sejauh arsitekturnya memungkinkan.\n\n"
+    teks = teks + "Di berkas situs, button Jalan menjalankan jowo layani <oyod situs> di latar IDE dan panel Jalan menampilkan URL (dari layani.konfig atau gawan http://127.0.0.1:8765/) beserta log server; buka URL itu di browser, dan pencet Batalake untuk menghentikan server. Batas piranti latar IDE 3600 detik, dan tab lain yang belum disimpan tidak ikut terbawa, jadi simpan dulu; mode dev memuat ulang otomatis setiap berkas tersimpan berubah. Button Bangun di berkas situs menjalankan jowo layani <oyod> --priksa (pindai, validasi konfigurasi, kompile semua halaman + host, tanpa melayani), karena deploy situs scripting bukan satu binari: yang dikirim ke mesin tujuan adalah folder situs beserta binari jowo dan folder pustaka/ satu versi, lalu di sana dijalankan jowo layani <folder situs>. Pilihan target Bangun tidak berpengaruh untuk situs. Untuk menjalankan atau mengompile berkas .jowo halaman itu sendiri di luar situs, pakai perintah Ctrl+P Jalan/Bangun berkas aktif sendiri.\n\n"
+    teks = teks + "Hansip halaman .jowo berjalan normal. Template .cithakan tidak diperiksa Hansip sendiri dan IDE tidak mengaku sudah memeriksanya: Priksa Hansip di berkas .cithakan atau layani.konfig menjalankan jowo layani --priksa, yang memindai template (jumlah, ukuran, tautan keluar _cithakan ditolak), memvalidasi layani.konfig, dan mengompile halaman + host; sintaks template sendiri diperiksa host saat halaman dirender, jadi Jalan situs lalu buka halamannya untuk membuktikan template. Berkas statis .css/.html/.txt tidak diperiksa Hansip. Cithakan situs scripting di menu lain atau Ctrl+P membuat folder situs baru berisi layani.konfig, index.jowo, _cithakan/rangka.cithakan, _cithakan/omah.cithakan, dan ajeg/gaya.css tanpa menimpa berkas yang sudah ada. Jangan menulis rahasia (sandi, token, kunci TLS) di layani.konfig; rahasia datang dari lingkungan.\n\n"
+    teks = teks + "FRAMEWORK LARAS (v0.24.0)\n"
+    teks = teks + "Sejak v0.24.0 Jowo punya framework aplikasi web Laras (nganggo laras): satu aplikasi persisten dengan inti.jowo sebagai pintu masuk, rute/web.jowo dan rute/api.jowo untuk pendaftaran rute, pangolah/ untuk pangolah rute, model/ untuk model data, migrasi/ untuk migrasi basis data, cithakan/ untuk template, ajeg/ untuk berkas statis, dan laras.konfig untuk konfigurasi kunci=nilai tanpa rahasia. IDE mengenali oyod proyek Laras dari laras.konfig; sidebar Proyek dan Ctrl+P menampilkan rute, model, migrasi, cithakan, dan ajeg, dan folder asil/ hasil bangun tidak ikut dipindai supaya IDE tidak berat.\n\n"
+    teks = teks + "Di berkas proyek Laras, button Jalan menjalankan jowo laras mlaku <oyod> di latar IDE dan panel Jalan menampilkan URL (dari laras.konfig atau gawan http://127.0.0.1:8767/) beserta log aplikasi; buka URL itu di browser, dan pencet Batalake untuk menghentikan server. Button Bangun menjalankan jowo laras bangun <oyod> dan binari produksinya ditulis ke asil/ di oyod proyek; pilihan target Bangun tidak berpengaruh untuk aplikasi Laras di IDE, target lain lewat terminal jowo laras bangun --target <triple>. Untuk menjalankan atau mengompile berkas .jowo itu sendiri di luar aplikasi, pakai perintah Ctrl+P Jalan/Bangun berkas aktif sendiri. Hansip berkas .jowo berjalan normal; Priksa Hansip di template .cithakan atau laras.konfig menjalankan jowo laras priksa (struktur proyek, laras.konfig, dan Hansip inti.jowo), dan sintaks template sendiri diperiksa aplikasi saat halaman dirender.\n\n"
+    teks = teks + "Cithakan proyek Laras di Ctrl+P membuat folder proyek baru berisi laras.konfig, inti.jowo, rute/web.jowo, rute/api.jowo, pangolah/omah.jowo, model/README.md, migrasi/README.md, cithakan/omah.cithakan, ajeg/gaya.css, dan README.md tanpa menimpa berkas yang sudah ada. Generator model/migrasi/pangolah/rute/kerja serta perintah migrasi, seed, kerja, dan jadwal dijalankan dari terminal: jowo laras --help menampilkan bantuan lengkapnya. Jangan menulis rahasia (sandi, token, kunci TLS) di laras.konfig; rahasia datang dari lingkungan.\n\n"
+    teks = teks + "STRUKTUR IDE INI\n"
+    teks = teks + "Source IDE ini sendiri contoh struktur proyek Jowo yang dianjurkan: inti.jowo pintu masuk tipis, tampilan.jowo antarmuka native cadangan, src/data.jowo pengaturan dan data tanpa UI, src/kahanan.jowo kahanan editor, src/logika.jowo logika murni bersama, src/aksi.jowo tumindak editor, src/raster.jowo logika mode Raster, src/aset_tandur.jowo salinan tertanam aset teks, aset/ berisi index.html, gaya.css, serta aplikasi.js untuk tampilan HTML/CSS, dan aset-raster/ berisi index.html serta gaya.css subset tanpa JavaScript untuk mode Raster. Kompile dari inti.jowo. Aset teks (aset/ dan aset-raster/) tertanam di binari editor sejak v0.43.0: folder aset di samping editor dipakai bila lengkap, bila hilang atau tidak lengkap IDE menulis salinan tertanam ke folder konfigurasi pengguna (aset-ide-<versi>/) dan memberi tahu di panel/log. Font raster, lisensinya, dan ikon PNG juga tertanam dan ditulis menjadi byte persis ke folder aset tertanam. Yang tetap di luar binari editor adalah folder pustaka/ di samping binari jowo, karena kompiler membacanya saat mengompile program pengguna; jadi editor bukan satu berkas penuh untuk semua pekerjaan.\n\n"
+    teks = teks + "TAMPILAN HITAM PERAK\n"
+    teks = teks + "Warna bawaan IDE adalah Hitam Perak: hitam pekat berpinggir perak, rapi dan sederhana, tanpa minimap supaya area kode paling luas. Satu button Tema membuka pilihan lima tema: Hitam Perak, Teal Baja, Biru Profesional, Terang Bersih, dan Gelap. Pilihan tema disimpan di berkas pengaturan pengguna, berlaku di tampilan HTML/CSS maupun native cadangan, dan dipakai lagi saat IDE dibuka. Sidebar Proyek/Struktur bisa disembunyikan dengan Ctrl+B dan panel bawah Jalan/Masalah/Hansip dengan Ctrl+J; pilihan itu juga disimpan.\n\n"
+    teks = teks + "TARGET BANGUN\n"
+    teks = teks + "Di samping button Bangun ada pilihan target yang terlihat sebelum Bangun ditekan: Linux aarch64 (aarch64-unknown-linux-gnu), Linux x86_64 (x86_64-unknown-linux-gnu), atau Windows x86_64 (x86_64-pc-windows-gnu). Pilihan target disimpan di pengaturan pengguna dan berlaku di tampilan HTML/CSS maupun native. Hasil Bangun diberi akhiran target, misalnya program-linux-aarch64, program-linux-x86_64, dan program-windows-x86_64.exe, supaya hasil satu target tidak menimpa target lain. Jalan selalu memakai mesin saat ini; hasil Bangun untuk target lain tidak dijalankan dan itu dijelaskan di panel. Sebelum kompile, panel Jalan menjelaskan modul yang tidak tersedia di target terpilih sejauh diketahui dari berkas aktif (misalnya webkit di Windows atau webview2 di Linux) beserta prasyaratnya; Hansip CLI sendiri tidak memeriksa target, jadi galat kompiler tetap bukti terakhir. Pilihan target juga bisa diganti lewat Ctrl+P.\n\n"
+    teks = teks + "MODE TAMPILAN\n"
+    teks = teks + "Di dalam button Tema yang sama ada pengaturan mode tampilan: Otomatis (bawaan), Raster, HTML/CSS, atau Native. Mode Raster (v0.36.0) adalah tampilan Hitam Perak yang sama, tetapi HTML/CSS subset-nya (folder aset-raster, tanpa JavaScript) digambar oleh renderer raster murni Jowo ke framebuffer piksel: tanpa WebKitGTK, tanpa WebView2, dan tanpa GTK, dengan logika editor tetap di Jowo (src/raster.jowo). Otomatis v0.36.0 memilih Raster di Linux dan Windows sesudah harness gerbang IDE raster lulus di VM; bila Raster gagal dibuka, IDE menampilkan pesan lalu membuka native cadangan. Mode dipilih di dalam IDE dan berlaku sesudah IDE dibuka ulang, supaya berkas yang sedang diedit tidak hilang di tengah jalan. Di HP proot/Andronix, RAM kecil, dan Winlator, Raster ringan tanpa WebKit/WebView2/GTK; alasannya tampil di bilah status dan panel, dan berkas pengaturan tetap Otomatis. HTML/CSS manual tetap bisa dipilih di desktop, tetapi pilihan HTML tersimpan di HP/proot diganti Raster (pengaturan tidak diubah) supaya IDE tidak memuat WebKit dan tidak keluar diam-diam seperti sesi v0.35.0. Setiap startup menulis log di samping berkas pengaturan; sesi sebelumnya yang keluar tidak normal membuat startup berikutnya memakai Raster/Native cadangan dengan pemberitahuan. Mode Raster di Winlator maupun HP proot belum terbukti di perangkat sungguhan sampai diuji di sana.\n\n"
+    teks = teks + panggonan + "\n\n"
+    teks = teks + "Terima kasih sudah memakai Jowo. Bahasa ini ditempa pelan-pelan, dan setiap program yang kamu buat adalah bagian dari tempanya."
+    mbalekake teks
