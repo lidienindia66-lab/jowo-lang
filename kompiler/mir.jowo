@@ -1,0 +1,336 @@
+# mir.jowo — MIR/CFG Jowo v0.17.0: representasi aliran per
+# upomo/cara/cekelan kanggo Hansip.
+#
+# Saben awak dadi blok dhasar kanthi terminator (tiba, cabang,
+# puteran, balen, mandheg, terusake, trap, cocokake). Ekspresi dipecah dadi temporer
+# subekspresi urut evaluasi (post-order): temporer anak mesthi
+# sadurunge temporer indhuke, lan sisih tengen tetepan dievaluasi
+# sadurunge panggon target ditulis. Panggon (place) iku oyod
+# variabel + proyeksi perangan/indeks/deref. Loan kacathet saka
+# ekspresi pinjam. Kahanan init/partial-move/drop dilacak ing
+# tataran jeneng: iki/param nginit, pindhah(x) mindhah, lan sing
+# isih init ing pungkasan awak kacathet drop.
+#
+# Panganggone produksi saiki (jujur, dudu kabeh Hansip liwat MIR):
+# 1. urutan_tetep: urutan temporer sisih tengen vs target kanggo
+#    granularitas intra-pranyatan ing cek_tetep Hansip (silihan
+#    sing panganggone pungkasan ing sisih tengen dipateni sadurunge
+#    nulis target, tuladhane x = *m + 1 nalika m = &owah x).
+# 2. validasi: shadow-validasi CFG saben upomo/cara sing
+#    dipriksa Hansip (terminator kudu nuduh blok sing ana, id blok
+#    urut). Ora ngowahi urutan utawa bunyi galat Bosok lawas.
+# Sisa pamriksan silihan tetep ing hansip.jowo; MIR durung dadi
+# siji-sijine sumber bolean aliran (dudu Polonius penuh).
+
+nganggo "ast.jowo" dadi ast
+nganggo "modul.jowo" dadi modul
+
+wangun PanggonMir:
+    oyod: tulisan
+    proyeksi: dhaptar<tulisan>
+
+wangun LoanMir:
+    panggon: PanggonMir
+    bisa_owah: bolean
+    baris: utuh
+
+wangun TemporerMir:
+    jeneng: tulisan
+    jenis: tulisan
+    baris: utuh
+
+wangun TerminatorMir:
+    jenis: tulisan
+    sasaran: dhaptar<utuh>
+
+wangun BlokMir:
+    id: utuh
+    temporer: dhaptar<TemporerMir>
+    terminator: TerminatorMir
+
+wangun FungsiMir:
+    jeneng: tulisan
+    blok: dhaptar<BlokMir>
+    loan: dhaptar<LoanMir>
+    init: dhaptar<tulisan>
+    dipindah: dhaptar<tulisan>
+    drop: dhaptar<tulisan>
+    # Tumpukan blok sasaran mandheg (metu) lan terusake
+    # (sirah puteran) puteran paling njero sing lagi dibangun.
+    puteran_metu: dhaptar<utuh>
+    puteran_terus: dhaptar<utuh>
+    puteran_tandha: dhaptar<tulisan>
+    tandha_sabanjure: tulisan
+
+upomo blok_anyar(f: &owah FungsiMir) -> utuh:
+    iki id = dawa(f.blok)
+    tambah(f.blok, BlokMir { id: id, temporer: [], terminator: TerminatorMir { jenis: "tiba", sasaran: [] } })
+    mbalekake id
+
+upomo tambah_temporer(f: &owah FungsiMir, blok: utuh, jeneng: &tulisan, jenis: &tulisan, baris: utuh):
+    tambah(f.blok[blok].temporer, TemporerMir { jeneng: salinan(*jeneng), jenis: salinan(*jenis), baris: baris })
+
+# Panggon saka ekspresi: oyod variabel lan proyeksi perangan/
+# indeks/deref. Bali (ana, panggon).
+upomo panggon_mir(program: &modul.ProgramDimuat, modul_id: utuh, e: utuh) -> (bolean, PanggonMir):
+    iki kosong: dhaptar<tulisan> = []
+    iki jenis = modul.node_saka_posisi(program, modul_id)[e].jenis
+    iki anak = modul.node_saka_posisi(program, modul_id)[e].anak
+    yen jenis == "var":
+        mbalekake (bener, PanggonMir { oyod: modul.node_saka_posisi(program, modul_id)[e].nilai, proyeksi: kosong })
+    yen jenis == "akses" lan dawa(anak) > 0:
+        iki (ana, panggon) = panggon_mir(program, modul_id, anak[0])
+        yen ana:
+            tambah(panggon.proyeksi, modul.node_saka_posisi(program, modul_id)[e].nilai)
+            mbalekake (bener, panggon)
+    yen jenis == "indeks" lan dawa(anak) > 0:
+        iki (ana, panggon) = panggon_mir(program, modul_id, anak[0])
+        yen ana:
+            tambah(panggon.proyeksi, "[]")
+            mbalekake (bener, panggon)
+    yen jenis == "deref" lan dawa(anak) > 0:
+        iki (ana, panggon) = panggon_mir(program, modul_id, anak[0])
+        yen ana:
+            tambah(panggon.proyeksi, "*")
+            mbalekake (bener, panggon)
+    mbalekake (salah, PanggonMir { oyod: "", proyeksi: kosong })
+
+# Jeneng variabel sing diwaca ekspresi, urut evaluasi post-order
+# (anak sadurunge indhuk), tanpa ganda.
+upomo kumpul_var(program: &modul.ProgramDimuat, modul_id: utuh, e: utuh, metu: &owah dhaptar<tulisan>):
+    iki jenis = modul.node_saka_posisi(program, modul_id)[e].jenis
+    yen jenis == "var":
+        iki nama = modul.node_saka_posisi(program, modul_id)[e].nilai
+        yen ora ast.ana_ing(metu, &nama):
+            tambah(*metu, nama)
+        mbalekake
+    yen jenis == "cekelan":
+        # Awak cekelan mlaku mengko; mung tangkapan bebas sing
+        # dievaluasi saiki, lan iku ora dilacak ing kene.
+        mbalekake
+    kanggo anak ing modul.node_saka_posisi(program, modul_id)[e].anak:
+        yen modul.node_saka_posisi(program, modul_id)[anak].jenis != "jinising" lan modul.node_saka_posisi(program, modul_id)[anak].jenis != "param" lan modul.node_saka_posisi(program, modul_id)[anak].jenis != "field-nilai":
+            kumpul_var(program, modul_id, salinan(anak), metu)
+        liyane:
+            yen modul.node_saka_posisi(program, modul_id)[anak].jenis == "field-nilai" lan dawa(modul.node_saka_posisi(program, modul_id)[anak].anak) > 0:
+                kumpul_var(program, modul_id, modul.node_saka_posisi(program, modul_id)[anak].anak[0], metu)
+
+# Temporer subekspresi urut evaluasi: (jeneng variabel utawa "",
+# jenis simpul) post-order.
+upomo temporer_expr(f: &owah FungsiMir, program: &modul.ProgramDimuat, modul_id: utuh, blok: utuh, e: utuh):
+    iki jenis = modul.node_saka_posisi(program, modul_id)[e].jenis
+    yen jenis == "cekelan":
+        tambah_temporer(f, blok, "", &jenis, modul.node_saka_posisi(program, modul_id)[e].baris)
+        mbalekake
+    kanggo anak ing modul.node_saka_posisi(program, modul_id)[e].anak:
+        iki jenis_anak = modul.node_saka_posisi(program, modul_id)[anak].jenis
+        yen jenis_anak == "field-nilai" lan dawa(modul.node_saka_posisi(program, modul_id)[anak].anak) > 0:
+            temporer_expr(f, program, modul_id, blok, modul.node_saka_posisi(program, modul_id)[anak].anak[0])
+        liyane:
+            yen jenis_anak != "jinising" lan jenis_anak != "param":
+                temporer_expr(f, program, modul_id, blok, salinan(anak))
+    iki jeneng = ""
+    yen jenis == "var":
+        jeneng = modul.node_saka_posisi(program, modul_id)[e].nilai
+    tambah_temporer(f, blok, &jeneng, &jenis, modul.node_saka_posisi(program, modul_id)[e].baris)
+    yen jenis == "pinjam" lan dawa(modul.node_saka_posisi(program, modul_id)[e].anak) > 0:
+        iki (ana, panggon) = panggon_mir(program, modul_id, modul.node_saka_posisi(program, modul_id)[e].anak[0])
+        yen ana:
+            tambah(f.loan, LoanMir { panggon: panggon, bisa_owah: modul.node_saka_posisi(program, modul_id)[e].nilai == "owah", baris: modul.node_saka_posisi(program, modul_id)[e].baris })
+    yen jenis == "panggil" lan modul.node_saka_posisi(program, modul_id)[e].nilai == "pindhah" lan dawa(modul.node_saka_posisi(program, modul_id)[e].anak) > 0:
+        iki arg = modul.node_saka_posisi(program, modul_id)[e].anak[0]
+        yen modul.node_saka_posisi(program, modul_id)[arg].jenis == "var":
+            iki nama = modul.node_saka_posisi(program, modul_id)[arg].nilai
+            yen ora ast.ana_ing(&f.dipindah, &nama):
+                tambah(f.dipindah, nama)
+
+# Urutan tetepan: variabel sing diwaca sisih tengen (temporer
+# evaluasi) lan variabel sing katon ing target. Sisih tengen
+# rampung dievaluasi sadurunge target ditulis.
+upomo urutan_tetep(program: &modul.ProgramDimuat, modul_id: utuh, stmt: utuh) -> (dhaptar<tulisan>, dhaptar<tulisan>):
+    iki tengen: dhaptar<tulisan> = []
+    iki target: dhaptar<tulisan> = []
+    iki anak = modul.node_saka_posisi(program, modul_id)[stmt].anak
+    yen dawa(anak) >= 2:
+        kumpul_var(program, modul_id, anak[1], &owah tengen)
+        kumpul_var(program, modul_id, anak[0], &owah target)
+    mbalekake (tengen, target)
+
+upomo bangun_urutan(f: &owah FungsiMir, program: &modul.ProgramDimuat, modul_id: utuh, induk: utuh, wiwit: utuh, pungkasan: utuh, blok: utuh) -> utuh:
+    iki saiki = blok
+    kanggo i ing wiwit nganti pungkasan - 1:
+        saiki = bangun_stmt(f, program, modul_id, modul.node_saka_posisi(program, modul_id)[induk].anak[i], saiki)
+    mbalekake saiki
+
+upomo bangun_stmt(f: &owah FungsiMir, program: &modul.ProgramDimuat, modul_id: utuh, stmt: utuh, blok: utuh) -> utuh:
+    iki jenis = modul.node_saka_posisi(program, modul_id)[stmt].jenis
+    iki anak = modul.node_saka_posisi(program, modul_id)[stmt].anak
+    yen jenis == "iki" utawa jenis == "wadah":
+        yen dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok, anak[0])
+        iki nama = modul.node_saka_posisi(program, modul_id)[stmt].nilai
+        yen ora ast.ana_ing(&f.init, &nama):
+            tambah(f.init, nama)
+        mbalekake blok
+    yen jenis == "iki-gandhengan":
+        yen dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok, anak[dawa(anak) - 1])
+        kanggo k ing 0 nganti dawa(anak) - 2:
+            iki nama = modul.node_saka_posisi(program, modul_id)[anak[k]].nilai
+            yen ora ast.ana_ing(&f.init, &nama):
+                tambah(f.init, nama)
+        mbalekake blok
+    yen jenis == "tetep":
+        yen dawa(anak) >= 2:
+            # Sisih tengen dhisik, banjur target, banjur simpen.
+            temporer_expr(f, program, modul_id, blok, anak[1])
+            temporer_expr(f, program, modul_id, blok, anak[0])
+            tambah_temporer(f, blok, "", "simpen", modul.node_saka_posisi(program, modul_id)[stmt].baris)
+        mbalekake blok
+    yen jenis == "mbalekake":
+        kanggo a ing anak:
+            temporer_expr(f, program, modul_id, blok, salinan(a))
+        f.blok[blok].terminator = TerminatorMir { jenis: "balen", sasaran: [] }
+        mbalekake blok_anyar(f)
+    yen jenis == "mandheg" utawa jenis == "terusake":
+        # Terminator menyang blok metu/sirah puteran paling
+        # njero; ing njaba puteran sasaran kosong (Hansip sing
+        # nolak, MIR mung shadow-validasi). Blok sabanjure iku
+        # kode ora kejangkau, persis sawise mbalekake.
+        iki sasaran: dhaptar<utuh> = []
+        iki indeks_puteran = dawa(f.puteran_tandha) - 1
+        yen modul.node_saka_posisi(program, modul_id)[stmt].nilai != "":
+            indeks_puteran = -1
+            iki i_puteran = dawa(f.puteran_tandha) - 1
+            nalika i_puteran >= 0 lan indeks_puteran < 0:
+                yen f.puteran_tandha[i_puteran] == modul.node_saka_posisi(program, modul_id)[stmt].nilai:
+                    indeks_puteran = i_puteran
+                i_puteran = i_puteran - 1
+        yen jenis == "mandheg" lan indeks_puteran >= 0:
+            tambah(sasaran, f.puteran_metu[indeks_puteran])
+        yen jenis == "terusake" lan indeks_puteran >= 0:
+            tambah(sasaran, f.puteran_terus[indeks_puteran])
+        f.blok[blok].terminator = TerminatorMir { jenis: salinan(jenis), sasaran: sasaran }
+        mbalekake blok_anyar(f)
+    yen jenis == "yen":
+        yen dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok, anak[0])
+        iki cacah_banjur = modul.node_saka_posisi(program, modul_id)[stmt].jero
+        iki blok_banjur = blok_anyar(f)
+        iki blok_liyane = blok_anyar(f)
+        iki blok_gabung = blok_anyar(f)
+        f.blok[blok].terminator = TerminatorMir { jenis: "cabang", sasaran: [blok_banjur, blok_liyane] }
+        iki pungkasan_banjur = bangun_urutan(f, program, modul_id, stmt, 1, 1 + cacah_banjur, blok_banjur)
+        f.blok[pungkasan_banjur].terminator = TerminatorMir { jenis: "tiba", sasaran: [blok_gabung] }
+        iki pungkasan_liyane = blok_liyane
+        yen modul.node_saka_posisi(program, modul_id)[stmt].teks == "liyane":
+            pungkasan_liyane = bangun_urutan(f, program, modul_id, stmt, 1 + cacah_banjur, dawa(anak), blok_liyane)
+        f.blok[pungkasan_liyane].terminator = TerminatorMir { jenis: "tiba", sasaran: [blok_gabung] }
+        mbalekake blok_gabung
+    yen jenis == "nalika" utawa jenis == "kanggo" utawa jenis == "kanggo-saben":
+        iki wiwit_awak = 1
+        yen jenis == "kanggo":
+            wiwit_awak = 2
+            kanggo k ing 0 nganti 1:
+                yen k < dawa(anak):
+                    temporer_expr(f, program, modul_id, blok, anak[k])
+        yen jenis == "kanggo-saben" lan dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok, anak[0])
+            iki nama = modul.node_saka_posisi(program, modul_id)[stmt].nilai
+            yen ora ast.ana_ing(&f.init, &nama):
+                tambah(f.init, nama)
+        iki blok_kahanan = blok_anyar(f)
+        iki blok_awak = blok_anyar(f)
+        iki blok_metu = blok_anyar(f)
+        f.blok[blok].terminator = TerminatorMir { jenis: "tiba", sasaran: [blok_kahanan] }
+        yen jenis == "nalika" lan dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok_kahanan, anak[0])
+        f.blok[blok_kahanan].terminator = TerminatorMir { jenis: "puteran", sasaran: [blok_awak, blok_metu] }
+        tambah(f.puteran_metu, blok_metu)
+        tambah(f.puteran_terus, blok_kahanan)
+        tambah(f.puteran_tandha, salinan(f.tandha_sabanjure))
+        f.tandha_sabanjure = ""
+        iki pungkasan_awak = bangun_urutan(f, program, modul_id, stmt, wiwit_awak, dawa(anak), blok_awak)
+        iki metu_anyar: dhaptar<utuh> = []
+        kanggo i ing 0 nganti dawa(f.puteran_metu) - 2:
+            tambah(metu_anyar, f.puteran_metu[i])
+        f.puteran_metu = metu_anyar
+        iki terus_anyar: dhaptar<utuh> = []
+        kanggo i ing 0 nganti dawa(f.puteran_terus) - 2:
+            tambah(terus_anyar, f.puteran_terus[i])
+        f.puteran_terus = terus_anyar
+        iki tandha_anyar: dhaptar<tulisan> = []
+        kanggo i ing 0 nganti dawa(f.puteran_tandha) - 2:
+            tambah(tandha_anyar, f.puteran_tandha[i])
+        f.puteran_tandha = tandha_anyar
+        f.blok[pungkasan_awak].terminator = TerminatorMir { jenis: "tiba", sasaran: [blok_kahanan] }
+        mbalekake blok_metu
+    yen jenis == "cocogake":
+        yen dawa(anak) > 0:
+            temporer_expr(f, program, modul_id, blok, anak[0])
+        iki blok_gabung = blok_anyar(f)
+        iki sasaran: dhaptar<utuh> = []
+        kanggo ci ing 1 nganti dawa(anak) - 1:
+            tambah(sasaran, blok_anyar(f))
+        f.blok[blok].terminator = TerminatorMir { jenis: "cocogake", sasaran: salinan(sasaran) }
+        kanggo ci ing 1 nganti dawa(anak) - 1:
+            iki cabang = anak[ci]
+            iki cabang_anak = modul.node_saka_posisi(program, modul_id)[cabang].anak
+            iki wiwit_cabang = 1
+            yen modul.node_saka_posisi(program, modul_id)[cabang].teks == "penjaga":
+                wiwit_cabang = 2
+                yen dawa(cabang_anak) > 1:
+                    temporer_expr(f, program, modul_id, sasaran[ci - 1], cabang_anak[1])
+            iki pungkasan_cabang = bangun_urutan(f, program, modul_id, cabang, wiwit_cabang, dawa(cabang_anak), sasaran[ci - 1])
+            f.blok[pungkasan_cabang].terminator = TerminatorMir { jenis: "tiba", sasaran: [blok_gabung] }
+        mbalekake blok_gabung
+    yen jenis == "bebaya":
+        mbalekake bangun_urutan(f, program, modul_id, stmt, 0, dawa(anak), blok)
+    yen jenis == "tandha":
+        yen dawa(anak) > 0:
+            iki tandha_lawas = salinan(f.tandha_sabanjure)
+            f.tandha_sabanjure = modul.node_saka_posisi(program, modul_id)[stmt].nilai
+            iki asil_tandha = bangun_stmt(f, program, modul_id, anak[0], blok)
+            f.tandha_sabanjure = tandha_lawas
+            mbalekake asil_tandha
+        mbalekake blok
+    yen jenis == "nulis" utawa jenis == "ekspresi":
+        kanggo a ing anak:
+            temporer_expr(f, program, modul_id, blok, salinan(a))
+        mbalekake blok
+    # upomo/cara/wangun lan liyane: awak dhewe, ora mlebu CFG iki.
+    mbalekake blok
+
+# Bangun MIR siji upomo/cara/cekelan saka simpul AST-e.
+upomo bangun(program: &modul.ProgramDimuat, modul_id: utuh, simpul: utuh) -> FungsiMir:
+    iki f = FungsiMir { jeneng: modul.node_saka_posisi(program, modul_id)[simpul].nilai, blok: [], loan: [], init: [], dipindah: [], drop: [], puteran_metu: [], puteran_terus: [], puteran_tandha: [], tandha_sabanjure: "" }
+    iki mlebu = blok_anyar(&owah f)
+    iki anak = modul.node_saka_posisi(program, modul_id)[simpul].anak
+    kanggo a ing anak:
+        yen modul.node_saka_posisi(program, modul_id)[a].jenis == "param":
+            iki nama = modul.node_saka_posisi(program, modul_id)[a].nilai
+            yen ora ast.ana_ing(&f.init, &nama):
+                tambah(f.init, nama)
+    iki wiwit = dawa(anak)
+    kanggo i ing 0 nganti dawa(anak) - 1:
+        iki j = modul.node_saka_posisi(program, modul_id)[anak[i]].jenis
+        yen wiwit == dawa(anak) lan j != "bebarengan" lan j != "owah" lan j != "umum" lan j != "param" lan j != "awake-lifetime" lan j != "publik" lan j != "aman" lan j != "warisan" lan j != "gawan" lan ora (j == "bebaya" lan dawa(modul.node_saka_posisi(program, modul_id)[anak[i]].anak) == 0):
+            wiwit = i
+    iki pungkasan = bangun_urutan(&owah f, program, modul_id, simpul, wiwit, dawa(anak), mlebu)
+    f.blok[pungkasan].terminator = TerminatorMir { jenis: "balen", sasaran: [] }
+    kanggo nama ing f.init:
+        yen ora ast.ana_ing(&f.dipindah, &nama):
+            tambah(f.drop, salinan(nama))
+    mbalekake f
+
+# Shadow-validasi CFG: id blok urut lan saben sasaran terminator
+# nuduh blok sing ana. Bali "" yen sah.
+upomo validasi(program: &modul.ProgramDimuat, modul_id: utuh, simpul: utuh) -> tulisan:
+    iki f = bangun(program, modul_id, simpul)
+    kanggo i ing 0 nganti dawa(f.blok) - 1:
+        yen f.blok[i].id != i:
+            mbalekake "galat njero MIR: id blok ora urut ing '" + f.jeneng + "'"
+        kanggo sasaran ing f.blok[i].terminator.sasaran:
+            yen sasaran < 0 utawa sasaran >= dawa(f.blok):
+                mbalekake "galat njero MIR: terminator nuduh blok sing ora ana ing '" + f.jeneng + "'"
+    mbalekake ""

@@ -1,0 +1,1211 @@
+# cli.jowo — perintah utama `jowo`, ditulis dengan Jowo.
+#
+# Sejak v0.34.0 backend asli adalah satu-satunya jalur kompilasi:
+# tidak ada delegasi ke kompiler lain dan tidak ada mode yang
+# menghasilkan kode Rust. Flag lama --backend=rust, --backend rust,
+# dan --rust, serta backend = rust di jowo.proyek, ditolak sebagai
+# galat migrasi (galat argumen, bukan penolakan Hansip) yang
+# mengarahkan pengguna ke backend asli dan catatan migrasi.
+# --backend=asli dan backend = asli tetap diterima sebagai
+# penegasan jalur satu-satunya itu. Subperintah kompatibilitas
+# jowo-ngarep lama `priksa` dan `kompile` dicegat utama.jowo
+# sebelum mlaku() di sini, jadi tidak ditangani berkas ini.
+#
+#   jowo halo.jowo [argumen...]    jalankan langsung (cache asli)
+#   jowo -c 'nulis "halo"' [argumen...]
+#   jowo - [argumen...]            program dari stdin
+#   jowo                           terminal: REPL; stdin pipa: program
+#   jowo -i / --repl               REPL walau stdin bukan terminal
+#   jowo halo.jowo -o sapaan       kompilasi tegas menjadi binari
+#   jowo halo.jowo -o sapaan --ikon ikon.png
+#                                  PNG ditanam + launcher .desktop
+#   jowo anyar/bangun/lakokake/uji proyek (proyek.jowo + di sini)
+#   jowo hansip <layang.jowo>      hanya gerbang Hansip
+#   jowo rapikake / peling         alat kode (berkas masing-masing)
+#   jowo --resikake-cache          hapus cache kompilasi
+#
+# Pemisah perintah: anyar/bangun/lakokake/uji/rapikake/peling/
+# hansip hanya perintah bila kata pertama persis (flag di depannya
+# membatalkan, jadi `jowo rapikake.jowo` adalah berkas program).
+# Sesudah berkas program semua adalah argumen program apa adanya,
+# KECUALI yang pertama persis -o/--target/--rust/--ikon/--backend[=]:
+# itu kompilasi tegas, dan --rust di posisi itu adalah galat
+# migrasi, bukan argumen program. Asimetri yang dijaga: --backend
+# di depan berkas program adalah menjalankan langsung dengan
+# backend itu, bukan kompilasi. -c dan - mengakhiri pemindaian
+# flag (sisa adalah argumen program apa adanya, termasuk --);
+# -- memaksa berkas program; berkas program pertama mengakhiri
+# pemindaian. -h/--help dan -v/--version langsung keluar 0 saat
+# ditemukan dalam pemindaian; flag lama yang muncul sebelumnya
+# sudah lebih dulu menjadi galat migrasi.
+#
+# Kode keluar CLI utama: galat apa pun 1 (2 hanya jowo-ngarep
+# priksa/kompile), termasuk galat migrasi flag lama. Program yang
+# dijalankan meneruskan kode keluarnya apa adanya, termasuk
+# 128+sinyal dari lakokake_warisan. Pengecualian menjalankan
+# proyek: mati kena sinyal adalah galat 1 dengan pesan '<binari>'
+# mati tanpa kode keluar (<status>). Karena lakokake_warisan
+# mengembalikan 128+nomor sinyal, kode anak proyek yang >128
+# dibaca sebagai sinyal nomor kode-128; batas jujurnya: program
+# proyek yang sengaja metu(129) atau lebih akan terbaca sinyal.
+#
+# Batas jujur lain: argumen dan nama berkas yang bukan UTF-8
+# terbaca lossy lewat argumen(). Uji proyek dijalankan dengan
+# sistem.lakokake yang batas waktu dan bitanya wajib, memakai
+# batas terbesar yang diterima API (3600 detik, 16 MiB per aliran);
+# uji yang melampaui itu hasilnya berbeda.
+
+nganggo "modul.jowo" dadi modul
+nganggo "cli_dhasar.jowo" dadi dhasar
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "ikon.jowo" dadi ikon
+nganggo "rapikake.jowo" dadi rapikake
+nganggo "peling.jowo" dadi peling
+nganggo "proyek.jowo" dadi proyek
+nganggo "repl.jowo" dadi repl
+nganggo "layani.jowo" dadi layani
+nganggo "laras_cli.jowo" dadi laras_cli
+nganggo "migrasi.jowo" dadi migrasi
+nganggo "lsp.jowo" dadi lsp
+nganggo "registry_paket.jowo" dadi registry_paket
+nganggo sistem
+
+# Pilihan hasil pemindaian flag di depan berkas program. Backend
+# tidak disimpan sebagai medan karena hanya ada backend asli;
+# target/weton/ikon "" membawa tanda ana_* sendiri karena nilai
+# kosong dari pengguna tetap sebuah nilai.
+wangun Pilihan:
+    target: tulisan
+    ana_target: bolean
+    weton: tulisan
+    ana_weton: bolean
+    ikon: tulisan
+    ana_ikon: bolean
+    tanpa_cache: bolean
+    run_lawas: bolean
+    repl: bolean
+
+upomo pilihan_anyar() -> Pilihan:
+    mbalekake Pilihan { target: "", ana_target: salah, weton: "", ana_weton: salah, ikon: "", ana_ikon: salah, tanpa_cache: salah, run_lawas: salah, repl: salah }
+
+upomo kompile_cetha(p: &Pilihan) -> bolean:
+    mbalekake p.ana_target utawa p.ana_weton utawa p.ana_ikon
+
+upomo tanpa_cache_total(p: &Pilihan) -> bolean:
+    mbalekake p.tanpa_cache utawa dhasar.tanpa_cache_saka_sakubeng()
+
+# Galat argumen/sakubeng: cithak liwat dhasar (Bosok tanpa ater-
+# ater, liyane "jowo: ") lan kode metu 1.
+upomo gagal_teks(galat: tulisan) -> utuh:
+    dhasar.cithak_galat(&galat)
+    mbalekake 1
+
+upomo gagal(galat: &tulisan) -> utuh:
+    dhasar.cithak_galat(galat)
+    mbalekake 1
+
+upomo potong_args(args: &dhaptar<tulisan>, wiwit: utuh) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    kanggo i ing wiwit nganti dawa(*args) - 1:
+        tambah(asil, (*args)[i])
+    mbalekake asil
+
+# Satu-satunya nama backend yang diterima adalah "asli". Nama
+# "rust" adalah galat migrasi v0.34.0, dan nama lain galat argumen
+# biasa; keduanya bukan penolakan Hansip dan tidak menjalankan
+# kompiler apa pun.
+upomo galat_backend(jeneng: &tulisan) -> tulisan:
+    yen *jeneng == "asli":
+        mbalekake ""
+    yen *jeneng == "rust":
+        mbalekake "backend Rust wis dibusak ing Jowo v0.34.0: bendera '--backend=rust'/'--backend rust' ora nglakokake kompiler Rust maneh.\nNdandani: enggonen backend asli (gawan), tuladhane '--backend=asli' utawa tanpa bendera backend"
+    mbalekake "backend '" + *jeneng + "' ora dikenal: siji-sijine backend iku 'asli' (gawan); backend Rust wis dibusak ing v0.34.0.\nNdandani: enggonen '--backend=asli' utawa tanpa bendera backend"
+
+# Galat migrasi untuk flag lama --rust di posisi flag yang sah.
+# Kompiler tidak lagi menghasilkan kode Rust, jadi tidak ada kode
+# Rust yang bisa ditampilkan.
+upomo galat_flag_rust() -> tulisan:
+    mbalekake "bendera '--rust' wis dibusak ing Jowo v0.34.0: kompiler ora ngasilake kode Rust maneh, dadi ora ana kode Rust sing bisa ditampilake.\nNdandani: kompile nganggo backend asli (gawan), tuladhane jowo layang.jowo -o asil"
+
+upomo triple_windows(t: &tulisan) -> bolean:
+    mbalekake ngandhut(*t, "-pc-windows-") utawa dhasar.pungkasan_teks(t, "-windows-gnu") utawa dhasar.pungkasan_teks(t, "-windows-msvc")
+
+# Pemilihan berkas platform trapan menurut target harus
+# disetel sebelum modul.muat_program: pemuat memetakan impor
+# platform_linux.jowo/platform_windows.jowo menurut setelan
+# ini dan mengosongkannya sesudah dipakai, jadi setiap jalur
+# yang memuat program menyetelnya sendiri. Target yang tidak
+# disebut berarti host; triple Windows yang tidak didukung
+# tetap memilih platform Windows lalu ditolak target_nomer
+# seperti sebelumnya. Jalur tanpa target kompile (hansip,
+# jalan langsung) memakai host.
+upomo setel_platform_kompile(target: &tulisan, ana_target: bolean):
+    yen ana_target:
+        modul.setel_target_platform(triple_windows(target))
+    liyane:
+        modul.setel_target_platform(sistem.ing_windows())
+
+upomo setel_platform_host():
+    modul.setel_target_platform(sistem.ing_windows())
+
+upomo waca_stdin() -> (tulisan, tulisan):
+    cocogake sistem.waca_stdin_kabeh():
+        Kasil(kode):
+            mbalekake (kode, "")
+        Kliru(e):
+            yen ngandhut(e, "UTF-8"):
+                mbalekake ("", "program saka stdin dudu tulisan UTF-8 sing sah")
+            mbalekake ("", "ora bisa maca program saka stdin: " + e)
+    mbalekake ("", "ora bisa maca program saka stdin")
+
+# Batas ikon dari flag --ikon: target selain Windows ditolak dan
+# --ikon membutuhkan -o. PNG-nya juga dibaca lebih dulu sebelum
+# program dimuat; kompile_ke membacanya lagi untuk isinya.
+upomo priksa_ikon_bendera(p: &Pilihan) -> tulisan:
+    yen ora p.ana_ikon:
+        mbalekake ""
+    yen p.ana_target lan ora triple_windows(&p.target):
+        mbalekake "--ikon ora bisa digabung --target: ikon jendela lan berkas .desktop iku kanggo Linux desktop mesin iki (dalan ing .desktop mutlak), dadi kompile langsung ing mesin tujuwan tanpa --target"
+    yen ora p.ana_weton:
+        mbalekake "--ikon butuh -o <jeneng binari> supaya binari, .desktop, lan salinan ikon duwe panggonan sing cetha"
+    cocogake ikon.waca_ikon(&p.ikon):
+        Kasil(kepeksa):
+            mbalekake ""
+        Kliru(e):
+            mbalekake e
+    mbalekake ""
+
+# Kompile cetha program sing wis dimuat menyang metu, backend asli.
+# Urutan persis kompile_asli Rust: target diputusake, lagi gerbang
+# Hansip (peling menyang stderr), lagi backend nulis binari.
+# dalan_sauntara/label kanggo -c/stdin: galat lan peling diganti
+# label-e (Rust mung ngganti galat; peling ing kene uga diganti
+# supaya ora ana jeneng sauntara sing katon). Bali (kode, binari).
+upomo kompile_menyang(program: &modul.ProgramDimuat, target: &tulisan, ana_target: bolean, metu: &tulisan, ikon_dalan: &tulisan, jeneng_katon: &tulisan, label_berkas: &tulisan, dalan_sauntara: &tulisan, label_sauntara: &tulisan) -> (utuh, tulisan):
+    iki (nomer_target, galat_target) = dhasar.target_nomer(target, ana_target)
+    yen galat_target != "":
+        mbalekake (gagal(&galat_target), "")
+    iki (registry, galat_gerbang, peling_bocor) = dhasar.gerbang(program)
+    yen galat_gerbang != "":
+        iki galat = galat_gerbang
+        yen *dalan_sauntara != "":
+            galat = dhasar.ganti_label(&galat, dalan_sauntara, label_sauntara)
+        mbalekake (gagal(&galat), "")
+    iki peling_katon = peling_bocor
+    yen *dalan_sauntara != "":
+        peling_katon = dhasar.ganti_label(&peling_katon, dalan_sauntara, label_sauntara)
+    dhasar.cithak_peling(&peling_katon)
+    iki (binari, galat_kompile, baris) = dhasar.kompile_ke(program, &registry, nomer_target, metu, ikon_dalan, jeneng_katon)
+    yen galat_kompile != "":
+        iki galat = galat_kompile
+        yen *dalan_sauntara != "":
+            galat = dhasar.ganti_label(&galat, dalan_sauntara, label_sauntara)
+        mbalekake (gagal(&galat), "")
+    nulis "jowo: '" + *label_berkas + "' -> binari '" + binari + "'"
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        nulis baris[i]
+    mbalekake (0, binari)
+
+# Lakokake binari mawa stdin/stdout/stderr proses iki apa anane;
+# kode metu anak diterusake (128+sinyal saka lakokake_warisan).
+upomo lakokake_binari(binari: &tulisan, isian: &dhaptar<tulisan>) -> utuh:
+    cocogake sistem.lakokake_warisan(binari, isian):
+        Kasil(kode):
+            mbalekake kode
+        Kliru(e):
+            mbalekake gagal_teks("ora bisa nglakokake '" + *binari + "': " + e)
+    mbalekake 1
+
+# Lakokake langsung program sing wis dimuat: binari saka cache
+# utawa kompile asli (gerbang + peling ing njero binari_kanggo),
+# banjur warisan. Wadhah sauntara tanpa-cache dibusak mesthi.
+upomo jalan_program(program: &modul.ProgramDimuat, tanpa_cache: bolean, isian: &dhaptar<tulisan>, dalan_sauntara: &tulisan, label_sauntara: &tulisan) -> utuh:
+    iki (binari, wadhah, galat) = dhasar.binari_kanggo(program, tanpa_cache)
+    yen galat != "":
+        iki galat_katon = galat
+        yen *dalan_sauntara != "":
+            galat_katon = dhasar.ganti_label(&galat_katon, dalan_sauntara, label_sauntara)
+        mbalekake gagal(&galat_katon)
+    iki kode = lakokake_binari(&binari, isian)
+    yen wadhah != "":
+        sistem.busak_wadhah_kabeh(&wadhah)
+    mbalekake kode
+
+# Pilihan kompilasi sesudah berkas program (`-o x --target y` dan
+# seterusnya). Flag lama --rust dan --backend=rust di posisi ini
+# adalah galat migrasi; yang lain yang tidak dikenal galat tegas.
+upomo waca_pilihan_kompile(p: &owah Pilihan, sisa: &dhaptar<tulisan>) -> tulisan:
+    iki i = 0
+    nalika i < dawa(*sisa):
+        iki a = (*sisa)[i]
+        yen a == "--rust":
+            mbalekake galat_flag_rust()
+        liyane:
+            yen a == "--backend":
+                yen i + 1 >= dawa(*sisa):
+                    mbalekake "sawise '--backend' dikarepake 'asli'"
+                iki jeneng = (*sisa)[i + 1]
+                iki galat = galat_backend(&jeneng)
+                yen galat != "":
+                    mbalekake galat
+                i = i + 1
+            liyane:
+                yen wiwitan(a, "--backend="):
+                    iki jeneng = potong_tulisan(a, 10, dawa(a))
+                    iki galat = galat_backend(&jeneng)
+                    yen galat != "":
+                        mbalekake galat
+                liyane:
+                    yen a == "--tanpa-cache":
+                        p.tanpa_cache = bener
+                    liyane:
+                        yen a == "--target":
+                            yen i + 1 >= dawa(*sisa):
+                                mbalekake "sawise '--target' dikarepake jeneng target, tuladhane aarch64-unknown-linux-musl"
+                            p.target = (*sisa)[i + 1]
+                            p.ana_target = bener
+                            i = i + 1
+                        liyane:
+                            yen a == "-o":
+                                yen i + 1 >= dawa(*sisa):
+                                    mbalekake "sawise '-o' dikarepake jeneng weton"
+                                p.weton = (*sisa)[i + 1]
+                                p.ana_weton = bener
+                                i = i + 1
+                            liyane:
+                                yen a == "--ikon":
+                                    yen i + 1 >= dawa(*sisa):
+                                        mbalekake "sawise '--ikon' dikarepake dalan berkas PNG, tuladhane --ikon ikon.png"
+                                    p.ikon = (*sisa)[i + 1]
+                                    p.ana_ikon = bener
+                                    i = i + 1
+                                liyane:
+                                    mbalekake "isian ora dikenal '" + a + "' sawise layang ing cara kompile; kanggo nglakokake karo argumen, aja nganggo -o/--target/--ikon/--backend (argumen sing kaya bendera liwat --)"
+        i = i + 1
+    mbalekake ""
+
+upomo saka_layang(p: &owah Pilihan, layang: &tulisan, sisa: &dhaptar<tulisan>) -> utuh:
+    yen p.repl:
+        mbalekake gagal("-i/--repl mung kanggo REPL tanpa layang; kanggo nglakokake layang cukup jowo <layang.jowo>")
+    # Kompilasi tegas: pilihan sudah ada di depan, atau yang pertama
+    # sesudah berkas persis -o/--target/--rust/--ikon/--backend[=].
+    # --rust dan --backend=rust di posisi itu galat migrasi dari
+    # waca_pilihan_kompile, bukan argumen program.
+    iki wiwitan_kompile = salah
+    yen dawa(*sisa) > 0:
+        iki kapisan = (*sisa)[0]
+        yen kapisan == "-o" utawa kapisan == "--target" utawa kapisan == "--rust" utawa kapisan == "--ikon" utawa kapisan == "--backend" utawa wiwitan(kapisan, "--backend="):
+            wiwitan_kompile = bener
+    yen kompile_cetha(p) utawa wiwitan_kompile:
+        yen p.run_lawas:
+            mbalekake gagal("'run' iku nglakokake langsung, ora bisa digabung -o/--target/--ikon/--backend")
+        iki galat_pilihan = waca_pilihan_kompile(p, sisa)
+        yen galat_pilihan != "":
+            mbalekake gagal(&galat_pilihan)
+        iki galat_ikon = priksa_ikon_bendera(p)
+        yen galat_ikon != "":
+            mbalekake gagal(&galat_ikon)
+        setel_platform_kompile(&p.target, p.ana_target)
+        iki program = modul.muat_program(layang)
+        yen program.galat != "":
+            mbalekake gagal(&program.galat)
+        iki metu = salinan(p.weton)
+        yen ora p.ana_weton:
+            metu = dhasar.batang(layang)
+        iki ikon_dalan = ""
+        yen p.ana_ikon:
+            ikon_dalan = salinan(p.ikon)
+        iki (kode, binari) = kompile_menyang(&program, &p.target, p.ana_target, &metu, &ikon_dalan, "", layang, "", "")
+        mbalekake kode
+    # Menjalankan langsung dengan backend asli. Sisa semuanya
+    # argumen program, kecuali `--` pertama yang hanya pemisah.
+    iki isian = potong_args(sisa, 0)
+    yen dawa(isian) > 0 lan isian[0] == "--":
+        isian = potong_args(&isian, 1)
+    setel_platform_host()
+    iki program = modul.muat_program(layang)
+    yen program.galat != "":
+        mbalekake gagal(&program.galat)
+    mbalekake jalan_program(&program, tanpa_cache_total(p), &isian, "", "")
+
+# Kode dari -c atau stdin, selalu backend asli; flag lama sudah
+# ditolak pemindaian di mlaku() sebelum stdin dibaca. Berkas
+# sementara di folder saat ini (dhasar.berkas_sauntara) supaya
+# impor relatif sama dengan pengguna; selalu dihapus sesudah
+# selesai, termasuk jalur galat.
+upomo saka_kode(p: &Pilihan, kode_ana: bolean, kode: &tulisan, label: &tulisan, isian: &dhaptar<tulisan>) -> utuh:
+    yen p.repl:
+        mbalekake gagal("-i/--repl mung kanggo REPL tanpa kode utawa layang")
+    yen p.run_lawas:
+        mbalekake gagal("'run' mung kanggo layang; -c lan - wis nglakokake langsung")
+    iki isi = salinan(*kode)
+    yen ora kode_ana:
+        iki (saka_stdin, galat_stdin) = waca_stdin()
+        yen galat_stdin != "":
+            mbalekake gagal(&galat_stdin)
+        isi = saka_stdin
+    iki (dalan, galat_sauntara) = dhasar.berkas_sauntara(&isi)
+    yen galat_sauntara != "":
+        mbalekake gagal(&galat_sauntara)
+    setel_platform_kompile(&p.target, p.ana_target)
+    iki program = modul.muat_program(&dalan)
+    yen program.galat != "":
+        iki galat = dhasar.ganti_label(&program.galat, &dalan, label)
+        sistem.busak_berkas(&dalan)
+        mbalekake gagal(&galat)
+    yen kompile_cetha(p):
+        yen dawa(*isian) > 0:
+            sistem.busak_berkas(&dalan)
+            mbalekake gagal("argumen program ora nduweni teges ing cara kompile (-o/--target/--ikon/--backend)")
+        # Ikon dhisik: --ikon tanpa -o entuk pesen ikone dhewe.
+        iki galat_ikon = priksa_ikon_bendera(p)
+        yen galat_ikon != "":
+            sistem.busak_berkas(&dalan)
+            mbalekake gagal(&galat_ikon)
+        yen ora p.ana_weton:
+            sistem.busak_berkas(&dalan)
+            mbalekake gagal_teks("kompile " + *label + " butuh -o <jeneng> supaya binarine ora jeneng sauntara")
+        iki ikon_dalan = ""
+        yen p.ana_ikon:
+            ikon_dalan = salinan(p.ikon)
+        iki (kode_metu, binari) = kompile_menyang(&program, &p.target, p.ana_target, &p.weton, &ikon_dalan, "", label, &dalan, label)
+        sistem.busak_berkas(&dalan)
+        mbalekake kode_metu
+    iki kode_metu = jalan_program(&program, tanpa_cache_total(p), isian, &dalan, label)
+    sistem.busak_berkas(&dalan)
+    mbalekake kode_metu
+
+# --- Hansip -------------------------------------------------------
+#
+# Hanya gerbang: sintaks, modul, nama, tipe, memori, dan peringatan
+# bocor. Tidak ada kompiler lain, binari, atau cache yang
+# dijalankan/ditulis; target dan pustaka sistem tidak diperiksa
+# (urusan lingkungan saat kompilasi sungguhan).
+
+upomo lapor_hansip(label: &tulisan, peling_bocor: &tulisan):
+    dhasar.cithak_peling(peling_bocor)
+    yen *peling_bocor == "":
+        nulis "Hansip: aman. '" + *label + "' lolos sintaks, modul, jeneng, jinising, lan memori. Ora ana rustc sing dilakokake lan ora ana binari sing digawe."
+    liyane:
+        nulis "Hansip: lolos, nanging ana peling bocor. '" + *label + "' lolos sintaks, modul, jeneng, jinising, lan memori; delengen Peling Hansip ing stderr. Ora ana rustc sing dilakokake lan ora ana binari sing digawe."
+
+upomo hansip_program(program: &modul.ProgramDimuat, label: &tulisan, dalan_sauntara: &tulisan) -> utuh:
+    iki (registry, galat_gerbang, peling_bocor) = dhasar.gerbang(program)
+    yen galat_gerbang != "":
+        iki galat = galat_gerbang
+        yen *dalan_sauntara != "":
+            galat = dhasar.ganti_label(&galat, dalan_sauntara, label)
+        mbalekake gagal(&galat)
+    iki peling_katon = peling_bocor
+    yen *dalan_sauntara != "":
+        peling_katon = dhasar.ganti_label(&peling_katon, dalan_sauntara, label)
+    lapor_hansip(label, &peling_katon)
+    mbalekake 0
+
+upomo hansip_prentah(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(*args) == 0:
+        # Proyek ing wadhah saiki: utama-ne sing dipriksa.
+        cocogake proyek.waca_proyek():
+            Kasil(pr):
+                yen sistem.jinising_dalan(&pr.utama) != "berkas":
+                    mbalekake gagal_teks("berkas utama '" + pr.utama + "' ora ana")
+                setel_platform_host()
+                iki program = modul.muat_program(&pr.utama)
+                yen program.galat != "":
+                    mbalekake gagal(&program.galat)
+                mbalekake hansip_program(&program, &pr.utama, "")
+            Kliru(e):
+                mbalekake gagal(&e)
+        mbalekake 1
+    yen dawa(*args) == 1:
+        iki siji = (*args)[0]
+        yen siji == "-h" utawa siji == "--help":
+            nulis "jowo hansip — Hansip mriksa kode sadurunge dadi binari"
+            nulis ""
+            nulis "  jowo hansip <layang.jowo>   priksa layang karo kabeh impore"
+            nulis "  jowo hansip                 priksa proyek ing wadhah saiki"
+            nulis "                              (jowo.proyek; utama-ne sing dipriksa)"
+            nulis "  jowo hansip -               priksa program saka stdin"
+            nulis ""
+            nulis "Sing dipriksa: sintaks, modul lan impor, jeneng, jinising,"
+            nulis "lan memori (sing duwe nilai, silihan, silihan sing nggantung),"
+            nulis "ditambah peling bocor kanggo wadhah sing tuwuh tanpa wates"
+            nulis "ing `nalika bener`. Kode sing ditolak metu 1 mawa"
+            nulis "\"Bosok! Kode mu bosok!\" lan panggonan salahe; peling bocor"
+            nulis "dudu galat lan ora ngowahi kode weton."
+            nulis ""
+            nulis "Ora ana rustc sing dilakokake, ora ana binari, lan ora ana"
+            nulis "cache sing ditulis. Target lan pustaka sistem ora dipriksa"
+            nulis "ing kene: kuwi urusan sakubeng nalika kompile tenan."
+            mbalekake 0
+        yen siji == "-":
+            iki (kode, galat_stdin) = waca_stdin()
+            yen galat_stdin != "":
+                mbalekake gagal(&galat_stdin)
+            iki (dalan, galat_sauntara) = dhasar.berkas_sauntara(&kode)
+            yen galat_sauntara != "":
+                mbalekake gagal(&galat_sauntara)
+            setel_platform_host()
+            iki program = modul.muat_program(&dalan)
+            yen program.galat != "":
+                iki galat = dhasar.ganti_label(&program.galat, &dalan, "<stdin>")
+                sistem.busak_berkas(&dalan)
+                mbalekake gagal(&galat)
+            iki kode_metu = hansip_program(&program, "<stdin>", &dalan)
+            sistem.busak_berkas(&dalan)
+            mbalekake kode_metu
+        yen ora (dawa(siji) > 1 lan aksara(siji, 0) == 45):
+            setel_platform_host()
+            iki program = modul.muat_program(&siji)
+            yen program.galat != "":
+                mbalekake gagal(&program.galat)
+            mbalekake hansip_program(&program, &siji, "")
+    mbalekake gagal("carane: jowo hansip <layang.jowo>, jowo hansip (proyek ing wadhah saiki), utawa jowo hansip - (stdin); delengen jowo hansip --help")
+
+# --- Proyek -------------------------------------------------------
+#
+# bangun/lakokake/uji: flag --backend di posisi sah (lakokake:
+# sebelum --) dipindai lebih dulu. --backend=asli diterima sebagai
+# penegasan dan dibuang dari sisa; --backend=rust, --backend rust,
+# dan --rust adalah galat migrasi. backend = rust di berkas proyek
+# ditolak proyek.waca_proyek, juga sebagai galat migrasi, jadi
+# flag --backend=asli tidak menutupi berkas proyek yang belum
+# dimigrasikan. anyar selalu Jowo (proyek.anyar).
+
+# Mengembalikan (sisa_tanpa_backend, galat). Sisa hanya dari
+# args[0..wates]; untuk lakokake, wates adalah posisi -- pertama.
+upomo pindai_backend_proyek(args: &dhaptar<tulisan>, wates: utuh) -> (dhaptar<tulisan>, tulisan):
+    iki sisa: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < wates:
+        iki a = (*args)[i]
+        yen a == "--rust":
+            mbalekake (sisa, galat_flag_rust())
+        liyane:
+            yen a == "--backend":
+                yen i + 1 >= wates:
+                    mbalekake (sisa, "sawise '--backend' dikarepake 'asli'")
+                iki jeneng = (*args)[i + 1]
+                iki galat = galat_backend(&jeneng)
+                yen galat != "":
+                    mbalekake (sisa, galat)
+                i = i + 1
+            liyane:
+                yen wiwitan(a, "--backend="):
+                    iki jeneng = potong_tulisan(a, 10, dawa(a))
+                    iki galat = galat_backend(&jeneng)
+                    yen galat != "":
+                        mbalekake (sisa, galat)
+                liyane:
+                    tambah(sisa, a)
+        i = i + 1
+    mbalekake (sisa, "")
+
+# Triple target siji tembung biyasa, dudu bendera utawa dalan;
+# padanan priksa_target Rust.
+upomo galat_priksa_target(target: &tulisan) -> tulisan:
+    iki apik = dawa(*target) > 0 lan aksara(*target, 0) != 45
+    kanggo i ing 0 nganti dawa(*target) - 1:
+        iki b = aksara(*target, i)
+        iki aksara_apik = (b >= 48 lan b <= 57) utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa b == 45 utawa b == 95 utawa b == 46
+        yen ora aksara_apik:
+            apik = salah
+    yen apik:
+        mbalekake ""
+    mbalekake "target '" + *target + "' ora oleh: triple siji tembung, tuladhane aarch64-unknown-linux-musl"
+
+# Kompile utama proyek dadi asil/<jeneng>; bali (kode, binari).
+# Ikon proyek dipriksa sadurunge wadhah asil digawe (kaya Rust),
+# jeneng katon .desktop iku jeneng proyeke.
+upomo bangun_proyek(pr: &proyek.Proyek, target: &tulisan, ana_target: bolean) -> (utuh, tulisan):
+    yen sistem.jinising_dalan(&pr.utama) != "berkas":
+        mbalekake (gagal_teks("berkas utama '" + pr.utama + "' ora ana"), "")
+    yen pr.ikon != "" lan ana_target lan ora triple_windows(target):
+        mbalekake (gagal("ikon proyek ora bisa digabung target (saka berkas proyek utawa --target): ikon jendela lan berkas .desktop iku kanggo Linux desktop mesin iki, dadi busaken target-e utawa ikon-e dhisik"), "")
+    yen pr.ikon != "":
+        cocogake ikon.waca_ikon(&pr.ikon):
+            Kasil(kepeksa):
+                iki _kepeksa = kepeksa
+            Kliru(e):
+                mbalekake (gagal(&e), "")
+    cocogake sistem.gawe_wadhah("asil"):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake (gagal_teks("ora bisa nggawe wadhah 'asil': " + e), "")
+    setel_platform_kompile(target, ana_target)
+    iki program = modul.muat_program(&pr.utama)
+    yen program.galat != "":
+        mbalekake (gagal(&program.galat), "")
+    iki metu = dhasar.gabung("asil", &pr.jeneng)
+    mbalekake kompile_menyang(&program, target, ana_target, &metu, &pr.ikon, &pr.jeneng, &pr.utama, "", "")
+
+# Binari kanggo target liya ora bisa dilakokake ing kene; kandhakna
+# sadurunge kompile. Bandhingan triple persis kaya Rust: target
+# musl ing host gnu tetep ditolak sanajan binarine bisa mlaku,
+# amarga triple-ne beda persis karo host_triple.
+upomo galat_bisa_dilakokake(pr: &proyek.Proyek) -> tulisan:
+    yen pr.target != "":
+        iki host = dhasar.host_triple()
+        yen pr.target != host:
+            mbalekake "target proyek '" + pr.target + "' dudu mesin iki ('" + host + "'), binarine ora bisa dilakokake ing kene; nganggo jowo bangun kanggo mung ngompile"
+    mbalekake ""
+
+# Membaca proyek sesudah pemindaian flag; mengembalikan
+# (proyek, kode_galat). kode_galat >= 0 berarti membaca proyek
+# gagal (termasuk galat migrasi backend = rust) dan itulah kode
+# keluarnya; -1 berarti lanjut dengan proyek di jalur backend asli.
+upomo proyek_kanggo_mlaku() -> (proyek.Proyek, utuh):
+    iki kosong = proyek.proyek_kosong()
+    cocogake proyek.waca_proyek():
+        Kasil(pr):
+            mbalekake (pr, -1)
+        Kliru(e):
+            mbalekake (kosong, gagal(&e))
+    mbalekake (kosong, 1)
+
+
+# Oyod proyek Laras paling cedhak munggah saka wadhah wiwitan
+# (ana laras.konfig berkas tenan), paling akeh 16 tingkat.
+# Kanggo UX: `jowo bangun inti.jowo` ing proyek Laras ora oleh
+# diwangsuli saran jowo.proyek; diterusake menyang laras bangun.
+upomo oyod_laras_saka(wadhah_wiwit: tulisan) -> tulisan:
+    iki saiki = salinan(wadhah_wiwit)
+    yen saiki == "":
+        saiki = sistem.wadhah_saiki()
+    iki kanonik = sistem.dalan_kanonik(&saiki)
+    yen kanonik != "":
+        saiki = kanonik
+    iki tingkat = 0
+    nalika tingkat < 16:
+        iki konfig = dhasar.gabung(&saiki, "laras.konfig")
+        yen sistem.jinising_dalan(&konfig) == "berkas":
+            mbalekake saiki
+        iki pungkasan = 0 - 1
+        kanggo i ing 0 nganti dawa(saiki) - 1:
+            yen aksara(saiki, i) == 47 utawa aksara(saiki, i) == 92:
+                pungkasan = i
+        yen pungkasan <= 0:
+            mbalekake ""
+        saiki = potong_tulisan(saiki, 0, pungkasan)
+        tingkat = tingkat + 1
+    mbalekake ""
+
+upomo wadhah_saka_argumen_bangun(argumen: tulisan) -> tulisan:
+    yen argumen == "":
+        mbalekake sistem.wadhah_saiki()
+    iki dalan = salinan(argumen)
+    yen ora wiwitan(dalan, "/") lan ora (dawa(dalan) >= 3 lan aksara(dalan, 1) == 58):
+        dalan = dhasar.gabung(sistem.wadhah_saiki(), &dalan)
+    yen sistem.jinising_dalan(&dalan) == "wadhah":
+        mbalekake dalan
+    iki pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 47 utawa aksara(dalan, i) == 92:
+            pungkasan = i
+    yen pungkasan <= 0:
+        mbalekake sistem.wadhah_saiki()
+    mbalekake potong_tulisan(dalan, 0, pungkasan)
+
+upomo bangun_prentah(args: &dhaptar<tulisan>) -> utuh:
+    iki (sisa, galat_pindai) = pindai_backend_proyek(args, dawa(*args))
+    yen galat_pindai != "":
+        mbalekake gagal(&galat_pindai)
+    # Berkas .jowo apa pun bisa dikompile tanpa jowo.proyek:
+    #   jowo bangun program.jowo
+    #   jowo bangun /jalur/program.jowo --target <triple> -o <binari>
+    # Hasil bawaan di samping berkas (jeneng berkas tanpa .jowo).
+    # jowo.proyek hanya konfigurasi opsional proyek besar.
+    # Di proyek Laras (laras.konfig), bangun diteruskan ke
+    # jowo laras bangun supaya cithakan dikompile dan hasil
+    # aplikasi utuh masuk asil/.
+    iki berkas = ""
+    iki target = ""
+    iki ana_target = salah
+    iki weton = ""
+    iki ana_weton = salah
+    iki i = 0
+    nalika i < dawa(sisa):
+        iki a = sisa[i]
+        yen a == "--target":
+            yen i + 1 >= dawa(sisa):
+                mbalekake gagal("sawise '--target' dikarepake jeneng target, tuladhane aarch64-unknown-linux-gnu")
+            target = sisa[i + 1]
+            ana_target = bener
+            i = i + 1
+        liyane:
+            yen a == "-o":
+                yen i + 1 >= dawa(sisa):
+                    mbalekake gagal("sawise '-o' dikarepake jeneng weton")
+                weton = sisa[i + 1]
+                ana_weton = bener
+                i = i + 1
+            liyane:
+                yen wiwitan(a, "-"):
+                    mbalekake gagal("isian ora dikenal '" + a + "'; carane: jowo bangun [berkas.jowo] [--target <triple>] [-o <binari>]")
+                yen berkas != "":
+                    mbalekake gagal("jowo bangun mung siji berkas; carane: jowo bangun [berkas.jowo] [--target <triple>] [-o <binari>]")
+                berkas = a
+        i = i + 1
+    yen ana_target:
+        iki galat_target = galat_priksa_target(&target)
+        yen galat_target != "":
+            mbalekake gagal(&galat_target)
+    yen berkas != "":
+        yen sistem.jinising_dalan(&berkas) == "wadhah":
+            iki oyod_folder = oyod_laras_saka(wadhah_saka_argumen_bangun(salinan(berkas)))
+            yen oyod_folder != "":
+                nulis "Iki proyek Laras (ana laras.konfig ing " + oyod_folder + "); jowo bangun diterusake dadi: jowo laras bangun " + oyod_folder
+                iki argumen_folder: dhaptar<tulisan> = ["bangun", oyod_folder]
+                yen ana_target:
+                    tambah(argumen_folder, "--target")
+                    tambah(argumen_folder, target)
+                yen ana_weton:
+                    tambah(argumen_folder, "-o")
+                    tambah(argumen_folder, weton)
+                mbalekake laras_cli.mlaku(&argumen_folder)
+            mbalekake gagal("'" + berkas + "' iku folder, dudu berkas .jowo; sebutna berkase, tuladhane jowo bangun " + berkas + "/program.jowo, utawa mlebua folder proyek banjur jowo bangun")
+        yen dawa(berkas) <= 5 utawa potong_tulisan(berkas, dawa(berkas) - 5, dawa(berkas)) != ".jowo":
+            mbalekake gagal("jowo bangun mung ngompile berkas .jowo; '" + berkas + "' dudu berkas .jowo")
+        yen sistem.jinising_dalan(&berkas) != "berkas":
+            mbalekake gagal("berkas '" + berkas + "' ora ketemu")
+        yen sistem.jinising_dalan("jowo.proyek") != "berkas":
+            iki oyod_laras = oyod_laras_saka(wadhah_saka_argumen_bangun(salinan(berkas)))
+            yen oyod_laras != "":
+                nulis "Iki proyek Laras (ana laras.konfig ing " + oyod_laras + "); jowo bangun diterusake dadi: jowo laras bangun " + oyod_laras
+                iki argumen_laras: dhaptar<tulisan> = ["bangun", oyod_laras]
+                yen ana_target:
+                    tambah(argumen_laras, "--target")
+                    tambah(argumen_laras, target)
+                yen ana_weton:
+                    tambah(argumen_laras, "-o")
+                    tambah(argumen_laras, weton)
+                mbalekake laras_cli.mlaku(&argumen_laras)
+        setel_platform_kompile(&target, ana_target)
+        iki program = modul.muat_program(&berkas)
+        yen program.galat != "":
+            mbalekake gagal(&program.galat)
+        iki metu = salinan(weton)
+        yen ora ana_weton:
+            metu = dhasar.gabung(wadhah_saka_argumen_bangun(salinan(berkas)), dhasar.batang(&berkas))
+        iki (kode, binari) = kompile_menyang(&program, &target, ana_target, &metu, "", "", &berkas, "", "")
+        mbalekake kode
+    # Tanpa berkas: proyek Laras di folder ini/induk, lalu
+    # proyek jowo.proyek, lalu pesan yang menyebut jalan keluar
+    # berkas lepas tanpa proyek.
+    yen sistem.jinising_dalan("jowo.proyek") != "berkas":
+        iki oyod_laras2 = oyod_laras_saka(sistem.wadhah_saiki())
+        yen oyod_laras2 != "":
+            nulis "Iki proyek Laras (ana laras.konfig ing " + oyod_laras2 + "); jowo bangun diterusake dadi: jowo laras bangun " + oyod_laras2
+            iki argumen_laras2: dhaptar<tulisan> = ["bangun", oyod_laras2]
+            yen ana_target:
+                tambah(argumen_laras2, "--target")
+                tambah(argumen_laras2, target)
+            yen ana_weton:
+                tambah(argumen_laras2, "-o")
+                tambah(argumen_laras2, weton)
+            mbalekake laras_cli.mlaku(&argumen_laras2)
+        mbalekake gagal("ora ana jowo.proyek utawa laras.konfig ing wadhah iki; berkas .jowo tetep bisa dikompile tanpa proyek nganggo jowo bangun <berkas.jowo>, utawa gawe proyek nganggo jowo anyar <jeneng>")
+    yen ana_weton:
+        mbalekake gagal("-o mung kanggo jowo bangun <berkas.jowo>; asil proyek jowo.proyek tansah asil/<jeneng proyek>")
+    iki (pr, kode_galat) = proyek_kanggo_mlaku()
+    yen kode_galat >= 0:
+        mbalekake kode_galat
+    yen ora ana_target:
+        target = salinan(pr.target)
+        ana_target = pr.target != ""
+    iki (kode_proyek, binari_proyek) = bangun_proyek(&pr, &target, ana_target)
+    mbalekake kode_proyek
+
+upomo lakokake_prentah(args: &dhaptar<tulisan>) -> utuh:
+    iki wates = dawa(*args)
+    kanggo i ing 0 nganti dawa(*args) - 1:
+        yen (*args)[i] == "--" lan wates == dawa(*args):
+            wates = i
+    iki (sisa, galat_pindai) = pindai_backend_proyek(args, wates)
+    yen galat_pindai != "":
+        mbalekake gagal(&galat_pindai)
+    iki (pr, kode_galat) = proyek_kanggo_mlaku()
+    yen kode_galat >= 0:
+        mbalekake kode_galat
+    yen dawa(sisa) != 0:
+        mbalekake gagal("carane: jowo lakokake [--backend=asli] [-- <argumen>...]")
+    iki isian: dhaptar<tulisan> = []
+    yen wates < dawa(*args):
+        isian = potong_args(args, wates + 1)
+    iki galat_target = galat_bisa_dilakokake(&pr)
+    yen galat_target != "":
+        mbalekake gagal(&galat_target)
+    iki (kode_bangun, binari) = bangun_proyek(&pr, &pr.target, pr.target != "")
+    yen kode_bangun != 0:
+        mbalekake kode_bangun
+    cocogake sistem.lakokake_warisan(&binari, &isian):
+        Kasil(kode):
+            # Persis Rust: kode weton diterusake, mati kena sinyal
+            # iku galat 1. lakokake_warisan mbalekake 128+sinyal,
+            # dadi kode >128 kewaca sinyal nomer kode-128 (program
+            # sing sengaja metu(129) uga kewaca sinyal: wates iki
+            # kacathet ing sirah berkas).
+            yen kode > 128:
+                mbalekake gagal_teks("'" + binari + "' mati tanpa kode weton (signal: " + dadi_tulisan(kode - 128) + ")")
+            mbalekake kode
+        Kliru(e):
+            mbalekake gagal_teks("ora bisa nglakokake '" + binari + "': " + e)
+    mbalekake 1
+
+upomo resik_pucuk(s: &tulisan) -> tulisan:
+    iki wiwit = 0
+    iki pungkasan = dawa(*s)
+    iki isih_ngarep = bener
+    nalika isih_ngarep lan wiwit < pungkasan:
+        iki b = aksara(*s, wiwit)
+        yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+            wiwit = wiwit + 1
+        liyane:
+            isih_ngarep = salah
+    iki isih = bener
+    nalika isih lan pungkasan > 0:
+        iki b = aksara(*s, pungkasan - 1)
+        yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+            pungkasan = pungkasan - 1
+        liyane:
+            isih = salah
+    yen wiwit >= pungkasan:
+        mbalekake ""
+    mbalekake potong_tulisan(*s, wiwit, pungkasan)
+
+# Sebab gagal siji uji wangun lakokake_uji Rust: "metu <status>"
+# banjur weton lan galat anak sing wis diresiki pucuke, mung yen
+# gagal. sistem.lakokake ora duwe wates tanpa wates kaya Command
+# Rust, dadi dienggo wates paling gedhe API (3600 detik, 16 MiB).
+upomo lakokake_uji(binari: &tulisan) -> tulisan:
+    iki kosong: dhaptar<tulisan> = []
+    iki kode = sistem.lakokake(*binari, kosong, "", "", 3600, 16777216)
+    yen kode == 0:
+        mbalekake ""
+    iki sebab = ""
+    yen kode > 0:
+        sebab = "metu exit status: " + dadi_tulisan(kode)
+    liyane:
+        yen kode == -2:
+            sebab = "metu ora rampung sajrone 3600 detik (wates uji; Rust tanpa wates wektu)"
+        liyane:
+            iki rincian = sistem.galat_pungkasan()
+            yen rincian != "":
+                mbalekake "ora bisa nglakokake '" + *binari + "': " + rincian
+            sebab = "metu kode " + dadi_tulisan(kode)
+    iki weton_mentah = sistem.weton_pungkasan()
+    iki weton = resik_pucuk(&weton_mentah)
+    yen weton != "":
+        sebab = sebab + "\n" + weton
+    iki galat_mentah = sistem.galat_pungkasan()
+    iki galat_anak = resik_pucuk(&galat_mentah)
+    yen galat_anak != "":
+        sebab = sebab + "\n" + galat_anak
+    mbalekake sebab
+
+upomo uji_prentah(args: &dhaptar<tulisan>) -> utuh:
+    iki (sisa, galat_pindai) = pindai_backend_proyek(args, dawa(*args))
+    yen galat_pindai != "":
+        mbalekake gagal(&galat_pindai)
+    iki (pr, kode_galat) = proyek_kanggo_mlaku()
+    yen kode_galat >= 0:
+        mbalekake kode_galat
+    yen dawa(sisa) != 0:
+        mbalekake gagal("carane: jowo uji [--backend=asli] (kabeh uji/*.jowo dilakokake)")
+    iki galat_target_host = galat_bisa_dilakokake(&pr)
+    yen galat_target_host != "":
+        mbalekake gagal(&galat_target_host)
+    iki berkas: dhaptar<tulisan> = []
+    cocogake proyek.isi_uji():
+        Kasil(isi):
+            berkas = isi
+        Kliru(e):
+            mbalekake gagal(&e)
+    iki wadhah_binari = dhasar.gabung("asil", ".uji")
+    cocogake sistem.gawe_wadhah(&wadhah_binari):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake gagal_teks("ora bisa nggawe '" + wadhah_binari + "': " + e)
+    iki lulus = 0
+    iki gagal_cacah = 0
+    kanggo i ing 0 nganti dawa(berkas) - 1:
+        iki dalan = berkas[i]
+        iki jeneng = dhasar.batang(&dalan)
+        iki sebab = ""
+        yen jeneng == "":
+            sebab = "jeneng berkas uji kosong"
+        liyane:
+            # Uji tansah tanpa ikon: binari uji dudu aplikasi.
+            # Target disetel ulang tiap berkas supaya pilihan
+            # platform tidak bocor antar-kompile dalam proses ini.
+            setel_platform_kompile(&pr.target, pr.target != "")
+            iki program = modul.muat_program(&dalan)
+            yen program.galat != "":
+                sebab = program.galat
+            liyane:
+                iki (nomer_target, galat_target) = dhasar.target_nomer(&pr.target, pr.target != "")
+                yen galat_target != "":
+                    sebab = galat_target
+                liyane:
+                    iki (registry, galat_gerbang, peling_bocor) = dhasar.gerbang(&program)
+                    yen galat_gerbang != "":
+                        sebab = galat_gerbang
+                    liyane:
+                        dhasar.cithak_peling(&peling_bocor)
+                        iki metu = dhasar.gabung(&wadhah_binari, &jeneng)
+                        iki (binari, galat_kompile, baris) = dhasar.kompile_ke(&program, &registry, nomer_target, &metu, "", "")
+                        yen galat_kompile != "":
+                            sebab = galat_kompile
+                        liyane:
+                            sebab = lakokake_uji(&binari)
+        yen sebab == "":
+            lulus = lulus + 1
+            nulis "lulus  " + dalan
+        liyane:
+            gagal_cacah = gagal_cacah + 1
+            nulis "GAGAL  " + dalan
+            yen diagnostik.wis_bosok(&sebab):
+                # Panolakan Hansip tetep wangune dhewe ing stderr,
+                # ora diindentasi mlebu laporan uji.
+                dhasar.cithak_galat(&sebab)
+            liyane:
+                kanggo baris ing diagnostik.pecah_baris(&sebab):
+                    nulis "       " + baris
+    nulis "uji: " + dadi_tulisan(lulus) + " lulus, " + dadi_tulisan(gagal_cacah) + " gagal (saka " + dadi_tulisan(dawa(berkas)) + ")"
+    yen gagal_cacah == 0:
+        mbalekake 0
+    mbalekake 1
+
+# --- Pitulung -----------------------------------------------------
+
+upomo cetak_bantuan():
+    iki baris: dhaptar<tulisan> = []
+    tambah(baris, "jowo " + dhasar.versi() + " — basa pamrograman Jowo")
+    tambah(baris, "")
+    tambah(baris, "Lakokake langsung (dikompile backend asli ing mburi layar,")
+    tambah(baris, "banjur di-cache; tanpa rustc):")
+    tambah(baris, "  jowo <layang.jowo> [argumen...]   lakokake layang karo argumene")
+    tambah(baris, "  jowo -c 'nulis \"halo\"' [argumen...]")
+    tambah(baris, "                                    lakokake kode saka prentah")
+    tambah(baris, "  jowo - [argumen...]               lakokake program saka stdin")
+    tambah(baris, "                                    (stdin programe banjur wis entek)")
+    tambah(baris, "  jowo                              REPL ing terminal; stdin pipa =")
+    tambah(baris, "                                    program saka stdin")
+    tambah(baris, "  jowo -i  (utawa --repl)           REPL sanadyan stdin dudu terminal")
+    tambah(baris, "  jowo run <layang.jowo> [argumen...]")
+    tambah(baris, "                                    cara lawas, padha karo tanpa 'run'")
+    tambah(baris, "")
+    tambah(baris, "  Sawise layang, kabeh iku argumen program, kajaba -o/--target/")
+    tambah(baris, "  --ikon/--backend sing kapisan (kuwi kompile). Argumen")
+    tambah(baris, "  kaya ngono liwat --, tuladhane: jowo halo.jowo -- -o x")
+    tambah(baris, "")
+    tambah(baris, "Kompile cetha (backend asli gawan: ELF Linux x86_64/aarch64 lan")
+    tambah(baris, "PE32+ Windows x86_64 ditulis dhewe tanpa rustc/cc/as/ld):")
+    tambah(baris, "  jowo <layang.jowo> -o <jeneng>    kompile dadi binari jenenge <jeneng>")
+    tambah(baris, "  jowo --target <triple> <layang.jowo> [-o <jeneng>]")
+    tambah(baris, "                                    kompile kanggo arsitektur liya, tuladhane")
+    tambah(baris, "                                    aarch64-unknown-linux-musl (HP Android)")
+    tambah(baris, "                                    utawa x86_64-pc-windows-gnu (.exe)")
+    tambah(baris, "  jowo <layang.jowo> -o <jeneng> --ikon <ikon.png>")
+    tambah(baris, "                                    ikon aplikasi Linux: bita PNG")
+    tambah(baris, "                                    ditanam ing binari (ikon jendela/")
+    tambah(baris, "                                    taskbar GUI/WebKit), plus launcher")
+    tambah(baris, "                                    <jeneng>.desktop lan")
+    tambah(baris, "                                    <jeneng>-ikon.png ing sisih binari")
+    tambah(baris, "")
+    tambah(baris, "  --ikon mung PNG (16-1024 piksel saben sisi, paling gedhe 2 MiB),")
+    tambah(baris, "  butuh -o, lan ora bisa digabung --target saliyane Windows")
+    tambah(baris, "  (x86_64-pc-windows-gnu: ikon mlebu resource .exe bareng manifest")
+    tambah(baris, "  Common Controls 6; tanpa --ikon .exe entuk ikon Jowo).")
+    tambah(baris, "  Jujur: berkas ELF Linux ora duwe ikon berkas kaya EXE Windows,")
+    tambah(baris, "  dadi binari ing pangatur berkas tetep ikon gawan; sing nduweni")
+    tambah(baris, "  ikon iku jendela sing lagi mlaku lan launcher .desktop-e.")
+    tambah(baris, "  Kanggo mlebu menu, salinen .desktop menyang")
+    tambah(baris, "  ~/.local/share/applications/ (dalane mutlak, mula binari lan")
+    tambah(baris, "  PNG tetep ing panggonane). Proyek: ikon = ikon.png ing")
+    tambah(baris, "  jowo.proyek.")
+    tambah(baris, "")
+    tambah(baris, "Backend asli (siji-sijine jalur wiwit v0.34.0):")
+    tambah(baris, "  jowo --backend=asli <layang.jowo> [argumen...]")
+    tambah(baris, "                                    --backend=asli oleh ditulis cetha;")
+    tambah(baris, "                                    tanpa bendera backend asile padha.")
+    tambah(baris, "                                    Bendera lawas --backend=rust lan")
+    tambah(baris, "                                    --rust wis dibusak ing v0.34.0 lan")
+    tambah(baris, "                                    saiki galat migrasi; backend = rust")
+    tambah(baris, "                                    ing jowo.proyek uga galat migrasi.")
+    tambah(baris, "")
+    tambah(baris, "Proyek (berkas jowo.proyek ing wadhah proyek; wojo.proyek/")
+    tambah(baris, "jawa.proyek/jawac.proyek lawas ditolak — migrasikake nganggo")
+    tambah(baris, "piranti/migrasi-jowo.py):")
+    tambah(baris, "  jowo anyar <jeneng>               gawe proyek anyar (utama.jowo + uji/)")
+    tambah(baris, "  jowo kunci                        kunci dependensi paket lokal")
+    tambah(baris, "                                    (paket.<jeneng> = <dalan>@<syarat>")
+    tambah(baris, "                                    ing jowo.proyek, transitif) menyang")
+    tambah(baris, "                                    jowo.kunci, tanpa registry.")
+    tambah(baris, "                                    Impor: nganggo paket.<jeneng> lan")
+    tambah(baris, "                                    nganggo dhewe.<modul>; anggota paket")
+    tambah(baris, "                                    dependensi privat kajaba publik")
+    tambah(baris, "  jowo paket tambah/hapus/pasang/daftar/terbit")
+    tambah(baris, "                                    dependensi lan registry paket")
+    tambah(baris, "                                    (jowo paket --help)")
+    tambah(baris, "  jowo bangun                       kompile proyek dadi asil/<jeneng>")
+    tambah(baris, "  jowo bangun --target <triple>     padha, target-e ngalahake berkas proyek")
+    tambah(baris, "  jowo bangun [--backend=asli]      padha, backend asli ditulis cetha")
+    tambah(baris, "  jowo lakokake [--backend=asli] [-- <argumen>...]")
+    tambah(baris, "                                    bangun banjur lakokake binarine")
+    tambah(baris, "  jowo uji [--backend=asli]         kompile + lakokake kabeh uji/*.jowo")
+    tambah(baris, "                                    backend = asli ing jowo.proyek oleh")
+    tambah(baris, "                                    ditulis; backend = rust galat")
+    tambah(baris, "                                    migrasi v0.34.0")
+    tambah(baris, "")
+    tambah(baris, "Hansip, penjaga sadurunge kode dadi binari:")
+    tambah(baris, "  jowo hansip <layang.jowo>         mung dipriksa: sintaks, modul,")
+    tambah(baris, "                                    jeneng, jinising, lan memori,")
+    tambah(baris, "                                    karo peling bocor; tanpa rustc,")
+    tambah(baris, "                                    binari, utawa cache")
+    tambah(baris, "  jowo hansip                       priksa proyek ing wadhah saiki")
+    tambah(baris, "  jowo hansip -                     priksa program saka stdin")
+    tambah(baris, "  jowo hansip --help                katrangan-e")
+    tambah(baris, "")
+    tambah(baris, "  Kompile, lakokake langsung, -c, stdin, proyek, REPL, lan editor")
+    tambah(baris, "  kabeh liwat gerbang Hansip sing padha. Kode sing ditolak entuk")
+    tambah(baris, "  \"Bosok! Kode mu bosok!\" mawa panggonan, sebabe, lan carane")
+    tambah(baris, "  ndandani; galat sakubeng (berkas ilang, target, pustaka)")
+    tambah(baris, "  dudu Bosok.")
+    tambah(baris, "")
+    tambah(baris, "Piranti kode (saben layang dhewe, tanpa ngetutake impor;")
+    tambah(baris, "jinising lan memori tetep gaweyane Hansip):")
+    tambah(baris, "  jowo rapikake <layang.jowo> [layang...]")
+    tambah(baris, "                                    formatter: rapikake ing papane")
+    tambah(baris, "  jowo rapikake --priksa <layang.jowo>...")
+    tambah(baris, "                                    ora nulis; metu 1 yen durung rapi")
+    tambah(baris, "  jowo rapikake --cithak <layang.jowo>  asile menyang stdout")
+    tambah(baris, "  jowo peling <layang.jowo> [layang...]")
+    tambah(baris, "                                    linter: peling J001-J011, metu 0")
+    tambah(baris, "  jowo peling --kenceng <layang.jowo>...")
+    tambah(baris, "                                    padha, metu 1 yen ana peling")
+    tambah(baris, "  jowo migrasi [--priksa] <layang.jowo|wadhah>...")
+    tambah(baris, "                                    ganti tembung lawas deklarasi/")
+    tambah(baris, "                                    kabeneran/penangan dadi upomo/")
+    tambah(baris, "                                    bolean/pangolah (v0.39.0);")
+    tambah(baris, "                                    komentar ora disentuh, ana")
+    tambah(baris, "                                    cadangan .bak, idempoten")
+    tambah(baris, "  jowo rapikake --help / jowo peling --help")
+    tambah(baris, "                                    katrangan lan dhaptar aturan-e")
+    tambah(baris, "")
+    tambah(baris, "Mode scripting web (kaca .jowo dadi rute, dikompile):")
+    tambah(baris, "  jowo layani [folder] [--dev|--produksi] [--alamat A]")
+    tambah(baris, "              [--port N] [--worker N] [--konfig berkas]")
+    tambah(baris, "              [--tanpa-cache] [--priksa]")
+    tambah(baris, "                                    layani situs: index.jowo -> /,")
+    tambah(baris, "                                    mlebu.jowo -> /mlebu,")
+    tambah(baris, "                                    karyawan/[id].jowo ->")
+    tambah(baris, "                                    /karyawan/:id, ajeg/ statis,")
+    tambah(baris, "                                    _cithakan/ template,")
+    tambah(baris, "                                    _pustaka/ modul, _galat/404,")
+    tambah(baris, "                                    layani.konfig konfigurasi;")
+    tambah(baris, "                                    dev muat maneh otomatis,")
+    tambah(baris, "                                    --priksa mung mriksa+kompile")
+    tambah(baris, "  jowo layani --help                katrangan lan kunci konfig")
+    tambah(baris, "")
+    tambah(baris, "Framework Laras (aplikasi web siji binari, oyod dikenali")
+    tambah(baris, "saka laras.konfig; inti.jowo nganggo laras):")
+    tambah(baris, "  jowo laras gawe <jeneng>          gawe proyek Laras anyar")
+    tambah(baris, "  jowo laras mlaku [folder] [--dev|--produksi] [--port N]")
+    tambah(baris, "                                    lakokake aplikasi Laras")
+    tambah(baris, "  jowo laras bangun/priksa/uji      kompile binari produksi /")
+    tambah(baris, "                                    Hansip+struktur / uji proyek")
+    tambah(baris, "  jowo laras gawe-model/gawe-migrasi/gawe-pangolah/")
+    tambah(baris, "             gawe-rute/gawe-kerja   generator berkas")
+    tambah(baris, "  jowo laras migrasi/migrasi-mundur/migrasi-kahanan/")
+    tambah(baris, "             seed/kerja/jadwal      diterusake menyang aplikasi")
+    tambah(baris, "  jowo laras --help                 pitulung Laras wutuh")
+    tambah(baris, "")
+    tambah(baris, "Server LSP kanggo editor:")
+    tambah(baris, "  jowo lsp                          server Language Server Protocol")
+    tambah(baris, "                                    liwat stdio (diagnostik Hansip,")
+    tambah(baris, "                                    completion, hover, definition)")
+    tambah(baris, "")
+    tambah(baris, "Kompatibilitas jowo-ngarep lawas:")
+    tambah(baris, "  jowo priksa <layang.jowo>         priksa front-end + Hansip")
+    tambah(baris, "  jowo kompile <layang.jowo> [-o <metu>] [--target <target>]")
+    tambah(baris, "                                    kompile backend asli cara lawas")
+    tambah(baris, "")
+    tambah(baris, "Cache kompile lan liyane:")
+    tambah(baris, "  jowo --tanpa-cache <layang.jowo>  aja nganggo utawa nulis cache")
+    tambah(baris, "  jowo --resikake-cache             busak kabeh cache kompile")
+    tambah(baris, "  jowo --version                    tuduhake nomer undhakan")
+    tambah(baris, "  jowo --help                       pitulung iki")
+    tambah(baris, "")
+    tambah(baris, "  Cache ing $JOWO_CACHE, $XDG_CACHE_HOME/jowo, utawa ~/.cache/jowo;")
+    tambah(baris, "  kuncine isi layang + kabeh modul impor + undhakan jowo, dadi")
+    tambah(baris, "  kode sing owah tansah dikompile maneh. $JOWO_TANPA_CACHE=1")
+    tambah(baris, "  mateni cache. Lakokake langsung lan REPL backend asli ora")
+    tambah(baris, "  butuh rustc: iki kompiler, dudu interpreter.")
+    tambah(baris, "")
+    tambah(baris, "Tuladha:")
+    tambah(baris, "  jowo halo.jowo")
+    tambah(baris, "  jowo -c 'nulis 1 + 2'")
+    tambah(baris, "  jowo halo.jowo -o halo && ./halo")
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        nulis baris[i]
+
+# --- Mlebu utama --------------------------------------------------
+#
+# Mengembalikan kode keluar proses.
+
+upomo mlaku() -> utuh:
+    iki args_asli: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti cacah_argumen() - 1:
+        tambah(args_asli, argumen(i))
+    # Prentah proyek lan piranti kode mung yen tembung kapisan
+    # persis, dadi `jowo rapikake.jowo` tetep layang.
+    yen dawa(args_asli) > 0:
+        iki kapisan = args_asli[0]
+        iki sisa_args = potong_args(&args_asli, 1)
+        yen kapisan == "anyar":
+            mbalekake proyek.anyar(&sisa_args)
+        yen kapisan == "kunci":
+            # jowo kunci hanya membaca manifest dan menulis
+            # jowo.kunci, tanpa mengompile kode; manifest dengan
+            # backend = rust tetap galat migrasi dari waca_proyek.
+            mbalekake proyek.kunci(&sisa_args)
+        yen kapisan == "paket":
+            # Dependensi/registry paket: mung tembung kapisan
+            # persis, dadi `jowo paket.jowo` tetep layang.
+            mbalekake registry_paket.paket_mlaku(&sisa_args)
+        yen kapisan == "bangun":
+            mbalekake bangun_prentah(&sisa_args)
+        yen kapisan == "lakokake":
+            mbalekake lakokake_prentah(&sisa_args)
+        yen kapisan == "uji":
+            mbalekake uji_prentah(&sisa_args)
+        yen kapisan == "rapikake":
+            mbalekake rapikake.mlaku(&sisa_args)
+        yen kapisan == "peling":
+            mbalekake peling.mlaku(&sisa_args)
+        yen kapisan == "hansip":
+            mbalekake hansip_prentah(&sisa_args)
+        yen kapisan == "layani":
+            # Mode scripting: mung tembung kapisan persis, dadi
+            # `jowo layani.jowo` tetep layang sing dilakokake.
+            mbalekake layani.mlaku(&sisa_args)
+        yen kapisan == "migrasi":
+            mbalekake migrasi.mlaku(&sisa_args)
+        yen kapisan == "laras":
+            # Framework Laras: mung tembung kapisan persis, dadi
+            # `jowo laras.jowo` tetep layang sing dilakokake.
+            mbalekake laras_cli.mlaku(&sisa_args)
+        yen kapisan == "lsp":
+            # Server LSP stdio: mung tembung kapisan persis,
+            # dadi `jowo lsp.jowo` tetep layang sing dilakokake.
+            yen dawa(sisa_args) == 1 lan (sisa_args[0] == "-h" utawa sisa_args[0] == "--help"):
+                nulis "jowo lsp — server Language Server Protocol liwat stdio"
+                nulis ""
+                nulis "  jowo lsp    mlaku server LSP: JSON-RPC Content-Length ing"
+                nulis "              stdin/stdout kanggo editor sing ndhukung LSP."
+                nulis "              Diagnostik saka Hansip, completion 57 tembung"
+                nulis "              kunci lan simbol, hover arti tembung, lan"
+                nulis "              definition simbol lokal/modul. Tanpa argumen."
+                mbalekake 0
+            yen dawa(sisa_args) != 0:
+                mbalekake gagal("carane: jowo lsp (tanpa argumen; delengen jowo lsp --help)")
+            mbalekake lsp.mlaku()
+    iki p = pilihan_anyar()
+    iki i = 0
+    nalika i < dawa(args_asli):
+        iki a = args_asli[i]
+        yen a == "-h" utawa a == "--help":
+            cetak_bantuan()
+            mbalekake 0
+        yen a == "-v" utawa a == "--version":
+            nulis "jowo " + dhasar.versi() + " — basa pamrograman Jowo"
+            mbalekake 0
+        yen a == "--resikake-cache":
+            yen dawa(args_asli) != 1:
+                mbalekake gagal("--resikake-cache kudu dhewe, tanpa layang utawa pilihan liya")
+            iki (kode_cache, galat_cache) = dhasar.resikake_cache()
+            yen galat_cache != "":
+                mbalekake gagal(&galat_cache)
+            mbalekake kode_cache
+        yen a == "--rust":
+            mbalekake gagal_teks(galat_flag_rust())
+        liyane:
+            yen a == "--backend":
+                yen i + 1 >= dawa(args_asli):
+                    mbalekake gagal("sawise '--backend' dikarepake 'asli'")
+                iki jeneng = args_asli[i + 1]
+                iki galat = galat_backend(&jeneng)
+                yen galat != "":
+                    mbalekake gagal(&galat)
+                i = i + 1
+            liyane:
+                yen wiwitan(a, "--backend="):
+                    iki jeneng = potong_tulisan(a, 10, dawa(a))
+                    iki galat = galat_backend(&jeneng)
+                    yen galat != "":
+                        mbalekake gagal(&galat)
+                liyane:
+                    yen a == "--tanpa-cache":
+                        p.tanpa_cache = bener
+                    liyane:
+                        yen a == "-i" utawa a == "--repl":
+                            p.repl = bener
+                        liyane:
+                            yen a == "run" lan ora p.run_lawas:
+                                p.run_lawas = bener
+                            liyane:
+                                yen a == "--target":
+                                    yen i + 1 >= dawa(args_asli):
+                                        mbalekake gagal("sawise '--target' dikarepake jeneng target, tuladhane aarch64-unknown-linux-musl")
+                                    p.target = args_asli[i + 1]
+                                    p.ana_target = bener
+                                    i = i + 1
+                                liyane:
+                                    yen a == "-o":
+                                        yen i + 1 >= dawa(args_asli):
+                                            mbalekake gagal("sawise '-o' dikarepake jeneng weton")
+                                        p.weton = args_asli[i + 1]
+                                        p.ana_weton = bener
+                                        i = i + 1
+                                    liyane:
+                                        yen a == "--ikon":
+                                            yen i + 1 >= dawa(args_asli):
+                                                mbalekake gagal("sawise '--ikon' dikarepake dalan berkas PNG, tuladhane --ikon ikon.png")
+                                            p.ikon = args_asli[i + 1]
+                                            p.ana_ikon = bener
+                                            i = i + 1
+                                        liyane:
+                                            yen a == "-c":
+                                                yen i + 1 >= dawa(args_asli):
+                                                    mbalekake gagal("sawise '-c' dikarepake kode Jowo, tuladhane jowo -c 'nulis \"halo\"'")
+                                                iki sisa_program = potong_args(&args_asli, i + 2)
+                                                mbalekake saka_kode(&p, bener, &args_asli[i + 1], "<prentah>", &sisa_program)
+                                            liyane:
+                                                yen a == "-":
+                                                    iki sisa_program = potong_args(&args_asli, i + 1)
+                                                    mbalekake saka_kode(&p, salah, "", "<stdin>", &sisa_program)
+                                                liyane:
+                                                    yen a == "--":
+                                                        yen i + 1 >= dawa(args_asli):
+                                                            mbalekake gagal("sawise '--' dikarepake jeneng layang .jowo")
+                                                        iki sisa_program = potong_args(&args_asli, i + 2)
+                                                        mbalekake saka_layang(&owah p, &args_asli[i + 1], &sisa_program)
+                                                    liyane:
+                                                        yen dawa(a) > 1 lan aksara(a, 0) == 45:
+                                                            mbalekake gagal_teks("pilihan ora dikenal '" + a + "'; delengen jowo --help (layang sing jenenge diwiwiti '-' liwat jowo -- <layang>)")
+                                                        iki sisa_program = potong_args(&args_asli, i + 1)
+                                                        mbalekake saka_layang(&owah p, &a, &sisa_program)
+        i = i + 1
+    # Tanpa layang/-c/-.
+    yen kompile_cetha(&p):
+        mbalekake gagal("kompile cetha (--target/-o/--ikon) butuh layang, -c, utawa -; delengen jowo --help")
+    yen p.run_lawas:
+        mbalekake gagal("carane: jowo <layang.jowo> [args_asli...] ('run' ora perlu maneh)")
+    yen p.repl utawa sistem.stdin_terminal():
+        mbalekake repl.mlaku(tanpa_cache_total(&p))
+    # Stdin pipa tanpa args_asli: program saka stdin, kaya Python.
+    iki kosong: dhaptar<tulisan> = []
+    mbalekake saka_kode(&p, salah, "", "<stdin>", &kosong)

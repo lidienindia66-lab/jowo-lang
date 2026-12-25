@@ -1,0 +1,1243 @@
+# lsp.jowo — server LSP `jowo lsp`, ditulis dengan Jowo.
+#
+# Protokol: JSON-RPC 2.0 di atas stdio dengan bingkai
+# Content-Length (Language Server Protocol). Kemampuan yang
+# dinyatakan ke klien dan benar-benar dikerjakan:
+# - initialize/initialized, shutdown/exit (kode keluar 0 bila
+#   shutdown diterima sebelum exit, 1 bila tidak);
+# - textDocument/didOpen, didChange (sinkron penuh; perubahan
+#   berentang juga diterapkan), didSave, didClose;
+# - textDocument/publishDiagnostics dari gerbang Hansip yang
+#   sama dengan `jowo hansip` (muat modul + registry + tipe +
+#   memori lewat cli_dhasar.gerbang), pesan Bosok utuh dengan
+#   Sebabe dan Ndandani, baris/kolom 0-based dan kolom dalam
+#   satuan UTF-16 seperti diminta LSP;
+# - textDocument/completion: 57 kata kunci, wadah umom/umom,
+#   tipe bawaan, simbol berkas, alias impor, dan anggota
+#   modul sesudah titik (modul lokal dan pustaka baku yang
+#   berkasnya bisa ditemukan);
+# - textDocument/hover: arti kata kunci dari ringkasan
+#   dokumentasi/30-kata-kunci.md yang ditanam di
+#   kata_kunci_data.jowo, umom/bolean/pangolah dengan label
+#   jujur bukan kata kunci, dan baris definisi simbol lokal;
+# - textDocument/definition: simbol berkas ini, alias impor,
+#   dan anggota modul lokal/pustaka yang berkas definisinya
+#   ditemukan dari pemindaian teks.
+#
+# Batas jujur:
+# - Diagnostik menjalankan Hansip atas salinan sementara isi
+#   dokumen di folder yang sama (supaya impor relatif sama),
+#   jadi satu galat pertama yang dilaporkan Hansip yang
+#   diterbitkan, bukan semua galat sekaligus. Galat di modul
+#   impor diterbitkan ke URI berkas modul itu.
+# - Completion/hover/definition simbol memakai pemindaian
+#   teks baris demi baris (kata_kunci_data.pindai_simbol),
+#   bukan AST: definisi di dalam tulisan multi-baris bisa
+#   ikut terbaca, dan anggota modul yang dibuat makro atau
+#   diekspor ulang berantai tidak selalu ketemu. Yang tidak
+#   ketemu dijawab kosong/null, tidak dikarang.
+# - Masukan JSON-RPC rusak tidak membuat server ambruk:
+#   JSON rusak dijawab galat -32700 dan server lanjut;
+#   bingkai tanpa Content-Length yang sah dijawab -32700
+#   lalu server berhenti dengan kode 1 karena aliran tidak
+#   bisa disinkronkan lagi dengan jujur.
+# - Potongan stdin dibaca lossy per potongan
+#   (sistem.waca_stdin_potongan): aksara multi-bita yang
+#   persis terbelah di batas potongan 8192 bita pada pesan
+#   sangat besar bisa berubah menjadi aksara ganti.
+
+nganggo "modul.jowo" dadi modul
+nganggo "cli_dhasar.jowo" dadi dhasar
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "kata_kunci_data.jowo" dadi kata
+nganggo sistem
+nganggo data
+
+# --- JSON -----------------------------------------------------
+# Pengurai JSON kecil khusus kebutuhan LSP: objek, daftar,
+# tulisan dengan lolos termasuk \u dan pasangan surrogate,
+# angka (teks aslinya disimpan supaya id klien dibalas persis),
+# bener/salah/nul. Kedalaman bersarang dibatasi supaya
+# masukan rusak tidak menghabiskan tumpukan.
+
+wangun Json:
+    jinising: tulisan
+    teks: tulisan
+    angka: utuh
+    anak: dhaptar<Json>
+    kunci: dhaptar<tulisan>
+
+upomo json_kosong() -> Json:
+    mbalekake Json { jinising: "nul", teks: "", angka: 0, anak: [], kunci: [] }
+
+wadah _json_teks: tulisan = ""
+wadah _json_pos: utuh = 0
+wadah _json_sah: bolean = bener
+
+upomo json_langkahi_spasi():
+    nalika _json_pos < dawa(_json_teks):
+        iki b = aksara(_json_teks, _json_pos)
+        yen b == 32 utawa b == 9 utawa b == 10 utawa b == 13:
+            _json_pos = _json_pos + 1
+        liyane:
+            mbalekake
+
+upomo json_heksa4() -> utuh:
+    yen _json_pos + 4 > dawa(_json_teks):
+        _json_sah = salah
+        mbalekake 0
+    iki nilai = 0
+    kanggo i ing 0 nganti 3:
+        iki b = aksara(_json_teks, _json_pos + i)
+        iki digit = -1
+        yen b >= 48 lan b <= 57:
+            digit = b - 48
+        yen b >= 97 lan b <= 102:
+            digit = b - 87
+        yen b >= 65 lan b <= 70:
+            digit = b - 55
+        yen digit < 0:
+            _json_sah = salah
+            mbalekake 0
+        nilai = nilai * 16 + digit
+    _json_pos = _json_pos + 4
+    mbalekake nilai
+
+upomo aksara_saka_kode_aman(kode: utuh) -> tulisan:
+    cocogake data.aksara_saka_kode(kode):
+        Ana(aksara_teks):
+            mbalekake aksara_teks
+        OraAna:
+            mbalekake "�"
+    mbalekake "�"
+
+upomo json_urai_tulisan() -> tulisan:
+    # Posisi di kutip pembuka.
+    _json_pos = _json_pos + 1
+    iki asil = ""
+    nalika _json_pos < dawa(_json_teks):
+        iki b = aksara(_json_teks, _json_pos)
+        yen b == 34:
+            _json_pos = _json_pos + 1
+            mbalekake asil
+        yen b < 32:
+            _json_sah = salah
+            mbalekake asil
+        yen b == 92:
+            _json_pos = _json_pos + 1
+            yen _json_pos >= dawa(_json_teks):
+                _json_sah = salah
+                mbalekake asil
+            iki e = aksara(_json_teks, _json_pos)
+            _json_pos = _json_pos + 1
+            yen e == 34:
+                asil = asil + "\""
+            liyane:
+                yen e == 92:
+                    asil = asil + "\\"
+                liyane:
+                    yen e == 47:
+                        asil = asil + "/"
+                    liyane:
+                        yen e == 98:
+                            asil = asil + aksara_saka_kode_aman(8)
+                        liyane:
+                            yen e == 102:
+                                asil = asil + aksara_saka_kode_aman(12)
+                            liyane:
+                                yen e == 110:
+                                    asil = asil + "\n"
+                                liyane:
+                                    yen e == 114:
+                                        asil = asil + aksara_saka_kode_aman(13)
+                                    liyane:
+                                        yen e == 116:
+                                            asil = asil + "\t"
+                                        liyane:
+                                            yen e == 117:
+                                                iki kode = json_heksa4()
+                                                yen kode >= 55296 lan kode <= 56319:
+                                                    # Pasangan surrogate.
+                                                    yen _json_pos + 6 <= dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 92 lan aksara(_json_teks, _json_pos + 1) == 117:
+                                                        _json_pos = _json_pos + 2
+                                                        iki ngisor = json_heksa4()
+                                                        yen ngisor >= 56320 lan ngisor <= 57343:
+                                                            kode = 65536 + (kode - 55296) * 1024 + (ngisor - 56320)
+                                                        liyane:
+                                                            kode = 65533
+                                                    liyane:
+                                                        kode = 65533
+                                                yen kode >= 56320 lan kode <= 57343:
+                                                    kode = 65533
+                                                cocogake data.aksara_saka_kode(kode):
+                                                    Ana(aksara_teks):
+                                                        asil = asil + aksara_teks
+                                                    OraAna:
+                                                        asil = asil + "�"
+                                            liyane:
+                                                _json_sah = salah
+                                                mbalekake asil
+        liyane:
+            # Salin satu aksara UTF-8 apa adanya.
+            iki teks_json = salinan(_json_teks)
+            iki dawa_bita = kata.dawa_aksara_bita(&teks_json, _json_pos)
+            asil = asil + potong_tulisan(_json_teks, _json_pos, _json_pos + dawa_bita)
+            _json_pos = _json_pos + dawa_bita
+    _json_sah = salah
+    mbalekake asil
+
+upomo json_urai_angka() -> Json:
+    iki wiwit = _json_pos
+    yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 45:
+        _json_pos = _json_pos + 1
+    iki digit = 0
+    nalika _json_pos < dawa(_json_teks):
+        iki b = aksara(_json_teks, _json_pos)
+        yen (b >= 48 lan b <= 57) utawa b == 46 utawa b == 101 utawa b == 69 utawa b == 43 utawa b == 45:
+            yen b >= 48 lan b <= 57:
+                digit = digit + 1
+            _json_pos = _json_pos + 1
+        liyane:
+            mandheg
+    yen digit == 0:
+        _json_sah = salah
+        mbalekake json_kosong()
+    iki teks = potong_tulisan(_json_teks, wiwit, _json_pos)
+    iki angka = 0
+    iki negatif = salah
+    iki i = 0
+    yen dawa(teks) > 0 lan aksara(teks, 0) == 45:
+        negatif = bener
+        i = 1
+    nalika i < dawa(teks) lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
+        angka = angka * 10 + (aksara(teks, i) - 48)
+        i = i + 1
+    yen negatif:
+        angka = 0 - angka
+    mbalekake Json { jinising: "angka", teks: teks, angka: angka, anak: [], kunci: [] }
+
+upomo json_urai_nilai(jero: utuh) -> Json:
+    yen jero > 100:
+        _json_sah = salah
+        mbalekake json_kosong()
+    json_langkahi_spasi()
+    yen _json_pos >= dawa(_json_teks):
+        _json_sah = salah
+        mbalekake json_kosong()
+    iki b = aksara(_json_teks, _json_pos)
+    yen b == 123:
+        _json_pos = _json_pos + 1
+        iki objek = Json { jinising: "objek", teks: "", angka: 0, anak: [], kunci: [] }
+        json_langkahi_spasi()
+        yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 125:
+            _json_pos = _json_pos + 1
+            mbalekake objek
+        iki rampung = salah
+        nalika ora rampung lan _json_sah:
+            json_langkahi_spasi()
+            yen _json_pos >= dawa(_json_teks) utawa aksara(_json_teks, _json_pos) != 34:
+                _json_sah = salah
+                mbalekake objek
+            iki kunci = json_urai_tulisan()
+            json_langkahi_spasi()
+            yen _json_pos >= dawa(_json_teks) utawa aksara(_json_teks, _json_pos) != 58:
+                _json_sah = salah
+                mbalekake objek
+            _json_pos = _json_pos + 1
+            iki nilai = json_urai_nilai(jero + 1)
+            tambah(objek.kunci, kunci)
+            tambah(objek.anak, nilai)
+            json_langkahi_spasi()
+            yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 44:
+                _json_pos = _json_pos + 1
+            liyane:
+                yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 125:
+                    _json_pos = _json_pos + 1
+                    rampung = bener
+                liyane:
+                    _json_sah = salah
+        mbalekake objek
+    yen b == 91:
+        _json_pos = _json_pos + 1
+        iki dhaptar = Json { jinising: "dhaptar", teks: "", angka: 0, anak: [], kunci: [] }
+        json_langkahi_spasi()
+        yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 93:
+            _json_pos = _json_pos + 1
+            mbalekake dhaptar
+        iki rampung2 = salah
+        nalika ora rampung2 lan _json_sah:
+            iki nilai2 = json_urai_nilai(jero + 1)
+            tambah(dhaptar.anak, nilai2)
+            json_langkahi_spasi()
+            yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 44:
+                _json_pos = _json_pos + 1
+            liyane:
+                yen _json_pos < dawa(_json_teks) lan aksara(_json_teks, _json_pos) == 93:
+                    _json_pos = _json_pos + 1
+                    rampung2 = bener
+                liyane:
+                    _json_sah = salah
+        mbalekake dhaptar
+    yen b == 34:
+        iki teks = json_urai_tulisan()
+        mbalekake Json { jinising: "tulisan", teks: teks, angka: 0, anak: [], kunci: [] }
+    yen potong_tulisan(_json_teks, _json_pos, _json_pos + 4) == "true":
+        _json_pos = _json_pos + 4
+        mbalekake Json { jinising: "bolean", teks: "true", angka: 1, anak: [], kunci: [] }
+    yen potong_tulisan(_json_teks, _json_pos, _json_pos + 5) == "false":
+        _json_pos = _json_pos + 5
+        mbalekake Json { jinising: "bolean", teks: "false", angka: 0, anak: [], kunci: [] }
+    yen potong_tulisan(_json_teks, _json_pos, _json_pos + 4) == "null":
+        _json_pos = _json_pos + 4
+        mbalekake json_kosong()
+    yen b == 45 utawa (b >= 48 lan b <= 57):
+        mbalekake json_urai_angka()
+    _json_sah = salah
+    mbalekake json_kosong()
+
+upomo urai_json(teks: &tulisan) -> (Json, bolean):
+    _json_teks = salinan(*teks)
+    _json_pos = 0
+    _json_sah = bener
+    iki nilai = json_urai_nilai(0)
+    json_langkahi_spasi()
+    yen _json_pos != dawa(_json_teks):
+        _json_sah = salah
+    mbalekake (nilai, _json_sah)
+
+upomo json_jupuk(objek: &Json, kunci: &tulisan) -> Json:
+    yen objek.jinising != "objek":
+        mbalekake json_kosong()
+    kanggo i ing 0 nganti dawa(objek.kunci) - 1:
+        yen objek.kunci[i] == *kunci:
+            mbalekake objek.anak[i]
+    mbalekake json_kosong()
+
+upomo json_ana(objek: &Json, kunci: &tulisan) -> bolean:
+    yen objek.jinising != "objek":
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(objek.kunci) - 1:
+        yen objek.kunci[i] == *kunci:
+            mbalekake bener
+    mbalekake salah
+
+upomo json_teks(objek: &Json, kunci: &tulisan) -> tulisan:
+    iki nilai = json_jupuk(objek, kunci)
+    yen nilai.jinising == "tulisan":
+        mbalekake salinan(nilai.teks)
+    mbalekake ""
+
+upomo json_angka(objek: &Json, kunci: &tulisan) -> utuh:
+    iki nilai = json_jupuk(objek, kunci)
+    yen nilai.jinising == "angka":
+        mbalekake nilai.angka
+    mbalekake 0
+
+# Lolos tulisan untuk JSON keluar: kutip, garis miring
+# kuwalik, dan aksara kontrol; Unicode lain apa adanya.
+upomo lolos_json(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(s):
+        iki b = aksara(s, i)
+        yen b == 34:
+            asil = asil + "\\\""
+            i = i + 1
+        liyane:
+            yen b == 92:
+                asil = asil + "\\\\"
+                i = i + 1
+            liyane:
+                yen b == 10:
+                    asil = asil + "\\n"
+                    i = i + 1
+                liyane:
+                    yen b == 13:
+                        asil = asil + "\\r"
+                        i = i + 1
+                    liyane:
+                        yen b == 9:
+                            asil = asil + "\\t"
+                            i = i + 1
+                        liyane:
+                            yen b < 32:
+                                iki heksa = "0123456789abcdef"
+                                asil = asil + "\\u00" + potong_tulisan(heksa, b / 16, b / 16 + 1) + potong_tulisan(heksa, b % 16, b % 16 + 1)
+                                i = i + 1
+                            liyane:
+                                iki dawa_bita = kata.dawa_aksara_bita(s, i)
+                                asil = asil + potong_tulisan(s, i, i + dawa_bita)
+                                i = i + dawa_bita
+    mbalekake asil
+
+upomo json_kutip(s: &tulisan) -> tulisan:
+    mbalekake "\"" + lolos_json(s) + "\""
+
+# Id klien dibalas persis: angka apa adanya, tulisan
+# dikutip, selain itu null.
+upomo json_id_teks(id: &Json) -> tulisan:
+    yen id.jinising == "angka":
+        mbalekake salinan(id.teks)
+    yen id.jinising == "tulisan":
+        mbalekake json_kutip(&id.teks)
+    mbalekake "null"
+
+# --- Kirim pesan ----------------------------------------------
+
+upomo kirim_pesen(isi: &tulisan):
+    iki crlf = aksara_saka_kode_aman(13) + "\n"
+    iki sirah = "Content-Length: " + dadi_tulisan(dawa(isi)) + crlf + crlf
+    sistem.cithak_mentah(&sirah)
+    sistem.cithak_mentah(isi)
+
+upomo wangsul(id: &Json, asil_json: &tulisan):
+    iki pesen = "{\"jsonrpc\":\"2.0\",\"id\":" + json_id_teks(id) + ",\"result\":" + *asil_json + "}"
+    kirim_pesen(&pesen)
+
+upomo wangsul_galat(id: &Json, kode: utuh, pesen_galat: &tulisan):
+    iki pesen = "{\"jsonrpc\":\"2.0\",\"id\":" + json_id_teks(id) + ",\"error\":{\"code\":" + dadi_tulisan(kode) + ",\"message\":" + json_kutip(pesen_galat) + "}}"
+    kirim_pesen(&pesen)
+
+upomo kabari(cara: &tulisan, params_json: &tulisan):
+    iki pesen = "{\"jsonrpc\":\"2.0\",\"method\":" + json_kutip(cara) + ",\"params\":" + *params_json + "}"
+    kirim_pesen(&pesen)
+
+# --- URI dan dalan berkas -------------------------------------
+
+upomo heksa_digit(b: utuh) -> utuh:
+    yen b >= 48 lan b <= 57:
+        mbalekake b - 48
+    yen b >= 97 lan b <= 102:
+        mbalekake b - 87
+    yen b >= 65 lan b <= 70:
+        mbalekake b - 55
+    mbalekake -1
+
+upomo persen_dekode(s: &tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(s):
+        yen aksara(s, i) == 37 lan i + 2 < dawa(s) lan heksa_digit(aksara(s, i + 1)) >= 0 lan heksa_digit(aksara(s, i + 2)) >= 0:
+            iki kode = heksa_digit(aksara(s, i + 1)) * 16 + heksa_digit(aksara(s, i + 2))
+            asil = asil + aksara_saka_kode_aman(kode)
+            i = i + 3
+        liyane:
+            iki dawa_bita = kata.dawa_aksara_bita(s, i)
+            asil = asil + potong_tulisan(s, i, i + dawa_bita)
+            i = i + dawa_bita
+    mbalekake asil
+
+# URI file:// dadi dalan lokal; URI liya (untitled:, git:)
+# bali "" lan dokumen dianggep tanpa berkas ing cakram.
+upomo uri_ke_dalan(uri: &tulisan) -> tulisan:
+    yen ora wiwitan(uri, "file://"):
+        mbalekake ""
+    iki sisa = potong_tulisan(uri, 7, dawa(uri))
+    # file:///dalan utawa file://inang/dalan; inang kosong
+    # utawa localhost wae sing lokal.
+    yen dawa(sisa) == 0 utawa aksara(sisa, 0) != 47:
+        iki pungkasan_inang = 0
+        nalika pungkasan_inang < dawa(sisa) lan aksara(sisa, pungkasan_inang) != 47:
+            pungkasan_inang = pungkasan_inang + 1
+        iki inang = potong_tulisan(sisa, 0, pungkasan_inang)
+        yen inang != "" lan inang != "localhost":
+            mbalekake ""
+        sisa = potong_tulisan(sisa, pungkasan_inang, dawa(sisa))
+    iki dalan = persen_dekode(&sisa)
+    # Windows: /C:/dalan dadi C:\dalan.
+    yen sistem.ing_windows() lan dawa(dalan) >= 3 lan aksara(dalan, 0) == 47 lan aksara(dalan, 2) == 58:
+        dalan = potong_tulisan(dalan, 1, dawa(dalan))
+        iki asil = ""
+        kanggo i ing 0 nganti dawa(dalan) - 1:
+            yen aksara(dalan, i) == 47:
+                asil = asil + "\\"
+            liyane:
+                asil = asil + potong_tulisan(dalan, i, i + 1)
+        mbalekake asil
+    mbalekake dalan
+
+upomo dalan_ke_uri(dalan: &tulisan) -> tulisan:
+    iki mutlak = salinan(*dalan)
+    yen ora wiwitan(mutlak, "/") lan ora (dawa(mutlak) >= 3 lan aksara(mutlak, 1) == 58):
+        mutlak = dhasar.gabung(sistem.wadhah_saiki(), &mutlak)
+    iki asil = "file://"
+    yen dawa(mutlak) >= 3 lan aksara(mutlak, 1) == 58:
+        asil = asil + "/"
+    iki heksa = "0123456789ABCDEF"
+    iki i = 0
+    nalika i < dawa(mutlak):
+        iki b = aksara(mutlak, i)
+        yen (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57) utawa b == 47 utawa b == 45 utawa b == 95 utawa b == 46 utawa b == 126 utawa b == 58:
+            asil = asil + potong_tulisan(mutlak, i, i + 1)
+            i = i + 1
+        liyane:
+            yen b == 92:
+                asil = asil + "/"
+                i = i + 1
+            liyane:
+                asil = asil + "%" + potong_tulisan(heksa, b / 16, b / 16 + 1) + potong_tulisan(heksa, b % 16, b % 16 + 1)
+                i = i + 1
+    mbalekake asil
+
+upomo wadhah_saka_dalan(dalan: &tulisan) -> tulisan:
+    iki pungkasan = -1
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 47 utawa aksara(dalan, i) == 92:
+            pungkasan = i
+    yen pungkasan <= 0:
+        yen pungkasan == 0:
+            mbalekake potong_tulisan(dalan, 0, 1)
+        mbalekake ""
+    mbalekake potong_tulisan(dalan, 0, pungkasan)
+
+# --- Posisi LSP (baris 0-based, kolom UTF-16) -----------------
+
+upomo baris_teks_ing(isi: &tulisan, baris: utuh) -> tulisan:
+    iki saiki = 0
+    iki wiwit = 0
+    iki i = 0
+    nalika i <= dawa(isi):
+        yen i == dawa(isi) utawa aksara(isi, i) == 10:
+            yen saiki == baris:
+                iki pungkasan = i
+                yen pungkasan > wiwit lan aksara(isi, pungkasan - 1) == 13:
+                    pungkasan = pungkasan - 1
+                mbalekake potong_tulisan(isi, wiwit, pungkasan)
+            saiki = saiki + 1
+            wiwit = i + 1
+        i = i + 1
+    mbalekake ""
+
+# Kolom aksara (titik kode) ing siji baris dadi kolom UTF-16.
+upomo aksara_ke_utf16(baris_teks: &tulisan, kolom_aksara: utuh) -> utuh:
+    iki i = 0
+    iki cacah_aksara = 0
+    iki cacah_utf16 = 0
+    nalika i < dawa(baris_teks) lan cacah_aksara < kolom_aksara:
+        iki (kode, dawa_bita) = diagnostik.dekode(baris_teks, i)
+        yen kode >= 65536:
+            cacah_utf16 = cacah_utf16 + 2
+        liyane:
+            cacah_utf16 = cacah_utf16 + 1
+        cacah_aksara = cacah_aksara + 1
+        i = i + dawa_bita
+    mbalekake cacah_utf16
+
+upomo utf16_ke_aksara(baris_teks: &tulisan, kolom_utf16: utuh) -> utuh:
+    iki i = 0
+    iki cacah_aksara = 0
+    iki cacah_utf16 = 0
+    nalika i < dawa(baris_teks) lan cacah_utf16 < kolom_utf16:
+        iki (kode, dawa_bita) = diagnostik.dekode(baris_teks, i)
+        yen kode >= 65536:
+            cacah_utf16 = cacah_utf16 + 2
+        liyane:
+            cacah_utf16 = cacah_utf16 + 1
+        cacah_aksara = cacah_aksara + 1
+        i = i + dawa_bita
+    mbalekake cacah_aksara
+
+# Caret aksara wutuh isi saka posisi LSP.
+upomo posisi_ke_caret(isi: &tulisan, baris: utuh, kolom_utf16: utuh) -> utuh:
+    iki saiki = 0
+    iki caret = 0
+    iki i = 0
+    nalika i < dawa(isi) lan saiki < baris:
+        iki dawa_bita = kata.dawa_aksara_bita(isi, i)
+        yen aksara(isi, i) == 10:
+            saiki = saiki + 1
+        caret = caret + 1
+        i = i + dawa_bita
+    iki baris_teks = baris_teks_ing(isi, baris)
+    mbalekake caret + utf16_ke_aksara(&baris_teks, kolom_utf16)
+
+upomo posisi_json(baris: utuh, kolom_utf16: utuh) -> tulisan:
+    mbalekake "{\"line\":" + dadi_tulisan(baris) + ",\"character\":" + dadi_tulisan(kolom_utf16) + "}"
+
+upomo rentang_json(baris_wiwit: utuh, kolom_wiwit: utuh, baris_pungkasan: utuh, kolom_pungkasan: utuh) -> tulisan:
+    mbalekake "{\"start\":" + posisi_json(baris_wiwit, kolom_wiwit) + ",\"end\":" + posisi_json(baris_pungkasan, kolom_pungkasan) + "}"
+
+# --- Kahanan dokumen ------------------------------------------
+
+wadah _dok_uri: dhaptar<tulisan> = []
+wadah _dok_teks: dhaptar<tulisan> = []
+wadah _dok_dalan: dhaptar<tulisan> = []
+# URI liya sing tau entuk diagnostik saka dokumen iki (modul
+# impor sing galat), supaya bisa diresiki nalika wis bener.
+wadah _dok_ekstra: dhaptar<dhaptar<tulisan>> = []
+wadah _cacah_sauntara: utuh = 0
+
+upomo dok_indeks(uri: &tulisan) -> utuh:
+    kanggo i ing 0 nganti dawa(_dok_uri) - 1:
+        yen _dok_uri[i] == *uri:
+            mbalekake i
+    mbalekake -1
+
+upomo dok_singgah(uri: tulisan, teks: tulisan):
+    iki indeks = dok_indeks(&uri)
+    yen indeks >= 0:
+        _dok_teks[indeks] = teks
+        mbalekake
+    tambah(_dok_uri, salinan(uri))
+    tambah(_dok_teks, teks)
+    tambah(_dok_dalan, uri_ke_dalan(&uri))
+    iki ekstra: dhaptar<tulisan> = []
+    tambah(_dok_ekstra, ekstra)
+
+upomo dok_busak(uri: &tulisan):
+    iki indeks = dok_indeks(uri)
+    yen indeks < 0:
+        mbalekake
+    iki uri_anyar: dhaptar<tulisan> = []
+    iki teks_anyar: dhaptar<tulisan> = []
+    iki dalan_anyar: dhaptar<tulisan> = []
+    iki ekstra_anyar: dhaptar<dhaptar<tulisan>> = []
+    kanggo i ing 0 nganti dawa(_dok_uri) - 1:
+        yen i != indeks:
+            tambah(uri_anyar, _dok_uri[i])
+            tambah(teks_anyar, _dok_teks[i])
+            tambah(dalan_anyar, _dok_dalan[i])
+            tambah(ekstra_anyar, _dok_ekstra[i])
+    _dok_uri = uri_anyar
+    _dok_teks = teks_anyar
+    _dok_dalan = dalan_anyar
+    _dok_ekstra = ekstra_anyar
+
+upomo kirim_diagnostik(uri: &tulisan, diagnostik_json: &tulisan):
+    iki params = "{\"uri\":" + json_kutip(uri) + ",\"diagnostics\":[" + *diagnostik_json + "]}"
+    kabari("textDocument/publishDiagnostics", &params)
+
+# Posisi galat saka pesen Hansip: golek baris
+# "dalan:baris:kolom: pesen". Bali (dalan, baris, kolom)
+# baris/kolom wiwit 1 kaya pesene, utawa ("", 0, 0).
+upomo posisi_galat(galat: &tulisan) -> (tulisan, utuh, utuh):
+    iki baris_kabeh = diagnostik.pecah_baris(galat)
+    kanggo n ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris_teks = baris_kabeh[n]
+        iki i = 0
+        nalika i < dawa(baris_teks):
+            yen aksara(baris_teks, i) == 58:
+                # Sawise titik loro kudu angka:angka:
+                iki j = i + 1
+                iki baris_angka = 0
+                iki ana_baris = salah
+                nalika j < dawa(baris_teks) lan aksara(baris_teks, j) >= 48 lan aksara(baris_teks, j) <= 57:
+                    baris_angka = baris_angka * 10 + (aksara(baris_teks, j) - 48)
+                    ana_baris = bener
+                    j = j + 1
+                yen ana_baris lan j < dawa(baris_teks) lan aksara(baris_teks, j) == 58:
+                    iki k = j + 1
+                    iki kolom_angka = 0
+                    iki ana_kolom = salah
+                    nalika k < dawa(baris_teks) lan aksara(baris_teks, k) >= 48 lan aksara(baris_teks, k) <= 57:
+                        kolom_angka = kolom_angka * 10 + (aksara(baris_teks, k) - 48)
+                        ana_kolom = bener
+                        k = k + 1
+                    yen ana_kolom lan k < dawa(baris_teks) lan aksara(baris_teks, k) == 58:
+                        mbalekake (potong_tulisan(baris_teks, 0, i), baris_angka, kolom_angka)
+            i = i + 1
+    mbalekake ("", 0, 0)
+
+upomo diagnostik_json_siji(baris0: utuh, kolom_utf16: utuh, kolom_pungkasan_utf16: utuh, abot: utuh, pesen: &tulisan) -> tulisan:
+    iki pungkasan = kolom_pungkasan_utf16
+    yen pungkasan <= kolom_utf16:
+        pungkasan = kolom_utf16 + 1
+    mbalekake "{\"range\":" + rentang_json(baris0, kolom_utf16, baris0, pungkasan) + ",\"severity\":" + dadi_tulisan(abot) + ",\"source\":\"Hansip\",\"message\":" + json_kutip(pesen) + "}"
+
+# Priksa dokumen nganggo Hansip lan terbitake diagnostike.
+# Isi ditulis menyang berkas sauntara ing wadhah sing padha
+# karo dokumen (impor relatif padha karo berkas asline),
+# banjur dibusak mesthi. Berkas sauntara ora tau nimpa
+# berkas pangguna: gawe_berkas_anyar eksklusif mode 0600.
+upomo diagnosa(indeks: utuh):
+    yen indeks < 0 utawa indeks >= dawa(_dok_uri):
+        mbalekake
+    iki uri = salinan(_dok_uri[indeks])
+    iki isi = salinan(_dok_teks[indeks])
+    iki dalan = salinan(_dok_dalan[indeks])
+    iki sauntara = ""
+    iki wadhah = wadhah_saka_dalan(&dalan)
+    yen wadhah != "":
+        iki nyoba = 0
+        nalika nyoba < 16 lan sauntara == "":
+            _cacah_sauntara = _cacah_sauntara + 1
+            iki calon = dhasar.gabung(&wadhah, ".jowo-lsp-" + dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(_cacah_sauntara) + ".jowo")
+            cocogake sistem.gawe_berkas_anyar(&calon, &isi, 384):
+                Kasil(ok):
+                    sauntara = calon
+                Kliru(e):
+                    nyoba = nyoba + 1
+    yen sauntara == "":
+        iki (dalan_sauntara, galat_sauntara) = dhasar.berkas_sauntara(&isi)
+        yen galat_sauntara != "":
+            iki pesen = "LSP ora bisa nggawe berkas sauntara kanggo mriksa dokumen: " + galat_sauntara
+            kirim_diagnostik(&uri, &diagnostik_json_siji(0, 0, 1, 1, &pesen))
+            mbalekake
+        sauntara = dalan_sauntara
+    modul.setel_target_platform(sistem.ing_windows())
+    iki program = modul.muat_program(&sauntara)
+    iki galat = salinan(program.galat)
+    iki peling = ""
+    yen galat == "":
+        iki (registry, galat_gerbang, peling_bocor) = dhasar.gerbang(&program)
+        galat = galat_gerbang
+        peling = peling_bocor
+    sistem.busak_berkas(&sauntara)
+    # Resiki diagnostik ekstra lawas dhisik; sing isih galat
+    # diterbitake maneh ing ngisor.
+    iki ekstra_lawas = _dok_ekstra[indeks]
+    kanggo i ing 0 nganti dawa(ekstra_lawas) - 1:
+        kirim_diagnostik(&ekstra_lawas[i], "")
+    iki ekstra_anyar: dhaptar<tulisan> = []
+    _dok_ekstra[indeks] = ekstra_anyar
+    yen galat == "":
+        yen peling == "":
+            kirim_diagnostik(&uri, "")
+        liyane:
+            iki pesen_peling = dhasar.ganti_label(&peling, &sauntara, &dalan)
+            kirim_diagnostik(&uri, &diagnostik_json_siji(0, 0, 1, 2, &pesen_peling))
+        mbalekake
+    iki label = salinan(dalan)
+    yen label == "":
+        label = salinan(uri)
+    iki pesen = dhasar.ganti_label(&galat, &sauntara, &label)
+    iki (dalan_galat, baris_galat, kolom_galat) = posisi_galat(&galat)
+    iki uri_sasaran = salinan(uri)
+    iki isi_sasaran = salinan(isi)
+    yen dalan_galat != "" lan baris_galat > 0:
+        iki kanonik_galat = sistem.dalan_kanonik(&dalan_galat)
+        iki kanonik_sauntara = sistem.dalan_kanonik(&sauntara)
+        iki kanonik_dok = ""
+        yen dalan != "":
+            kanonik_dok = sistem.dalan_kanonik(&dalan)
+        iki ing_dokumen = dalan_galat == sauntara utawa dalan_galat == dalan utawa (kanonik_galat != "" lan (kanonik_galat == kanonik_sauntara utawa kanonik_galat == kanonik_dok))
+        yen ora ing_dokumen:
+            uri_sasaran = dalan_ke_uri(&dalan_galat)
+            isi_sasaran = waca_berkas(salinan(dalan_galat))
+    iki baris0 = 0
+    iki kolom_utf16 = 0
+    iki kolom_pungkasan = 1
+    yen baris_galat > 0:
+        baris0 = baris_galat - 1
+        iki baris_teks = baris_teks_ing(&isi_sasaran, baris0)
+        iki kolom_aksara = kolom_galat - 1
+        yen kolom_aksara < 0:
+            kolom_aksara = 0
+        kolom_utf16 = aksara_ke_utf16(&baris_teks, kolom_aksara)
+        # Pungkasan rentang: pungkasan tembung ing kolom iku.
+        iki bita_kolom = kata.aksara_ke_bita(&baris_teks, kolom_aksara)
+        iki bita_pungkasan = bita_kolom
+        nalika bita_pungkasan < dawa(baris_teks) lan kata.aksara_jeneng(aksara(baris_teks, bita_pungkasan)):
+            bita_pungkasan = bita_pungkasan + 1
+        kolom_pungkasan = aksara_ke_utf16(&baris_teks, kata.bita_ke_aksara(&baris_teks, bita_pungkasan))
+    yen uri_sasaran != uri:
+        kirim_diagnostik(&uri, "")
+        tambah(_dok_ekstra[indeks], salinan(uri_sasaran))
+    kirim_diagnostik(&uri_sasaran, &diagnostik_json_siji(baris0, kolom_utf16, kolom_pungkasan, 1, &pesen))
+
+# --- Resolusi modul kanggo anggota/definition -----------------
+# Sasaran impor saka kata.pindai_impor: dalan .jowo relatif
+# marang dokumen, utawa jeneng modul pustaka baku. Berkas
+# sing ora ketemu bali "" lan pemanggil njawab kosong/null.
+
+upomo wadhah_pustaka() -> tulisan:
+    cocogake sistem.sakubeng_tulisan_aman("JOWO_PUSTAKA", ""):
+        Kasil(nilai):
+            yen nilai != "" lan sistem.jinising_dalan(&nilai) == "wadhah":
+                mbalekake nilai
+        Kliru(e):
+            iki _e = e
+    iki jejere = dhasar.gabung(sistem.wadhah_binari(), "pustaka")
+    yen sistem.jinising_dalan(&jejere) == "wadhah":
+        mbalekake jejere
+    iki ing_cwd = dhasar.gabung(sistem.wadhah_saiki(), "pustaka")
+    yen sistem.jinising_dalan(&ing_cwd) == "wadhah":
+        mbalekake ing_cwd
+    mbalekake ""
+
+upomo berkas_modul_pustaka(jeneng: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    iki pustaka = wadhah_pustaka()
+    yen pustaka == "":
+        mbalekake asil
+    # Jeneng bertitik paket/dhewe ora dirampungake ing kene:
+    # oyod pakete urusane manifest proyek, dudu tebakan LSP.
+    yen ngandhut(jeneng, "."):
+        mbalekake asil
+    iki utama = dhasar.gabung(&dhasar.gabung(&pustaka, jeneng), "utama.jowo")
+    yen sistem.jinising_dalan(&utama) == "berkas":
+        tambah(asil, utama)
+        # Modul utama pustaka ngimpor extension lawas lan
+        # berkas sedulure; simbol njero ana ing kana.
+        iki isi_utama = waca_berkas(salinan(utama))
+        iki impor = kata.pindai_impor(&isi_utama)
+        kanggo i ing 0 nganti dawa(impor) - 1:
+            iki sasaran = impor[i].rincian
+            yen ora ngandhut(&sasaran, "/"):
+                iki lawas = dhasar.gabung(&dhasar.gabung(&pustaka, "lawas"), &(sasaran + ".jowo"))
+                yen sistem.jinising_dalan(&lawas) == "berkas":
+                    tambah(asil, lawas)
+                iki sedulur = dhasar.gabung(&dhasar.gabung(&pustaka, jeneng), &(sasaran + ".jowo"))
+                yen sistem.jinising_dalan(&sedulur) == "berkas":
+                    tambah(asil, sedulur)
+        mbalekake asil
+    iki lawas_langsung = dhasar.gabung(&dhasar.gabung(&pustaka, "lawas"), &(*jeneng + ".jowo"))
+    yen sistem.jinising_dalan(&lawas_langsung) == "berkas":
+        tambah(asil, lawas_langsung)
+    mbalekake asil
+
+# Berkas-berkas definisi sasaran impor dokumen.
+upomo berkas_sasaran_impor(dok_dalan: &tulisan, sasaran: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = []
+    yen ngandhut(sasaran, "/") utawa ngandhut(sasaran, "\\") utawa (dawa(sasaran) > 5 lan potong_tulisan(sasaran, dawa(sasaran) - 5, dawa(sasaran)) == ".jowo"):
+        iki dalan = salinan(*sasaran)
+        yen ora wiwitan(dalan, "/") lan ora (dawa(dalan) >= 3 lan aksara(dalan, 1) == 58):
+            iki wadhah = wadhah_saka_dalan(dok_dalan)
+            yen wadhah != "":
+                dalan = dhasar.gabung(&wadhah, &dalan)
+        yen sistem.jinising_dalan(&dalan) == "berkas":
+            tambah(asil, dalan)
+        mbalekake asil
+    mbalekake berkas_modul_pustaka(sasaran)
+
+# Simbol tataran ndhuwur/cara saka berkas-berkas modul,
+# karo dalan berkase saben simbol ing dhaptar sejajar.
+upomo simbol_modul(berkas: &dhaptar<tulisan>) -> (dhaptar<kata.SimbolKode>, dhaptar<tulisan>):
+    iki simbol: dhaptar<kata.SimbolKode> = []
+    iki dalan_simbol: dhaptar<tulisan> = []
+    kanggo b ing 0 nganti dawa(berkas) - 1:
+        iki isi = waca_berkas(salinan(berkas[b]))
+        yen dawa(isi) > 2000000:
+            isi = potong_tulisan(isi, 0, 2000000)
+        iki kabeh = kata.pindai_simbol(&isi)
+        kanggo i ing 0 nganti dawa(kabeh) - 1:
+            yen kabeh[i].jinising != "iki" lan kabeh[i].jinising != "kanggo" lan kabeh[i].jinising != "wadah":
+                tambah(simbol, kabeh[i])
+                tambah(dalan_simbol, berkas[b])
+    mbalekake (simbol, dalan_simbol)
+
+# Alias impor lan sasaran ing dokumen kanggo alias tartamtu.
+upomo sasaran_alias(isi: &tulisan, alias: &tulisan) -> tulisan:
+    iki impor = kata.pindai_impor(isi)
+    kanggo i ing 0 nganti dawa(impor) - 1:
+        yen impor[i].jeneng == *alias:
+            mbalekake salinan(impor[i].rincian)
+    mbalekake ""
+
+upomo jinising_ke_kind(jinising: &tulisan) -> utuh:
+    yen *jinising == "kata":
+        mbalekake 14
+    yen *jinising == "pengubah":
+        mbalekake 14
+    yen *jinising == "tipe":
+        mbalekake 25
+    yen *jinising == "istilah":
+        mbalekake 14
+    yen *jinising == "upomo" utawa *jinising == "cara":
+        mbalekake 3
+    yen *jinising == "wangun" utawa *jinising == "pamilih" utawa *jinising == "watak" utawa *jinising == "gabungan":
+        mbalekake 7
+    yen *jinising == "tetep":
+        mbalekake 21
+    yen *jinising == "impor" utawa *jinising == "modul":
+        mbalekake 9
+    yen *jinising == "makro":
+        mbalekake 3
+    mbalekake 6
+
+# --- Completion / hover / definition --------------------------
+
+upomo params_dokumen_posisi(params: &Json) -> (tulisan, utuh, utuh, bolean):
+    iki dokumen = json_jupuk(params, "textDocument")
+    iki posisi = json_jupuk(params, "position")
+    iki uri = json_teks(&dokumen, "uri")
+    yen uri == "" utawa posisi.jinising != "objek":
+        mbalekake ("", 0, 0, salah)
+    mbalekake (uri, json_angka(&posisi, "line"), json_angka(&posisi, "character"), bener)
+
+upomo tangani_completion(id: &Json, params: &Json):
+    iki (uri, baris, kolom, sah) = params_dokumen_posisi(params)
+    yen ora sah:
+        wangsul_galat(id, -32602, "params completion butuh textDocument.uri lan position")
+        mbalekake
+    iki indeks = dok_indeks(&uri)
+    iki isi = ""
+    iki dalan = uri_ke_dalan(&uri)
+    yen indeks >= 0:
+        isi = salinan(_dok_teks[indeks])
+        dalan = salinan(_dok_dalan[indeks])
+    liyane:
+        yen dalan != "":
+            isi = waca_berkas(salinan(dalan))
+    iki caret = posisi_ke_caret(&isi, baris, kolom)
+    iki (awalan, wiwit_awalan) = kata.awalan_ing(&isi, caret)
+    iki jeneng: dhaptar<tulisan> = []
+    iki rincian: dhaptar<tulisan> = []
+    iki sisip: dhaptar<tulisan> = []
+    iki jinising: dhaptar<tulisan> = []
+    # Sawise titik: anggota modul alias ing ngarepe.
+    iki alias = ""
+    iki bita_caret = kata.aksara_ke_bita(&isi, caret)
+    iki bita_awalan = kata.aksara_ke_bita(&isi, wiwit_awalan)
+    yen bita_awalan > 0 lan aksara(isi, bita_awalan - 1) == 46:
+        iki (tembung_alias, _wiwit_alias, _pungkasan_alias) = kata.tembung_ing(&isi, wiwit_awalan - 1)
+        alias = tembung_alias
+    yen alias != "":
+        iki sasaran = sasaran_alias(&isi, &alias)
+        yen sasaran != "":
+            iki berkas = berkas_sasaran_impor(&dalan, &sasaran)
+            iki (anggota, _dalan_anggota) = simbol_modul(&berkas)
+            iki (jeneng_a, rincian_a, sisip_a, jinising_a) = kata.lengkap_anggota(&anggota, &awalan)
+            jeneng = jeneng_a
+            rincian = rincian_a
+            sisip = sisip_a
+            jinising = jinising_a
+    liyane:
+        iki (jeneng_u, rincian_u, sisip_u, jinising_u, _awalan_u, _wiwit_u) = kata.lengkap_kanggo(&isi, caret)
+        jeneng = jeneng_u
+        rincian = rincian_u
+        sisip = sisip_u
+        jinising = jinising_u
+    # Kolom awalan dihitung saka caret: awalan mesthi ing
+    # baris sing padha karo caret.
+    iki kolom_awalan_utf16 = kolom - aksara_ke_utf16(&awalan, kata.bita_ke_aksara(&awalan, dawa(awalan)))
+    yen kolom_awalan_utf16 < 0:
+        kolom_awalan_utf16 = 0
+    iki butir: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(jeneng) - 1:
+        iki siji = "{\"label\":" + json_kutip(&jeneng[i]) + ",\"kind\":" + dadi_tulisan(jinising_ke_kind(&jinising[i])) + ",\"detail\":" + json_kutip(&rincian[i]) + ",\"filterText\":" + json_kutip(&jeneng[i]) + ",\"textEdit\":{\"range\":" + rentang_json(baris, kolom_awalan_utf16, baris, kolom) + ",\"newText\":" + json_kutip(&sisip[i]) + "}}"
+        tambah(butir, siji)
+    iki asil = "{\"isIncomplete\":false,\"items\":["
+    kanggo i ing 0 nganti dawa(butir) - 1:
+        yen i > 0:
+            asil = asil + ","
+        asil = asil + butir[i]
+    asil = asil + "]}"
+    wangsul(id, &asil)
+
+upomo tangani_hover(id: &Json, params: &Json):
+    iki (uri, baris, kolom, sah) = params_dokumen_posisi(params)
+    yen ora sah:
+        wangsul_galat(id, -32602, "params hover butuh textDocument.uri lan position")
+        mbalekake
+    iki indeks = dok_indeks(&uri)
+    iki isi = ""
+    iki dalan = uri_ke_dalan(&uri)
+    yen indeks >= 0:
+        isi = salinan(_dok_teks[indeks])
+        dalan = salinan(_dok_dalan[indeks])
+    liyane:
+        yen dalan != "":
+            isi = waca_berkas(salinan(dalan))
+    iki caret = posisi_ke_caret(&isi, baris, kolom)
+    iki (tembung, _wiwit, _pungkasan) = kata.tembung_ing(&isi, caret)
+    yen tembung == "":
+        wangsul(id, "null")
+        mbalekake
+    iki teks = kata.hover_teks(&tembung)
+    yen teks == "":
+        # Simbol berkas utawa alias impor.
+        iki simbol = kata.pindai_simbol(&isi)
+        kanggo i ing 0 nganti dawa(simbol) - 1:
+            yen simbol[i].jeneng == tembung lan teks == "":
+                teks = "**`" + tembung + "`** — " + simbol[i].jinising + " berkas iki, baris " + dadi_tulisan(simbol[i].baris) + "\n\n```jowo\n" + simbol[i].rincian + "\n```"
+        yen teks == "":
+            iki sasaran = sasaran_alias(&isi, &tembung)
+            yen sasaran != "":
+                teks = "**`" + tembung + "`** — modul impor\n\nSasaran impor: `" + sasaran + "`"
+    yen teks == "":
+        wangsul(id, "null")
+        mbalekake
+    iki asil = "{\"contents\":{\"kind\":\"markdown\",\"value\":" + json_kutip(&teks) + "}}"
+    wangsul(id, &asil)
+
+upomo lokasi_json(uri: &tulisan, baris0: utuh, kolom_utf16: utuh, dawa_jeneng_utf16: utuh) -> tulisan:
+    mbalekake "{\"uri\":" + json_kutip(uri) + ",\"range\":" + rentang_json(baris0, kolom_utf16, baris0, kolom_utf16 + dawa_jeneng_utf16) + "}"
+
+upomo tangani_definition(id: &Json, params: &Json):
+    iki (uri, baris, kolom, sah) = params_dokumen_posisi(params)
+    yen ora sah:
+        wangsul_galat(id, -32602, "params definition butuh textDocument.uri lan position")
+        mbalekake
+    iki indeks = dok_indeks(&uri)
+    iki isi = ""
+    iki dalan = uri_ke_dalan(&uri)
+    yen indeks >= 0:
+        isi = salinan(_dok_teks[indeks])
+        dalan = salinan(_dok_dalan[indeks])
+    liyane:
+        yen dalan != "":
+            isi = waca_berkas(salinan(dalan))
+    iki caret = posisi_ke_caret(&isi, baris, kolom)
+    iki (tembung, wiwit_tembung, _pungkasan_tembung) = kata.tembung_ing(&isi, caret)
+    yen tembung == "":
+        wangsul(id, "null")
+        mbalekake
+    # Anggota modul: alias.tembung
+    iki bita_wiwit = kata.aksara_ke_bita(&isi, wiwit_tembung)
+    yen bita_wiwit > 0 lan aksara(isi, bita_wiwit - 1) == 46:
+        iki (alias, _wiwit_alias, _pungkasan_alias) = kata.tembung_ing(&isi, wiwit_tembung - 1)
+        iki sasaran = sasaran_alias(&isi, &alias)
+        yen sasaran != "":
+            iki berkas = berkas_sasaran_impor(&dalan, &sasaran)
+            iki (anggota, dalan_anggota) = simbol_modul(&berkas)
+            kanggo i ing 0 nganti dawa(anggota) - 1:
+                yen anggota[i].jeneng == tembung:
+                    iki isi_modul = waca_berkas(salinan(dalan_anggota[i]))
+                    iki baris_teks = baris_teks_ing(&isi_modul, anggota[i].baris - 1)
+                    iki kolom_utf16 = aksara_ke_utf16(&baris_teks, anggota[i].kolom)
+                    iki uri_modul = dalan_ke_uri(&dalan_anggota[i])
+                    wangsul(id, &lokasi_json(&uri_modul, anggota[i].baris - 1, kolom_utf16, dawa(tembung)))
+                    mbalekake
+            wangsul(id, "null")
+            mbalekake
+    # Alias impor dhewe: menyang baris impore.
+    iki impor = kata.pindai_impor(&isi)
+    kanggo i ing 0 nganti dawa(impor) - 1:
+        yen impor[i].jeneng == tembung:
+            # Kolom alias dari token aliasnya sendiri
+            # (pindai_impor), bukan substring pertama yang
+            # bisa berada di dalam dalan berkas dalam kutip.
+            iki baris_teks = baris_teks_ing(&isi, impor[i].baris - 1)
+            iki kolom_utf16 = aksara_ke_utf16(&baris_teks, impor[i].kolom)
+            wangsul(id, &lokasi_json(&uri, impor[i].baris - 1, kolom_utf16, dawa(tembung)))
+            mbalekake
+    # Simbol berkas iki: definisi paling cedhak sadurunge
+    # utawa ing baris kursor, liyane definisi kapisan.
+    iki simbol = kata.pindai_simbol(&isi)
+    iki kapilih = -1
+    kanggo i ing 0 nganti dawa(simbol) - 1:
+        yen simbol[i].jeneng == tembung:
+            yen kapilih < 0:
+                kapilih = i
+            yen simbol[i].baris - 1 <= baris:
+                kapilih = i
+    yen kapilih >= 0:
+        iki baris_teks = baris_teks_ing(&isi, simbol[kapilih].baris - 1)
+        iki kolom_utf16 = aksara_ke_utf16(&baris_teks, simbol[kapilih].kolom)
+        wangsul(id, &lokasi_json(&uri, simbol[kapilih].baris - 1, kolom_utf16, dawa(tembung)))
+        mbalekake
+    wangsul(id, "null")
+
+# --- Dispatch JSON-RPC ----------------------------------------
+
+wadah _wis_initialize: bolean = salah
+wadah _wis_shutdown: bolean = salah
+wadah _rampung: bolean = salah
+wadah _kode_metu: utuh = 1
+
+upomo asil_initialize() -> tulisan:
+    mbalekake "{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":{\"includeText\":true}},\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"hoverProvider\":true,\"definitionProvider\":true},\"serverInfo\":{\"name\":\"jowo-lsp\",\"version\":\"" + dhasar.versi() + "\"}}"
+
+# Terapake siji owahan didChange menyang isi: tanpa range
+# tegese isi wutuh anyar, karo range tegese ganti rentang iku.
+upomo terapake_owahan(isi: &tulisan, owahan: &Json) -> tulisan:
+    iki teks_anyar = json_teks(owahan, "text")
+    iki rentang = json_jupuk(owahan, "range")
+    yen rentang.jinising != "objek":
+        mbalekake teks_anyar
+    iki wiwit = json_jupuk(&rentang, "start")
+    iki pungkasan = json_jupuk(&rentang, "end")
+    iki caret_wiwit = posisi_ke_caret(isi, json_angka(&wiwit, "line"), json_angka(&wiwit, "character"))
+    iki caret_pungkasan = posisi_ke_caret(isi, json_angka(&pungkasan, "line"), json_angka(&pungkasan, "character"))
+    iki bita_wiwit = kata.aksara_ke_bita(isi, caret_wiwit)
+    iki bita_pungkasan = kata.aksara_ke_bita(isi, caret_pungkasan)
+    yen bita_pungkasan < bita_wiwit:
+        bita_pungkasan = bita_wiwit
+    mbalekake potong_tulisan(isi, 0, bita_wiwit) + teks_anyar + potong_tulisan(isi, bita_pungkasan, dawa(isi))
+
+upomo tangani_kabari(cara: &tulisan, params: &Json):
+    yen *cara == "textDocument/didOpen":
+        iki dokumen = json_jupuk(params, "textDocument")
+        iki uri = json_teks(&dokumen, "uri")
+        yen uri != "":
+            dok_singgah(salinan(uri), json_teks(&dokumen, "text"))
+            diagnosa(dok_indeks(&uri))
+        mbalekake
+    yen *cara == "textDocument/didChange":
+        iki dokumen = json_jupuk(params, "textDocument")
+        iki uri = json_teks(&dokumen, "uri")
+        iki indeks = dok_indeks(&uri)
+        yen indeks < 0:
+            mbalekake
+        iki owahan = json_jupuk(params, "contentChanges")
+        yen owahan.jinising == "dhaptar":
+            kanggo i ing 0 nganti dawa(owahan.anak) - 1:
+                iki isi_lawas = salinan(_dok_teks[indeks])
+                _dok_teks[indeks] = terapake_owahan(&isi_lawas, &owahan.anak[i])
+        diagnosa(indeks)
+        mbalekake
+    yen *cara == "textDocument/didSave":
+        iki dokumen = json_jupuk(params, "textDocument")
+        iki uri = json_teks(&dokumen, "uri")
+        iki indeks = dok_indeks(&uri)
+        yen indeks >= 0:
+            yen json_ana(params, "text"):
+                _dok_teks[indeks] = json_teks(params, "text")
+            diagnosa(indeks)
+        mbalekake
+    yen *cara == "textDocument/didClose":
+        iki dokumen = json_jupuk(params, "textDocument")
+        iki uri = json_teks(&dokumen, "uri")
+        iki indeks = dok_indeks(&uri)
+        yen indeks >= 0:
+            iki ekstra = _dok_ekstra[indeks]
+            kanggo i ing 0 nganti dawa(ekstra) - 1:
+                kirim_diagnostik(&ekstra[i], "")
+            dok_busak(&uri)
+        kirim_diagnostik(&uri, "")
+        mbalekake
+    # Kabari liya (initialized, $/cancelRequest,
+    # workspace/didChangeConfiguration, lan sapanunggalane)
+    # ora mbutuhake tumindak lan ora dijawab.
+
+upomo tangani_pesen(pesen_teks: &tulisan):
+    iki (pesen, sah) = urai_json(pesen_teks)
+    yen ora sah utawa pesen.jinising != "objek":
+        iki id_kosong = json_kosong()
+        wangsul_galat(&id_kosong, -32700, "JSON-RPC ora sah: pesen kudu objek JSON sing bener")
+        mbalekake
+    iki cara = json_teks(&pesen, "method")
+    iki ana_id = json_ana(&pesen, "id")
+    iki id = json_jupuk(&pesen, "id")
+    iki params = json_jupuk(&pesen, "params")
+    yen cara == "":
+        # Wangsulan saka klien utawa pesen tanpa method:
+        # ora ana sing kudu ditindakake server iki.
+        mbalekake
+    yen cara == "exit":
+        _rampung = bener
+        yen _wis_shutdown:
+            _kode_metu = 0
+        liyane:
+            _kode_metu = 1
+        mbalekake
+    yen ora _wis_initialize:
+        yen cara == "initialize" lan ana_id:
+            _wis_initialize = bener
+            wangsul(&id, &asil_initialize())
+            mbalekake
+        yen ana_id:
+            wangsul_galat(&id, -32002, "server durung di-initialize: kirimen initialize dhisik")
+        mbalekake
+    yen _wis_shutdown:
+        yen ana_id:
+            wangsul_galat(&id, -32600, "server wis shutdown: mung kabari exit sing ditampa")
+        mbalekake
+    yen cara == "initialize":
+        yen ana_id:
+            wangsul_galat(&id, -32600, "initialize wis tau ditampa")
+        mbalekake
+    yen cara == "shutdown":
+        _wis_shutdown = bener
+        yen ana_id:
+            wangsul(&id, "null")
+        mbalekake
+    yen ora ana_id:
+        tangani_kabari(&cara, &params)
+        mbalekake
+    yen cara == "textDocument/completion":
+        tangani_completion(&id, &params)
+        mbalekake
+    yen cara == "textDocument/hover":
+        tangani_hover(&id, &params)
+        mbalekake
+    yen cara == "textDocument/definition":
+        tangani_definition(&id, &params)
+        mbalekake
+    wangsul_galat(&id, -32601, "cara '" + cara + "' ora didhukung jowo lsp")
+
+# --- Bingkai Content-Length -----------------------------------
+# Bali (isi pesen, kahanan): 0 pesen, 1 EOF resik, 2 galat
+# bingkai sing wis dijawab -32700 (aliran ora bisa
+# disinkronake maneh), 3 EOF ing tengah pesen.
+
+wadah _sisa_mlebu: tulisan = ""
+
+upomo golek_pungkasan_sirah() -> (utuh, utuh):
+    # Bali (posisi wiwit isi, dawa sirah kalebu pamisah).
+    iki i = 0
+    nalika i + 4 <= dawa(_sisa_mlebu):
+        yen aksara(_sisa_mlebu, i) == 13 lan aksara(_sisa_mlebu, i + 1) == 10 lan aksara(_sisa_mlebu, i + 2) == 13 lan aksara(_sisa_mlebu, i + 3) == 10:
+            mbalekake (i + 4, i)
+        i = i + 1
+    iki j = 0
+    nalika j + 2 <= dawa(_sisa_mlebu):
+        yen aksara(_sisa_mlebu, j) == 10 lan aksara(_sisa_mlebu, j + 1) == 10:
+            mbalekake (j + 2, j)
+        j = j + 1
+    mbalekake (-1, 0)
+
+upomo dawa_isi_saka_sirah(sirah: &tulisan) -> utuh:
+    iki baris_kabeh = diagnostik.pecah_baris(sirah)
+    kanggo n ing 0 nganti dawa(baris_kabeh) - 1:
+        iki baris_teks = baris_kabeh[n]
+        iki titik = diagnostik.golek_substring(&baris_teks, ":")
+        yen titik > 0:
+            iki jeneng = kata.cilik_ascii(&kata.resik_tepi(&potong_tulisan(baris_teks, 0, titik)))
+            yen jeneng == "content-length":
+                iki nilai_teks = kata.resik_tepi(&potong_tulisan(baris_teks, titik + 1, dawa(baris_teks)))
+                yen dawa(nilai_teks) == 0 utawa dawa(nilai_teks) > 9:
+                    mbalekake -1
+                iki nilai = 0
+                kanggo i ing 0 nganti dawa(nilai_teks) - 1:
+                    iki b = aksara(nilai_teks, i)
+                    yen b < 48 utawa b > 57:
+                        mbalekake -1
+                    nilai = nilai * 10 + (b - 48)
+                mbalekake nilai
+    mbalekake -1
+
+upomo waca_pesen() -> (tulisan, utuh):
+    iki rampung = salah
+    nalika ora rampung:
+        iki (wiwit_isi, dawa_sirah) = golek_pungkasan_sirah()
+        yen wiwit_isi >= 0:
+            iki sirah = potong_tulisan(_sisa_mlebu, 0, dawa_sirah)
+            iki dawa_isi = dawa_isi_saka_sirah(&sirah)
+            yen dawa_isi < 0 utawa dawa_isi > 16777216:
+                iki id_kosong = json_kosong()
+                wangsul_galat(&id_kosong, -32700, "bingkai LSP ora sah: Content-Length kudu angka 0..16777216")
+                mbalekake ("", 2)
+            yen dawa(_sisa_mlebu) - wiwit_isi >= dawa_isi:
+                iki isi = potong_tulisan(_sisa_mlebu, wiwit_isi, wiwit_isi + dawa_isi)
+                _sisa_mlebu = potong_tulisan(_sisa_mlebu, wiwit_isi + dawa_isi, dawa(_sisa_mlebu))
+                mbalekake (isi, 0)
+        yen dawa(_sisa_mlebu) > 65536 lan wiwit_isi < 0:
+            iki id_kosong2 = json_kosong()
+            wangsul_galat(&id_kosong2, -32700, "bingkai LSP ora sah: sirah kegedhen tanpa pamisah")
+            mbalekake ("", 2)
+        cocogake sistem.waca_stdin_potongan():
+            Kasil(mbok):
+                cocogake mbok:
+                    Ana(potongan):
+                        _sisa_mlebu = _sisa_mlebu + potongan
+                    OraAna:
+                        yen _sisa_mlebu == "":
+                            mbalekake ("", 1)
+                        mbalekake ("", 3)
+            Kliru(e):
+                yen e == "sinyal-int":
+                    mbalekake ("", 3)
+                sistem.cithak_galat_mentah(&("jowo lsp: ora bisa maca stdin: " + e + "\n"))
+                mbalekake ("", 3)
+    mbalekake ("", 3)
+
+# Pintu masuk `jowo lsp`: stdio nganti exit utawa EOF.
+upomo mlaku() -> utuh:
+    _wis_initialize = salah
+    _wis_shutdown = salah
+    _rampung = salah
+    _kode_metu = 1
+    _sisa_mlebu = ""
+    nalika ora _rampung:
+        iki (pesen, kahanan) = waca_pesen()
+        yen kahanan == 1:
+            # EOF resik tanpa exit: 0 mung yen wis shutdown.
+            yen _wis_shutdown:
+                mbalekake 0
+            mbalekake 1
+        yen kahanan != 0:
+            mbalekake 1
+        tangani_pesen(&pesen)
+    mbalekake _kode_metu

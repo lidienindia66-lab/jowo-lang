@@ -1,0 +1,377 @@
+# diagnostik.jowo — cuplikan galat lan panolakan Bosok front-end Jowo.
+# Wangun pesen persis kompiler Rust (src/lexer.rs format_galat lan
+# src/bosok.rs): "berkas:baris:kolom: pesen" + cuplikan baris sumber
+# winates sakupenge kolom + tandha '^', banjur kanggo kode pangguna
+# sing ditolak dibungkus "Bosok! Kode mu bosok!" mawa jinising,
+# Sebabe, lan Ndandani basa Jawa. Galat sakubeng (berkas ilang, idin,
+# UTF-8 rusak, pustaka baku rusak, argumen kliru) ora tau dibosokake;
+# sing nimbali sing mutusake, berkas iki mung ngrukunake wangun-e.
+# Kabeh etungan kolom nganggo aksara (titik kode Unicode), dudu bita,
+# persis lexer Rust. Tulisan Jowo diindeks bita (aksara/dawa/
+# potong_tulisan), mula berkas iki nyedhiyakake dekode UTF-8 cilik.
+# Sumber sing mlebu kene wis dipriksa UTF-8 sah dening pemuat modul.
+
+nganggo "ast.jowo" dadi ast
+
+# Dekode siji titik kode UTF-8 ing posisi bita i.
+# Bali (kode, dawa_bita). Sumber kudu UTF-8 sah; bita sing ora sah
+# diwaca minangka kode bita iku dhewe supaya ora tau ambruk.
+upomo dekode(s: &tulisan, i: utuh) -> (utuh, utuh):
+    iki b0 = aksara(s, i)
+    yen b0 < 128:
+        mbalekake (b0, 1)
+    yen b0 >= 194 lan b0 <= 223 lan i + 1 < dawa(s):
+        iki b1 = aksara(s, i + 1)
+        yen b1 >= 128 lan b1 <= 191:
+            mbalekake ((b0 - 192) * 64 + (b1 - 128), 2)
+    yen b0 >= 224 lan b0 <= 239 lan i + 2 < dawa(s):
+        iki b1 = aksara(s, i + 1)
+        iki b2 = aksara(s, i + 2)
+        yen b1 >= 128 lan b1 <= 191 lan b2 >= 128 lan b2 <= 191:
+            mbalekake ((b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128), 3)
+    yen b0 >= 240 lan b0 <= 244 lan i + 3 < dawa(s):
+        iki b1 = aksara(s, i + 1)
+        iki b2 = aksara(s, i + 2)
+        iki b3 = aksara(s, i + 3)
+        yen b1 >= 128 lan b1 <= 191 lan b2 >= 128 lan b2 <= 191 lan b3 >= 128 lan b3 <= 191:
+            mbalekake ((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128), 4)
+    mbalekake (b0, 1)
+
+# Cacah aksara (titik kode) ing tulisan.
+upomo cacah_aksara(s: &tulisan) -> utuh:
+    iki cacah = 0
+    iki i = 0
+    nalika i < dawa(s):
+        yen aksara(s, i) < 128:
+            i = i + 1
+        liyane:
+            iki (kode, dawa_bita) = dekode(s, i)
+            i = i + dawa_bita
+        cacah = cacah + 1
+    mbalekake cacah
+
+# Aksara kontrol Unicode (kategori Cc): U+0000..U+001F, U+007F..U+009F.
+upomo kontrol(kode: utuh) -> bolean:
+    mbalekake kode < 32 utawa (kode >= 127 lan kode <= 159)
+
+# Pecah sumber dadi baris persis str::lines Rust: pisah ing \n utawa
+# \r\n, pungkasan baris pungkasan ora nambah baris kosong, sumber
+# kosong ora duwe baris.
+upomo pecah_baris(sumber: &tulisan) -> dhaptar<tulisan>:
+    iki baris: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(sumber) - 1:
+        yen aksara(sumber, i) == 10:
+            iki pungkasan = i
+            yen pungkasan > wiwit lan aksara(sumber, pungkasan - 1) == 13:
+                pungkasan = pungkasan - 1
+            tambah(baris, potong_tulisan(sumber, wiwit, pungkasan))
+            wiwit = i + 1
+    yen wiwit < dawa(sumber):
+        tambah(baris, potong_tulisan(sumber, wiwit, dawa(sumber)))
+    mbalekake baris
+
+# Golek substring pisanan, bali indeks bita utawa -1.
+upomo golek_substring(s: &tulisan, pola: &tulisan) -> utuh:
+    yen dawa(pola) == 0:
+        mbalekake 0
+    iki wiwitan_pola = aksara(pola, 0)
+    kanggo i ing 0 nganti dawa(s) - dawa(pola):
+        yen aksara(s, i) == wiwitan_pola:
+            iki cocog = bener
+            iki j = 1
+            nalika cocog lan j < dawa(pola):
+                yen aksara(s, i + j) != aksara(pola, j):
+                    cocog = salah
+                j = j + 1
+            yen cocog:
+                mbalekake i
+    mbalekake -1
+
+# Pesen galat sing diwatesi dawane (aksara) lan resik saka aksara
+# kontrol, persis ringkes_pesen Rust: wiwitan lan pungkasan tetep
+# katon, tengah diganti elipsis.
+upomo ringkes_pesen(pesen: &tulisan, wates: utuh) -> tulisan:
+    iki ngarep_cacah = wates * 2 / 3
+    iki mburi_cacah = wates - ngarep_cacah
+    iki ngarep: dhaptar<tulisan> = []
+    iki mburi: dhaptar<tulisan> = []
+    iki total = 0
+    iki i = 0
+    nalika i < dawa(pesen):
+        iki (kode, dawa_bita) = dekode(pesen, i)
+        iki potong = "�"
+        yen kode == 10 utawa ora kontrol(kode):
+            potong = potong_tulisan(pesen, i, i + dawa_bita)
+        yen total < ngarep_cacah:
+            tambah(ngarep, salinan(potong))
+        tambah(mburi, potong)
+        yen dawa(mburi) > mburi_cacah * 2:
+            iki anyar: dhaptar<tulisan> = []
+            kanggo k ing dawa(mburi) - mburi_cacah nganti dawa(mburi) - 1:
+                tambah(anyar, mburi[k])
+            mburi = anyar
+        total = total + 1
+        i = i + dawa_bita
+    yen total <= wates:
+        yen total <= ngarep_cacah:
+            mbalekake ast.gabung_bageyan(&ngarep)
+        iki potongan = ngarep
+        iki kurang = total - ngarep_cacah
+        kanggo k ing dawa(mburi) - kurang nganti dawa(mburi) - 1:
+            tambah(potongan, mburi[k])
+        mbalekake ast.gabung_bageyan(&potongan)
+    iki pungkasan: dhaptar<tulisan> = []
+    kanggo k ing dawa(mburi) - mburi_cacah nganti dawa(mburi) - 1:
+        tambah(pungkasan, mburi[k])
+    mbalekake ast.gabung_bageyan(&ngarep) + "…" + ast.gabung_bageyan(&pungkasan)
+
+# Galat kanthi panggonan lan cuplikan: "baris:kolom: pesen" + baris
+# sumber winates sakupenge kolom + tandha '^'. Sing nimbali nambahi
+# jeneng berkas ing ngarepe. Tab dadi 4 spasi supaya '^' pas, aksara
+# kontrol diganti tandha ganti supaya galat ora ngowahi terminal.
+upomo format_galat(baris_sumber: &dhaptar<tulisan>, baris: utuh, kolom: utuh, pesen: &tulisan) -> tulisan:
+    iki isi = ""
+    yen baris >= 1 lan baris <= dawa(baris_sumber):
+        isi = salinan(baris_sumber[baris - 1])
+    iki total = cacah_aksara(&isi)
+    iki kolom_aksara = kolom - 1
+    yen kolom_aksara < 0:
+        kolom_aksara = 0
+    yen kolom_aksara > total:
+        kolom_aksara = total
+    iki wiwit = kolom_aksara - 60
+    yen wiwit < 0:
+        wiwit = 0
+    iki pungkasan = wiwit + 140
+    yen pungkasan > total:
+        pungkasan = total
+    iki potongan: dhaptar<tulisan> = []
+    iki geser = 0
+    yen wiwit > 0:
+        geser = 1
+    iki indeks = 0
+    iki i = 0
+    nalika i < dawa(isi) lan indeks < pungkasan:
+        iki (kode, dawa_bita) = dekode(&isi, i)
+        yen indeks >= wiwit:
+            yen kode == 9:
+                tambah(potongan, "    ")
+            liyane:
+                yen kontrol(kode):
+                    tambah(potongan, "�")
+                liyane:
+                    tambah(potongan, potong_tulisan(&isi, i, i + dawa_bita))
+            yen indeks < kolom_aksara:
+                yen kode == 9:
+                    geser = geser + 4
+                liyane:
+                    geser = geser + 1
+        indeks = indeks + 1
+        i = i + dawa_bita
+    iki tandha_ngarep = ""
+    yen wiwit > 0:
+        tandha_ngarep = "…"
+    iki tandha_mburi = ""
+    yen pungkasan < total:
+        tandha_mburi = "…"
+    mbalekake dadi_tulisan(baris) + ":" + dadi_tulisan(kolom) + ": " + ringkes_pesen(pesen, 1000) + "\n  | " + tandha_ngarep + ast.gabung_bageyan(&potongan) + tandha_mburi + "\n  | " + ast.baleni(" ", geser) + "^"
+
+# Angka heksa cilik kanggo lolos aksara kontrol.
+upomo heksa(n: utuh) -> tulisan:
+    yen n == 0:
+        mbalekake "0"
+    iki digit = "0123456789abcdef"
+    iki potongan: dhaptar<tulisan> = []
+    iki sisa = n
+    nalika sisa > 0:
+        tambah(potongan, potong_tulisan(&digit, sisa % 16, sisa % 16 + 1))
+        sisa = sisa / 16
+    iki walik: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(potongan) - 1:
+        tambah(walik, potongan[dawa(potongan) - 1 - i])
+    mbalekake ast.gabung_bageyan(&walik)
+
+# Lolos tulisan kanggo weton AST/token lan wangun debug token:
+# kutip, garis miring kuwalik, lan aksara kontrol dilolosake,
+# aksara Unicode liyane tetep apa anane.
+upomo lolos_teks(s: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < dawa(s):
+        iki (kode, dawa_bita) = dekode(s, i)
+        yen kode == 34:
+            tambah(potongan, "\\\"")
+        liyane:
+            yen kode == 92:
+                tambah(potongan, "\\\\")
+            liyane:
+                yen kode == 10:
+                    tambah(potongan, "\\n")
+                liyane:
+                    yen kode == 13:
+                        tambah(potongan, "\\r")
+                    liyane:
+                        yen kode == 9:
+                            tambah(potongan, "\\t")
+                        liyane:
+                            yen kontrol(kode):
+                                tambah(potongan, "\\u{" + heksa(kode) + "}")
+                            liyane:
+                                tambah(potongan, potong_tulisan(s, i, i + dawa_bita))
+        i = i + dawa_bita
+    mbalekake ast.gabung_bageyan(&potongan)
+
+# Wis wangun Bosok?
+upomo wis_bosok(galat: &tulisan) -> bolean:
+    mbalekake *galat == "Bosok! Kode mu bosok!" utawa wiwitan(galat, "Bosok! Kode mu bosok!\n")
+
+# Baris pesene dhewe, tanpa dalan berkas lan tanpa cuplikan kode.
+upomo baris_pesen(galat: &tulisan) -> tulisan:
+    iki pungkasan = golek_substring(galat, "\n")
+    iki baris = salinan(*galat)
+    yen pungkasan >= 0:
+        baris = potong_tulisan(galat, 0, pungkasan)
+    iki i = golek_substring(&baris, ": galat")
+    yen i >= 0:
+        mbalekake potong_tulisan(baris, i + 2, dawa(baris))
+    mbalekake baris
+
+upomo ana_tembung(pesen: &tulisan, tembung: &dhaptar<tulisan>) -> bolean:
+    kanggo t ing tembung:
+        yen ngandhut(pesen, t):
+            mbalekake bener
+    mbalekake salah
+
+# Jinising panolakan saka tahap sing nolak, persis src/bosok.rs.
+# Tahap: "sintaks", "modul", "semantik", "memori".
+upomo jinisinge(tahap: &tulisan, pesen: &tulisan) -> tulisan:
+    yen *tahap == "sintaks":
+        mbalekake "sintaks"
+    yen *tahap == "modul":
+        mbalekake "modul"
+    yen *tahap == "memori":
+        mbalekake "memori"
+    yen wiwitan(pesen, "galat impor:"):
+        mbalekake "modul"
+    yen ana_tembung(pesen, ["galat silihan:", "mbalekake silihan", "ora oleh silihan", "silihan ing njero", "nyekel silihan", "ora bisa disilih", "bakal nggantung", "sing nyilih variabel", "ora disebut ing nyekel", "tembe sing nyilih"]):
+        mbalekake "memori"
+    yen ora ngandhut(pesen, "rakit_tulisan") lan ana_tembung(pesen, ["ora dikenal", "ora ana", "ora duwe perangan", "ora duwe cara", "ora duwe upomo", "ora duwe jinising gandheng", "durung diimpor"]):
+        mbalekake "jeneng"
+    yen wiwitan(pesen, "galat jinising:"):
+        mbalekake "jinising"
+    mbalekake "kode"
+
+upomo label_jinising(jinising: &tulisan) -> tulisan:
+    yen *jinising == "sintaks":
+        mbalekake "sintakse salah"
+    yen *jinising == "modul":
+        mbalekake "module utawa impore salah"
+    yen *jinising == "jeneng":
+        mbalekake "jenenge ora ketemu"
+    yen *jinising == "jinising":
+        mbalekake "jinisinge ora cocog"
+    yen *jinising == "memori":
+        mbalekake "memorine mbebayani"
+    mbalekake "kodene ora sah"
+
+# Sebab lan cara ndandani basa Jawa, persis katrangan src/bosok.rs.
+upomo katrangan(jinising: &tulisan, pesen: &tulisan) -> (tulisan, tulisan):
+    # Sebab khusus yang lintas tahap diperiksa lebih dulu supaya
+    # tidak tertutup sebab generik tahapnya (misalnya jembar lama
+    # dan wadah umom yang pesannya sudah membawa Ndandani sendiri).
+    yen ngandhut(pesen, "'jembar'"):
+        mbalekake ("'jembar' iku jeneng lawas kanggo variabel global lan wis diganti 'wadah' wiwit v0.42.0; 'jembar' saiki mung teges lebar biasa.", "gantinen 'jembar' dadi 'wadah' (tuladhane wadah cacah: utuh = 0), utawa lakokna jowo migrasi ing berkas iki.")
+    yen ngandhut(pesen, "wadah umom"):
+        mbalekake ("wadah umom iku data sing dienggo bareng antar worker/fiber, dadi isine wajib pengaman data bareng (atom_utuh, tandha_atom, kancing<T>, kancing_waca<T>, kunci_waca<T>, sapisan<T>, utawa kancing_async<T>) lan wiwitane kudu gawe_* sing cocog.", "tututi Ndandani ing ngisor: enggonen pengaman sing cocog, tuladhane wadah umom cacah: atom_utuh = gawe_atom(0); yen cukup salinan per worker, busaken umom dadi wadah biasa.")
+    yen ana_tembung(pesen, ["tandha puteran", "tandha '"]):
+        mbalekake ("tandha puteran kudu jenenge unik kanggo puteran sing isih aktif lan mung oleh ing ngarep siji puteran nalika/kanggo langsung.", "tututi Ndandani ing ngisor: ganti jeneng tandha sing tabrakan utawa pindhahen tandha persis ing ngarep puterane.")
+    yen ana_tembung(pesen, ["upomo njaba", "simbol C", "pustaka njaba", "blok njaba", "fungsi variadic"]):
+        mbalekake ("pratelan njaba (FFI) mung ditampa yen tandha tangan C-ne bisa dipriksa Hansip: basename pustaka, simbol sing sah, jinising sing didhukung, lan aman/bebaya ora bebarengan.", "tututi Ndandani ing ngisor; yen simbol-e dilarang utawa jinisinge durung didhukung, enggonen API Jowo sing aman utawa bungkusen ing upomo bebaya sing diaudit.")
+    yen ngandhut(pesen, "mung oleh ing njero bebaya"):
+        mbalekake ("nilai/upomo/builtin bebaya ndemek penunjuk, handle, utawa callback mentah, dadi mung oleh dienggo ing njero blok bebaya: utawa upomo bebaya sing wis diaudit.", "bungkusen panganggo ing bebaya: sawise diaudit, utawa enggonen dalan aman sing ora butuh bebaya.")
+    yen *jinising == "sintaks":
+        yen ana_tembung(pesen, ["indentasi", "mlebu baris"]):
+            mbalekake ("mlebu baris (indentasi) ing baris iki ora cocog karo blok sadurunge, dadi Hansip ora ngerti pranyatan iki mlebu blok endi.", "gawe mlebu barise padha karo pranyatan liya ing blok sing padha (biyasa 4 spasi saben tataran), lan aja nyampur tab karo spasi.")
+        yen ngandhut(pesen, "tulisan ora ditutup"):
+            mbalekake ("ana tulisan sing dibukak nganggo kutip nanging ora ditutup ing baris sing padha.", "tambahi kutip panutup ing pungkasan tulisane.")
+        yen ngandhut(pesen, "tembung kunci lawas"):
+            mbalekake ("tembung kunci lawas ing baris iki wis ora dienggo Jowo maneh.", "tututi pesen ing ndhuwur: ganti tembunge nganggo sing anyar, utawa migrasikake layange nganggo alat sing disebut ing kana.")
+        yen ngandhut(pesen, "aksara ora dikenal"):
+            mbalekake ("ana aksara sing dudu bageyan sintaks Jowo ing njaba tulisan lan komentar.", "busaken utawa ganti aksara ing tandha ^; yen karepe tulisan, lebokna ing njero kutip.")
+        mbalekake ("wangun pranyatan ing tandha ^ ora cocog karo sintaks Jowo, dadi Hansip mandheg sadurunge mriksa jeneng, jinising, lan memori.", "delengen baris ing tandha ^ lan baris sadurunge: priksa kurung sing durung ditutup, titik loro (:) ing pungkasan sirah blok, koma, lan isian sing kurang utawa kakehan.")
+    yen *jinising == "modul":
+        yen ana_tembung(pesen, ["puteran impor", "muter"]):
+            mbalekake ("impore muter bali menyang layang sing lagi dimuat, dadi ora ana siji-sijia sing bisa dimuat dhisik.", "pedhoten siji impor ing rante sing disebut ing pesen ing ndhuwur; pindhahen bageyan sing dienggo bareng menyang modul katelu.")
+        yen ana_tembung(pesen, ["ora ketemu", "durung diimpor"]):
+            mbalekake ("modul sing diimpor ora ana ing panggonan sing digoleki, utawa durung diimpor babar blas.", "priksa ejaan jeneng module lan berkase pancen ana ing jejere layang sing ngimpor (utawa ing JOWO_DALAN); modul baku cukup ditulis jenenge, tuladhane nganggo gui.")
+        yen ana_tembung(pesen, ["alias", "tabrakan"]):
+            mbalekake ("alias impor iki wis dienggo jeneng liya ing layang sing padha.", "ganti alias-e nganggo nganggo ... dadi <alias anyar>, utawa ganti jeneng sing tabrakan.")
+        yen ngandhut(pesen, "ora ana"):
+            mbalekake ("jeneng sing dijaluk ora ana ing modul sing diimpor.", "priksa ejaane lan isi module; yen upomone durung ana, gawe dhisik ing modul iku utawa impore saka modul sing bener.")
+        mbalekake ("impor utawa isi module ora netepi aturan modul Jowo.", "tututi pesen ing ndhuwur: nganggo mung ing tataran ndhuwur, lan modul sing diimpor mung isi definisi lan tetepan, dudu pranyatan sing nglakokake kode.")
+    yen *jinising == "jeneng":
+        yen ana_tembung(pesen, ["warnani_wojo", "warnani_jawascript"]):
+            mbalekake ("jeneng API lawas iki wis diganti ing rename final Jowo v0.2.0, dadi ora ana maneh ing pustaka gui.", "ganti gui.warnani_wojo utawa gui.warnani_jawascript dadi gui.warnani_jowo, utawa lakokake piranti/migrasi-jowo.py ing wadhah proyek supaya rujukan lawas dianyari kanthi aman.")
+        mbalekake ("jeneng ing pesen ing ndhuwur ora dikenal ing panggonan iki: durung ditegesi, salah ejaan, utawa durung diimpor.", "priksa ejaane, tegesi dhisik nganggo iki, upomo, utawa wangun, utawa impore nganggo nganggo yen asale saka modul liya.")
+    yen *jinising == "jinising":
+        yen ana_tembung(pesen, ["Pungkasan", "pungkasi", "kothak", "owah_njero", "kunci_waca", "tandha_atom", "ora BisaSalin"]):
+            mbalekake ("jinising ana Pungkasan utawa mutasi interior ora BisaSalin: nyalin bakal mbukak hook pungkasan kaping pindho utawa nuduh kahanan interior sing padha. Hook mung mlaku sepisan nalika nilai dipungkasi utawa metu saka lingkup, lan graf siklus refcount ora dijanji dipungkasi.", "pindhahen nilaine menyang panggon anyar, silihana nganggo &/&owah, utawa pungkasi kanthi cetha nganggo pungkasi(x) yen wis ora dienggo; kanggo kothak mung isi skalar, isi heap enggo owah_njero, lan owah_njero/kunci_waca aja disilih maneh ing njero karo_* sing lagi mlaku.")
+        yen ana_tembung(pesen, ["hierarki cekelan", "upomo_owah", "upomo_siji"]):
+            mbalekake ("cekelan nduweni kelas: upomo (Fn, oleh ditimbali bola-bali), upomo_owah (FnMut, ngowahi tangkapane), lan upomo_siji (FnOnce, mung sepisan). Koersi mung munggah Fn menyang FnMut menyang FnOnce, ora oleh mudhun.", "enggo jinising sing cocog karo panganggone: upomo_owah yen tangkapane diowahi, upomo_siji yen mung ditimbali sepisan, utawa gawe cekelan anyar sing ora ngowahi tangkapan yen butuh upomo biasa.")
+        yen ana_tembung(pesen, ["BisaBareng", "BisaKirim", "lakokake_ulir_lingkup", "wiwit_ulir"]):
+            mbalekake ("BisaKirim tegese nilai oleh dipindhah menyang ulir liya, BisaBareng tegese oleh dienggo bareng liwat silihan saka ulir liya. Cekelan, tembe, lan dinamis ora loro-lorone amarga representasine ora aman antar ulir.", "kirimen nilai sing BisaKirim nganggo nyekel(pindhah ...), utawa enggo lakokake_ulir_lingkup nganggo nyekel(&x) yen x BisaBareng lan nyekel(&owah x) yen x BisaKirim.")
+        yen ngandhut(pesen, "nyekel("):
+            mbalekake ("nyekel(...) nyebut tangkapan cekelan kanthi cetha: jeneng polos iku salinan, &panggon nyilih, &owah panggon nyilih kanggo diowahi, lan pindhah panggon mindhah panggon iku menyang cekelan.", "sebutna saben variabel bebas ing nyekel(...), tuladhane upomo nyekel(&s.biji, &owah etung, pindhah jeneng) (x: utuh) -> utuh: ...")
+        yen ngandhut(pesen, "lifetime"):
+            mbalekake ("lifetime iku jeneng kanggo suwene silihan urip: balen lan sumber-e kudu nuduh lifetime sing padha, lan lifetime sing ditegesi kudu dienggo lan ora oleh ganda.", "tegesna lifetime ing <'a> sadurunge parameter jinising, enggonen ing parameter sumber lan balen tuladhane &'a tulisan, utawa tambahna wates outlives <'a: 'b> yen 'a pancen urip luwih dawa tinimbang 'b.")
+        mbalekake ("jinising nilai sing diwenehi ora cocog karo sing dikarepake ing panggonan iki. Jowo ora ngowahi jinising meneng-meneng, amarga owahan sing didhelikake kerep ndhelikake bug.", "owahana nilaine supaya jinisinge cocog (tuladhane dadi_utuh(...), dadi_pecahan(...), utawa dadi_tulisan(...) yen pancen cocog), utawa benerake anotasi jinisinge. Pesen ing ndhuwur nyebut sing dikarepake lan sing diwenehi.")
+    yen *jinising == "memori":
+        yen ana_tembung(pesen, ["invarian", "nyempit", "outlives"]):
+            mbalekake ("lifetime ing njero isi &owah iku invarian: holder-e bisa nampa silihan anyar, dadi silihan sing disimpen kudu urip paling ora sakdawane lifetime holder-e lan ora oleh nyempit menyang variabel sing luwih cendhak umure; yen ora, holder-e bakal nyekel silihan nggantung sawise variabel-e dipungkasi.", "dawakna umur variabel sing disilih nganti padha karo holder-e, simpenen silihan sing umure padha dawa, timpa holder-e nganggo silihan sing luwih dawa sadurunge blok rampung, utawa aja ngenggo holder-e sawise blok.")
+        yen ana_tembung(pesen, ["Pungkasan", "pungkasi", "dipungkasi", "kothak", "owah_njero", "kunci_waca"]):
+            mbalekake ("jinising ana Pungkasan utawa mutasi interior ora BisaSalin: nyalin bakal mbukak hook pungkasan kaping pindho utawa nuduh kahanan interior sing padha. Hook mung mlaku sepisan nalika nilai dipungkasi utawa metu saka lingkup, lan graf siklus refcount ora dijanji dipungkasi.", "pindhahen nilaine menyang panggon anyar, silihana nganggo &/&owah, utawa pungkasi kanthi cetha nganggo pungkasi(x) yen wis ora dienggo; kanggo kothak mung isi skalar, isi heap enggo owah_njero, lan owah_njero/kunci_waca aja disilih maneh ing njero karo_* sing lagi mlaku.")
+        yen ana_tembung(pesen, ["nggantung", "mbalekake silihan", "ora oleh silihan", "silihan ing njero", "nyekel silihan", "sing nyilih variabel", "tembe sing nyilih"]):
+            mbalekake ("silihan iki ora bisa dibuktekake isih urip nalika dienggo: nilai lokal ilang nalika upomone rampung, lan silihan sing keri bakal nggantung menyang memori sing wis ora ana.", "balekake utawa simpenen nilaine dhewe (tanpa &), utawa silihan saka parameter sing uripe luwih dawa tinimbang upomo iki.")
+        yen ana_tembung(pesen, ["sawise dipindah", "dipindah metu"]):
+            mbalekake ("nilaine wis dipindah menyang panggonan liya, dadi variabel lawas ora nduweni nilai maneh. Iki sing njaga supaya siji nilai ora diduweni loro panggonan bebarengan.", "enggo variabel anyar sing nampa pindhahan iku, salinen dhisik nganggo salinan(...) yen loro-lorone dibutuhake, utawa isinen variabel lawas maneh sadurunge dienggo.")
+        yen ngandhut(pesen, "ora disebut ing nyekel"):
+            mbalekake ("cekelan kanthi nyekel(...) mung oleh ngenggo variabel bebas sing disebut ing tangkapane, supaya cetha endi sing disalin, disilih, utawa dipindhah.", "tambahi variabel iku ing nyekel(...): jeneng polos kanggo salinan, &jeneng kanggo silihan, &owah jeneng kanggo silihan owah, utawa pindhah jeneng kanggo mindhah.")
+        yen ngandhut(pesen, "lagi dienggo"):
+            mbalekake ("nilai sing padha lagi disilih, lan silihan utawa owahan anyar iki tabrakan: &owah kudu ijen, ora oleh bebarengan karo silihan liya, supaya ora ana sing maca nilai sing lagi diowahi.", "rampungake panganggo silihan kapisan dhisik, lagi gawe silihan anyar; utawa salinen nilaine nganggo iki yen mung butuh diwaca.")
+        yen ana_tembung(pesen, ["liwat silihan biasa", "tanpa owah"]):
+            mbalekake ("silihan biasa (&) mung oleh diwaca, ora oleh diowahi.", "nganggo &owah yen pancen kudu ngowahi, utawa owahana liwat variabel sing duwe nilaine.")
+        mbalekake ("panganggo memori ing kene ora aman miturut aturan sing duwe nilai lan silihan Jowo.", "tututi pesen ing ndhuwur: biyasa obat-e nyalin nilaine nganggo salinan(...), ngrampungake silihan sing lagi dienggo dhisik, utawa ngowahi liwat sing duwe nilaine.")
+    yen ngandhut(pesen, "mung sah ing njero puteran nalika utawa kanggo"):
+        mbalekake ("mandheg metu saka puteran lan terusake nerusake puteran sabanjure, dadi loro-lorone mung nduweni teges ing njero awak nalika utawa kanggo ing upomo/cara/cekelan sing padha.", "pindhahen mandheg/terusake menyang njero awak nalika utawa kanggo sing arep dimetoni/diterusake, utawa busaken yen karepe mung jeneng variabel (tulisen nganggo wangun liya, tuladhane nulis mandheg).")
+    mbalekake ("pranyatan utawa definisi iki ora netepi aturan Jowo, dadi Hansip ora ngliwatake dadi binari.", "tututi pesen ing ndhuwur; pesene nyebut sing kurang, kakehan, ganda, utawa tabrakan ing panggonan iki.")
+
+# Bungkus galat kode saka siji tahap dadi panolakan Hansip. Pesen
+# asline disimpen persis ing tengah; sing wis Bosok ora dibungkus
+# maneh, lan pustaka baku rusak diliwatake apa anane (galat sakubeng).
+upomo bosok(tahap: &tulisan, galat: &tulisan) -> tulisan:
+    yen wis_bosok(galat):
+        mbalekake salinan(*galat)
+    iki pesen = baris_pesen(galat)
+    yen wiwitan(pesen, "galat: pustaka baku rusak:"):
+        mbalekake salinan(*galat)
+    iki jinising = jinisinge(tahap, &pesen)
+    iki (sebabe, ndandani) = katrangan(&jinising, &pesen)
+    iki resik = salinan(*galat)
+    nalika dawa(resik) > 0 lan aksara(resik, dawa(resik) - 1) == 10:
+        resik = potong_tulisan(resik, 0, dawa(resik) - 1)
+    # Pesan dari priksa/jinising/parser sering sudah membawa
+    # Ndandani persisnya sendiri sebelum cuplikan kode. Angkat
+    # Ndandani tertanam itu menjadi Ndandani akhir supaya tidak
+    # muncul dua kali dan tidak tertutup saran generik.
+    iki posisi_ndandani = golek_substring(&resik, "\nNdandani: ")
+    yen posisi_ndandani >= 0:
+        iki buntut = potong_tulisan(&resik, posisi_ndandani + 11, dawa(resik))
+        iki pungkasan_ndandani = golek_substring(&buntut, "\n  | ")
+        yen pungkasan_ndandani >= 0:
+            ndandani = potong_tulisan(&buntut, 0, pungkasan_ndandani)
+            resik = potong_tulisan(&resik, 0, posisi_ndandani) + potong_tulisan(&buntut, pungkasan_ndandani, dawa(buntut))
+        liyane:
+            ndandani = buntut
+            resik = potong_tulisan(&resik, 0, posisi_ndandani)
+    mbalekake "Bosok! Kode mu bosok!\nHansip nolak kodene: " + label_jinising(&jinising) + ".\n" + resik + "\nSebabe: " + sebabe + "\nNdandani: " + ndandani

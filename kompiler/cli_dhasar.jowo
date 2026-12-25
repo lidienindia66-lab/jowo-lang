@@ -1,0 +1,1493 @@
+# cli_dhasar.jowo — dasar CLI utama Jowo, ditulis dengan Jowo.
+#
+# Modul bersama untuk cli.jowo (perintah utama) dan repl.jowo:
+# gerbang Hansip, kompilasi backend asli ke berkas (ikon, launcher
+# .desktop, loader WebView2), cache menjalankan langsung (kunci
+# SHA-256 murni Jowo), dan berkas sementara untuk -c/stdin.
+#
+# Sejak v0.34.0 backend asli adalah satu-satunya jalur kompilasi.
+# Kompiler ini tidak menjalankan kompiler atau penaut eksternal,
+# dan flag lama backend Rust ditolak cli.jowo sebagai galat
+# migrasi sebelum mencapai modul ini.
+
+nganggo "modul.jowo" dadi modul
+nganggo "jinising.jowo" dadi jinising
+nganggo "priksa.jowo" dadi priksa
+nganggo "hansip.jowo" dadi hansip
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "backend.jowo" dadi backend
+nganggo "ikon.jowo" dadi ikon
+nganggo "registry_builtin.jowo" dadi registry_builtin
+nganggo sistem
+
+# Versi satu-satunya sumbernya modul.versi_kompiler supaya
+# kunci cache frontend dan cache binari selalu memakai versi
+# yang sama dengan yang dicetak CLI.
+upomo versi() -> tulisan:
+    mbalekake modul.versi_kompiler()
+
+# --- Teks cilik ---------------------------------------------------
+
+upomo pungkasan_teks(s: &tulisan, buntut: &tulisan) -> bolean:
+    yen dawa(*buntut) > dawa(*s):
+        mbalekake salah
+    mbalekake potong_tulisan(*s, dawa(*s) - dawa(*buntut), dawa(*s)) == *buntut
+
+upomo golek_teks(s: &tulisan, pola: &tulisan, wiwit: utuh) -> utuh:
+    yen dawa(*pola) == 0:
+        mbalekake wiwit
+    iki i = wiwit
+    nalika i + dawa(*pola) <= dawa(*s):
+        yen potong_tulisan(*s, i, i + dawa(*pola)) == *pola:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+upomo ganti_kabeh(s: &tulisan, saka: &tulisan, menyang: &tulisan) -> tulisan:
+    yen dawa(*saka) == 0:
+        mbalekake salinan(*s)
+    iki asil = ""
+    iki i = 0
+    nalika bener:
+        iki ketemu = golek_teks(s, saka, i)
+        yen ketemu < 0:
+            mbalekake asil + potong_tulisan(*s, i, dawa(*s))
+        asil = asil + potong_tulisan(*s, i, ketemu) + *menyang
+        i = ketemu + dawa(*saka)
+    mbalekake asil
+
+upomo resik_buntut_baris(s: &tulisan) -> tulisan:
+    iki asil = salinan(*s)
+    nalika dawa(asil) > 0 lan aksara(asil, dawa(asil) - 1) == 10:
+        asil = potong_tulisan(asil, 0, dawa(asil) - 1)
+    mbalekake asil
+
+upomo pamisah() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "\\"
+    mbalekake "/"
+
+upomo gabung(a: &tulisan, b: &tulisan) -> tulisan:
+    yen *a == "":
+        mbalekake salinan(*b)
+    iki pungkasan = aksara(*a, dawa(*a) - 1)
+    yen pungkasan == 47 utawa pungkasan == 92:
+        mbalekake *a + *b
+    mbalekake *a + pamisah() + *b
+
+upomo induk(d: &tulisan) -> tulisan:
+    iki i = dawa(*d) - 1
+    nalika i > 0:
+        iki b = aksara(*d, i)
+        yen b == 47 utawa b == 92:
+            mbalekake potong_tulisan(*d, 0, i)
+        i = i - 1
+    yen dawa(*d) > 0 lan (aksara(*d, 0) == 47 utawa aksara(*d, 0) == 92):
+        mbalekake potong_tulisan(*d, 0, 1)
+    mbalekake ""
+
+upomo jeneng_pungkasan(d: &tulisan) -> tulisan:
+    iki i = dawa(*d) - 1
+    nalika i >= 0:
+        iki b = aksara(*d, i)
+        yen b == 47 utawa b == 92:
+            mbalekake potong_tulisan(*d, i + 1, dawa(*d))
+        i = i - 1
+    mbalekake salinan(*d)
+
+# Batang berkas tanpa ekstensi pungkasan (kaya file_stem Rust):
+# "a/b.jowo" -> "b", ".jowo" -> ".jowo", "a." -> "a".
+upomo batang(d: &tulisan) -> tulisan:
+    iki jeneng = jeneng_pungkasan(d)
+    iki i = dawa(jeneng) - 1
+    nalika i > 0:
+        yen aksara(jeneng, i) == 46:
+            mbalekake potong_tulisan(jeneng, 0, i)
+        i = i - 1
+    mbalekake jeneng
+
+upomo dalan_mutlak_teks(d: &tulisan) -> bolean:
+    mbalekake modul.dalan_mutlak_teks(d)
+
+# --- Galat --------------------------------------------------------
+#
+# Panolakan Hansip (Bosok) dicithak apa anane tanpa ater-ater.
+# Galat sakubeng entuk ater-ater `jowo: `; ater-ater `galat: ` saka
+# pemuat modul/backend dilucuti dhisik supaya ora dobel, kajaba
+# `galat: pustaka baku rusak:` sing tetep katon wutuh ing mburi
+# ater-ater (instalasi rusak, dudu kode pangguna).
+
+# Sebab sistem operasi diterjemahkan ke bahasa Jawa supaya galat
+# lingkungan tidak campur bahasa Inggris; kode os error tetap
+# dipertahankan untuk diagnosis.
+upomo sebab_sakubeng_jawa(teks: &tulisan) -> tulisan:
+    iki asil = ganti_kabeh(teks, "No such file or directory", "berkas utawa wadhah ora ketemu")
+    asil = ganti_kabeh(&asil, "Permission denied", "idin ditolak")
+    asil = ganti_kabeh(&asil, "Is a directory", "iku wadhah, dudu berkas")
+    asil = ganti_kabeh(&asil, "Not a directory", "iku dudu wadhah")
+    asil = ganti_kabeh(&asil, "File name too long", "jeneng berkas kedawan")
+    asil = ganti_kabeh(&asil, "Too many levels of symbolic links", "tautan simbolik muter kakehan")
+    asil = ganti_kabeh(&asil, "stream did not contain valid UTF-8", "isine dudu tulisan UTF-8 sing sah")
+    mbalekake asil
+
+upomo galat_teks(galat: &tulisan) -> tulisan:
+    iki resik = resik_buntut_baris(galat)
+    yen diagnostik.wis_bosok(&resik):
+        mbalekake resik
+    yen wiwitan(resik, "galat: ") lan ora wiwitan(resik, "galat: pustaka baku rusak:"):
+        resik = potong_tulisan(resik, 7, dawa(resik))
+    resik = sebab_sakubeng_jawa(&resik)
+    # Galat lingkungan yang paling sering ditemui diberi Ndandani
+    # contoh; galat yang sudah membawa Ndandani tidak ditambahi.
+    yen ora ngandhut(&resik, "Ndandani:"):
+        yen ngandhut(&resik, "ora bisa maca"):
+            resik = resik + "\nNdandani: priksa dalan lan ejaan berkase, pesthekake berkase ana lan bisa diwaca, banjur baleni prentahe"
+        liyane:
+            yen ngandhut(&resik, "dudu layang .jowo"):
+                resik = resik + "\nNdandani: wenehana berkas .jowo, tuladhane jowo hansip utama.jowo"
+            liyane:
+                yen wiwitan(&resik, "galat: pustaka baku rusak:"):
+                    resik = resik + "\nNdandani: pasangen maneh Jowo sak paket supaya pustaka baku lan binari sak versi, banjur baleni"
+    mbalekake "jowo: " + resik
+
+upomo cithak_galat(galat: &tulisan):
+    sistem.cithak_galat_mentah(galat_teks(galat) + "\n")
+
+upomo cithak_peling(peling: &tulisan):
+    yen *peling != "":
+        sistem.cithak_galat_mentah(resik_buntut_baris(peling) + "\n")
+
+# --- Gerbang Hansip -----------------------------------------------
+#
+# Padanan gerbang_hansip Rust kanggo jalur asli: registry, jinising,
+# memori, peling bocor. Bali (registry, galat, peling); galat wis
+# wangun Bosok (utawa pustaka baku rusak) lan peling mung diisi yen
+# gerbang lolos.
+
+upomo gerbang(program: &modul.ProgramDimuat) -> (jinising.Registry, tulisan, tulisan):
+    iki (registry, galat_registry) = jinising.gawe_registry(program)
+    yen galat_registry != "":
+        mbalekake (registry, diagnostik.bosok("semantik", &galat_registry), "")
+    iki galat_jinising = priksa.priksa_jinising(program, &owah registry)
+    yen galat_jinising != "":
+        mbalekake (registry, diagnostik.bosok("semantik", &galat_jinising), "")
+    iki galat_memori = hansip.priksa_memori(program, &owah registry)
+    yen galat_memori != "":
+        mbalekake (registry, diagnostik.bosok("memori", &galat_memori), "")
+    iki peling = hansip.peling_bocor(program, &owah registry)
+    mbalekake (registry, "", peling)
+
+# --- Target -------------------------------------------------------
+#
+# Nomor target backend: 0 linux-x86_64, 1 linux-aarch64, dan
+# 2 windows-x86_64. Hanya tiga target itu yang didukung; triple
+# -musl diterima sebagai alias ELF yang sama, sedangkan target
+# lain ditolak dengan pesan migrasi yang menyebut target yang
+# didukung.
+
+upomo host_triple() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "x86_64-pc-windows-gnu"
+    yen mesin_iki() == 2:
+        mbalekake "aarch64-unknown-linux-gnu"
+    mbalekake "x86_64-unknown-linux-gnu"
+
+upomo target_host() -> utuh:
+    yen sistem.ing_windows():
+        mbalekake 2
+    yen mesin_iki() == 2:
+        mbalekake 1
+    mbalekake 0
+
+upomo triple_windows(t: &tulisan) -> bolean:
+    mbalekake ngandhut(*t, "-pc-windows-") utawa pungkasan_teks(t, "-windows-gnu") utawa pungkasan_teks(t, "-windows-msvc")
+
+upomo target_nomer(triple: &tulisan, ana: bolean) -> (utuh, tulisan):
+    yen ora ana:
+        mbalekake (target_host(), "")
+    yen *triple == "x86_64-unknown-linux-gnu" utawa *triple == "x86_64-unknown-linux-musl":
+        mbalekake (0, "")
+    yen *triple == "aarch64-unknown-linux-gnu" utawa *triple == "aarch64-unknown-linux-musl":
+        mbalekake (1, "")
+    yen *triple == "x86_64-pc-windows-gnu":
+        mbalekake (2, "")
+    yen triple_windows(triple):
+        mbalekake (-1, "target Windows '" + *triple + "' ora didhukung backend asli. Target sing didhukung mung Linux x86_64 (x86_64-unknown-linux-gnu/-musl), Linux aarch64 (aarch64-unknown-linux-gnu/-musl), dan Windows x86_64 (x86_64-pc-windows-gnu); target ing njaba telung target iku wis dibusak ing v0.34.0.\nNdandani: enggonen salah siji target ing ndhuwur, tuladhane --target aarch64-unknown-linux-musl kanggo HP")
+    mbalekake (-1, "target '" + *triple + "' ora didhukung backend asli. Target sing didhukung mung Linux x86_64 (x86_64-unknown-linux-gnu/-musl), Linux aarch64 (aarch64-unknown-linux-gnu/-musl), dan Windows x86_64 (x86_64-pc-windows-gnu); target ing njaba telung target iku wis dibusak ing v0.34.0.\nNdandani: enggonen salah siji target ing ndhuwur, tuladhane --target aarch64-unknown-linux-musl kanggo HP")
+
+# --- SHA-256 murni Jowo -------------------------------------------
+#
+# Kanggo kunci/cap cache lan verifikasi pin loader WebView2, dudu
+# kanggo rahasia pangguna. Aritmetika 32-bit ing utuh i64: saben
+# tambah dimask 0xffffffff, rotasi nganggo geser bit sistem.
+
+upomo sha256_konstanta() -> dhaptar<utuh>:
+    mbalekake [1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]
+
+upomo puter_tengen(x: utuh, n: utuh) -> utuh:
+    mbalekake sistem.bit_utawa(sistem.bit_geser_tengen(x, n), sistem.bit_lan(sistem.bit_geser_kiwa(x, 32 - n), 4294967295))
+
+upomo sha256_bita(bita: &dhaptar<utuh>) -> tulisan:
+    iki kahanan: dhaptar<utuh> = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
+    iki konstanta = sha256_konstanta()
+    iki cacah = dawa(*bita)
+    iki gunggung = cacah + 9
+    nalika gunggung - gunggung / 64 * 64 != 0:
+        gunggung = gunggung + 1
+    iki w: dhaptar<utuh> = []
+    kanggo i ing 0 nganti 63:
+        tambah(w, 0)
+    iki blok_wiwit = 0
+    nalika blok_wiwit < gunggung:
+        kanggo i ing 0 nganti 15:
+            iki tembung = 0
+            kanggo j ing 0 nganti 3:
+                iki posisi = blok_wiwit + i * 4 + j
+                iki b = 0
+                yen posisi < cacah:
+                    b = sistem.bit_lan((*bita)[posisi], 255)
+                liyane:
+                    yen posisi == cacah:
+                        b = 128
+                    liyane:
+                        yen posisi >= gunggung - 8:
+                            iki geser = (gunggung - 1 - posisi) * 8
+                            b = sistem.bit_lan(sistem.bit_geser_tengen(cacah * 8, geser), 255)
+                tembung = tembung * 256 + b
+            w[i] = tembung
+        kanggo i ing 16 nganti 63:
+            iki x = w[i - 15]
+            iki s0 = sistem.bit_xor(sistem.bit_xor(puter_tengen(x, 7), puter_tengen(x, 18)), sistem.bit_geser_tengen(x, 3))
+            iki y = w[i - 2]
+            iki s1 = sistem.bit_xor(sistem.bit_xor(puter_tengen(y, 17), puter_tengen(y, 19)), sistem.bit_geser_tengen(y, 10))
+            w[i] = sistem.bit_lan(w[i - 16] + s0 + w[i - 7] + s1, 4294967295)
+        iki a = kahanan[0]
+        iki b2 = kahanan[1]
+        iki c = kahanan[2]
+        iki d = kahanan[3]
+        iki e = kahanan[4]
+        iki f = kahanan[5]
+        iki g = kahanan[6]
+        iki h = kahanan[7]
+        kanggo i ing 0 nganti 63:
+            iki s1 = sistem.bit_xor(sistem.bit_xor(puter_tengen(e, 6), puter_tengen(e, 11)), puter_tengen(e, 25))
+            iki pilih = sistem.bit_xor(sistem.bit_lan(e, f), sistem.bit_lan(sistem.bit_xor(e, 4294967295), g))
+            iki t1 = sistem.bit_lan(h + s1 + pilih + konstanta[i] + w[i], 4294967295)
+            iki s0 = sistem.bit_xor(sistem.bit_xor(puter_tengen(a, 2), puter_tengen(a, 13)), puter_tengen(a, 22))
+            iki akeh = sistem.bit_xor(sistem.bit_xor(sistem.bit_lan(a, b2), sistem.bit_lan(a, c)), sistem.bit_lan(b2, c))
+            iki t2 = sistem.bit_lan(s0 + akeh, 4294967295)
+            h = g
+            g = f
+            f = e
+            e = sistem.bit_lan(d + t1, 4294967295)
+            d = c
+            c = b2
+            b2 = a
+            a = sistem.bit_lan(t1 + t2, 4294967295)
+        kahanan[0] = sistem.bit_lan(kahanan[0] + a, 4294967295)
+        kahanan[1] = sistem.bit_lan(kahanan[1] + b2, 4294967295)
+        kahanan[2] = sistem.bit_lan(kahanan[2] + c, 4294967295)
+        kahanan[3] = sistem.bit_lan(kahanan[3] + d, 4294967295)
+        kahanan[4] = sistem.bit_lan(kahanan[4] + e, 4294967295)
+        kahanan[5] = sistem.bit_lan(kahanan[5] + f, 4294967295)
+        kahanan[6] = sistem.bit_lan(kahanan[6] + g, 4294967295)
+        kahanan[7] = sistem.bit_lan(kahanan[7] + h, 4294967295)
+        blok_wiwit = blok_wiwit + 64
+    iki heksa = "0123456789abcdef"
+    iki asil = ""
+    kanggo i ing 0 nganti 7:
+        iki tembung = kahanan[i]
+        kanggo j ing 0 nganti 7:
+            iki geser = (7 - j) * 4
+            iki digit = sistem.bit_lan(sistem.bit_geser_tengen(tembung, geser), 15)
+            asil = asil + potong_tulisan(heksa, digit, digit + 1)
+    mbalekake asil
+
+# Proses satu blok 64 byte pada keadaan SHA-256. Blok harus
+# berisi paling sedikit 64 byte mulai dari posisi wiwit.
+upomo sha256_proses_blok(kahanan: &owah dhaptar<utuh>, konstanta: &dhaptar<utuh>, blok: &dhaptar<utuh>, wiwit: utuh):
+    iki w: dhaptar<utuh> = []
+    kanggo i ing 0 nganti 63:
+        tambah(w, 0)
+    kanggo i ing 0 nganti 15:
+        iki tembung = 0
+        kanggo j ing 0 nganti 3:
+            tembung = tembung * 256 + sistem.bit_lan((*blok)[wiwit + i * 4 + j], 255)
+        w[i] = tembung
+    kanggo i ing 16 nganti 63:
+        iki x = w[i - 15]
+        iki s0 = sistem.bit_xor(sistem.bit_xor(puter_tengen(x, 7), puter_tengen(x, 18)), sistem.bit_geser_tengen(x, 3))
+        iki y = w[i - 2]
+        iki s1 = sistem.bit_xor(sistem.bit_xor(puter_tengen(y, 17), puter_tengen(y, 19)), sistem.bit_geser_tengen(y, 10))
+        w[i] = sistem.bit_lan(w[i - 16] + s0 + w[i - 7] + s1, 4294967295)
+    iki a = (*kahanan)[0]
+    iki b2 = (*kahanan)[1]
+    iki c = (*kahanan)[2]
+    iki d = (*kahanan)[3]
+    iki e = (*kahanan)[4]
+    iki f = (*kahanan)[5]
+    iki g = (*kahanan)[6]
+    iki h = (*kahanan)[7]
+    kanggo i ing 0 nganti 63:
+        iki s1 = sistem.bit_xor(sistem.bit_xor(puter_tengen(e, 6), puter_tengen(e, 11)), puter_tengen(e, 25))
+        iki pilih = sistem.bit_xor(sistem.bit_lan(e, f), sistem.bit_lan(sistem.bit_xor(e, 4294967295), g))
+        iki t1 = sistem.bit_lan(h + s1 + pilih + (*konstanta)[i] + w[i], 4294967295)
+        iki s0 = sistem.bit_xor(sistem.bit_xor(puter_tengen(a, 2), puter_tengen(a, 13)), puter_tengen(a, 22))
+        iki akeh = sistem.bit_xor(sistem.bit_xor(sistem.bit_lan(a, b2), sistem.bit_lan(a, c)), sistem.bit_lan(b2, c))
+        iki t2 = sistem.bit_lan(s0 + akeh, 4294967295)
+        h = g
+        g = f
+        f = e
+        e = sistem.bit_lan(d + t1, 4294967295)
+        d = c
+        c = b2
+        b2 = a
+        a = sistem.bit_lan(t1 + t2, 4294967295)
+    (*kahanan)[0] = sistem.bit_lan((*kahanan)[0] + a, 4294967295)
+    (*kahanan)[1] = sistem.bit_lan((*kahanan)[1] + b2, 4294967295)
+    (*kahanan)[2] = sistem.bit_lan((*kahanan)[2] + c, 4294967295)
+    (*kahanan)[3] = sistem.bit_lan((*kahanan)[3] + d, 4294967295)
+    (*kahanan)[4] = sistem.bit_lan((*kahanan)[4] + e, 4294967295)
+    (*kahanan)[5] = sistem.bit_lan((*kahanan)[5] + f, 4294967295)
+    (*kahanan)[6] = sistem.bit_lan((*kahanan)[6] + g, 4294967295)
+    (*kahanan)[7] = sistem.bit_lan((*kahanan)[7] + h, 4294967295)
+
+upomo sha256_heksa(kahanan: &dhaptar<utuh>) -> tulisan:
+    iki heksa = "0123456789abcdef"
+    iki asil = ""
+    kanggo i ing 0 nganti 7:
+        iki tembung = (*kahanan)[i]
+        kanggo j ing 0 nganti 7:
+            iki geser = (7 - j) * 4
+            iki digit = sistem.bit_lan(sistem.bit_geser_tengen(tembung, geser), 15)
+            asil = asil + potong_tulisan(heksa, digit, digit + 1)
+    mbalekake asil
+
+# SHA-256 berkas per potongan 64 KiB, tanpa memuat seluruh
+# berkas. Penting untuk binari hasil kompile yang bisa lebih
+# besar dari batas waca_bita (8 MiB), misalnya aplikasi Laras
+# besar di aarch64. Bali (cap, galat); galat menyebut jalur,
+# ukuran, dan sebab aslinya.
+upomo sha256_berkas(dalan: &tulisan) -> (tulisan, tulisan):
+    iki ukuran = 0
+    cocogake ukuran_berkas(*dalan):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            mbalekake ("", "ora bisa maca '" + *dalan + "' kanggo SHA-256: " + e)
+    iki kahanan: dhaptar<utuh> = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]
+    iki konstanta = sha256_konstanta()
+    iki sisa: dhaptar<utuh> = []
+    iki posisi = 0
+    nalika posisi < ukuran:
+        iki njaluk = ukuran - posisi
+        yen njaluk > 65536:
+            njaluk = 65536
+        iki potongan: dhaptar<utuh> = []
+        cocogake waca_bita_bageyan(*dalan, posisi, njaluk):
+            Kasil(b):
+                potongan = b
+            Kliru(e):
+                mbalekake ("", "ora bisa maca '" + *dalan + "' (" + dadi_tulisan(ukuran) + " bita) ing posisi " + dadi_tulisan(posisi) + " kanggo SHA-256: " + e)
+        yen dawa(potongan) != njaluk:
+            mbalekake ("", "berkas '" + *dalan + "' (" + dadi_tulisan(ukuran) + " bita) owah nalika diwaca kanggo SHA-256 ing posisi " + dadi_tulisan(posisi))
+        posisi = posisi + njaluk
+        # Blok diproses langsung dari potongan dengan offset;
+        # sisa selalu di bawah 64 bita. Menyalin ulang sisa
+        # potongan untuk tiap blok membuat hash berkas besar
+        # kuadratik (binari Laras beberapa MiB jadi puluhan
+        # detik), jadi jangan kembalikan pola itu.
+        iki wiwit_potongan = 0
+        yen dawa(sisa) > 0:
+            nalika dawa(sisa) < 64 lan wiwit_potongan < dawa(potongan):
+                tambah(sisa, potongan[wiwit_potongan])
+                wiwit_potongan = wiwit_potongan + 1
+            yen dawa(sisa) == 64:
+                sha256_proses_blok(&owah kahanan, &konstanta, &sisa, 0)
+                sisa = []
+        nalika wiwit_potongan + 64 <= dawa(potongan):
+            sha256_proses_blok(&owah kahanan, &konstanta, &potongan, wiwit_potongan)
+            wiwit_potongan = wiwit_potongan + 64
+        nalika wiwit_potongan < dawa(potongan):
+            tambah(sisa, potongan[wiwit_potongan])
+            wiwit_potongan = wiwit_potongan + 1
+    tambah(sisa, 128)
+    nalika dawa(sisa) - dawa(sisa) / 64 * 64 != 56:
+        tambah(sisa, 0)
+    kanggo j ing 0 nganti 7:
+        iki geser = (7 - j) * 8
+        tambah(sisa, sistem.bit_lan(sistem.bit_geser_tengen(ukuran * 8, geser), 255))
+    iki wiwit = 0
+    nalika wiwit < dawa(sisa):
+        sha256_proses_blok(&owah kahanan, &konstanta, &sisa, wiwit)
+        wiwit = wiwit + 64
+    mbalekake (sha256_heksa(&kahanan), "")
+
+upomo sha256_teks(s: &tulisan) -> tulisan:
+    iki bita: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(*s) - 1:
+        tambah(bita, aksara(*s, i))
+    mbalekake sha256_bita(&bita)
+
+# Lebokake potongan menyang dhaptar bita kanthi ater-ater dawa u64
+# little-endian, persis kunci cache Rust, supaya wates potongan ora
+# bisa tabrakan.
+upomo lebokake_potongan(bita: &owah dhaptar<utuh>, isi: &tulisan):
+    iki dawa_isi = dawa(*isi)
+    kanggo i ing 0 nganti 7:
+        tambah(*bita, sistem.bit_lan(sistem.bit_geser_tengen(dawa_isi, i * 8), 255))
+    kanggo i ing 0 nganti dawa_isi - 1:
+        tambah(*bita, aksara(*isi, i))
+
+upomo lebokake_angka(bita: &owah dhaptar<utuh>, angka: utuh):
+    kanggo i ing 0 nganti 7:
+        tambah(*bita, sistem.bit_lan(sistem.bit_geser_tengen(angka, i * 8), 255))
+
+# --- Pemakaian pustaka lan penolakan platform ---------------------
+
+upomo nganggo_pustaka(program: &modul.ProgramDimuat, jeneng: &tulisan) -> bolean:
+    kanggo i ing 0 nganti dawa(program.modul) - 1:
+        iki m: modul.ModulDimuat = program.modul[i]
+        kanggo j ing 0 nganti dawa(m.sasaran_jenis) - 1:
+            yen m.sasaran_jenis[j] == "pustaka" lan m.sasaran_nama[j] == *jeneng:
+                mbalekake bener
+    mbalekake salah
+
+# Async inti (tembe/gaweyan/saluran/bareng/atom/TCP bersamaan)
+# sudah berjalan di backend asli sejak v0.26.0, dan dinamis juga
+# berjalan di backend asli. Yang ditolak di sini hanya ulir
+# sungguhan, karena runtime backend asli satu ulir; penolakannya
+# adalah galat migrasi ke async inti, bukan penolakan Hansip.
+# Bentuk simpul yang dicari mengikuti ast.jowo: panggilan builtin
+# adalah simpul "panggil" dengan nilai nama builtin, rujukan nilai
+# builtin simpul "var", dan tipe ulir<...> muncul di medan teks
+# anotasi atau medan nilai simpul jinising/turunan. Nama tipe lain
+# yang sekadar mengandung potongan "ulir<" tidak ikut ditolak.
+upomo teks_ana_jinising_ulir(teks: &tulisan) -> bolean:
+    iki wiwit = 0
+    nalika bener:
+        iki ketemu = golek_teks(teks, "ulir<", wiwit)
+        yen ketemu < 0:
+            mbalekake salah
+        yen ketemu == 0:
+            mbalekake bener
+        iki sadurunge = aksara(*teks, ketemu - 1)
+        iki aksara_jeneng = (sadurunge >= 48 lan sadurunge <= 57) utawa (sadurunge >= 65 lan sadurunge <= 90) utawa (sadurunge >= 97 lan sadurunge <= 122) utawa sadurunge == 95
+        yen ora aksara_jeneng:
+            mbalekake bener
+        wiwit = ketemu + 1
+    mbalekake salah
+
+upomo nganggo_ulir(program: &modul.ProgramDimuat) -> bolean:
+    kanggo i ing 0 nganti dawa(program.modul) - 1:
+        iki m: modul.ModulDimuat = program.modul[i]
+        kanggo j ing 0 nganti dawa(m.node) - 1:
+            iki simpul = m.node[j]
+            yen (simpul.jenis == "panggil" utawa simpul.jenis == "var") lan (simpul.nilai == "wiwit_ulir" utawa simpul.nilai == "wiwit_ulir_karo" utawa simpul.nilai == "lakokake_ulir_lingkup" utawa simpul.nilai == "gabung_ulir"):
+                mbalekake bener
+            yen teks_ana_jinising_ulir(&simpul.teks):
+                mbalekake bener
+            yen (simpul.jenis == "jinising" utawa simpul.jenis == "turunan") lan teks_ana_jinising_ulir(&simpul.nilai):
+                mbalekake bener
+    mbalekake salah
+
+upomo nganggo_gawan(program: &modul.ProgramDimuat) -> bolean:
+    kanggo i ing 0 nganti dawa(program.modul) - 1:
+        yen ngandhut(program.modul[i].sumber, "wadhah_gawan") utawa ngandhut(program.modul[i].sumber, "dalan_gawan"):
+            mbalekake bener
+    mbalekake salah
+
+# --- Loader WebView2 ----------------------------------------------
+#
+# Pin SHA-256 loader resmi sing dibundel; ngganti loader tegese
+# ngganti berkas, pin iki, ASAL.md, lan uji bebarengan (padanan
+# SHA256_LOADER_WEBVIEW2 ing src/main.rs).
+
+upomo priksa_loader_webview2() -> (tulisan, tulisan):
+    iki (ana_pustaka, wadhah_pustaka) = modul.golek_wadhah_pustaka()
+    yen ora ana_pustaka:
+        mbalekake ("", "galat: pustaka baku rusak: wadhah pustaka/ ora ketemu, dadi WebView2Loader.dll ora bisa dipriksa; pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki")
+    iki wadhah = gabung(&wadhah_pustaka, "webview2")
+    wadhah = gabung(&wadhah, "loader")
+    wadhah = gabung(&wadhah, "x64")
+    iki dll = gabung(&wadhah, "WebView2Loader.dll")
+    yen sistem.jinising_dalan(&dll) != "berkas":
+        mbalekake ("", "galat: pustaka baku rusak: '" + dll + "' ilang; pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki, aja ngganti nganggo DLL liya")
+    iki (cap, galat_cap) = sha256_berkas(&dll)
+    yen galat_cap != "":
+        mbalekake ("", "galat: pustaka baku rusak: '" + dll + "' ora bisa diwaca kanggo dipriksa SHA-256-ne: " + galat_cap)
+    yen cap != "aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3":
+        mbalekake ("", "galat: pustaka baku rusak: SHA-256 '" + dll + "' " + cap + ", dudu loader resmi sing dibundel Jowo (aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3); pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki, aja ngganti nganggo DLL liya")
+    kanggo jeneng ing ["LICENSE.txt", "NOTICE.txt"]:
+        iki berkas = gabung(&wadhah, &jeneng)
+        iki ukuran = 0
+        cocogake ukuran_berkas(berkas):
+            Kasil(u):
+                ukuran = u
+            Kliru(e):
+                ukuran = 0
+        yen sistem.jinising_dalan(&berkas) != "berkas" utawa ukuran == 0:
+            mbalekake ("", "galat: pustaka baku rusak: '" + berkas + "' ilang utawa kosong; lisensi loader Microsoft kudu melu saben .exe webview2, dadi pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki")
+    mbalekake (wadhah, "")
+
+# Salin berkas per potongan 64 KiB supaya berkas besar tidak
+# kena batas waca_bita/simpen_bita sekali panggil.
+upomo salin_berkas_bita(saka: &tulisan, menyang: &tulisan) -> tulisan:
+    iki ukuran = 0
+    cocogake ukuran_berkas(*saka):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            mbalekake "ora bisa nyalin '" + jeneng_pungkasan(saka) + "' menyang '" + *menyang + "': " + e
+    iki posisi = 0
+    yen ukuran == 0:
+        cocogake simpen_bita(*menyang, []):
+            Kasil(n):
+                mbalekake ""
+            Kliru(e):
+                mbalekake "ora bisa nyalin '" + jeneng_pungkasan(saka) + "' menyang '" + *menyang + "': " + e
+    nalika posisi < ukuran:
+        iki njaluk = ukuran - posisi
+        yen njaluk > 65536:
+            njaluk = 65536
+        iki potongan: dhaptar<utuh> = []
+        cocogake waca_bita_bageyan(*saka, posisi, njaluk):
+            Kasil(b):
+                potongan = b
+            Kliru(e):
+                mbalekake "ora bisa nyalin '" + jeneng_pungkasan(saka) + "' (" + dadi_tulisan(ukuran) + " bita) menyang '" + *menyang + "' ing posisi " + dadi_tulisan(posisi) + ": " + e
+        yen posisi == 0:
+            cocogake simpen_bita(*menyang, potongan):
+                Kasil(n):
+                    iki _n = n
+                Kliru(e):
+                    mbalekake "ora bisa nyalin '" + jeneng_pungkasan(saka) + "' menyang '" + *menyang + "': " + e
+        liyane:
+            cocogake ganti_bita_bageyan(*menyang, posisi, 0, potongan):
+                Kasil(n):
+                    iki _n2 = n
+                Kliru(e):
+                    mbalekake "ora bisa nyalin '" + jeneng_pungkasan(saka) + "' (" + dadi_tulisan(ukuran) + " bita) menyang '" + *menyang + "' ing posisi " + dadi_tulisan(posisi) + ": " + e
+        posisi = posisi + njaluk
+    mbalekake ""
+
+upomo salin_loader_webview2(wadhah_loader: &tulisan, binari: &tulisan) -> tulisan:
+    iki tujuan = induk(binari)
+    yen tujuan == "":
+        tujuan = "."
+    iki pasangan: dhaptar<dhaptar<tulisan>> = [["WebView2Loader.dll", "WebView2Loader.dll"], ["LICENSE.txt", "WebView2Loader-LICENSE.txt"], ["NOTICE.txt", "WebView2Loader-NOTICE.txt"]]
+    kanggo i ing 0 nganti dawa(pasangan) - 1:
+        iki saka = gabung(wadhah_loader, &pasangan[i][0])
+        iki menyang = gabung(&tujuan, &pasangan[i][1])
+        iki galat = salin_berkas_bita(&saka, &menyang)
+        yen galat != "":
+            mbalekake galat
+    mbalekake ""
+
+# --- Kompile menyang berkas ---------------------------------------
+#
+# Bali (dalan_binari, galat, baris_tambahan). Baris tambahan
+# (webview2/ikon) dicithak sing nimbali sawise baris
+# `jowo: '<berkas>' -> binari '<metu>'`, persis urutan Rust.
+# Gerbang Hansip lan peling urusane sing nimbali.
+
+upomo dalan_exe(d: &tulisan) -> tulisan:
+    iki jeneng = jeneng_pungkasan(d)
+    iki ekstensi = ""
+    iki i = dawa(jeneng) - 1
+    nalika i > 0:
+        yen aksara(jeneng, i) == 46:
+            ekstensi = potong_tulisan(jeneng, i + 1, dawa(jeneng))
+            i = 0
+        liyane:
+            i = i - 1
+    yen modul.cilik_ascii(&ekstensi) == "exe":
+        mbalekake salinan(*d)
+    mbalekake *d + ".exe"
+
+upomo kompile_ke(program: &modul.ProgramDimuat, registry: &jinising.Registry, target: utuh, metu: &tulisan, ikon_dalan: &tulisan, jeneng_katon: &tulisan) -> (tulisan, tulisan, dhaptar<tulisan>):
+    iki baris: dhaptar<tulisan> = []
+    iki windows = target == 2
+    yen nganggo_ulir(program):
+        mbalekake ("", "ulir sungguhan ('ulir', 'wiwit_ulir', 'wiwit_ulir_karo', 'lakokake_ulir_lingkup', 'gabung_ulir') wis dibusak ing Jowo v0.34.0 lan ora mlaku ing backend asli.\nNdandani: migrasikake program menyang async inti nganggo 'lakokake_bebarengan', 'wiwit_gaweyan', lan saluran", baris)
+    iki ana_gui = nganggo_pustaka(program, "gui")
+    iki ana_webkit = nganggo_pustaka(program, "webkit")
+    iki ana_webview2 = nganggo_pustaka(program, "webview2")
+    iki ana_trapan = nganggo_pustaka(program, "trapan")
+    # Trapan raster murni Jowo tidak memakai runtime WebView2,
+    # jadi konflik trapan+webview2 dan penyalinan loader hanya
+    # berlaku bila API trapan lama benar-benar dipakai.
+    iki ana_trapan_lawas = ana_trapan lan modul.trapan_lawas_dienggo(program)
+    # Berkas platform trapan harus sudah dipilih pemuat menurut
+    # target. Ketidakcocokan berarti program dimuat jalur yang
+    # belum menyetel target platform (misalnya laras bangun
+    # --target) atau berkas platform itu sendiri program
+    # utamanya; tolak jelas daripada menghasilkan binari
+    # dengan FFI platform yang salah.
+    kanggo i_platform ing 0 nganti dawa(program.modul) - 1:
+        iki jenis_platform = modul.dalan_platform_trapan(&program.modul[i_platform].dalan)
+        yen windows lan jenis_platform == "linux":
+            mbalekake ("", "berkas platform trapan Linux ('" + program.modul[i_platform].dalan + "') tidak sesuai target Windows: program harus dimuat lewat jalur kompile/bangun jowo supaya kompiler memilih platform_windows.jowo menurut target, bukan dimuat sebagai host lalu dikompile ke Windows", baris)
+        yen ora windows lan jenis_platform == "windows":
+            mbalekake ("", "berkas platform trapan Windows ('" + program.modul[i_platform].dalan + "') tidak sesuai target Linux: program harus dimuat lewat jalur kompile/bangun jowo supaya kompiler memilih platform_linux.jowo menurut target, bukan dimuat sebagai host lalu dikompile ke Linux", baris)
+    yen ana_gui lan ana_webview2:
+        mbalekake ("", "pustaka gui lan webview2 ora oleh bebarengan: loro-lorone duwe putaran pesen Win32 dhewe-dhewe lan durung ana sing nggabungake. Browser webview2 wis duwe toolbar native dhewe; program gui lan program browser gawea kapisah", baris)
+    # gui + trapan ing Windows oleh wiwit v0.19.0, nanging mung
+    # berurutan: siji proses siji putaran pesen ing siji wektu.
+    # Trapan gagal/ditutup banjur gui.mlaku() (tampilan native
+    # cadangan IDE), utawa gui ditutup banjur trapan.mlaku(),
+    # kalorone ing proses sing padha. Miwiti putaran siji nalika
+    # jendela liyane isih urip nanging putarane ora mlaku nutup
+    # jendela liyane iku; mlaku() liyane saka njero pangolah/
+    # callback putaran sing lagi mlaku ditolak cetha runtime
+    # (wadah 19 pemilik putaran ing asli_windows/webview2).
+    # Trapan tetep siji jendela lan sepisan mlaku saben proses.
+    yen windows lan ana_trapan_lawas lan ana_webview2:
+        mbalekake ("", "pustaka trapan lan webview2 ora oleh bebarengan ing Windows: kalorone nganggo runtime WebView2 sing padha lan siji jendela saben proses. Trapan kanggo aplikasi HTML lokal, webview2 kanggo browser; gawea kapisah", baris)
+    yen ana_webkit lan windows:
+        mbalekake ("", "pustaka webkit ora didhukung ing Windows: runtime-ne WebKitGTK 4.1 Linux. Browser Windows-e webview2 (nganggo webview2, Microsoft Edge WebView2)", baris)
+    yen ana_webview2 lan ora windows:
+        mbalekake ("", "pustaka webview2 mung kanggo Windows x64 (Microsoft Edge WebView2 Runtime Evergreen + Win32); ing Linux browser-e webkit (nganggo webkit, WebKitGTK). Kanggo Windows kompile mawa --target x86_64-pc-windows-gnu utawa langsung ing Windows", baris)
+    iki wadhah_loader = ""
+    yen windows lan (ana_webview2 utawa ana_trapan_lawas):
+        iki (wadhah_ketemu, galat_loader) = priksa_loader_webview2()
+        yen galat_loader != "":
+            mbalekake ("", galat_loader, baris)
+        wadhah_loader = wadhah_ketemu
+    iki ikon_bita: dhaptar<utuh> = []
+    iki ikon_jembar = 0
+    iki ikon_dhuwur = 0
+    iki ana_ikon = *ikon_dalan != ""
+    iki ikon_kepeksa = ikon.Ikon { dalan: "", bita: [], jembar: 0, dhuwur: 0 }
+    yen ana_ikon:
+        cocogake ikon.waca_ikon(ikon_dalan):
+            Kasil(kepeksa):
+                ikon_kepeksa = kepeksa
+            Kliru(e):
+                mbalekake ("", e, baris)
+        yen windows:
+            ikon_bita = ikon_kepeksa.bita
+            ikon_jembar = ikon_kepeksa.jembar
+            ikon_dhuwur = ikon_kepeksa.dhuwur
+    iki dalan_binari = salinan(*metu)
+    yen windows:
+        dalan_binari = dalan_exe(&dalan_binari)
+    iki wadhah_weton = induk(&dalan_binari)
+    yen wadhah_weton == "":
+        wadhah_weton = sistem.wadhah_saiki()
+    liyane:
+        yen ora dalan_mutlak_teks(&wadhah_weton):
+            iki saiki = sistem.wadhah_saiki()
+            wadhah_weton = gabung(&saiki, &wadhah_weton)
+    # Cache binari inkremental kanggo jalur bangun/kompile:
+    # entri sing kuncine cocog persis (isi kabeh modul transitif,
+    # versi, registry builtin, target, asli.jowo relevan, ikon)
+    # lan cap SHA-256 binarine sah disalin streaming menyang
+    # metu tanpa backend. Ikon Linux (launcher .desktop) lan
+    # loader WebView2 ora di-cache ing kene amarga berkas
+    # pendampinge gumantung panggonan metu; kalorone tetep
+    # kompile penuh kaya sadurunge. Entri rusak/parsial mung
+    # dadi cache miss, ora tau dadi binari sing salah.
+    iki cache_aktif = cache_binari_aktif() lan ora _ing_binari_kanggo lan wadhah_loader == "" lan ora (ana_ikon lan ora windows)
+    iki kunci = ""
+    yen cache_aktif:
+        kunci = kunci_cache_target(program, target, &ikon_bita, ikon_jembar, ikon_dhuwur, &wadhah_weton)
+        iki oyod_dhasar_cache = oyod_cache()
+        iki oyod_kompile = gabung(&oyod_dhasar_cache, "kompile")
+        iki entri = gabung(&oyod_kompile, &kunci)
+        iki sah = entri_sah(&entri, salah, jeneng_binari_target(target))
+        yen sah != "":
+            iki galat_salin_cache = salin_berkas_bita(&sah, &dalan_binari)
+            yen galat_salin_cache == "":
+                yen ora windows:
+                    sistem.setel_mode_berkas(&dalan_binari, 493)
+                mbalekake (dalan_binari, "", baris)
+    iki (bita_metu, galat_backend) = backend.kompile(program, registry, target, &ikon_bita, ikon_jembar, ikon_dhuwur, &wadhah_weton)
+    yen galat_backend != "":
+        mbalekake ("", galat_backend, baris)
+    cocogake simpen_bita(dalan_binari, bita_metu):
+        Kasil(n):
+            yen ora windows:
+                sistem.setel_mode_berkas(&dalan_binari, 493)
+        Kliru(e):
+            mbalekake ("", "ora bisa nulis binari '" + dalan_binari + "': " + e, baris)
+    yen cache_aktif lan kunci != "":
+        # Nyimpen entri mung upaya paling apik: gagal nulis cache
+        # ora nggagalake kompile sing binarine wis dadi.
+        simpen_entri_salinan(&kunci, &dalan_binari, target)
+    yen wadhah_loader != "":
+        iki galat_salin = salin_loader_webview2(&wadhah_loader, &dalan_binari)
+        yen galat_salin != "":
+            mbalekake ("", "binari '" + dalan_binari + "' wis dadi, nanging WebView2Loader.dll lan lisensine ora bisa disalin ing jejere: " + galat_salin, baris)
+        tambah(baris, "jowo: webview2/trapan -> WebView2Loader.dll + WebView2Loader-LICENSE.txt + WebView2Loader-NOTICE.txt ing jejere '" + dalan_binari + "'")
+    yen ana_ikon lan ora windows:
+        # Launcher .desktop + salinan PNG ing jejere binari. ELF ora
+        # ngemot PNG kaya resource PE; ikon menu/taskbar saka
+        # launcher-e. Validasi PNG wis rampung sadurunge kompile;
+        # tabrakan berkas wong liya ditolak ing kene lan binarine
+        # wis dadi (disebut cetha ing galate).
+        cocogake ikon.nulis_desktop(&dalan_binari, &ikon_kepeksa, jeneng_katon):
+            Kasil(dalan_desktop):
+                iki batang_binari = batang(&dalan_binari)
+                iki wadhah_binari = induk(&dalan_binari)
+                iki jeneng_png = batang_binari + "-ikon.png"
+                iki dalan_png = jeneng_png
+                yen wadhah_binari != "":
+                    dalan_png = gabung(&wadhah_binari, &jeneng_png)
+                tambah(baris, "jowo: ikon -> launcher '" + dalan_desktop + "' + '" + dalan_png + "'")
+            Kliru(e):
+                mbalekake ("", "binari '" + dalan_binari + "' wis dadi, nanging launcher ikon ora bisa ditulis: " + e, baris)
+    mbalekake (dalan_binari, "", baris)
+
+# --- Berkas lan wadhah sauntara -----------------------------------
+
+upomo nomer_unik(pambeda: utuh) -> tulisan:
+    mbalekake dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(pambeda) + "-" + dadi_tulisan(sistem.wektu_epoch_milidhetik(sistem.wektu_saiki()))
+
+upomo wadhah_sauntara_sistem() -> tulisan:
+    yen sistem.ing_windows():
+        iki tmp = sakubeng("TEMP")
+        yen tmp == "":
+            tmp = sakubeng("TMP")
+        yen tmp != "":
+            mbalekake tmp
+        mbalekake "."
+    iki tmp = sakubeng("TMPDIR")
+    yen tmp != "":
+        mbalekake tmp
+    mbalekake "/tmp"
+
+# Berkas sauntara kanggo kode -c/stdin/REPL: ing wadhah saiki supaya
+# impor relatif padha karo pangguna, mode 0600, jeneng ora bisa
+# ditebak; yen wadhah saiki ora bisa ditulis, tiba menyang wadhah
+# sauntara sistem. Bali (dalan, galat); sing nimbali wajib mbusak.
+upomo berkas_sauntara(kode: &tulisan) -> (tulisan, tulisan):
+    iki isi = salinan(*kode)
+    yen dawa(isi) == 0 utawa aksara(isi, dawa(isi) - 1) != 10:
+        isi = isi + "\n"
+    kanggo i ing 1 nganti 16:
+        iki jeneng = ".jowo-sauntara-" + nomer_unik(i) + ".jowo"
+        cocogake sistem.gawe_berkas_anyar(&jeneng, &isi, 384):
+            Kasil(ok):
+                mbalekake (jeneng, "")
+            Kliru(e):
+                yen ora ngandhut(e, "wis ana") lan ora ngandhut(e, "exists"):
+                    i = 16
+    iki wadhah = wadhah_sauntara_sistem()
+    kanggo i ing 1 nganti 16:
+        iki jeneng = ".jowo-sauntara-" + nomer_unik(i) + ".jowo"
+        iki dalan = gabung(&wadhah, &jeneng)
+        cocogake sistem.gawe_berkas_anyar(&dalan, &isi, 384):
+            Kasil(ok):
+                mbalekake (dalan, "")
+            Kliru(e):
+                yen ora ngandhut(e, "wis ana") lan ora ngandhut(e, "exists"):
+                    mbalekake ("", "ora bisa nggawe berkas sauntara kanggo kode: " + e)
+    mbalekake ("", "ora bisa nggawe berkas sauntara kanggo kode")
+
+# Ganti dalan berkas sauntara (mentah lan kanonik) dadi label
+# <prentah>/<stdin>/<repl> ing pesen galat.
+upomo ganti_label(galat: &tulisan, dalan: &tulisan, label: &tulisan) -> tulisan:
+    iki asil = ganti_kabeh(galat, dalan, label)
+    iki kanonik = sistem.dalan_kanonik(dalan)
+    yen kanonik != "" lan kanonik != *dalan:
+        asil = ganti_kabeh(&asil, &kanonik, label)
+    mbalekake asil
+
+# --- Cache binari inkremental ------------------------------------
+#
+# Kunci saka isi program sing wis dimuat + versi + isi asli.jowo
+# pustaka sing pancen bisa dienggo program iki; dalan layang ora
+# mlebu kajaba program nganggo wadhah_gawan/dalan_gawan. Label
+# kunci 5: mung asli.jowo sing relevan sing di-hash (v0.15.0),
+# lan asil binari owah ing v0.16.0 (parse malas runtime, rumus
+# puteran akumulator, peephole mesin, indeks hash peta), dadi
+# entri kunci 4 jaman v0.15.0/v0.15.1 ora dienggo maneh.
+# Label kunci 6 (v0.35.0): pemilihan berkas platform trapan
+# menurut target dan runtime WebView trapan yang hanya
+# ditarik API lama mengubah binari untuk sumber yang sama,
+# jadi entri kunci 5 tidak dipakai lagi. Isi berkas platform
+# yang benar-benar dimuat ikut ter-hash sebagai sumber modul
+# program di bawah, sehingga pilihan platform host yang
+# berbeda juga menghasilkan kunci yang berbeda.
+# Jalur iki ora tau takon rustc.
+#
+# Relevansi persis bk_butuh_pustaka + bk_siapke_runtime ing
+# backend.jowo: backend mung maca asli.jowo kanggo modul pustaka
+# sing diimpor program (sasaran pustaka) lan kanggo pemicu tembung
+# anotasi jinising tanpa impor (json/papan/tabel, tanggal,
+# panjaluk/sambungan, panyimpen) ing sumber saben modul. Berkas
+# utama.jowo/lawas pustaka sing diimpor wis dimuat dadi modul
+# program, dadi sumbere wis mlebu kunci ing ngisor. Owahan
+# asli.jowo pustaka sing ora diimpor lan ora kepicu tembung ora
+# bisa ngowahi binari, mula ora perlu ngganti kunci; sing diimpor
+# utawa kepicu tetep di-hash wutuh, kalebu tandha ora-ana yen
+# berkase ilang. Pilihan berkas gui/webkit/webview2 mengikuti
+# target kompile seperti backend, bukan host, karena sejak
+# label kunci 7 cache ini juga dipakai jalur bangun/kompile
+# (kompile_ke) untuk ketiga target, bukan hanya menjalankan
+# langsung target host. Label 7 menambah target, sidik
+# registry builtin, ukuran binari kompiler, konteks paket dan
+# impor privat tiap modul, serta ikon Windows ke kunci, jadi
+# entri label 6 tidak dipakai lagi. Artefak lex+parse per
+# modul ada di subfolder frontend/ (modul.jowo); entri binari
+# di sini tetap per program+target karena backend menautkan
+# semua fungsi, rodata, dan slot wadah dalam satu binari.
+# Verifikasi integritas entri (entri_sah, SHA-256 binari ing
+# katrangan.txt) ora diowahi: kunci sing luwih cilik ora ngurangi
+# priksa cap binari sing arep dilakokake, dan salinan binari
+# cache ke keluaran selalu streaming per potongan supaya
+# binari di atas 8 MiB tidak kena batas waca_bita.
+
+upomo tanpa_cache_saka_sakubeng() -> bolean:
+    iki nilai = sakubeng("JOWO_TANPA_CACHE")
+    yen nilai == "":
+        nilai = sakubeng("WOJO_TANPA_CACHE")
+    mbalekake nilai != "" lan nilai != "0"
+
+upomo oyod_cache() -> tulisan:
+    iki saka_env = sakubeng("JOWO_CACHE")
+    yen saka_env == "":
+        saka_env = sakubeng("WOJO_CACHE")
+    yen saka_env != "":
+        mbalekake saka_env
+    yen sistem.ing_windows():
+        iki lokal = sakubeng("LOCALAPPDATA")
+        yen lokal != "":
+            iki asil = gabung(&lokal, "jowo")
+            mbalekake gabung(&asil, "cache")
+        iki profil = sakubeng("USERPROFILE")
+        yen profil != "":
+            iki asil = gabung(&profil, "AppData")
+            asil = gabung(&asil, "Local")
+            asil = gabung(&asil, "jowo")
+            mbalekake gabung(&asil, "cache")
+        iki asil = wadhah_sauntara_sistem()
+        mbalekake gabung(&asil, "jowo-cache")
+    iki xdg = sakubeng("XDG_CACHE_HOME")
+    yen xdg != "" lan dalan_mutlak_teks(&xdg):
+        mbalekake gabung(&xdg, "jowo")
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        iki asil = gabung(&omah, ".cache")
+        mbalekake gabung(&asil, "jowo")
+    iki asil = wadhah_sauntara_sistem()
+    mbalekake gabung(&asil, "jowo-cache")
+
+upomo oyod_cache_lawas() -> tulisan:
+    yen sakubeng("JOWO_CACHE") != "" utawa sakubeng("WOJO_CACHE") != "":
+        mbalekake ""
+    yen sistem.ing_windows():
+        iki lokal = sakubeng("LOCALAPPDATA")
+        yen lokal != "":
+            iki asil = gabung(&lokal, "wojo")
+            mbalekake gabung(&asil, "cache")
+        iki profil = sakubeng("USERPROFILE")
+        yen profil != "":
+            iki asil = gabung(&profil, "AppData")
+            asil = gabung(&asil, "Local")
+            asil = gabung(&asil, "wojo")
+            mbalekake gabung(&asil, "cache")
+        iki asil = wadhah_sauntara_sistem()
+        mbalekake gabung(&asil, "wojo-cache")
+    iki xdg = sakubeng("XDG_CACHE_HOME")
+    yen xdg != "" lan dalan_mutlak_teks(&xdg):
+        mbalekake gabung(&xdg, "wojo")
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        iki asil = gabung(&omah, ".cache")
+        mbalekake gabung(&asil, "wojo")
+    iki asil = wadhah_sauntara_sistem()
+    mbalekake gabung(&asil, "wojo-cache")
+
+upomo resikake_cache() -> (utuh, tulisan):
+    iki oyod_kabeh: dhaptar<tulisan> = [oyod_cache()]
+    iki lawas = oyod_cache_lawas()
+    yen lawas != "" lan lawas != oyod_kabeh[0]:
+        tambah(oyod_kabeh, lawas)
+    kanggo i ing 0 nganti dawa(oyod_kabeh) - 1:
+        iki ana_siji = salah
+        kanggo sub ing ["kompile", "frontend"]:
+            iki wadhah = gabung(&oyod_kabeh[i], &sub)
+            yen sistem.ana_dalan(&wadhah):
+                ana_siji = bener
+                cocogake sistem.busak_wadhah_kabeh(&wadhah):
+                    Kasil(ok):
+                        nulis "jowo: cache kompile '" + wadhah + "' wis diresiki"
+                    Kliru(e):
+                        mbalekake (1, "ora bisa ngresiki cache '" + wadhah + "': " + e)
+        yen ora ana_siji:
+            iki wadhah = gabung(&oyod_kabeh[i], "kompile")
+            nulis "jowo: ora ana cache kompile ing '" + wadhah + "'"
+    mbalekake (0, "")
+
+# Cache binari mati oleh JOWO_TANPA_CACHE dan oleh bendera
+# debug backend, karena hit cache akan menelan cetakan debug
+# yang diminta pengguna. Bendera --tanpa-cache pada baris
+# perintah kompiler (sebelum --) juga mematikan cache ini di
+# semua jalur, termasuk bangun/-o/laras bangun yang
+# pemanggilnya tidak meneruskan bendera itu ke kompile_ke;
+# jalur jalan langsung tetap meneruskannya ke binari_kanggo.
+upomo cache_binari_aktif() -> bolean:
+    yen tanpa_cache_saka_sakubeng():
+        mbalekake salah
+    iki i_argumen = 0
+    nalika i_argumen < cacah_argumen():
+        iki a = argumen(i_argumen)
+        yen a == "--":
+            i_argumen = cacah_argumen()
+        liyane:
+            yen a == "--tanpa-cache":
+                mbalekake salah
+            i_argumen = i_argumen + 1
+    kanggo jeneng ing ["JOWO_DEBUG_RUNTIME", "JOWO_DEBUG_TUGAS", "JOWO_DEBUG_IR", "JOWO_DEBUG_VAR", "JOWO_DEBUG_EXPR", "JOWO_DEBUG_ALAMAT"]:
+        yen sakubeng(jeneng) == "1":
+            mbalekake salah
+    mbalekake bener
+
+# Benar selama binari_kanggo mengompile ke folder entrinya
+# sendiri, supaya kompile_ke tidak menyimpan entri yang sama
+# untuk kedua kalinya.
+wadah _ing_binari_kanggo: bolean = salah
+
+# Kebutuhan asli.jowo program iki, padanan persis bk_butuh_pustaka
+# backend.jowo ditambah webview2 saka bk_siapke_runtime, untuk
+# target kompile yang disebut (windows_target), bukan host.
+# Bali (data, sistem, media, web, layanan, gui, webkit,
+# webview2, intine).
+upomo butuh_asli(program: &modul.ProgramDimuat, windows_target: bolean) -> (bolean, bolean, bolean, bolean, bolean, bolean, bolean, bolean, bolean):
+    iki butuh_intine = salah
+    iki butuh_data = salah
+    iki butuh_sistem = salah
+    iki butuh_media = salah
+    iki butuh_web = salah
+    iki butuh_layanan = salah
+    iki butuh_gui = salah
+    iki butuh_webkit = salah
+    iki butuh_webview2 = salah
+    # Padanan bk_butuh_pustaka: runtime WebView trapan hanya
+    # untuk API lama, bukan program raster saja (*_raster).
+    iki trapan_lawas = modul.trapan_lawas_dienggo(program)
+    kanggo i ing 0 nganti dawa(program.modul) - 1:
+        iki m: modul.ModulDimuat = program.modul[i]
+        kanggo j ing 0 nganti dawa(m.alias_impor) - 1:
+            yen m.sasaran_jenis[j] == "pustaka":
+                iki jeneng = m.sasaran_nama[j]
+                yen jeneng == "data" utawa jeneng == "json" utawa jeneng == "unicode":
+                    butuh_data = bener
+                yen jeneng == "tanggal" utawa jeneng == "sistem" utawa jeneng == "proses":
+                    butuh_sistem = bener
+                yen jeneng == "media" utawa jeneng == "gambar_swara":
+                    butuh_sistem = bener
+                    butuh_media = bener
+                yen jeneng == "web" utawa jeneng == "http" utawa jeneng == "socket" utawa jeneng == "situs" utawa jeneng == "css" utawa jeneng == "html" utawa jeneng == "javascript" utawa jeneng == "jagad_maya":
+                    butuh_sistem = bener
+                    butuh_web = bener
+                yen jeneng == "layanan":
+                    butuh_data = bener
+                    butuh_sistem = bener
+                    butuh_web = bener
+                    butuh_layanan = bener
+                yen jeneng == "gui":
+                    butuh_sistem = bener
+                    butuh_gui = bener
+                yen jeneng == "webkit":
+                    butuh_data = bener
+                    butuh_sistem = bener
+                    butuh_webkit = bener
+                yen jeneng == "webview2":
+                    butuh_sistem = bener
+                    butuh_webview2 = bener
+                yen jeneng == "trapan":
+                    butuh_sistem = bener
+                    yen trapan_lawas:
+                        yen windows_target:
+                            butuh_webview2 = bener
+                        liyane:
+                            butuh_data = bener
+                            butuh_webkit = bener
+        # Pemicu tembung anotasi jinising tanpa impor, persis
+        # bk_pecah_tembung backend: tembung iku runtutan
+        # [A-Za-z0-9_] utawa bita >= 128. Mung tembung sing dawane
+        # lan aksara wiwitane cocog karo pemicu sing dibandhingake
+        # wutuh, supaya sumber gedhe ora digawe dhaptar tembung.
+        iki sumber = m.sumber
+        iki wiwit = -1
+        kanggo k ing 0 nganti dawa(sumber):
+            iki c = 0
+            yen k < dawa(sumber):
+                c = aksara(&sumber, k)
+            iki tembung = (c >= 65 lan c <= 90) utawa (c >= 97 lan c <= 122) utawa (c >= 48 lan c <= 57) utawa c == 95 utawa c >= 128
+            yen tembung lan wiwit < 0:
+                wiwit = k
+            yen ora tembung lan wiwit >= 0:
+                iki dawa_tembung = k - wiwit
+                yen dawa_tembung >= 4 lan dawa_tembung <= 22:
+                    iki tembung_wutuh = potong_tulisan(&sumber, wiwit, k)
+                    yen tembung_wutuh == "json" utawa tembung_wutuh == "papan" utawa tembung_wutuh == "tabel":
+                        butuh_data = bener
+                    yen tembung_wutuh == "tanggal":
+                        butuh_sistem = bener
+                    yen tembung_wutuh == "panjaluk" utawa tembung_wutuh == "sambungan":
+                        butuh_sistem = bener
+                        butuh_web = bener
+                    yen tembung_wutuh == "panyimpen":
+                        butuh_data = bener
+                        butuh_sistem = bener
+                        butuh_web = bener
+                        butuh_layanan = bener
+                    yen tembung_wutuh == "bebarengan" utawa tembung_wutuh == "ngenteni" utawa tembung_wutuh == "tembe" utawa tembung_wutuh == "gaweyan" utawa tembung_wutuh == "pangirim" utawa tembung_wutuh == "panampa" utawa tembung_wutuh == "bareng" utawa tembung_wutuh == "atom_utuh" utawa tembung_wutuh == "pangrungu_bebarengan" utawa tembung_wutuh == "sambungan_bebarengan" utawa tembung_wutuh == "lakokake_bebarengan" utawa tembung_wutuh == "wiwit_gaweyan" utawa tembung_wutuh == "batalake_gaweyan" utawa tembung_wutuh == "turu_milidhetik" utawa tembung_wutuh == "ngalah_sedhela" utawa tembung_wutuh == "wates_wektu" utawa tembung_wutuh == "gawe_saluran" utawa tembung_wutuh == "kirim_saluran" utawa tembung_wutuh == "tampa_saluran" utawa tembung_wutuh == "tampa_bebarengan" utawa tembung_wutuh == "tutup_pangirim" utawa tembung_wutuh == "tutup_panampa" utawa tembung_wutuh == "gawe_bareng" utawa tembung_wutuh == "waca_bareng" utawa tembung_wutuh == "pasang_bareng" utawa tembung_wutuh == "owahi_bareng" utawa tembung_wutuh == "gawe_atom" utawa tembung_wutuh == "waca_atom" utawa tembung_wutuh == "pasang_atom" utawa tembung_wutuh == "tambah_atom" utawa tembung_wutuh == "ganti_atom" utawa tembung_wutuh == "ganti_yen_atom" utawa tembung_wutuh == "ngrungokake_bebarengan" utawa tembung_wutuh == "nampa_bebarengan" utawa tembung_wutuh == "waca_bebarengan" utawa tembung_wutuh == "kirim_bebarengan" utawa tembung_wutuh == "tutup_bebarengan" utawa tembung_wutuh == "port_pangrungu" utawa tembung_wutuh == "sambung_bebarengan" utawa tembung_wutuh == "gabung_kabeh" utawa tembung_wutuh == "balapan" utawa tembung_wutuh == "jadwal_saben":
+                        butuh_intine = bener
+                wiwit = -1
+    yen butuh_web utawa butuh_layanan:
+        butuh_intine = bener
+    mbalekake (butuh_data, butuh_sistem, butuh_media, butuh_web, butuh_layanan, butuh_gui, butuh_webkit, butuh_webview2, butuh_intine)
+
+upomo identitas_target(target: utuh) -> tulisan:
+    yen target == 1:
+        mbalekake "linux-aarch64"
+    yen target == 2:
+        mbalekake "windows-x86_64"
+    mbalekake "linux-x86_64"
+
+upomo jeneng_binari_target(target: utuh) -> tulisan:
+    yen target == 2:
+        mbalekake "binari.exe"
+    mbalekake "binari"
+
+# Kunci entri binari untuk satu program+target. Isinya: label
+# format, versi kompiler, sidik registry builtin, ukuran
+# binari kompiler (penjaga pengembangan satu versi), target,
+# ikon Windows, isi asli.jowo yang relevan untuk target itu,
+# lalu tiap modul transitif yang benar-benar dimuat (isi
+# sumber persis, konteks paket, tepi impor termasuk impor
+# privat). Modul yang tidak diimpor tidak masuk kunci, jadi
+# mengubah berkas tak terkait tetap hit; mengubah satu modul
+# dependensi mengganti kunci. Jalur modul hanya masuk bila
+# program memakai wadhah_gawan/dalan_gawan (relatif dari
+# folder keluaran ikut dikunci lewat wadhah_weton) atau bila
+# jalurnya memicu intrinsik web backend
+# (pustaka/web/html.jowo dan cithakan.jowo).
+upomo kunci_cache_target(program: &modul.ProgramDimuat, target: utuh, ikon_bita: &dhaptar<utuh>, ikon_jembar: utuh, ikon_dhuwur: utuh, wadhah_weton: &tulisan) -> tulisan:
+    iki bita: dhaptar<utuh> = []
+    lebokake_potongan(&owah bita, "jowo-cache-kompile-7")
+    lebokake_potongan(&owah bita, versi())
+    iki data_registry = registry_builtin.data_registry_builtin()
+    lebokake_potongan(&owah bita, sha256_teks(&data_registry))
+    lebokake_angka(&owah bita, modul.ukuran_exe_cache())
+    lebokake_potongan(&owah bita, identitas_target(target))
+    yen dawa(*ikon_bita) > 0:
+        lebokake_potongan(&owah bita, sha256_bita(ikon_bita))
+        lebokake_angka(&owah bita, ikon_jembar)
+        lebokake_angka(&owah bita, ikon_dhuwur)
+    liyane:
+        lebokake_potongan(&owah bita, "tanpa-ikon")
+    iki windows_target = target == 2
+    iki (butuh_data, butuh_sistem, butuh_media, butuh_web, butuh_layanan, butuh_gui, butuh_webkit, butuh_webview2, butuh_intine) = butuh_asli(program, windows_target)
+    iki berkas_gui = "gui/asli.jowo"
+    yen windows_target:
+        berkas_gui = "gui/asli_windows.jowo"
+    iki dalan_relatif: dhaptar<tulisan> = ["data/asli.jowo", "sistem/asli.jowo", "media/asli.jowo", "web/asli.jowo", "web/ts_asli.jowo", "layanan/asli.jowo", "layanan/db_asli.jowo", "layanan/bersama_asli.jowo", "layanan/sesi_asli.jowo", "layanan/net_asli.jowo", "intine/asli.jowo", berkas_gui, "webkit/asli.jowo", "webview2/asli.jowo"]
+    iki butuh: dhaptar<bolean> = [butuh_data, butuh_sistem, butuh_media, butuh_web, butuh_web, butuh_layanan, butuh_layanan, butuh_layanan, butuh_layanan, butuh_layanan, butuh_intine, butuh_gui, butuh_webkit lan ora windows_target, butuh_webview2 lan windows_target]
+    iki (ana_pustaka, wadhah_pustaka) = modul.golek_wadhah_pustaka()
+    yen ana_pustaka:
+        kanggo indeks_relatif ing 0 nganti dawa(dalan_relatif) - 1:
+            yen butuh[indeks_relatif]:
+                iki relatif = dalan_relatif[indeks_relatif]
+                lebokake_potongan(&owah bita, relatif)
+                iki dalan = gabung(&wadhah_pustaka, relatif)
+                iki (cap_asli, galat_asli) = sha256_berkas(&dalan)
+                yen galat_asli != "":
+                    lebokake_potongan(&owah bita, "ora-ana")
+                liyane:
+                    lebokake_potongan(&owah bita, cap_asli)
+    liyane:
+        lebokake_potongan(&owah bita, "pustaka-ora-ana")
+    lebokake_angka(&owah bita, program.utama)
+    iki gawan = nganggo_gawan(program)
+    yen gawan:
+        lebokake_potongan(&owah bita, "gawan")
+        lebokake_potongan(&owah bita, wadhah_weton)
+    kanggo i ing 0 nganti dawa(program.modul) - 1:
+        iki m: modul.ModulDimuat = program.modul[i]
+        yen gawan:
+            iki wadhah_modul = induk(&m.dalan)
+            yen wadhah_modul == "":
+                wadhah_modul = "/"
+            lebokake_potongan(&owah bita, wadhah_modul)
+        yen pungkasan_teks(&m.dalan, "/pustaka/web/html.jowo") utawa pungkasan_teks(&m.dalan, "\\pustaka\\web\\html.jowo") utawa m.dalan == "pustaka/web/html.jowo":
+            lebokake_potongan(&owah bita, "intrinsik-web-html")
+        yen pungkasan_teks(&m.dalan, "/pustaka/web/cithakan.jowo") utawa pungkasan_teks(&m.dalan, "\\pustaka\\web\\cithakan.jowo") utawa m.dalan == "pustaka/web/cithakan.jowo":
+            lebokake_potongan(&owah bita, "intrinsik-web-cithakan")
+        lebokake_angka(&owah bita, m.id)
+        lebokake_potongan(&owah bita, m.sumber)
+        lebokake_potongan(&owah bita, m.paket_jeneng)
+        lebokake_potongan(&owah bita, m.paket_versi)
+        kanggo j ing 0 nganti dawa(m.alias_impor) - 1:
+            lebokake_potongan(&owah bita, m.alias_impor[j])
+            lebokake_potongan(&owah bita, m.sasaran_jenis[j])
+            yen m.sasaran_jenis[j] == "pustaka":
+                lebokake_potongan(&owah bita, m.sasaran_nama[j])
+            liyane:
+                lebokake_angka(&owah bita, m.sasaran_id[j])
+            yen j < dawa(m.impor_privat) lan m.impor_privat[j]:
+                lebokake_potongan(&owah bita, "privat")
+            liyane:
+                lebokake_potongan(&owah bita, "kabukak")
+    mbalekake sha256_bita(&bita)
+
+# Kunci target host tanpa ikon, untuk pemanggil lama.
+upomo kunci_cache(program: &modul.ProgramDimuat) -> tulisan:
+    iki ikon_kosong: dhaptar<utuh> = []
+    iki wadhah_kosong = ""
+    mbalekake kunci_cache_target(program, target_host(), &ikon_kosong, 0, 0, &wadhah_kosong)
+
+upomo jeneng_binari_lokal() -> tulisan:
+    mbalekake jeneng_binari_target(target_host())
+
+# Entri sah bila binari targetnya ada, bisa dieksekusi di
+# host untuk target host (berkas silang target cukup ada
+# sebagai berkas), pendamping loader lengkap bila diminta,
+# dan cap SHA-256 binari cocok dengan katrangan.txt. Cap
+# dihitung streaming, jadi binari di atas 8 MiB tetap sah.
+upomo entri_sah(wadhah: &tulisan, butuh_loader: bolean, jeneng_binari: &tulisan) -> tulisan:
+    iki binari = gabung(wadhah, jeneng_binari)
+    yen sistem.jinising_dalan(&binari) != "berkas":
+        mbalekake ""
+    yen ora sistem.bisa_dilakokake(&binari):
+        mbalekake ""
+    yen butuh_loader:
+        kanggo jeneng ing ["WebView2Loader.dll", "WebView2Loader-LICENSE.txt", "WebView2Loader-NOTICE.txt"]:
+            iki berkas = gabung(wadhah, jeneng)
+            yen sistem.jinising_dalan(&berkas) != "berkas":
+                mbalekake ""
+    iki dalan_katrangan = gabung(wadhah, "katrangan.txt")
+    yen sistem.jinising_dalan(&dalan_katrangan) != "berkas":
+        mbalekake ""
+    iki katrangan = waca_berkas(&dalan_katrangan)
+    iki kacathet = ""
+    kanggo baris ing diagnostik.pecah_baris(&katrangan):
+        yen wiwitan(baris, "binari-sha256 = "):
+            kacathet = potong_tulisan(baris, 16, dawa(baris))
+    yen kacathet == "":
+        mbalekake ""
+    iki (cap_binari, galat_cap) = sha256_berkas(&binari)
+    yen galat_cap != "" utawa cap_binari != kacathet:
+        mbalekake ""
+    mbalekake binari
+
+upomo gawe_wadhah_unik(induk_wadhah: &tulisan, ater: &tulisan) -> (tulisan, tulisan):
+    cocogake sistem.gawe_wadhah(induk_wadhah):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake ("", "ora bisa nggawe wadhah '" + *induk_wadhah + "': " + e)
+    kanggo i ing 1 nganti 32:
+        iki jeneng_unik = *ater + nomer_unik(i)
+        iki wadhah = gabung(induk_wadhah, &jeneng_unik)
+        cocogake sistem.gawe_wadhah_anyar(&wadhah):
+            Kasil(ok):
+                mbalekake (wadhah, "")
+            Kliru(e):
+                yen ora ngandhut(e, "wis ana") lan ora ngandhut(e, "exists"):
+                    mbalekake ("", "ora bisa nggawe wadhah sauntara ing '" + *induk_wadhah + "': " + e)
+    mbalekake ("", "ora bisa nggawe wadhah sauntara unik ing '" + *induk_wadhah + "'")
+
+# Simpan salinan binari hasil kompile sebagai entri cache,
+# upaya paling baik saja: semua kegagalan diabaikan karena
+# binari keluaran pemanggil sudah jadi. Salinan dan cap
+# SHA-256 sama-sama streaming per potongan.
+upomo simpen_entri_salinan(kunci: &tulisan, saka_binari: &tulisan, target: utuh):
+    iki oyod_dhasar = oyod_cache()
+    iki oyod = gabung(&oyod_dhasar, "kompile")
+    iki entri = gabung(&oyod, kunci)
+    iki jeneng_binari = jeneng_binari_target(target)
+    yen entri_sah(&entri, salah, &jeneng_binari) != "":
+        mbalekake
+    iki (sauntara, galat_sauntara) = gawe_wadhah_unik(&oyod, ".sauntara-")
+    yen galat_sauntara != "":
+        mbalekake
+    iki tujuan = gabung(&sauntara, &jeneng_binari)
+    iki galat_salin = salin_berkas_bita(saka_binari, &tujuan)
+    yen galat_salin != "":
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake
+    yen ora sistem.ing_windows():
+        sistem.setel_mode_berkas(&tujuan, 493)
+    iki (cap, galat_cap) = sha256_berkas(&tujuan)
+    yen galat_cap != "":
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake
+    iki katrangan = "jowo = " + versi() + "\nkunci = " + *kunci + "\ntarget = " + identitas_target(target) + "\nbinari-sha256 = " + cap + "\n"
+    iki dalan_katrangan = gabung(&sauntara, "katrangan.txt")
+    yen ora nulis_berkas(&dalan_katrangan, &katrangan):
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake
+    yen sistem.ana_dalan(&entri) lan entri_sah(&entri, salah, &jeneng_binari) == "":
+        sistem.busak_wadhah_kabeh(&entri)
+    cocogake sistem.ganti_jeneng(&sauntara, &entri):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            sistem.busak_wadhah_kabeh(&sauntara)
+
+# Binari siap lakokake kanggo program sing wis dimuat, target host.
+# Bali (dalan_binari, wadhah_sauntara, galat): wadhah_sauntara kudu
+# dibusak sing nimbali sawise program rampung yen ora kosong.
+# Peling bocor dicithak mung yen kompile tenan mlaku (cache miss
+# utawa tanpa cache), persis Rust.
+#
+# Hit cache yang cap binarinya sah langsung dipakai tanpa
+# gerbang Hansip ulang: entri hanya pernah ditulis sesudah
+# gerbang dan backend sukses, dan kuncinya mencakup isi semua
+# modul transitif, versi, registry builtin, target, dan
+# asli.jowo relevan, jadi putusan Hansip untuk kunci yang sama
+# pasti sama. Entri rusak atau kunci berbeda selalu jatuh ke
+# gerbang dan kompile penuh di bawah.
+upomo binari_kanggo(program: &modul.ProgramDimuat, tanpa_cache: bolean) -> (tulisan, tulisan, tulisan):
+    iki target = target_host()
+    iki tanpa_efektif = tanpa_cache utawa ora cache_binari_aktif()
+    iki butuh_loader = (nganggo_pustaka(program, "webview2") utawa (nganggo_pustaka(program, "trapan") lan modul.trapan_lawas_dienggo(program))) lan sistem.ing_windows()
+    iki kunci = ""
+    iki oyod = ""
+    iki entri = ""
+    yen ora tanpa_efektif:
+        kunci = kunci_cache(program)
+        iki oyod_dhasar = oyod_cache()
+        oyod = gabung(&oyod_dhasar, "kompile")
+        entri = gabung(&oyod, &kunci)
+        iki jeneng_binari = jeneng_binari_lokal()
+        iki sah = entri_sah(&entri, butuh_loader, &jeneng_binari)
+        yen sah != "":
+            mbalekake (sah, "", "")
+    iki (registry, galat_gerbang, peling) = gerbang(program)
+    yen galat_gerbang != "":
+        mbalekake ("", "", galat_gerbang)
+    yen tanpa_efektif:
+        iki wadhah_sistem = wadhah_sauntara_sistem()
+        iki (wadhah, galat_wadhah) = gawe_wadhah_unik(&wadhah_sistem, "jowo-lakokake-")
+        yen galat_wadhah != "":
+            mbalekake ("", "", galat_wadhah)
+        iki binari = gabung(&wadhah, jeneng_binari_lokal())
+        cithak_peling(&peling)
+        _ing_binari_kanggo = bener
+        iki (dalan_binari, galat_kompile, baris) = kompile_ke(program, &registry, target, &binari, "", "")
+        _ing_binari_kanggo = salah
+        yen galat_kompile != "":
+            sistem.busak_wadhah_kabeh(&wadhah)
+            mbalekake ("", "", galat_kompile)
+        kanggo i ing 0 nganti dawa(baris) - 1:
+            nulis baris[i]
+        mbalekake (dalan_binari, wadhah, "")
+    iki (sauntara, galat_sauntara) = gawe_wadhah_unik(&oyod, ".sauntara-")
+    yen galat_sauntara != "":
+        mbalekake ("", "", galat_sauntara)
+    iki binari = gabung(&sauntara, jeneng_binari_lokal())
+    cithak_peling(&peling)
+    _ing_binari_kanggo = bener
+    iki (dalan_binari, galat_kompile, baris) = kompile_ke(program, &registry, target, &binari, "", "")
+    _ing_binari_kanggo = salah
+    yen galat_kompile != "":
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake ("", "", galat_kompile)
+    kanggo i ing 0 nganti dawa(baris) - 1:
+        nulis baris[i]
+    iki (cap, galat_cap) = sha256_berkas(&dalan_binari)
+    yen galat_cap != "":
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake ("", "", "ora bisa maca binari asil kompile kanggo cache: " + galat_cap + "\nNdandani: priksa wadhah cache bisa ditulis lan ana papan kosong, banjur baleni; kanggo sauntara bisa nganggo JOWO_TANPA_CACHE=1")
+    iki katrangan = "jowo = " + versi() + "\nkunci = " + kunci + "\ntarget = " + identitas_target(target) + "\nbinari-sha256 = " + cap + "\n"
+    iki dalan_katrangan = gabung(&sauntara, "katrangan.txt")
+    yen ora nulis_berkas(&dalan_katrangan, &katrangan):
+        sistem.busak_wadhah_kabeh(&sauntara)
+        mbalekake ("", "", "ora bisa nulis katrangan cache ing '" + dalan_katrangan + "'")
+    iki jeneng_binari = jeneng_binari_lokal()
+    yen sistem.ana_dalan(&entri) lan entri_sah(&entri, butuh_loader, &jeneng_binari) == "":
+        sistem.busak_wadhah_kabeh(&entri)
+    cocogake sistem.ganti_jeneng(&sauntara, &entri):
+        Kasil(ok):
+            mbalekake (gabung(&entri, jeneng_binari_lokal()), "", "")
+        Kliru(e):
+            iki sah_maneh = entri_sah(&entri, butuh_loader, &jeneng_binari)
+            yen sah_maneh != "":
+                sistem.busak_wadhah_kabeh(&sauntara)
+                mbalekake (sah_maneh, "", "")
+            yen sistem.jinising_dalan(&dalan_binari) == "berkas":
+                mbalekake (dalan_binari, sauntara, "")
+            sistem.busak_wadhah_kabeh(&sauntara)
+            mbalekake ("", "", "ora bisa nyimpen cache kompile: " + e)
+    mbalekake ("", "", "ora bisa nyimpen cache kompile")
+
+# --- Kompatibilitas jowo-ngarep -----------------------------------
+#
+# `priksa` lan `kompile` Tahap 4A-4C tetep ana: ing binari jowo
+# minangka subprentah kompatibilitas, ing binari jowo-ngarep
+# minangka prentah utama. Kode metu tetep 0 kasil, 1 Bosok,
+# 2 galat sakubeng/argumen — beda karo CLI utama sing galate 1.
+# Validasi ikon kompile saiki wutuh (ikon.jowo), luwih kenceng
+# tinimbang mriksa magic+IHDR wae ing v0.13.0.
+
+upomo ngarep_teks_pitulung() -> tulisan:
+    mbalekake "jowo-ngarep — kompiler Jowo ditulis Jowo (Tahap 4D)\n\nPanganggo:\n  jowo-ngarep priksa <berkas.jowo> [--ringkes|--ast|--token] [--siji-berkas] [--sintaks]\n  jowo-ngarep kompile <berkas.jowo> [-o <metu>] [--target <target>] [--ikon <ikon.png>]\n  jowo-ngarep --help\n  jowo-ngarep --version\n\npriksa maca program lan kabeh module sing diimpor, banjur mriksa\nsintaks, modul, jeneng, jinising, lan memori (Hansip) nganggo\npemeriksa sing ditulis Jowo, banjur nampilake ringkesan AST\ndeterministik (bawaan), wit AST (--ast), utawa dhaptar token\n(--token). --sintaks mung mriksa front-end (lexer/parser/modul)\ntanpa jeneng/jinising/memori. --siji-berkas mung lex+parse siji\nberkas tanpa pemuat modul lan tanpa pamriksan semantik, kanggo\nmriksa sintaks berkas pustaka.\n\nkompile mriksa program kaya priksa, banjur backend asli sing\nditulis Jowo nulis binari dhewe tanpa rustc/cc/as/ld: target\nbawaan mesin iki dhewe (Windows windows-x86_64, Linux aarch64\nlinux-aarch64, Linux x86_64 linux-x86_64), utawa --target\nlinux-x86_64, linux-aarch64, windows-x86_64.\n--ikon nampa PNG kanggo resource ikon PE Windows. Fitur utawa\ntarget sing durung setara ditolak cetha tanpa binari setengah\ndadi. CLI utama jowo uga ditulis Jowo lan backend asli iku\nsiji-sijine jalur wiwit v0.34.0; flag lama --backend=rust lan\n--rust wis dibusak lan dadi galat migrasi ing CLI utama.\n\nKode metu: 0 kasil, 1 kode ditolak Hansip (Bosok), 2 galat\nsakubeng utawa argumen."
+
+upomo ngarep_kompile(args: &dhaptar<tulisan>) -> utuh:
+    iki berkas = ""
+    iki metu = ""
+    # Bawaan target host, dudu linux-x86_64 tetep: ing Winlator
+    # kompile tanpa --target kudu PE, ing HP aarch64 kudu ELF
+    # aarch64. --target cetha tetep ngalahake bawaan iki.
+    iki target = target_host()
+    iki ikon_dalan = ""
+    iki i = 0
+    nalika i < dawa(*args):
+        iki a = (*args)[i]
+        yen a == "-o" utawa a == "--metu":
+            yen i + 1 >= dawa(*args):
+                nulis_galat("galat: -o butuh jeneng berkas metu, tuladhane -o program")
+                mbalekake 2
+            metu = (*args)[i + 1]
+            i = i + 2
+        liyane:
+            yen a == "--target":
+                yen i + 1 >= dawa(*args):
+                    nulis_galat("galat: --target butuh target: linux-x86_64, linux-aarch64, utawa windows-x86_64")
+                    mbalekake 2
+                iki t = (*args)[i + 1]
+                yen t == "linux-x86_64" utawa t == "x86_64" utawa t == "linux":
+                    target = 0
+                liyane:
+                    yen t == "linux-aarch64" utawa t == "aarch64" utawa t == "arm64":
+                        target = 1
+                    liyane:
+                        yen t == "windows-x86_64" utawa t == "windows" utawa t == "pe":
+                            target = 2
+                        liyane:
+                            nulis_galat("galat: target ora dikenal '" + t + "'; sing ditampa linux-x86_64, linux-aarch64, lan windows-x86_64")
+                            mbalekake 2
+                i = i + 2
+            liyane:
+                yen a == "--ikon":
+                    yen i + 1 >= dawa(*args):
+                        nulis_galat("galat: --ikon butuh dalan berkas PNG")
+                        mbalekake 2
+                    ikon_dalan = (*args)[i + 1]
+                    i = i + 2
+                liyane:
+                    yen wiwitan(a, "-"):
+                        nulis_galat("galat: argumen ora dikenal '" + a + "'; sing ditampa -o, --target, lan --ikon")
+                        mbalekake 2
+                    yen berkas != "":
+                        nulis_galat("galat: berkas kakehan: '" + berkas + "' lan '" + a + "'; kompile mung siji berkas")
+                        mbalekake 2
+                    berkas = a
+                    i = i + 1
+    yen berkas == "":
+        nulis_galat("galat: kompile butuh berkas .jowo, tuladhane jowo-ngarep kompile utama.jowo -o utama")
+        mbalekake 2
+    yen metu == "":
+        metu = salinan(berkas)
+        yen dawa(metu) > 5 lan potong_tulisan(metu, dawa(metu) - 5, dawa(metu)) == ".jowo":
+            metu = potong_tulisan(metu, 0, dawa(metu) - 5)
+        yen target == 2:
+            metu = metu + ".exe"
+    # Target sudah diputuskan sebelum program dimuat supaya
+    # pemuat memilih berkas platform trapan menurut target.
+    modul.setel_target_platform(target == 2)
+    iki program = modul.muat_program(&berkas)
+    yen program.galat != "":
+        nulis_galat(program.galat)
+        yen program.kode_metu == 0:
+            mbalekake 1
+        mbalekake program.kode_metu
+    iki (registry, galat_gerbang, peling) = gerbang(&program)
+    yen galat_gerbang != "":
+        nulis_galat(galat_gerbang)
+        mbalekake 1
+    cithak_peling(&peling)
+    iki (dalan_binari, galat_kompile, baris) = kompile_ke(&program, &registry, target, &metu, &ikon_dalan, "")
+    yen galat_kompile != "":
+        nulis_galat("galat: " + galat_kompile)
+        mbalekake 2
+    nulis "jowo-ngarep: '" + berkas + "' -> binari '" + dalan_binari + "'"
+    kanggo j ing 0 nganti dawa(baris) - 1:
+        nulis baris[j]
+    mbalekake 0
+
+upomo ngarep_priksa(args: &dhaptar<tulisan>) -> utuh:
+    iki berkas = ""
+    iki mode = "ringkes"
+    iki siji_berkas = salah
+    iki sintaks_mung = salah
+    iki mode_dipilih = salah
+    kanggo i ing 0 nganti dawa(*args) - 1:
+        iki a = (*args)[i]
+        yen a == "--ringkes" utawa a == "--ast" utawa a == "--token":
+            yen mode_dipilih:
+                nulis_galat("galat: mode weton kakehan: '" + a + "'; pilih siji wae antarane --ringkes, --ast, lan --token")
+                mbalekake 2
+            mode_dipilih = bener
+            mode = potong_tulisan(a, 2, dawa(a))
+        liyane:
+            yen a == "--siji-berkas":
+                siji_berkas = bener
+            liyane:
+                yen a == "--sintaks":
+                    sintaks_mung = bener
+                liyane:
+                    yen wiwitan(a, "-"):
+                        nulis_galat("galat: argumen ora dikenal '" + a + "'; sing ditampa --ringkes, --ast, --token, --siji-berkas, lan --sintaks")
+                        mbalekake 2
+                    liyane:
+                        yen berkas != "":
+                            nulis_galat("galat: berkas kakehan: '" + berkas + "' lan '" + a + "'; priksa mung siji berkas")
+                            mbalekake 2
+                        berkas = a
+    yen berkas == "":
+        nulis_galat("galat: priksa butuh berkas .jowo, tuladhane jowo-ngarep priksa utama.jowo")
+        mbalekake 2
+    # Pemeriksaan tanpa target kompile memakai platform host.
+    modul.setel_target_platform(sistem.ing_windows())
+    iki program = modul.muat_program(&berkas)
+    yen siji_berkas:
+        program = modul.muat_siji_berkas(&berkas)
+    yen program.galat != "":
+        nulis_galat(program.galat)
+        yen program.kode_metu == 0:
+            mbalekake 1
+        mbalekake program.kode_metu
+    yen ora siji_berkas lan ora sintaks_mung:
+        iki (registry, galat_gerbang, peling) = gerbang(&program)
+        yen galat_gerbang != "":
+            nulis_galat(galat_gerbang)
+            mbalekake 1
+        cithak_peling(&peling)
+    yen mode == "ast":
+        nulis modul.ast_teks(&program)
+    liyane:
+        yen mode == "token":
+            nulis modul.token_teks(&program)
+        liyane:
+            nulis modul.ringkes(&program)
+    mbalekake 0
+
+# Titik mlebu binari jowo-ngarep: kabeh argumen diterusake mrene.
+upomo ngarep_mlaku(args: &dhaptar<tulisan>) -> utuh:
+    yen dawa(*args) == 0:
+        nulis ngarep_teks_pitulung()
+        mbalekake 0
+    iki kapisan = (*args)[0]
+    yen kapisan == "--help" utawa kapisan == "-h" utawa kapisan == "help" utawa kapisan == "pitulung":
+        nulis ngarep_teks_pitulung()
+        mbalekake 0
+    yen kapisan == "--version" utawa kapisan == "-V" utawa kapisan == "versi":
+        nulis "jowo-ngarep " + versi() + " — kompiler Jowo ditulis Jowo: front-end + Hansip/typeck + backend ELF/PE + CLI/alat (Tahap 4D)"
+        mbalekake 0
+    iki sisa: dhaptar<tulisan> = []
+    kanggo i ing 1 nganti dawa(*args) - 1:
+        tambah(sisa, (*args)[i])
+    yen kapisan == "kompile":
+        mbalekake ngarep_kompile(&sisa)
+    yen kapisan == "priksa":
+        mbalekake ngarep_priksa(&sisa)
+    nulis_galat("galat: prentah ora dikenal '" + kapisan + "'; nganggoa jowo-ngarep priksa <berkas.jowo>, jowo-ngarep kompile <berkas.jowo> -o <metu>, jowo-ngarep --help, utawa jowo-ngarep --version")
+    mbalekake 2

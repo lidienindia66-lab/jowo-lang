@@ -1,0 +1,123 @@
+# ir.jowo — IR tumpukan backend asli, ditulis Jowo (Tahap 4C).
+#
+# Padanan Jowo saka enum Op/FungsiIr/ProgramIr src/asli_mesin.rs.
+# Saben nilai Jowo siji tembung 64-bit ing tumpukan ekspresi; isian
+# upomo ana ing tumpukan (arg0 paling jero), asil bali ing
+# rax/x0, sing nimbali ngresiki isiane dhewe. Op disimpen minangka
+# dhaptar sejajar (jenis, a, b, c) supaya ora perlu pamilih kanthi
+# muatan ing saben panggonan; teges a/b/c gumantung jenis:
+#
+#  0 Const        a=nilai
+#  1 AddrRodata   a=offset rodata
+#  2 AddrGlobal   a=indeks wadah
+#  3 AddrFunc     a=indeks fungsi
+#  4 LoadLocal    a=slot
+#  5 StoreLocal   a=slot
+#  6 AddrLocal    a=slot
+#  7 Load         8 Store        9 LoadByte    10 StoreByte
+# 11 Dup         12 Drop        13 Swap
+# 14 Add 15 Sub 16 Mul 17 Neg (mbungkus)
+# 18 CAdd 19 CSub 20 CMul 21 CDiv 22 CRem 23 CNeg (dipriksa, trap)
+# 24 And 25 Or 26 Xor 27 Not 28 Shl 29 Shr(logis) 30 Sar
+# 31 DivU 32 RemU
+# 33 Eq 34 Ne 35 Lt 36 Le 37 Gt 38 Ge 39 Ult 40 Ule 41 Ugt 42 Uge
+# 43 FAdd 44 FSub 45 FMul 46 FDiv 47 FNeg
+# 48 FEq 49 FNe 50 FLt 51 FLe 52 FGt 53 FGe
+# 54 I2F 55 F2I
+# 56 Call        a=indeks fungsi, b=cacah isian
+# 57 CallInd     a=cacah isian (alamat ing ndhuwur isian)
+# 58 Ret
+# 59 Label       a=nomer label
+# 60 Jmp         a=label
+# 61 Jz          a=label
+# 62 Jnz         a=label
+# 63 Syscall     a=nomer simbolis, b=cacah isian
+# 64 Trap        a=offset rodata pesen, b=dawa pesen
+# 65 CekelTrap   a=label
+# 66 BebasTrap
+# 67 Incref
+# 68 Decref      a=indeks fungsi pembebas
+# 69 CallC       a=indeks simbol_c, b=indeks kelas ing ProgramIr,
+#                c=balik + 16*variadic
+# 70 CallIndC    b=indeks kelas, c=balik + 16*variadic
+# 71 AddrGot     a=indeks simbol_c
+# 72 AddrTrampolin
+# 73 AddrTrampolinVarian a=indeks trampolin_varian
+# 74 AddrWndproc
+# 75 F64keF32    76 F32keF64
+# 77 GantiTumpukan (v0.26.0, fiber async inti): tumpukan
+#    [alamat_simpan_sp, sp_baru] -> [0]. Register callee-saved
+#    platform (x86_64 SysV+Windows: rbx,rbp,r12-r15,rdi,rsi,
+#    xmm6-xmm15; aarch64: x19-x30,d8-d15) disimpen ing tumpukan
+#    saiki, SP saiki disimpen menyang alamat_simpan_sp, SP
+#    diganti sp_baru, register saka rangka ing sp_baru
+#    dibalekake, banjur mlaku terus sawise op iki ing konteks
+#    sing dibalekake. Rangka wiwitan fiber digawe runtime
+#    niru rangka iki (rbp/x29 nuduh rangka [0, alamat
+#    trampolin] supaya epilog pembungkus bali menyang
+#    trampolin). Op efek samping: ora oleh di-inline,
+#    dibuwang peephole/DCE, utawa diliwati propagasi.
+# 78 SimpenWates: kaya Store (8) menyang wadah 33,
+#    sekaligus ngemot register cadangan batas tumpukan
+#    A-09 (rbx x86_64, x26 aarch64) sing dibandhingake
+#    prolog saben upomo. Register iku callee-saved
+#    platform, mula panggilan asing lan ganti fiber
+#    (op 77) njaga isine saben konteks; trampolin
+#    callback lan trap cekelan mulihake saka wadah
+#    33/state+80. Op efek samping kaya op 77.
+# 79 WatesReg: [nilai] -> [0], mung ngemot register
+#    cadangan batas (rbx/x26) tanpa ngowahi wadah 33.
+#    Scheduler nganggo iki sawise masang batas fiber
+#    ing wadah 33: register scheduler kudu tetep batas
+#    scheduler nganti ganti tumpukan, yen ora prolog
+#    panggilan ganti dhewe trap palsu nalika alamat
+#    tumpukan fiber luwih dhuwur tinimbang scheduler
+#    (aarch64 qemu). Fiber ngemot register-e saka
+#    rangka ganti/trampolin wiwitan.
+#
+# Kelas isian C: 0 utuh/penunjuk, 1 pecahan, 2 pecahan32.
+# Balik C: 0 kosong, 1 utuh/penunjuk, 2 utuh32, 3 utuh8,
+# 4 bolean, 5 pecahan, 6 pecahan32.
+
+wangun FungsiIr:
+    jeneng: tulisan
+    params: utuh
+    lokal: utuh
+    jenis: dhaptar<utuh>
+    a: dhaptar<utuh>
+    b: dhaptar<utuh>
+    c: dhaptar<utuh>
+
+wangun ProgramIr:
+    isi_fungsi: dhaptar<FungsiIr>
+    rodata: dhaptar<utuh>
+    relokasi: dhaptar<utuh>
+    cacah_wadah: utuh
+    utama: utuh
+    wiwitan: utuh
+    needed: dhaptar<tulisan>
+    simbol_pustaka: dhaptar<tulisan>
+    simbol_jeneng: dhaptar<tulisan>
+    kelas_c: dhaptar<dhaptar<utuh>>
+    trampolin: utuh
+    trampolin_varian: dhaptar<utuh>
+    windows: bolean
+    gui: bolean
+    # Indeks upomo dispatcher saben trampolin wndproc
+    # (v0.19.0: bisa luwih saka siji, gui lan trapan saben
+    # duwe wndproc dhewe; op 74 isian a = slot dhaptar iki).
+    wndproc: dhaptar<utuh>
+    ikon: dhaptar<utuh>
+    ikon_jembar: utuh
+    ikon_dhuwur: utuh
+
+upomo fungsi_kosong(jeneng: &tulisan, params: utuh) -> FungsiIr:
+    mbalekake FungsiIr { jeneng: salinan(*jeneng), params: params, lokal: 0, jenis: [], a: [], b: [], c: [] }
+
+upomo program_kosong() -> ProgramIr:
+    mbalekake ProgramIr { isi_fungsi: [], rodata: [], relokasi: [], cacah_wadah: 0, utama: -1, wiwitan: -1, needed: [], simbol_pustaka: [], simbol_jeneng: [], kelas_c: [], trampolin: -1, trampolin_varian: [], windows: salah, gui: salah, wndproc: [], ikon: [], ikon_jembar: 0, ikon_dhuwur: 0 }
+
+# Nomer syscall simbolis runtime 1..57 (dudu nomer kernel): siji
+# dhaptar kanggo loro arsitektur, diterjemahake ing mesin.jowo
+# persis nomer_syscall src/asli_mesin.rs (1 waca ... 56 mprotect
+# kaca jaga tumpukan fiber, 57 munmap mbebasake tumpukan fiber).

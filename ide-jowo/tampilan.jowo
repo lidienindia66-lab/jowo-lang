@@ -1,0 +1,461 @@
+# tampilan — antarmuka native cadangan IDE Jowo v0.19.0.
+#
+# Berkas iki sing nggawe rangka jendela native (sirah identitas +
+# pencarian Ctrl+P, bilah pill, sidebar PROYEK/STRUKTUR, breadcrumb
+# + tab kode, panel ngisor Jalan/Masalah/Hansip, bilah kahanan,
+# popover Tema lan Lainnya) lan CSS limang tema saka siji
+# pembangkit: Hitam Perak (gawan), Teal Baja, Biru Profesional,
+# Terang Bersih, lan Gelap. Tanpa minimap, tanpa menu, tanpa
+# segmen tema: siji tombol Tema ing inti sing mbukak popover.
+# Tombol sing mawa callback digawe inti.jowo menyang wadah sing
+# disiapake ing kene, amarga callback gui kudu jeneng upomo
+# lan kahanan editor urip ing inti (delengen src/kahanan.jowo);
+# tampilan ora maca berkas pengaturan lan ora ngerti dalan berkas
+# pangguna kajaba sing diwenehake inti/aksi minangka nilai.
+# Tampilan HTML/CSS urip ing aset/ lan diuripake inti liwat
+# trapan; berkas iki mung gui, ora ngimpor trapan babar blas.
+#
+# Saben aturan CSS latar mawa warna solid dhisik: parser CSS
+# Windows mung njupuk background solid/color/border/jejari/
+# aksara, mula gradien lan bayangan mung rupa tambahan Linux
+# GTK3; ing Windows/Winlator pill lan panel tetep buram kanthi
+# warna solid sing padha. Radius pill 10-14, panel 12-16, tab
+# membulat ndhuwur. Sidebar 220px, panel ngisor kira-kira 150px,
+# area kode nampa panggon paling amba.
+nganggo gui
+nganggo sistem
+nganggo "src/logika.jowo" dadi logika
+
+# --- Palet tema: siji pembangkit CSS kanggo limang tema ---
+
+wangun Palet:
+    latar: tulisan
+    latar2: tulisan
+    panel: tulisan
+    panel2: tulisan
+    pinggir: tulisan
+    aksen: tulisan
+    aksen_teks: tulisan
+    teks: tulisan
+    samar: tulisan
+    isian: tulisan
+    pill: tulisan
+    pill_teks: tulisan
+    pill_pinggir: tulisan
+    jalan: tulisan
+    jalan_teks: tulisan
+    kapilih: tulisan
+    kapilih_teks: tulisan
+    status: tulisan
+    status_teks: tulisan
+    kode: tulisan
+    gulung: tulisan
+
+upomo palet_saka(gaya: tulisan) -> Palet:
+    yen gaya == "teal-baja":
+        mbalekake Palet { latar: "#04141a", latar2: "#062a33", panel: "#06202a", panel2: "#0a2e38", pinggir: "#1f6f74", aksen: "#2dd4bf", aksen_teks: "#04222b", teks: "#e6f4f1", samar: "#8fc7bf", isian: "#0a2e38", pill: "#d9ece9", pill_teks: "#07303a", pill_pinggir: "#9fd8d0", jalan: "#0d9488", jalan_teks: "#ffffff", kapilih: "#0f766e", kapilih_teks: "#ffffff", status: "#0b5563", status_teks: "#e6fffb", kode: "#051c24", gulung: "#0f766e" }
+    yen gaya == "biru-profesional":
+        mbalekake Palet { latar: "#0a1220", latar2: "#0e1a2e", panel: "#101c30", panel2: "#16263f", pinggir: "#2c4568", aksen: "#6cb2f5", aksen_teks: "#06121f", teks: "#e6eef7", samar: "#93a9c4", isian: "#0e1a2e", pill: "#1a2c47", pill_teks: "#e6eef7", pill_pinggir: "#2c4568", jalan: "#2563eb", jalan_teks: "#ffffff", kapilih: "#1d4ed8", kapilih_teks: "#ffffff", status: "#12233c", status_teks: "#cfe2f5", kode: "#0c1626", gulung: "#2c4568" }
+    yen gaya == "terang-bersih":
+        mbalekake Palet { latar: "#eef1f4", latar2: "#e2e7ec", panel: "#ffffff", panel2: "#f4f6f8", pinggir: "#c3ccd4", aksen: "#2563eb", aksen_teks: "#ffffff", teks: "#17202a", samar: "#5c6b7a", isian: "#ffffff", pill: "#ffffff", pill_teks: "#17202a", pill_pinggir: "#c3ccd4", jalan: "#17202a", jalan_teks: "#ffffff", kapilih: "#dbeafe", kapilih_teks: "#17202a", status: "#e2e7ec", status_teks: "#334155", kode: "#ffffff", gulung: "#b6c0ca" }
+    yen gaya == "gelap":
+        mbalekake Palet { latar: "#101214", latar2: "#16191c", panel: "#171a1d", panel2: "#1f2327", pinggir: "#33383e", aksen: "#9db2c8", aksen_teks: "#0b0d0f", teks: "#dde3e8", samar: "#8b95a1", isian: "#14171a", pill: "#22262b", pill_teks: "#dde3e8", pill_pinggir: "#33383e", jalan: "#dde3e8", jalan_teks: "#101214", kapilih: "#2b323a", kapilih_teks: "#ffffff", status: "#171a1d", status_teks: "#b8c2cc", kode: "#121518", gulung: "#3d444c" }
+    # Gawan Hitam Perak: ireng jero, pinggir lan aksen perak,
+    # pill Jalan perak padhang kanthi teks ireng.
+    mbalekake Palet { latar: "#050607", latar2: "#0b0d0f", panel: "#101214", panel2: "#171a1d", pinggir: "#3a3f45", aksen: "#c7ccd1", aksen_teks: "#050607", teks: "#e8eaed", samar: "#9aa1a8", isian: "#0b0d0f", pill: "#1c1f22", pill_teks: "#e8eaed", pill_pinggir: "#3a3f45", jalan: "#e8eaed", jalan_teks: "#050607", kapilih: "#2a2e33", kapilih_teks: "#ffffff", status: "#101214", status_teks: "#c7ccd1", kode: "#0b0d0f", gulung: "#3a3f45" }
+
+upomo css_saka(p: Palet) -> tulisan:
+    iki css = "window.ed{background:" + p.latar + ";color:" + p.teks + ";}"
+    css = css + "box.ed-sirah{background:" + p.latar2 + ";border-bottom:1px solid " + p.pinggir + ";padding:6px 12px 6px 10px;}"
+    css = css + "label.ed-logo{background:" + p.aksen + ";background-image:linear-gradient(135deg," + p.aksen + "," + p.pinggir + ");color:" + p.aksen_teks + ";font-size:17px;font-weight:bold;padding:4px 10px;border:1px solid " + p.pinggir + ";border-radius:10px;}"
+    css = css + "label.ed-judhul{color:" + p.teks + ";font-size:16px;font-weight:bold;padding:0 2px 0 8px;}"
+    css = css + "label.ed-versi{background:" + p.panel2 + ";color:" + p.samar + ";font-size:11px;padding:3px 9px;border:1px solid " + p.pinggir + ";border-radius:12px;}"
+    css = css + "entry.ed-cari{min-height:30px;background:" + p.isian + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:5px 12px;font-size:13px;caret-color:" + p.aksen + ";}"
+    css = css + "entry.ed-cari:focus{border-color:" + p.aksen + ";}"
+    css = css + "label.ed-chip{background:" + p.panel2 + ";color:" + p.samar + ";font-size:11px;padding:3px 8px;border:1px solid " + p.pinggir + ";border-radius:10px;}"
+    css = css + "box.ed-pill-baris{background:" + p.latar2 + ";border-bottom:1px solid " + p.pinggir + ";padding:7px 12px 7px 10px;}"
+    css = css + "button.ed-pill{background:" + p.pill + ";background-image:linear-gradient(to bottom," + p.panel2 + "," + p.pill + ");color:" + p.pill_teks + ";border:1px solid " + p.pill_pinggir + ";border-radius:12px;padding:6px 14px;font-size:13px;font-weight:bold;}"
+    css = css + "button.ed-pill:hover{background:" + p.panel2 + ";color:" + p.pill_teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-pill:active{background:" + p.pill + ";}"
+    css = css + "button.ed-pill-jalan{background:" + p.jalan + ";background-image:linear-gradient(to bottom," + p.jalan + "," + p.jalan + ");color:" + p.jalan_teks + ";border:1px solid " + p.aksen + ";border-radius:12px;padding:6px 16px;font-size:13px;font-weight:bold;}"
+    css = css + "button.ed-pill-jalan:hover{background:" + p.aksen + ";color:" + p.aksen_teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-tema{background:" + p.panel2 + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:6px 14px;font-size:13px;font-weight:bold;}"
+    css = css + "button.ed-tema:hover{background:" + p.panel + ";color:" + p.teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-target{background:" + p.panel2 + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:6px 12px;font-size:13px;font-weight:bold;}"
+    css = css + "button.ed-target:hover{background:" + p.panel + ";color:" + p.teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-toggle{background:" + p.panel2 + ";color:" + p.samar + ";border:1px solid " + p.pinggir + ";border-radius:10px;padding:3px 10px;font-size:12px;font-weight:bold;}"
+    css = css + "button.ed-toggle:hover{background:" + p.panel + ";color:" + p.teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-ikon{background:" + p.panel2 + ";color:" + p.samar + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:5px 10px;font-size:13px;font-weight:bold;}"
+    css = css + "button.ed-ikon:hover{background:" + p.panel + ";color:" + p.teks + ";border-color:" + p.aksen + ";}"
+    css = css + "label.ed-proyek{color:" + p.teks + ";font-size:13px;font-weight:bold;padding:0 8px;}"
+    css = css + "box.ed-sisih{background:" + p.panel + ";border:1px solid " + p.pinggir + ";border-radius:14px;margin:8px 4px 8px 8px;padding:4px 2px;}"
+    css = css + "label.ed-judhul-sisih{color:" + p.samar + ";font-size:11px;font-weight:bold;padding:9px 13px 5px 13px;}"
+    css = css + "treeview.ed-wit,treeview.ed-struktur,treeview.ed-dhaptar{background:" + p.panel + ";color:" + p.teks + ";font-size:13px;-GtkTreeView-grid-line-width:0;-GtkTreeView-horizontal-separator:8;-GtkTreeView-vertical-separator:2;}"
+    css = css + "treeview.ed-wit:selected,treeview.ed-struktur:selected,treeview.ed-dhaptar:selected{background:" + p.kapilih + ";color:" + p.kapilih_teks + ";border-radius:8px;}"
+    css = css + "treeview.ed-wit header button,treeview.ed-struktur header button,treeview.ed-dhaptar header button{background:" + p.panel + ";border:none;}"
+    css = css + "box.ed-isi{background:" + p.latar + ";margin:8px 8px 8px 4px;}"
+    css = css + "label.ed-breadcrumb,label.ed-remah{background:" + p.kode + ";color:" + p.samar + ";font-size:12px;padding:8px 13px;min-height:30px;border:1px solid " + p.pinggir + ";border-bottom:none;border-radius:14px 14px 0 0;}"
+    css = css + "box.ed-golek{background:" + p.panel2 + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:5px;margin-bottom:6px;}"
+    css = css + "box.ed-asil-golek{background:" + p.panel + ";border:1px solid " + p.pinggir + ";border-radius:12px;margin:6px 10px 0 10px;padding:4px;}"
+    css = css + "notebook.ed-tab,notebook.ed-nb{background:" + p.panel + ";border:1px solid " + p.pinggir + ";border-radius:0 0 14px 14px;}"
+    css = css + "notebook.ed-tab>header,notebook.ed-nb>header{background:" + p.panel + ";border:none;padding:4px 6px 0 6px;}"
+    css = css + "notebook.ed-tab>header>tabs,notebook.ed-nb>header>tabs{background:" + p.panel + ";}"
+    css = css + "notebook.ed-tab>header>tabs>tab,notebook.ed-nb>header>tabs>tab{background:" + p.panel2 + ";color:" + p.samar + ";padding:8px 10px 8px 14px;margin:0 3px 0 0;min-height:32px;border:1px solid " + p.pinggir + ";border-bottom:none;border-radius:12px 12px 0 0;font-size:13px;font-weight:normal;}"
+    css = css + "notebook.ed-tab>header>tabs>tab:hover,notebook.ed-nb>header>tabs>tab:hover{background:" + p.kapilih + ";color:" + p.teks + ";}"
+    css = css + "notebook.ed-tab>header>tabs>tab:checked,notebook.ed-nb>header>tabs>tab:checked{background:" + p.kode + ";color:" + p.teks + ";border-top:2px solid " + p.aksen + ";font-weight:bold;}"
+    css = css + "notebook.ed-tab>header>tabs>tab label,notebook.ed-nb>header>tabs>tab label{color:" + p.samar + ";font-size:13px;font-weight:normal;}"
+    css = css + "notebook.ed-tab>header>tabs>tab:checked label,notebook.ed-nb>header>tabs>tab:checked label{color:" + p.teks + ";font-weight:bold;}"
+    css = css + "button.jowo-tab-tutup{background:" + p.panel2 + ";border:none;color:" + p.samar + ";padding:0 5px;border-radius:10px;font-size:13px;font-weight:normal;}"
+    css = css + "button.jowo-tab-tutup:hover{background:" + p.kapilih + ";color:" + p.kapilih_teks + ";}"
+    css = css + "notebook.ed-tab>stack,notebook.ed-nb>stack{background:" + p.kode + ";border:none;}"
+    css = css + "textview.ed-kode{background:" + p.kode + ";color:" + p.teks + ";caret-color:" + p.aksen + ";}"
+    css = css + "textview.ed-kode text{background:" + p.kode + ";color:" + p.teks + ";}"
+    css = css + "textview.ed-kode text selection{background:" + p.kapilih + ";color:" + p.kapilih_teks + ";}"
+    css = css + "box.ed-panel{background:" + p.panel + ";border:1px solid " + p.pinggir + ";border-radius:14px;margin-top:8px;padding:3px;}"
+    css = css + "button.ed-panel-tab{background:" + p.panel + ";color:" + p.samar + ";border:none;border-bottom:2px solid " + p.panel + ";border-radius:10px 10px 0 0;padding:6px 13px;font-size:12px;font-weight:normal;}"
+    css = css + "button.ed-panel-tab:hover{background:" + p.panel2 + ";color:" + p.teks + ";}"
+    css = css + "button.ed-panel-tab-aktif{background:" + p.panel2 + ";color:" + p.teks + ";border:none;border-bottom:2px solid " + p.aksen + ";border-radius:10px 10px 0 0;padding:6px 13px;font-size:12px;font-weight:bold;}"
+    css = css + "textview.ed-weton{background:" + p.kode + ";color:" + p.teks + ";caret-color:" + p.aksen + ";}"
+    css = css + "textview.ed-weton text{background:" + p.kode + ";color:" + p.teks + ";}"
+    css = css + "textview.ed-weton text selection{background:" + p.kapilih + ";color:" + p.kapilih_teks + ";}"
+    css = css + "box.ed-kahanan{background:" + p.status + ";border-top:1px solid " + p.pinggir + ";padding:2px 6px;}"
+    css = css + "label.ed-status{color:" + p.status_teks + ";font-size:12px;font-weight:normal;padding:4px 9px;}"
+    css = css + "label.ed-samar{color:" + p.samar + ";font-size:12px;font-weight:normal;padding:0 4px;}"
+    css = css + "entry.ed-isian{background:" + p.isian + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:4px 12px;font-size:13px;caret-color:" + p.aksen + ";}"
+    css = css + "entry.ed-isian:focus{border-color:" + p.aksen + ";}"
+    css = css + "spinbutton.ed-angka{background:" + p.isian + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:0 8px;font-size:12px;}"
+    css = css + "button.ed-cilik{background:" + p.pill + ";color:" + p.pill_teks + ";border:1px solid " + p.pill_pinggir + ";border-radius:12px;padding:4px 13px;font-size:12px;font-weight:bold;}"
+    css = css + "button.ed-cilik:hover{background:" + p.panel2 + ";color:" + p.pill_teks + ";border-color:" + p.aksen + ";}"
+    css = css + "button.ed-ikon-cilik{background:" + p.panel2 + ";color:" + p.samar + ";border:1px solid " + p.pinggir + ";border-radius:12px;padding:4px 8px;font-weight:normal;}"
+    css = css + "button.ed-ikon-cilik:hover{background:" + p.panel + ";color:" + p.teks + ";border-color:" + p.aksen + ";}"
+    css = css + "popover.ed-popover,box.ed-popover{background:" + p.panel + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:14px;padding:8px;}"
+    css = css + "button.ed-pilihan{background:" + p.panel + ";color:" + p.teks + ";border:1px solid " + p.panel + ";border-radius:10px;padding:6px 12px;font-size:13px;font-weight:normal;text-align:left;}"
+    css = css + "button.ed-pilihan:hover{background:" + p.panel2 + ";color:" + p.teks + ";border-color:" + p.pinggir + ";}"
+    css = css + "button.ed-pilihan-aktif{background:" + p.kapilih + ";color:" + p.kapilih_teks + ";border:1px solid " + p.aksen + ";border-radius:10px;padding:6px 12px;font-size:13px;font-weight:bold;text-align:left;}"
+    css = css + "label.ed-catatan{color:" + p.samar + ";font-size:11px;padding:6px 4px 2px 4px;}"
+    css = css + "scrolledwindow.ed-gulung{border:none;background:" + p.panel + ";}"
+    css = css + "scrolledwindow.ed-gulung scrollbar.horizontal{min-height:0;opacity:0;}"
+    css = css + "scrollbar{background:" + p.panel + ";border:none;}"
+    css = css + "scrollbar slider{background:" + p.gulung + ";border-radius:6px;min-width:8px;min-height:8px;}"
+    css = css + "scrollbar slider:hover{background:" + p.aksen + ";}"
+    css = css + "paned.ed-paned{background:" + p.latar + ";}"
+    css = css + "paned.ed-paned>separator{background:" + p.latar + ";min-width:5px;min-height:5px;}"
+    css = css + "tooltip{background:" + p.panel + ";color:" + p.teks + ";border:1px solid " + p.pinggir + ";border-radius:10px;}"
+    mbalekake css
+
+upomo pasang_gaya(gaya: tulisan, versi: tulisan):
+    # gaya() runtime dhisik (dialog, sintaks, widget gawan),
+    # banjur CSS editor iki. Teal Baja nganggo palet sintaks
+    # kaca-perak runtime, Terang Bersih padhang, liyane peteng.
+    # versi ditampa supaya tandha versi tetep cocog yen inti
+    # nimbali sawise rangka digawe; tandha pilihan tema/mode
+    # urusane tandhani_pilihan, dudu ing kene.
+    yen gaya == "teal-baja":
+        gui.gaya("kaca-perak")
+    liyane:
+        yen gaya == "terang-bersih":
+            gui.gaya("padhang")
+        liyane:
+            gui.gaya("peteng")
+    gui.gaya_css(css_saka(palet_saka(gaya)))
+    gui.atur_isi("tandha_versi", "v" + versi)
+
+upomo tandhani_siji_pilihan(id: tulisan, label: tulisan, aktif: bolean):
+    # Label tombol diowahi gui.atur_isi: kabukten ing runtime
+    # Linux (gtk_button_set_label kanggo tombol label) lan
+    # Windows (tombol jinising 9 mlebu gui_atur_isi). Kelas aktif
+    # tetep diwenehake kanggo rupa sing cetha ing kalorone.
+    yen aktif:
+        gui.atur_isi(id, "[x] " + label)
+        gui.atur_kelas(id, "ed-pilihan-aktif")
+    liyane:
+        gui.atur_isi(id, "[ ] " + label)
+        gui.busak_kelas(id, "ed-pilihan-aktif")
+
+upomo tandhani_pilihan(gaya: tulisan, mode: tulisan):
+    # Inti nggawe tombol pilihan kanthi id ing ngisor iki lan
+    # kelas ed-pilihan; ing kene mung tandha sing dipilih.
+    tandhani_siji_pilihan("tema_hitam_perak", "Hitam Perak", gaya == "hitam-perak")
+    tandhani_siji_pilihan("tema_teal_baja", "Teal Baja", gaya == "teal-baja")
+    tandhani_siji_pilihan("tema_biru_profesional", "Biru Profesional", gaya == "biru-profesional")
+    tandhani_siji_pilihan("tema_terang_bersih", "Terang Bersih", gaya == "terang-bersih")
+    tandhani_siji_pilihan("tema_gelap", "Gelap", gaya == "gelap")
+    tandhani_siji_pilihan("mode_otomatis", "Otomatis", mode == "otomatis")
+    tandhani_siji_pilihan("mode_raster", "Raster", mode == "raster")
+    tandhani_siji_pilihan("mode_html", "HTML/CSS", mode == "html")
+    tandhani_siji_pilihan("mode_native", "Native", mode == "native")
+
+upomo tandhani_target(target: tulisan):
+    # Tombol target katon ing bilah pill sadurunge Bangun:
+    # label-e nyebut target saiki, popover-e telung pilihan.
+    gui.atur_isi("tombol_target", "Target: " + logika.jeneng_target(salinan(target)))
+    gui.atur_tooltip("tombol_target", "Target Bangun: " + logika.jeneng_target(salinan(target)) + " (" + logika.triple_target(salinan(target)) + "). Hasil diberi akhiran " + logika.akhiran_target(salinan(target)) + ". Jalan tetap memakai mesin saat ini.")
+    tandhani_siji_pilihan("target_linux_aarch64", "Linux aarch64", target == "linux-aarch64")
+    tandhani_siji_pilihan("target_linux_x86_64", "Linux x86_64", target == "linux-x86_64")
+    tandhani_siji_pilihan("target_windows_x86_64", "Windows x86_64", target == "windows-x86_64")
+
+# --- Rangka jendela. Urutan panggilan saka inti: sirah_awal,
+# sirah_pungkasan, tombol Bantuan ? (inti), bilah_pill_awal,
+# pill Buka/Simpan/Jalan/Bangun/Tema (inti), bilah_pill_tengah,
+# Hansip/Lainnya (inti), popover_awal, tombol pilihan tema/mode
+# lan Lainnya (inti), tandhani_pilihan, asil_golek, tengah
+# (sisih+isi), panel_awal, tab panel (inti), panel_tengah,
+# Batalake/tutup panel (inti), panel_pungkasan, kahanan,
+# pasang_gaya. ---
+
+upomo sirah_awal(versi: tulisan):
+    gui.baris("utama", "sirah")
+    gui.atur_ukuran("sirah", -1, 54)
+    gui.atur_kelas("sirah", "ed-sirah")
+    gui.atur_jarak("sirah", 4)
+    gui.tandha("sirah", "panyurung_kiwa_sirah", "")
+    gui.atur_ukuran("panyurung_kiwa_sirah", 6, 1)
+    gui.atur_ngembang_arah("panyurung_kiwa_sirah", salah, salah)
+    gui.tandha("sirah", "tandha_logo", "J")
+    gui.atur_ukuran("tandha_logo", 42, 38)
+    gui.atur_kelas("tandha_logo", "ed-logo")
+    gui.tandha("sirah", "tandha_judhul_ide", "Jowo IDE")
+    gui.atur_ukuran("tandha_judhul_ide", 104, 38)
+    gui.atur_kelas("tandha_judhul_ide", "ed-judhul")
+    gui.tandha("sirah", "tandha_versi", "v" + versi)
+    gui.atur_ukuran("tandha_versi", 70, 38)
+    gui.atur_kelas("tandha_versi", "ed-versi")
+    gui.tandha("sirah", "panyurung_sirah", "")
+    gui.atur_ngembang_arah("panyurung_sirah", bener, salah)
+    gui.isian("sirah", "isian_golek_global", "")
+    gui.atur_kelas("isian_golek_global", "ed-cari")
+    gui.pituduh("isian_golek_global", "Cari berkas, perintah, atau bantuan...")
+    gui.atur_ukuran("isian_golek_global", 280, 34)
+    gui.atur_ngembang_arah("isian_golek_global", bener, salah)
+    gui.atur_tooltip("isian_golek_global", "Cari berkas proyek, perintah IDE, utawa bantuan (Ctrl+P); pencet asil kanggo mbukak/nglakokake")
+    gui.tandha("sirah", "tandha_ctrlp", "Ctrl+P")
+    gui.atur_kelas("tandha_ctrlp", "ed-chip")
+
+upomo sirah_pungkasan():
+    # Panyurung tengen wae; tombol Bantuan ? digawe inti sawise
+    # iki supaya urutane ing sirah tetep ing pojok tengen.
+    gui.tandha("sirah", "panyurung_tengen_sirah", "")
+    gui.atur_ukuran("panyurung_tengen_sirah", 6, 1)
+    gui.atur_ngembang_arah("panyurung_tengen_sirah", salah, salah)
+
+upomo bilah_pill_awal():
+    gui.baris("utama", "bilah_pill")
+    gui.atur_ukuran("bilah_pill", -1, 56)
+    gui.atur_kelas("bilah_pill", "ed-pill-baris")
+    gui.atur_jarak("bilah_pill", 8)
+
+upomo bilah_pill_tengah(proyek: tulisan):
+    gui.tandha("bilah_pill", "panyurung_pill", "")
+    gui.atur_ngembang_arah("panyurung_pill", bener, salah)
+    gui.tandha("bilah_pill", "tandha_proyek", proyek + "  >")
+    gui.atur_kelas("tandha_proyek", "ed-proyek")
+
+upomo asil_golek():
+    # Asil Ctrl+P: ndhelik nganti pangguna ngetik ing pencarian.
+    gui.kolom("utama", "baris_asil_golek")
+    gui.atur_kelas("baris_asil_golek", "ed-asil-golek")
+    gui.atur_jarak("baris_asil_golek", 2)
+    gui.gulung("baris_asil_golek", "gulung_asil_golek")
+    gui.atur_kelas("gulung_asil_golek", "ed-gulung")
+    gui.atur_ukuran("gulung_asil_golek", -1, 150)
+    gui.tabel("gulung_asil_golek", "tabel_asil_golek", ["Jinising", "Asil"])
+    gui.atur_kelas("tabel_asil_golek", "ed-dhaptar")
+    gui.atur_judhul_tabel("tabel_asil_golek", salah)
+    gui.atur_katon("baris_asil_golek", salah)
+
+upomo tengah(oyod: tulisan) -> tulisan:
+    # Sidebar lan isi ing paned: pamisahe bisa diseret, sidebar
+    # 220px bisa ditutup babar blas (Ctrl+B), isi nampa panggon
+    # sisa sing paling amba. Bali oyod wit sing tenan dienggo
+    # (yen oyod dijaluk ora sah, tiba menyang wadhah gaweyan
+    # saiki). Area kode: breadcrumb siji ing ndhuwur, baris
+    # golek-ganti sing ndhelik, banjur tab kode.
+    gui.baris("utama", "tengah")
+    gui.atur_jarak("tengah", 0)
+    gui.atur_ngembang_arah("tengah", bener, bener)
+    gui.paned("tengah", "paned", "mendatar")
+    gui.atur_kelas("paned", "ed-paned")
+    gui.atur_ngembang_arah("paned", bener, bener)
+    gui.bageyan_paned("paned", "sisih", 1)
+    gui.atur_kelas("sisih", "ed-sisih")
+    gui.atur_jarak("sisih", 0)
+    gui.tandha("sisih", "judhul_proyek", "PROYEK")
+    gui.atur_kelas("judhul_proyek", "ed-judhul-sisih")
+    gui.gulung("sisih", "gulung_wit")
+    gui.atur_kelas("gulung_wit", "ed-gulung")
+    gui.atur_ngembang_arah("gulung_wit", bener, bener)
+    iki oyod_dienggo = salinan(oyod)
+    yen ora gui.wit_berkas("gulung_wit", "wit", salinan(oyod_dienggo)):
+        oyod_dienggo = logika.oyod_wiwitan(sistem.wadhah_saiki(), "")
+        gui.wit_berkas("gulung_wit", "wit", salinan(oyod_dienggo))
+    gui.atur_kelas("wit", "ed-wit")
+    gui.tandha("sisih", "judhul_struktur", "STRUKTUR")
+    gui.atur_kelas("judhul_struktur", "ed-judhul-sisih")
+    gui.gulung("sisih", "gulung_struktur")
+    gui.atur_kelas("gulung_struktur", "ed-gulung")
+    gui.atur_ukuran("gulung_struktur", -1, 118)
+    gui.atur_ngembang_arah("gulung_struktur", bener, salah)
+    gui.tabel("gulung_struktur", "tabel_struktur", ["Deklarasi"])
+    gui.atur_kelas("tabel_struktur", "ed-struktur")
+    gui.atur_judhul_tabel("tabel_struktur", salah)
+    gui.bageyan_paned("paned", "isi", 2)
+    gui.atur_kelas("isi", "ed-isi")
+    gui.atur_jarak("isi", 0)
+    gui.atur_panggonan_paned("paned", 242)
+    gui.tandha("isi", "breadcrumb", "")
+    gui.atur_kelas("breadcrumb", "ed-breadcrumb")
+    gui.atur_ukuran("breadcrumb", -1, 34)
+    gui.atur_ngembang_arah("breadcrumb", bener, salah)
+    gui.cendhakake_tandha("breadcrumb")
+    # Golek-ganti mung katon nalika dibutuhake (Ctrl+F).
+    gui.baris("isi", "baris_golek")
+    gui.atur_kelas("baris_golek", "ed-golek")
+    gui.atur_jarak("baris_golek", 6)
+    gui.isian("baris_golek", "isian_golek", "")
+    gui.atur_kelas("isian_golek", "ed-isian")
+    gui.pituduh("isian_golek", "Golek")
+    gui.atur_ukuran("isian_golek", 170, -1)
+    gui.isian("baris_golek", "isian_ganti", "")
+    gui.atur_kelas("isian_ganti", "ed-isian")
+    gui.pituduh("isian_ganti", "Ganti dadi")
+    gui.atur_ukuran("isian_ganti", 170, -1)
+    gui.atur_katon("baris_golek", salah)
+    gui.tab("isi", "tab")
+    gui.atur_kelas("tab", "ed-tab")
+    gui.atur_ngembang_arah("tab", bener, bener)
+    mbalekake oyod_dienggo
+
+upomo panel_awal():
+    gui.kolom("isi", "panel_weton")
+    gui.atur_kelas("panel_weton", "ed-panel")
+    gui.atur_jarak("panel_weton", 0)
+    gui.baris("panel_weton", "baris_weton")
+    gui.atur_jarak("baris_weton", 2)
+
+upomo panel_tengah(wates_awal: utuh):
+    gui.tandha("baris_weton", "panyurung_weton", "")
+    gui.atur_ngembang_arah("panyurung_weton", bener, salah)
+    gui.tandha("baris_weton", "tandha_wates", "Wates Jalan (detik)")
+    gui.atur_kelas("tandha_wates", "ed-samar")
+    gui.isian_angka("baris_weton", "wates", 5, 3600, wates_awal)
+    gui.atur_kelas("wates", "ed-angka")
+    gui.atur_tooltip("wates", "Wates wektu Jalan, ing detik")
+    # Papan weton digawe ing kene supaya panel_pungkasan mung
+    # penutup; dhuwure 110 + sirah panel kira-kira 150px kabeh.
+    gui.gulung("panel_weton", "gulung_weton")
+    gui.atur_kelas("gulung_weton", "ed-gulung")
+    gui.atur_ukuran("gulung_weton", -1, 112)
+    gui.atur_ngembang("gulung_weton", salah)
+    gui.papan_kode("gulung_weton", "weton", "Siap. Jalan lan Bangun nyimpen tab dhisik; Hansip mriksa tanpa binari.\n")
+    gui.atur_kelas("weton", "ed-weton")
+    gui.atur_nomer_baris("weton", salah)
+    gui.atur_bisa_diowahi("weton", salah)
+
+upomo panel_pungkasan():
+    # Ora ana widget maneh: papan weton wis digawe panel_tengah,
+    # tombol Batalake/tutup panel digawe inti ing baris_weton.
+    gui.atur_katon("panel_weton", bener)
+
+upomo kahanan():
+    gui.baris("utama", "baris_kahanan")
+    gui.atur_kelas("baris_kahanan", "ed-kahanan")
+    gui.atur_jarak("baris_kahanan", 4)
+    gui.atur_ukuran("baris_kahanan", -1, 34)
+    gui.tandha("baris_kahanan", "kahanan", "Berkas anyar")
+    gui.atur_kelas("kahanan", "ed-status")
+    gui.atur_ukuran("kahanan", 380, 28)
+    gui.cendhakake_tandha("kahanan")
+    gui.atur_ngembang_arah("kahanan", bener, salah)
+    gui.tandha("baris_kahanan", "mode_status", "")
+    gui.atur_kelas("mode_status", "ed-status")
+    gui.tandha("baris_kahanan", "status_masalah", "Masalah 0")
+    gui.atur_kelas("status_masalah", "ed-status")
+    gui.tandha("baris_kahanan", "kursor", "Baris 1, kolom 1")
+    gui.atur_kelas("kursor", "ed-status")
+
+upomo popover_awal():
+    # Popover Tema nempel tombol Tema inti (tombol_tema) lan
+    # popover Lainnya nempel tombol_lainnya; yen inti durung
+    # nggawe kalorone, tiba menyang bilah_pill supaya rangka
+    # tetep ana lan ora ilang kanthi meneng. Inti nambahake
+    # tombol pilihan menyang kolom_tema, kolom_mode, lan
+    # kolom_lainnya sawise iki.
+    yen ora gui.popover("tombol_tema", "popover_tema"):
+        gui.popover("bilah_pill", "popover_tema")
+    gui.atur_kelas("popover_tema", "ed-popover")
+    gui.tandha("popover_tema", "judhul_tema_popover", "Tema")
+    gui.atur_kelas("judhul_tema_popover", "ed-judhul-sisih")
+    gui.kolom("popover_tema", "kolom_tema")
+    gui.atur_jarak("kolom_tema", 2)
+    gui.tandha("popover_tema", "judhul_mode_popover", "Mode tampilan")
+    gui.atur_kelas("judhul_mode_popover", "ed-judhul-sisih")
+    gui.kolom("popover_tema", "kolom_mode")
+    gui.atur_jarak("kolom_mode", 2)
+    gui.tandha("popover_tema", "catatan_mode_popover", "Mode berlaku sesudah IDE dibuka ulang.")
+    gui.atur_kelas("catatan_mode_popover", "ed-catatan")
+    yen ora gui.popover("tombol_target", "popover_target"):
+        gui.popover("bilah_pill", "popover_target")
+    gui.atur_kelas("popover_target", "ed-popover")
+    gui.tandha("popover_target", "judhul_target_popover", "Target Bangun")
+    gui.atur_kelas("judhul_target_popover", "ed-judhul-sisih")
+    gui.kolom("popover_target", "kolom_target")
+    gui.atur_jarak("kolom_target", 2)
+    gui.tandha("popover_target", "catatan_target_popover", "Hasil diberi akhiran target. Jalan tetap memakai mesin saat ini.")
+    gui.atur_kelas("catatan_target_popover", "ed-catatan")
+    yen ora gui.popover("tombol_lainnya", "popover_lainnya"):
+        gui.popover("bilah_pill", "popover_lainnya")
+    gui.atur_kelas("popover_lainnya", "ed-popover")
+    gui.kolom("popover_lainnya", "kolom_lainnya")
+    gui.atur_jarak("kolom_lainnya", 2)
+
+# --- Render: diisi aksi/inti saka kahanan, tampilan mung nggambar ---
+
+upomo anyarake_proyek(proyek: tulisan):
+    gui.atur_isi("tandha_proyek", proyek + "  >")
+
+upomo isi_struktur(jeneng: dhaptar<tulisan>):
+    # Render sidebar paling akeh 500 (anti-beku v0.19.1);
+    # indeks struktur 500 kapisan tetep sejajar kanggo klik.
+    gui.kosongake_tabel("tabel_struktur")
+    yen dawa(jeneng) == 0:
+        gui.nambah_baris_tabel("tabel_struktur", ["(ora ana upomo)"])
+        mbalekake
+    iki i = 0
+    nalika i < dawa(jeneng) lan i < 500:
+        gui.nambah_baris_tabel("tabel_struktur", [jeneng[i]])
+        i = i + 1
+    yen dawa(jeneng) > 500:
+        gui.nambah_baris_tabel("tabel_struktur", ["... (struktur liyane kapotong, total " + dadi_tulisan(dawa(jeneng)) + ")"])
+
+upomo isi_asil_golek(jinising: dhaptar<tulisan>, nilai: dhaptar<tulisan>):
+    gui.kosongake_tabel("tabel_asil_golek")
+    iki i = 0
+    nalika i < dawa(nilai):
+        gui.nambah_baris_tabel("tabel_asil_golek", [jinising[i], nilai[i]])
+        i = i + 1
+    gui.atur_katon("baris_asil_golek", dawa(nilai) > 0)
+
+upomo ndhelikake_asil_golek():
+    gui.atur_katon("baris_asil_golek", salah)
+
+upomo tandhani_panel_tab(panel_tab: tulisan):
+    gui.busak_kelas("panel_jalan", "ed-panel-tab-aktif")
+    gui.busak_kelas("panel_masalah", "ed-panel-tab-aktif")
+    gui.busak_kelas("panel_hansip", "ed-panel-tab-aktif")
+    yen panel_tab == "jalan":
+        gui.atur_kelas("panel_jalan", "ed-panel-tab-aktif")
+    yen panel_tab == "masalah":
+        gui.atur_kelas("panel_masalah", "ed-panel-tab-aktif")
+    yen panel_tab == "hansip":
+        gui.atur_kelas("panel_hansip", "ed-panel-tab-aktif")
+
+upomo remah_dalan(dalan: tulisan, jeneng: tulisan, upomo_saiki: tulisan) -> tulisan:
+    # Breadcrumb: wadhah pungkasan > berkas > upomo().
+    iki remah = salinan(jeneng)
+    yen dalan != "":
+        iki wadhah = logika.jeneng_saka_dalan(logika.wadhah_saka_dalan(dalan))
+        yen wadhah != "":
+            remah = wadhah + "  >  " + jeneng
+    yen upomo_saiki != "":
+        remah = remah + "  >  " + upomo_saiki
+    mbalekake remah

@@ -1,0 +1,552 @@
+# lexer.jowo — pengubah teks sumber .jowo menjadi token, ditulis Jowo.
+# Padanan src/lexer.rs kompiler Rust: indentasi ala Python
+# (indent/dedent), komentar '#', tembung kunci lan alias lawas,
+# literal utuh/pecahan/tulisan, operator, lan panggonan baris/kolom
+# aksara wiwit 1. Tembung kunci lawas ayo/kriya/fungsi ditolak
+# nganggo pesen migrasi persis Rust. Jeneng Unicode nganggo tabel
+# rentang ing unicode.jowo (klasifikasi char Rust).
+# Galat dibalekake minangka tulisan "baris:kolom: pesen" + cuplikan;
+# pemuat modul sing nambahi dalan berkas lan bungkus Bosok sintaks.
+
+nganggo "ast.jowo" dadi ast
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "unicode.jowo" dadi unicode
+
+wangun AsilLexer:
+    token: dhaptar<ast.Token>
+    galat: tulisan
+    # Baris sumber sing wis dipecah lexer (sawise BOM dibuwang),
+    # supaya sing nimbali ora pecah_baris maneh kanggo parser.
+    baris: dhaptar<tulisan>
+
+# Spasi Unicode (properti White_Space) kanggo trim baris, persis
+# char::is_whitespace Rust.
+upomo spasi_unicode(kode: utuh) -> bolean:
+    yen kode >= 9 lan kode <= 13:
+        mbalekake bener
+    yen kode == 32 utawa kode == 133 utawa kode == 160 utawa kode == 5760:
+        mbalekake bener
+    yen kode >= 8192 lan kode <= 8202:
+        mbalekake bener
+    mbalekake kode == 8232 utawa kode == 8233 utawa kode == 8239 utawa kode == 8287 utawa kode == 12288
+
+# Indeks bita pungkasan sawise spasi Unicode ing buntut dibuwang
+# (trim_end Rust), kanggo bageyan s[wiwit..]. Dalan cepet ASCII:
+# mundur saka buntut ngliwati spasi ASCII; yen ketemu aksara
+# ASCII dudu spasi, iku pungkasan-e; yen ketemu bita >= 128,
+# buntut bisa spasi Unicode, mula tiba menyang pindhai maju
+# persis cara lawas.
+upomo pungkasan_tanpa_spasi(s: &tulisan, wiwit: utuh) -> utuh:
+    iki pungkasan = dawa(s)
+    nalika pungkasan > wiwit:
+        iki b = aksara(s, pungkasan - 1)
+        yen b == 32 utawa (b >= 9 lan b <= 13):
+            pungkasan = pungkasan - 1
+        liyane:
+            yen b < 128:
+                mbalekake pungkasan
+            # Aksara pungkasan non-ASCII: mundur ngliwati bita
+            # terusan UTF-8 menyang wiwitane, dekode siji aksara
+            # iku wae. Sadurunge kahanan iki tiba menyang pindhai
+            # maju sak baris, dadi baris sing dipungkasi aksara
+            # non-ASCII (tuladha komentar nganggo —) di-dekode
+            # wutuh saben tokenisasi.
+            iki j = pungkasan - 1
+            nalika j > wiwit lan aksara(s, j) >= 128 lan aksara(s, j) <= 191:
+                j = j - 1
+            iki (kode, dawa_bita) = diagnostik.dekode(s, j)
+            yen j + dawa_bita != pungkasan:
+                # Ora sah/truncated: pindhai maju persis cara lawas.
+                iki asil = wiwit
+                iki i = wiwit
+                nalika i < dawa(s):
+                    iki (kode2, bita2) = diagnostik.dekode(s, i)
+                    i = i + bita2
+                    yen ora spasi_unicode(kode2):
+                        asil = i
+                mbalekake asil
+            yen ora spasi_unicode(kode):
+                mbalekake pungkasan
+            pungkasan = j
+    mbalekake pungkasan
+
+# Potong spasi Unicode ing pungkasan tulisan (trim_end Rust).
+upomo potong_spasi_pungkasan(s: &tulisan) -> tulisan:
+    mbalekake potong_tulisan(s, 0, pungkasan_tanpa_spasi(s, 0))
+
+# Apa bageyan s[0..pungkasan] kosong utawa mung spasi Unicode
+# (trim().is_empty Rust)? Bita ASCII dipriksa langsung, dekode
+# mung kanggo aksara non-ASCII.
+upomo mung_spasi_nganti(s: &tulisan, pungkasan: utuh) -> bolean:
+    iki i = 0
+    nalika i < pungkasan:
+        iki b = aksara(s, i)
+        yen b < 128:
+            yen b != 32 lan ora (b >= 9 lan b <= 13):
+                mbalekake salah
+            i = i + 1
+        liyane:
+            iki (kode, dawa_bita) = diagnostik.dekode(s, i)
+            yen ora spasi_unicode(kode):
+                mbalekake salah
+            i = i + dawa_bita
+    mbalekake bener
+
+# Apa tulisan kosong utawa mung spasi Unicode (trim().is_empty Rust)?
+upomo mung_spasi(s: &tulisan) -> bolean:
+    mbalekake mung_spasi_nganti(s, dawa(s))
+
+# Tembung kunci lawas sing wis diganti ing v0.15.0, karo gantine lan
+# tuladha sintaks anyare. Bali (ganti, tuladha), ("", "") yen dudu.
+upomo tembung_lawas(kata: &tulisan) -> (tulisan, tulisan):
+    yen dawa(kata) != 3 lan dawa(kata) != 5 lan dawa(kata) != 6 lan dawa(kata) != 9:
+        mbalekake ("", "")
+    yen *kata == "ayo":
+        mbalekake ("iki", "iki jeneng = ... utawa iki (a, b) = ...")
+    yen *kata == "deklarasi":
+        mbalekake ("upomo", "upomo jeneng(...), upomo (x: utuh) -> utuh: ..., utawa jinising upomo(utuh) -> utuh")
+    yen *kata == "kabeneran":
+        mbalekake ("bolean", "iki aktif: bolean = bener")
+    yen *kata == "kriya" utawa *kata == "fungsi":
+        mbalekake ("upomo", "upomo jeneng(...), upomo (x: utuh) -> utuh: ..., utawa jinising upomo(utuh) -> utuh")
+    mbalekake ("", "")
+
+# Jinising token tembung kunci, "" yen dudu tembung kunci. Alias
+# lawas (tulis, balekake, struktur, mut) dipetakan menyang jinising
+# baku; teks token tetep tulisan asline.
+upomo kata_kunci(kata: &tulisan) -> tulisan:
+    yen dawa(kata) == 3:
+        yen *kata == "mut":
+            mbalekake "owah"
+        yen *kata == "iki" utawa *kata == "yen" utawa *kata == "ing" utawa *kata == "lan" utawa *kata == "ora":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 4:
+        yen *kata == "owah" utawa *kata == "dadi":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 5:
+        yen *kata == "tulis":
+            mbalekake "nulis"
+        yen *kata == "upomo":
+            mbalekake "upomo"
+        yen *kata == "nulis" utawa *kata == "bener" utawa *kata == "salah" utawa *kata == "utawa":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 6:
+        yen *kata == "liyane" utawa *kata == "nalika" utawa *kata == "kanggo" utawa *kata == "nganti" utawa *kata == "wangun":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 7:
+        yen *kata == "pamilih" utawa *kata == "nganggo":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 8:
+        yen *kata == "balekake":
+            mbalekake "mbalekake"
+        yen *kata == "struktur":
+            mbalekake "wangun"
+        yen *kata == "cocogake":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    yen dawa(kata) == 9:
+        yen *kata == "mbalekake":
+            mbalekake salinan(*kata)
+        mbalekake ""
+    mbalekake ""
+
+# Buwang nol ing ngarep tulisan angka; asile bisa kosong kanggo nol.
+upomo tanpa_nol_ngarep(teks: &tulisan) -> tulisan:
+    iki i = 0
+    nalika i < dawa(teks) lan aksara(teks, i) == 48:
+        i = i + 1
+    mbalekake potong_tulisan(teks, i, dawa(teks))
+
+# Apa angka desimal tanpa tandha ngluwihi wates (tulisan angka)?
+# Bandhing dawa banjur leksikografis, tanpa ngowahi dadi utuh sing
+# bisa kebak.
+upomo angka_ngluwihi(teks: &tulisan, wates: &tulisan) -> bolean:
+    iki resik = tanpa_nol_ngarep(teks)
+    yen dawa(resik) != dawa(wates):
+        mbalekake dawa(resik) > dawa(wates)
+    kanggo i ing 0 nganti dawa(resik) - 1:
+        yen aksara(resik, i) != aksara(wates, i):
+            mbalekake aksara(resik, i) > aksara(wates, i)
+    mbalekake salah
+
+# Apa literal pecahan dadi tanpa wates (inf) ing f64? Wates persis
+# 2^1024 - 2^970: nilai sing padha utawa ngluwihi dibunderake dadi
+# inf dening pamaca f64 Rust.
+upomo pecahan_kegedhen(teks: &tulisan) -> bolean:
+    iki titik = diagnostik.golek_substring(teks, ".")
+    iki wutuh = salinan(*teks)
+    yen titik >= 0:
+        wutuh = potong_tulisan(teks, 0, titik)
+    iki resik = tanpa_nol_ngarep(&wutuh)
+    yen dawa(resik) != 309:
+        mbalekake dawa(resik) > 309
+    iki wates = "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792"
+    kanggo i ing 0 nganti 308:
+        yen aksara(resik, i) != aksara(wates, i):
+            mbalekake aksara(resik, i) > aksara(wates, i)
+    mbalekake bener
+
+
+# Tokenisasi sumber wutuh. Bali token lan galat ("" yen sah).
+upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
+    iki token: dhaptar<ast.Token> = []
+    iki sumber = sumber_mentah
+    # BOM UTF-8 saka editor liya dudu kode; aja dadi galat aksara.
+    yen wiwitan(&sumber, "﻿"):
+        sumber = potong_tulisan(&sumber, 3, dawa(sumber))
+    iki baris_kabeh = diagnostik.pecah_baris(&sumber)
+    # Bita NUL ditolak di mana pun, termasuk di dalam komentar dan
+    # literal tulisan: berkas .jowo adalah teks, dan NUL yang lolos
+    # akan tergema apa adanya oleh rapikake/pesan galat. Tab, CR,
+    # newline, dan UTF-8 sah tetap diterima. Posisi dihitung per
+    # aksara (titik kode) seperti kolom token lain.
+    iki pindhai_nul = 0
+    iki baris_nul = 1
+    iki kolom_nul = 1
+    nalika pindhai_nul < dawa(sumber):
+        iki b_nul = aksara(&sumber, pindhai_nul)
+        yen b_nul == 0:
+            mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, baris_nul, kolom_nul, "galat: bita NUL (aksara kontrol U+0000) ora oleh ing layang .jowo, kalebu ing njero komentar lan tulisan\nNdandani: busaken utawa gantinen bita NUL ing tandha ^ nganggo aksara biyasa, banjur simpen maneh layange minangka teks UTF-8") }
+        yen b_nul == 10:
+            baris_nul = baris_nul + 1
+            kolom_nul = 1
+            pindhai_nul = pindhai_nul + 1
+        liyane:
+            yen b_nul < 128:
+                pindhai_nul = pindhai_nul + 1
+            liyane:
+                iki (_kode_nul, bita_nul) = diagnostik.dekode(&sumber, pindhai_nul)
+                pindhai_nul = pindhai_nul + bita_nul
+            kolom_nul = kolom_nul + 1
+    # Tabel Unicode mung digawe yen ana jeneng non-ASCII pisanan;
+    # layang ASCII murni ora mbayar urai tabel rentang saben
+    # tokenisasi.
+    iki tabel = unicode.TabelAksara { alfabetik: [], numerik: [] }
+    iki tabel_digawe = salah
+    iki tumpukan: dhaptar<utuh> = [0]
+    iki jero_tumpukan = 1
+    kanggo idx ing 0 nganti dawa(baris_kabeh) - 1:
+        iki no_baris = idx + 1
+        iki baris = &baris_kabeh[idx]
+        # Etung indentasi (tab diitung 4 spasi, geser iku cacah aksara).
+        iki indent = 0
+        iki geser = 0
+        iki wiwit_bita = 0
+        iki isih_indent = bener
+        nalika isih_indent lan wiwit_bita < dawa(baris):
+            iki b = aksara(baris, wiwit_bita)
+            yen b == 32:
+                indent = indent + 1
+                geser = geser + 1
+                wiwit_bita = wiwit_bita + 1
+            liyane:
+                yen b == 9:
+                    indent = indent + 4
+                    geser = geser + 1
+                    wiwit_bita = wiwit_bita + 1
+                liyane:
+                    isih_indent = salah
+        # Isi baris iku irisan baris[wiwit_bita..pungkasan_isi],
+        # tanpa nyalin baris lan isine saben baris. Baris kosong
+        # utawa mung komentar dilewati, ora ngowahi indentasi:
+        # aksara dudu-spasi kapisan nemtokake ('#' tegese komentar,
+        # liyane tegese isi), padha karo nggoleki '#' kapisan banjur
+        # mriksa spasi sadurunge, nanging mandheg ing aksara kapisan
+        # iku lan ora mindhai sak baris.
+        iki pungkasan_isi = pungkasan_tanpa_spasi(baris, wiwit_bita)
+        iki lewati = bener
+        iki pindhai = wiwit_bita
+        nalika lewati lan pindhai < pungkasan_isi:
+            iki b = aksara(baris, pindhai)
+            yen b == 35:
+                pindhai = pungkasan_isi
+            liyane:
+                yen b == 32 utawa (b >= 9 lan b <= 13):
+                    pindhai = pindhai + 1
+                liyane:
+                    yen b < 128:
+                        lewati = salah
+                    liyane:
+                        iki (kode_pindhai, bita_pindhai) = diagnostik.dekode(baris, pindhai)
+                        yen spasi_unicode(kode_pindhai):
+                            pindhai = pindhai + bita_pindhai
+                        liyane:
+                            lewati = salah
+        yen ora lewati:
+            iki indent_saiki = tumpukan[jero_tumpukan - 1]
+            yen indent > indent_saiki:
+                yen jero_tumpukan < dawa(tumpukan):
+                    tumpukan[jero_tumpukan] = indent
+                liyane:
+                    tambah(tumpukan, indent)
+                jero_tumpukan = jero_tumpukan + 1
+                tambah(token, ast.Token { jenis: "indent", teks: "", baris: no_baris, kolom: geser + 1 })
+            liyane:
+                yen indent < indent_saiki:
+                    nalika tumpukan[jero_tumpukan - 1] > indent:
+                        jero_tumpukan = jero_tumpukan - 1
+                        tambah(token, ast.Token { jenis: "dedent", teks: "", baris: no_baris, kolom: geser + 1 })
+                    yen tumpukan[jero_tumpukan - 1] != indent:
+                        mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, geser + 1, "galat: mlebu baris (indentasi) ora ajeg (" + dadi_tulisan(indent) + " spasi, ora cocog karo blok sadurunge)") }
+            # Tokenisasi isi baris. i iku indeks bita, ci indeks aksara.
+            iki i = wiwit_bita
+            iki ci = 0
+            iki rampung = salah
+            nalika ora rampung lan i < pungkasan_isi:
+                iki kode = aksara(baris, i)
+                iki dawa_bita = 1
+                yen kode >= 128:
+                    iki (kode_urai, bita_urai) = diagnostik.dekode(baris, i)
+                    kode = kode_urai
+                    dawa_bita = bita_urai
+                yen kode == 32 utawa kode == 9:
+                    i = i + 1
+                    ci = ci + 1
+                liyane:
+                    yen kode == 35:
+                        rampung = bener
+                    liyane:
+                        yen kode >= 48 lan kode <= 57:
+                            iki j = i
+                            iki ana_titik = salah
+                            iki isih_angka = bener
+                            nalika isih_angka lan j < pungkasan_isi:
+                                iki b = aksara(baris, j)
+                                yen b >= 48 lan b <= 57:
+                                    j = j + 1
+                                liyane:
+                                    yen b == 46 lan ora ana_titik lan j + 1 < pungkasan_isi lan aksara(baris, j + 1) >= 48 lan aksara(baris, j + 1) <= 57:
+                                        ana_titik = bener
+                                        j = j + 1
+                                    liyane:
+                                        isih_angka = salah
+                            iki teks_angka = potong_tulisan(baris, i, j)
+                            iki kolom = geser + ci + 1
+                            yen ana_titik:
+                                yen pecahan_kegedhen(&teks_angka):
+                                    mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, kolom, "galat: pecahan '" + teks_angka + "' kegedhen, ngluwihi wates pecahan f64") }
+                                tambah(token, ast.Token { jenis: "pecahan", teks: teks_angka, baris: no_baris, kolom: kolom })
+                            liyane:
+                                yen angka_ngluwihi(&teks_angka, "9223372036854775808"):
+                                    mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, kolom, "galat: utuh '" + teks_angka + "' kegedhen, wates utuh i64 iku 9223372036854775807") }
+                                tambah(token, ast.Token { jenis: "utuh", teks: teks_angka, baris: no_baris, kolom: kolom })
+                            ci = ci + (j - i)
+                            i = j
+                        liyane:
+                            yen kode == 34:
+                                iki kolom = geser + ci + 1
+                                iki j = i + 1
+                                iki cacah = 1
+                                iki seg_wiwit = j
+                                iki potongan: dhaptar<tulisan> = []
+                                iki katutup = salah
+                                nalika ora katutup lan j < pungkasan_isi:
+                                    iki ch = aksara(baris, j)
+                                    yen ch == 92 lan j + 1 < pungkasan_isi:
+                                        tambah(potongan, potong_tulisan(baris, seg_wiwit, j))
+                                        iki sabanjure = aksara(baris, j + 1)
+                                        iki sabanjure_bita = 1
+                                        yen sabanjure >= 128:
+                                            iki (sabanjure_kode, sabanjure_dawa) = diagnostik.dekode(baris, j + 1)
+                                            sabanjure = sabanjure_kode
+                                            sabanjure_bita = sabanjure_dawa
+                                        yen sabanjure == 110:
+                                            tambah(potongan, "\n")
+                                        liyane:
+                                            yen sabanjure == 116:
+                                                tambah(potongan, "\t")
+                                            liyane:
+                                                yen sabanjure == 34:
+                                                    tambah(potongan, "\"")
+                                                liyane:
+                                                    yen sabanjure == 92:
+                                                        tambah(potongan, "\\")
+                                                    liyane:
+                                                        tambah(potongan, "\\" + potong_tulisan(baris, j + 1, j + 1 + sabanjure_bita))
+                                        j = j + 1 + sabanjure_bita
+                                        cacah = cacah + 2
+                                        seg_wiwit = j
+                                    liyane:
+                                        yen ch == 34:
+                                            tambah(potongan, potong_tulisan(baris, seg_wiwit, j))
+                                            katutup = bener
+                                            j = j + 1
+                                            cacah = cacah + 1
+                                        liyane:
+                                            # Runtutan aksara biyasa nganti
+                                            # kutip/garis miring sabanjure.
+                                            nalika j < pungkasan_isi lan aksara(baris, j) != 34 lan aksara(baris, j) != 92:
+                                                yen aksara(baris, j) < 128:
+                                                    j = j + 1
+                                                liyane:
+                                                    iki (ch_kode, ch_bita) = diagnostik.dekode(baris, j)
+                                                    j = j + ch_bita
+                                                cacah = cacah + 1
+                                            yen j < pungkasan_isi lan aksara(baris, j) == 92 lan j + 1 >= pungkasan_isi:
+                                                j = j + 1
+                                                cacah = cacah + 1
+                                yen ora katutup:
+                                    mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, kolom, "galat: tulisan ora ditutup kutip") }
+                                tambah(token, ast.Token { jenis: "teks", teks: ast.gabung_bageyan(&potongan), baris: no_baris, kolom: kolom })
+                                ci = ci + cacah
+                                i = j
+                            liyane:
+                                yen kode >= 128 lan ora tabel_digawe:
+                                    tabel = unicode.gawe_tabel()
+                                    tabel_digawe = bener
+                                yen kode == 95 utawa (kode >= 65 lan kode <= 90) utawa (kode >= 97 lan kode <= 122) utawa (kode >= 128 lan unicode.alfabetik(&tabel, kode)):
+                                    iki j = i
+                                    iki cacah = 0
+                                    iki isih_jeneng = bener
+                                    nalika isih_jeneng lan j < pungkasan_isi:
+                                        iki ch = aksara(baris, j)
+                                        yen ch < 128:
+                                            yen ch == 95 utawa (ch >= 65 lan ch <= 90) utawa (ch >= 97 lan ch <= 122) utawa (ch >= 48 lan ch <= 57):
+                                                j = j + 1
+                                                cacah = cacah + 1
+                                            liyane:
+                                                isih_jeneng = salah
+                                        liyane:
+                                            yen ora tabel_digawe:
+                                                tabel = unicode.gawe_tabel()
+                                                tabel_digawe = bener
+                                            iki (ch_kode, ch_bita) = diagnostik.dekode(baris, j)
+                                            yen unicode.alfanumerik(&tabel, ch_kode):
+                                                j = j + ch_bita
+                                                cacah = cacah + 1
+                                            liyane:
+                                                isih_jeneng = salah
+                                    iki kata = potong_tulisan(baris, i, j)
+                                    iki kolom = geser + ci + 1
+                                    iki (ganti, tuladha) = tembung_lawas(&kata)
+                                    yen ganti != "":
+                                        mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, kolom, "galat: tembung kunci lawas '" + kata + "' wis ora dienggo; gantinen '" + ganti + "' (" + tuladha + "), utawa migrasikake layange nganggo jowo migrasi <berkas.jowo|wadhah>") }
+                                    iki jenis = kata_kunci(&kata)
+                                    yen jenis == "":
+                                        jenis = "ident"
+                                    tambah(token, ast.Token { jenis: jenis, teks: kata, baris: no_baris, kolom: kolom })
+                                    ci = ci + cacah
+                                    i = j
+                                liyane:
+                                    iki sabanjure = -1
+                                    yen i + 1 < pungkasan_isi:
+                                        sabanjure = aksara(baris, i + 1)
+                                    iki jenis = ""
+                                    iki maju = 1
+                                    yen kode == 61 lan sabanjure == 61:
+                                        jenis = "sama"
+                                        maju = 2
+                                    liyane:
+                                        yen kode == 33 lan sabanjure == 61:
+                                            jenis = "beda"
+                                            maju = 2
+                                        liyane:
+                                            yen kode == 33:
+                                                # '!' tunggal (v0.20.0): tandha
+                                                # panggilan makro jeneng!(...).
+                                                # '!=' wis dicegat ing ndhuwur
+                                                # dadi "beda".
+                                                jenis = "seru"
+                                            liyane:
+                                                yen kode == 60 lan sabanjure == 61:
+                                                    jenis = "cilik-sama"
+                                                    maju = 2
+                                                liyane:
+                                                    yen kode == 62 lan sabanjure == 61:
+                                                        jenis = "gedhe-sama"
+                                                        maju = 2
+                                                    liyane:
+                                                        yen kode == 45 lan sabanjure == 62:
+                                                            jenis = "panah"
+                                                            maju = 2
+                                                        liyane:
+                                                            yen kode == 43:
+                                                                jenis = "tambah"
+                                                            liyane:
+                                                                yen kode == 45:
+                                                                    jenis = "kurang"
+                                                                liyane:
+                                                                    yen kode == 42:
+                                                                        jenis = "kali"
+                                                                    liyane:
+                                                                        yen kode == 47:
+                                                                            jenis = "bagi"
+                                                                        liyane:
+                                                                            yen kode == 37:
+                                                                                jenis = "sisa"
+                                                                            liyane:
+                                                                                yen kode == 60:
+                                                                                    jenis = "cilik"
+                                                                                liyane:
+                                                                                    yen kode == 62:
+                                                                                        jenis = "gedhe"
+                                                                                    liyane:
+                                                                                        yen kode == 61:
+                                                                                            jenis = "tetep"
+                                                                                        liyane:
+                                                                                            yen kode == 40:
+                                                                                                jenis = "kurung-buka"
+                                                                                            liyane:
+                                                                                                yen kode == 41:
+                                                                                                    jenis = "kurung-tutup"
+                                                                                                liyane:
+                                                                                                    yen kode == 91:
+                                                                                                        jenis = "siku-buka"
+                                                                                                    liyane:
+                                                                                                        yen kode == 93:
+                                                                                                            jenis = "siku-tutup"
+                                                                                                        liyane:
+                                                                                                            yen kode == 123:
+                                                                                                                jenis = "kurawal-buka"
+                                                                                                            liyane:
+                                                                                                                yen kode == 125:
+                                                                                                                    jenis = "kurawal-tutup"
+                                                                                                                liyane:
+                                                                                                                    yen kode == 58:
+                                                                                                                        jenis = "titik-dua"
+                                                                                                                    liyane:
+                                                                                                                        yen kode == 44:
+                                                                                                                            jenis = "koma"
+                                                                                                                        liyane:
+                                                                                                                            yen kode == 46:
+                                                                                                                                jenis = "titik"
+                                                                                                                            liyane:
+                                                                                                                                yen kode == 63:
+                                                                                                                                    jenis = "pitakon"
+                                                                                                                                liyane:
+                                                                                                                                    yen kode == 38:
+                                                                                                                                        jenis = "dan"
+                                                                                                                                    liyane:
+                                                                                                                                        yen kode == 39:
+                                                                                                                                            # Lifetime 'a/'_/'selawase (v0.17.0).
+                                                                                                                                            jenis = "lifetime"
+                                                                                                                                            maju = 1
+                                                                                                                                            nalika i + maju < pungkasan_isi lan (aksara(baris, i + maju) == 95 utawa (aksara(baris, i + maju) >= 65 lan aksara(baris, i + maju) <= 90) utawa (aksara(baris, i + maju) >= 97 lan aksara(baris, i + maju) <= 122) utawa (aksara(baris, i + maju) >= 48 lan aksara(baris, i + maju) <= 57)):
+                                                                                                                                                maju = maju + 1
+                                                                                                                                            yen maju == 1 utawa (i + 1 < pungkasan_isi lan aksara(baris, i + 1) >= 48 lan aksara(baris, i + 1) <= 57):
+                                                                                                                                                jenis = ""
+                                    yen jenis == "":
+                                        mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, geser + ci + 1, "galat: aksara ora dikenal '" + potong_tulisan(baris, i, i + dawa_bita) + "'") }
+                                    tambah(token, ast.Token { jenis: jenis, teks: potong_tulisan(baris, i, i + maju), baris: no_baris, kolom: geser + ci + 1 })
+                                    i = i + maju
+                                    ci = ci + maju
+            # ci wis cacah aksara sing dikonsumsi; yen mandheg ing
+            # komentar, mung sisa komentar sing dietung maneh.
+            iki cacah_isi = ci
+            yen rampung:
+                cacah_isi = ci + diagnostik.cacah_aksara(potong_tulisan(baris, i, pungkasan_isi))
+            tambah(token, ast.Token { jenis: "baris-baru", teks: "", baris: no_baris, kolom: geser + cacah_isi + 1 })
+    # Tutup kabeh blok sing isih kabukak.
+    iki baris_pungkasan = dawa(baris_kabeh)
+    yen baris_pungkasan < 1:
+        baris_pungkasan = 1
+    nalika jero_tumpukan > 1:
+        jero_tumpukan = jero_tumpukan - 1
+        tambah(token, ast.Token { jenis: "dedent", teks: "", baris: baris_pungkasan, kolom: 1 })
+    tambah(token, ast.Token { jenis: "eof", teks: "", baris: baris_pungkasan, kolom: 1 })
+    mbalekake AsilLexer { token: token, baris: baris_kabeh, galat: "" }

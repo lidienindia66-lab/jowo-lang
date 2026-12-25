@@ -1,0 +1,250 @@
+# ast.jowo — wangun token lan wit sintaks (AST) front-end Jowo.
+# Tahap 4A v0.11.0: lexer, parser, lan pemuat modul kompiler ditulis
+# nganggo Jowo dhewe ing wadhah kompiler/ iki, banjur dikompile
+# nganggo backend asli dadi binari pendamping jowo-ngarep. Berkas iki
+# mung definisi data lan pitulung cilik; logika ana ing lexer.jowo,
+# parser.jowo, modul.jowo, lan diagnostik.jowo.
+# AST disimpen minangka arena: kabeh simpul ana ing siji
+# dhaptar<Node>, lan anak dirujuk nganggo nomer indeks (utuh) ing
+# dhaptar anak. Wangun iki dipilih amarga Jowo ora duwe penunjuk
+# rekursif sing aman kanggo wit, lan arena nggawe traversal, etungan
+# simbol, lan hash deterministik gampang tanpa salinan wit bola-bali.
+# Tegese perangan Node miturut jinisinge (ringkesan; rincian ana ing
+# parser.jowo):
+# - program: anak = pranyatan tataran ndhuwur.
+# - iki/wadah: nilai = jeneng, teks = jinising anotasi ("" yen ora
+#   ana), anak = [ekspresi nilai].
+# - iki-gandhengan: anak = [jeneng... (jinising "jeneng"), ekspresi].
+# - tetep: anak = [target, nilai]. nulis: anak = isian.
+# - yen: anak = [kahanan, banjur..., (liyane...)]; anane liyane
+#   ditandhani teks = "liyane" lan cacah banjur ing perangan jero.
+# - nalika/kanggo-saben: anak = [kahanan/sumber, awak...];
+#   kanggo-saben nilai = variabel puteran.
+# - kanggo: nilai = variabel, anak = [awal, akhir, awak...].
+# - mandheg/terusake (v0.18.4): pranyatan mandiri tanpa anak lan
+#   tanpa nilai/teks; mandheg metu saka puteran paling njero,
+#   terusake nerusake puteran sabanjure. Kontekstual ing parser
+#   (lexer tetep ident), mung sah ing njero nalika/kanggo(-saben)
+#   ing upomo/cara/cekelan sing padha.
+# - upomo/cara: nilai = jeneng, teks = jinising balen,
+#   anak = [umum..., param..., awak...]. Cara sing tanpa awak
+#   (watak) teks-e diawali "tanpa-awak:" lan awak kosong; cara owah
+#   ditandhani simpul anak jinising "owah" ing ngarep. Lifetime
+#   (v0.17.0) iku umum kanthi nilai "'a"; panampa &'a awake /
+#   &'a owah awake ditandhani simpul anak "awake-lifetime" nilai
+#   "'a" (dudu awak); anotasi jinising nyimpen "&'a tulisan" /
+#   "&'a mut tulisan" lan isian wuda "'a" / "'_" / "'selawase".
+# - umum: nilai = jeneng jinising umum, anak = [jinising wates...].
+# - param/field: nilai = jeneng, teks = jinising.
+# - wangun/pamilih: nilai = jeneng, anak = [umum..., turunan...,
+#   field.../varian...]. varian: nilai = jeneng, anak = [jinising
+#   muatan...]. turunan/jinising: nilai = tulisan jinising.
+# - watak: nilai = jeneng, anak = [umum..., asosiasi..., cara...].
+# - nglakoni: nilai = jinising kanggo, teks = rujukan watak (""
+#   yen ora ana), anak = [umum..., asosiasi..., cara...].
+# - asosiasi: nilai = jeneng, teks = isi jinising ing nglakoni (""
+#   ing watak), anak = [jinising wates...] ing watak.
+# - cocogake: anak = [nilai, cabang...]. cabang: anak = [pola,
+#   (penjaga...), awak...]; penjaga ditandhani teks = "penjaga".
+# - pola: nilai = jinising pola (utuh/pecahan/teks/bool/liyane/
+#   varian), teks = literal utawa jeneng varian, anak = [penentu?,
+#   ikatan...] kanggo varian.
+# - nganggo: nilai = alias, teks = dalan kutip utawa jeneng pustaka,
+#   anak = [simpul "jalur" utawa "pustaka"].
+# - njero: nilai = alias extension, anak = [upomo-njero...].
+# - njero-ffi: nilai = soname, teks = "dinamis" utawa "",
+#   anak = [upomo-njero...].
+# - upomo-njero: nilai = jeneng, teks = jinising balen,
+#   anak = [param..., lawas?, simbol?, variadic?].
+# - ekspresi: utuh/pecahan/teks/bool/var nilai = literal/jeneng;
+#   binop/unop nilai = operator; panggil nilai = jeneng, teks =
+#   isian jinising cetha gabungan koma, anak = isian;
+#   panggil-modul/wangun-modul nilai = anggota, teks = modul,
+#   anak = [jinising..., isian/field...] kanthi jinising ditandhani
+#   simpul "jinising"; wangun-literal nilai = jeneng, anak =
+#   [jinising..., field-nilai...]; field-nilai nilai = jeneng field,
+#   anak = [ekspresi]; akses nilai = perangan, anak = [obyek];
+#   indeks anak = [obyek, indeks]; pinjam nilai = "owah" utawa "";
+#   cekelan teks = jinising balen, anak = [param..., awak...] lan
+#   awak ekspresi ditandhani teks diawali "ekspresi:".
+# --- Encoding v0.20.0 (17 kata kontekstual) ---------------------
+# Lexer: '!' tunggal token jinising "seru" teks "!"; "!=" tetep
+# "beda". 17 kata anyar tetep ident, mung posisi tartamtu sing
+# nduweni teges khusus; jeneng lawas ing posisi liya ora owah.
+# Tandha anak simpul jinisinge padha karo tembunge: "publik",
+# "aman", "bebaya", "warisan" (ing cara; warisan induk ing
+# wangun anak jinising "warisan" nilai=jinising induk
+# teks="induk"), "gawan" anak [ekspresi] ing param/field. Tandha
+# diselehake anak awal sadurunge umum/param/field/awak, kajaba
+# gawan sing anak param/field dhewe. Urutan tandha upomo:
+# publik dhisik, banjur aman/bebaya (oleh kalorone), bebarengan.
+# - tetep-konstanta: nilai jeneng, teks anotasi jinising utawa "",
+#   anak [tandha publik?, ekspresi]. Lokal lan tataran ndhuwur.
+# - modul: nilai jeneng, anak [tandha publik?, anggota...].
+# - makro: nilai jeneng, anak [tandha publik?, param-makro...,
+#   awak...]; param-makro nilai jeneng, teks nama/ekspresi/blok/
+#   jinising.
+# - makro-panggil: nilai jeneng makro, teks alias/rante modul
+#   utawa "", anak argumen: "arg-nama" nilai jeneng; "arg-jinising"
+#   nilai jinising; "arg-ekspresi" anak [ekspresi]; "arg-blok"
+#   anak [pranyatan...]. Panggilan pranyatan lan ekspresi padha;
+#   blok ekor sawise panggilan pranyatan dadi arg-blok pungkasan.
+# - bebaya: blok bebaya, anak pranyatan. Tandha bebaya ing
+#   upomo/cara/upomo-njero iku anak tandha "bebaya".
+# - njaba-ffi: nilai soname, teks "dinamis" utawa "", anak
+#   upomo-njero; upomo-njero oleh tandha aman/bebaya anak
+#   kapisan. Sintaks njaba "soname": lan njaba dinamis "soname":.
+# - ngasilake: pranyatan, anak [ekspresi]. Balen ngasilake<T>
+#   tetep teks jinising upomo.
+# - coba-blok: nilai jeneng galat pangolah, jero cacah pranyatan
+#   awak coba, anak [awak..., pangolah...]. Sintaks coba: ...
+#   yen kliru e: ... (pangolah wajib).
+# - gabungan: nilai jeneng, anak [tandha publik?, umum...,
+#   field...]; field oleh tandha publik/gawan.
+# - nganggo paket/dhewe: simpul nganggo nilai alias (gawan segmen
+#   pungkasan utawa dadi), teks "paket.<dalan>"/"dhewe.<dalan>",
+#   anak [simpul jinising "paket"/"dhewe" nilai dalan sawise
+#   tembung kapisan, gabungan titik].
+# - gawan: param/field anak tandha gawan; sintaks jeneng: jinising
+#   gawan ekspresi ing upomo, cara watak/nglakoni/abstrak,
+#   lan perangan wangun/gabungan/abstrak.
+# - ngendi: parser nde-sugar wates menyang anak jinising ing
+#   simpul umum sing padha karo <T: Wates>. Sah ing upomo,
+#   cara, wangun, pamilih, watak, nglakoni, gabungan, abstrak;
+#   sintaks sawise tandha tangan/umum/turunan/warisan sadurunge
+#   ':', wates akeh nganggo "lan", parameter umum akeh nganggo
+#   koma (ngendi T: A lan B, U: C).
+# - tandha: nilai label, anak [siji puteran]. mandheg/terusake
+#   nilai label utawa "".
+# - abstrak: nilai jeneng, anak [tandha publik?, umum...,
+#   field..., cara...]. Field/cara oleh publik/aman/bebaya
+#   (field uga gawan). Cara tanpa awak (teks "tanpa-awak:") iku
+#   abstrak; nganggo awak iku konkret. Sintaks abstrak wangun
+#   Jeneng: (abstrak Jeneng: uga ditampa parser). abstrak wangun
+#   X warisan Y ditolak parser; rante warisan liwat wangun
+#   turunan (wangun A warisan Abstrak, wangun B warisan A).
+# - wangun warisan: anak tandha warisan teks="induk" nilai
+#   jinising induk (oleh alias.Jeneng lan generik), sadurunge
+#   umum/turunan/field. Sintaks wangun Kucing warisan Kewan: lan
+#   wangun Kucing<T> warisan Kewan<T> ngendi ...:.
+# - publik: ing ngarep upomo/wangun/pamilih/watak/tetep/
+#   modul/makro/gabungan/abstrak, perangan wangun/gabungan/
+#   abstrak, cara abstrak. publik njaba ditolak parser. Ing
+#   tataran ndhuwur berkas biyasa publik tegese ekspor paket;
+#   publik lokal saliyane anggota modul ditolak ekspansi.
+# - aman/bebaya: tandha ing upomo/cara; kalorone oleh
+#   bebarengan ing upomo.
+# Encoding tambahan rujukan berantai (ekspansi sing nangani):
+# - panggil-modul/wangun-modul teks oleh rante gabungan titik
+#   (alias.sub.anggota: nilai anggota, teks "alias.sub"), kalebu
+#   varian alias.sub.Pamilih.Varian (nilai Varian, teks
+#   "alias.sub.Pamilih") lan isian jinising anak "jinising" ing
+#   ngarep kaya lawas. Akses berantai tetep simpul akses sarang.
+# - pola varian berantai: anak "penentu" nilai rante sadurunge
+#   varian gabungan titik, teks pola jeneng varian.
+# - makro-panggil teks oleh rante alias.sub.
+# Sawise ekspansi (kompiler/ekspansi.jowo): makro, modul sebaris,
+# publik paket, tetep, gawan, coba, ngasilake, abstrak/warisan,
+# lan rujukan berantai dadi AST lawas; tandha publik sing wis
+# diproses dibuwang kajaba ing gabungan lan perangan gabungan
+# (diserahake slice B bareng simpul gabungan). Tandha aman/bebaya,
+# blok bebaya, njaba-ffi, gabungan, lan tandha tetep kanggo
+# priksa/Hansip/backend slice B.
+# Perangan jero ing simpul ekspresi iku jero wit-e (godhong = 1),
+# persis etungan parser Rust kanggo wates 200 tataran. Ing simpul
+# yen, jero nyimpen cacah pranyatan banjur. Ing simpul liyane jero
+# ora dienggo (0).
+
+wangun Token:
+    jenis: tulisan
+    teks: tulisan
+    baris: utuh
+    kolom: utuh
+
+wangun Node:
+    jenis: tulisan
+    nilai: tulisan
+    teks: tulisan
+    anak: dhaptar<utuh>
+    baris: utuh
+    kolom: utuh
+    jero: utuh
+
+# Gawe simpul anyar ing arena lan balekake indeks-e.
+upomo gawe_node(node: &owah dhaptar<Node>, jenis: tulisan, nilai: tulisan, teks: tulisan, baris: utuh, kolom: utuh, jero: utuh) -> utuh:
+    iki id = dawa(node)
+    tambah(node, Node { jenis: jenis, nilai: nilai, teks: teks, anak: [], baris: baris, kolom: kolom, jero: jero })
+    mbalekake id
+
+# Sambung anak menyang induk ing arena.
+upomo sambung(node: &owah dhaptar<Node>, induk: utuh, anak: utuh):
+    tambah(node[induk].anak, anak)
+
+# Apa tulisan ana ing dhaptar tulisan (telusuran lurus; dhaptare
+# cendhak: tembung kunci, jeneng modul baku, lan sakpiturute).
+upomo ana_ing(dhaptar: &dhaptar<tulisan>, golek: &tulisan) -> bolean:
+    kanggo isi ing dhaptar:
+        yen isi == *golek:
+            mbalekake bener
+    mbalekake salah
+
+# Indeks tulisan ing dhaptar, -1 yen ora ana.
+upomo indeks_ing(dhaptar: &dhaptar<tulisan>, golek: &tulisan) -> utuh:
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        yen dhaptar[i] == *golek:
+            mbalekake i
+    mbalekake -1
+
+# Gabung akeh potongan tulisan kanthi cara pasangan (pairwise),
+# supaya ngrakit weton AST/token sing gedhe ora kuadratik.
+upomo gabung_bageyan(bageyan: &dhaptar<tulisan>) -> tulisan:
+    yen dawa(bageyan) == 0:
+        mbalekake ""
+    yen dawa(bageyan) == 1:
+        mbalekake salinan(bageyan[0])
+    # Putaran pisanan langsung saka bageyan, tanpa nyalin kabeh
+    # dhaptar (lan tulisane) dhisik.
+    iki saiki: dhaptar<tulisan> = []
+    iki wiwit = 0
+    nalika wiwit < dawa(bageyan):
+        yen wiwit + 1 < dawa(bageyan):
+            tambah(saiki, bageyan[wiwit] + bageyan[wiwit + 1])
+            wiwit = wiwit + 2
+        liyane:
+            tambah(saiki, salinan(bageyan[wiwit]))
+            wiwit = wiwit + 1
+    nalika dawa(saiki) > 1:
+        iki anyar: dhaptar<tulisan> = []
+        iki i = 0
+        nalika i < dawa(saiki):
+            yen i + 1 < dawa(saiki):
+                tambah(anyar, saiki[i] + saiki[i + 1])
+                i = i + 2
+            liyane:
+                tambah(anyar, saiki[i])
+                i = i + 1
+        saiki = anyar
+    mbalekake saiki[0]
+
+# Gabung dhaptar tulisan nganggo pamisah.
+upomo gabung_pamisah(bageyan: &dhaptar<tulisan>, pamisah: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(bageyan) - 1:
+        yen i > 0:
+            tambah(potongan, salinan(*pamisah))
+        tambah(potongan, salinan(bageyan[i]))
+    mbalekake gabung_bageyan(&potongan)
+
+# Baleni tulisan kaping cacah (kanggo geser cuplikan lan indentasi
+# weton AST). Cacah diwatesi sing nimbali supaya ora raksasa.
+upomo baleni(teks: &tulisan, cacah: utuh) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki sisa = cacah
+    iki potong = salinan(*teks)
+    nalika sisa > 0:
+        yen sisa % 2 == 1:
+            tambah(potongan, salinan(potong))
+        sisa = sisa / 2
+        yen sisa > 0:
+            potong = potong + potong
+    mbalekake gabung_bageyan(&potongan)

@@ -1,0 +1,365 @@
+# migrasi.jowo — alat `jowo migrasi` untuk ganti kata.
+#
+# Mengganti deklarasi menjadi upomo, kabeneran menjadi bolean,
+# penangan menjadi pangolah, dan deklarasi global jembar menjadi
+# wadah di kode .jowo. Hanya jembar pada posisi deklarasi tingkat
+# atas (awal baris, diikuti nama dan titik dua) yang diganti;
+# jembar sebagai nama lebar, misalnya ikon.jembar, tidak diubah.
+# Bila berkas yang mempunyai deklarasi jembar juga mendefinisikan
+# nama wadah atau umom di tingkat atas, migrasi berhenti tanpa
+# menulis apa pun. Pemindaian membedakan
+# kode, komentar, dan string: komentar tidak diubah, isi string
+# hanya diubah untuk pola yang memang membawa kode atau jalur
+# (impor ../penangan/, spesifikasi jinising model, kunci konfigurasi
+# pangolah_*, dan perintah gawe-pangolah). Folder penangan/ diganti
+# menjadi pangolah/ bila tidak ada folder tujuan. Semua berkas
+# direncanakan dulu; bila ada tabrakan nama, tidak ada yang ditulis.
+# Berkas yang berubah mendapat cadangan .bak kecuali diminta tanpa
+# cadangan. Menjalankan alat ini dua kali tidak mengubah apa pun
+# pada jalan kedua.
+
+nganggo sistem
+
+wangun Rencana:
+    dalan: tulisan
+    asli: tulisan
+    anyar: tulisan
+    ganti: utuh
+
+upomo aksara_jeneng(b: utuh) -> bolean:
+    mbalekake b == 95 utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa (b >= 48 lan b <= 57)
+
+upomo ganti_perangan(jeneng: &tulisan) -> (tulisan, utuh):
+    # Ganti perangan nama majemuk yang persis kata lama, misalnya
+    # json_kabeneran, penangan_kerja, dan _penangan_kosong.
+    iki perangan: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(jeneng):
+        yen i == dawa(jeneng) utawa aksara(jeneng, i) == 95:
+            tambah(perangan, potong_tulisan(jeneng, wiwit, i))
+            wiwit = i + 1
+    iki asil = ""
+    iki ganti = 0
+    kanggo i ing 0 nganti dawa(perangan) - 1:
+        yen i > 0:
+            asil = asil + "_"
+        iki p = perangan[i]
+        yen p == "deklarasi":
+            asil = asil + "upomo"
+            ganti = ganti + 1
+        liyane:
+            yen p == "kabeneran":
+                asil = asil + "bolean"
+                ganti = ganti + 1
+            liyane:
+                yen p == "penangan":
+                    asil = asil + "pangolah"
+                    ganti = ganti + 1
+                liyane:
+                    asil = asil + p
+    mbalekake (asil, ganti)
+
+upomo ganti_pola(teks: &tulisan, lawas: &tulisan, anyar: &tulisan) -> (tulisan, utuh):
+    iki potongan: dhaptar<tulisan> = []
+    iki ganti = 0
+    iki i = 0
+    iki wiwit = 0
+    nalika i + dawa(lawas) <= dawa(teks):
+        iki cocog = bener
+        kanggo j ing 0 nganti dawa(lawas) - 1:
+            yen aksara(teks, i + j) != aksara(lawas, j):
+                cocog = salah
+        yen cocog:
+            tambah(potongan, potong_tulisan(teks, wiwit, i))
+            tambah(potongan, salinan(*anyar))
+            ganti = ganti + 1
+            i = i + dawa(lawas)
+            wiwit = i
+        liyane:
+            i = i + 1
+    yen ganti == 0:
+        mbalekake (salinan(*teks), 0)
+    tambah(potongan, potong_tulisan(teks, wiwit, dawa(teks)))
+    iki asil = ""
+    kanggo p ing potongan:
+        asil = asil + p
+    mbalekake (asil, ganti)
+
+upomo ganti_isi_string(isi: &tulisan) -> (tulisan, utuh):
+    # Hanya pola string yang membawa kode/jalur/perintah dikenal.
+    iki asil = salinan(*isi)
+    iki total = 0
+    iki pola_lawas: dhaptar<tulisan> = ["/penangan/", "penangan/", "gawe-penangan", "deklarasi_owah", "deklarasi_siji", "deklarasi(", ":kabeneran", "<kabeneran>", "kabeneran>", "json_kabeneran", "json_saka_kabeneran", "penangan_kerja", "penangan_kedadeyan", "penangan_seed", "penangan_alur"]
+    iki pola_anyar: dhaptar<tulisan> = ["/pangolah/", "pangolah/", "gawe-pangolah", "upomo_owah", "upomo_siji", "upomo(", ":bolean", "<bolean>", "bolean>", "json_bolean", "json_saka_bolean", "pangolah_kerja", "pangolah_kedadeyan", "pangolah_seed", "pangolah_alur"]
+    kanggo i ing 0 nganti dawa(pola_lawas) - 1:
+        iki (asil2, ganti) = ganti_pola(&asil, &pola_lawas[i], &pola_anyar[i])
+        asil = asil2
+        total = total + ganti
+    mbalekake (asil, total)
+
+upomo ana_jeneng(dhaptar: &dhaptar<tulisan>, jeneng: &tulisan) -> bolean:
+    kanggo x ing dhaptar:
+        yen x == *jeneng:
+            mbalekake bener
+    mbalekake salah
+
+# Apa teks sesudah posisi i berbentuk " nama:" sehingga kata
+# sebelumnya adalah deklarasi global, bukan nama biasa.
+upomo sabanjure_global(teks: &tulisan, i: utuh) -> bolean:
+    iki j = i
+    nalika j < dawa(teks) lan (aksara(teks, j) == 32 utawa aksara(teks, j) == 9):
+        j = j + 1
+    yen j >= dawa(teks) utawa ora aksara_jeneng(aksara(teks, j)) utawa (aksara(teks, j) >= 48 lan aksara(teks, j) <= 57):
+        mbalekake salah
+    nalika j < dawa(teks) lan aksara_jeneng(aksara(teks, j)):
+        j = j + 1
+    nalika j < dawa(teks) lan (aksara(teks, j) == 32 utawa aksara(teks, j) == 9):
+        j = j + 1
+    mbalekake j < dawa(teks) lan aksara(teks, j) == 58
+
+upomo migrasi_teks(teks: &tulisan) -> (tulisan, utuh, tulisan):
+    # Bali (teks anyar, cacah ganti, galat tabrakan).
+    iki potongan: dhaptar<tulisan> = []
+    iki total = 0
+    iki i = 0
+    iki tembung_sadurunge = ""
+    iki tandha_sadurunge = ""
+    iki ana_penengan = salah
+    iki ana_pangolah_jeneng = salah
+    iki ana_jembar_global = salah
+    iki ana_wadah_jeneng = salah
+    iki ana_pangolah_variabel = salah
+    iki ana_upomo_variabel = salah
+    iki ana_bolean_variabel = salah
+    iki ana_upomo = salah
+    iki ana_bolean = salah
+    iki kolom = 0
+    nalika i < dawa(teks):
+        iki b = aksara(teks, i)
+        yen b == 35:
+            # Komentar sampai akhir baris: persis apa adanya.
+            iki wiwit = i
+            nalika i < dawa(teks) lan aksara(teks, i) != 10:
+                i = i + 1
+            tambah(potongan, potong_tulisan(teks, wiwit, i))
+            kolom = kolom + (i - wiwit)
+        liyane:
+            yen b == 34:
+                iki wiwit = i
+                i = i + 1
+                nalika i < dawa(teks):
+                    yen aksara(teks, i) == 92:
+                        i = i + 2
+                    liyane:
+                        yen aksara(teks, i) == 34:
+                            i = i + 1
+                            mandheg
+                        liyane:
+                            i = i + 1
+                iki wutuh = potong_tulisan(teks, wiwit, i)
+                yen dawa(wutuh) >= 2:
+                    iki njero = potong_tulisan(&wutuh, 1, dawa(wutuh) - 1)
+                    iki (njero_anyar, ganti) = ganti_isi_string(&njero)
+                    total = total + ganti
+                    tambah(potongan, "\"" + njero_anyar + "\"")
+                liyane:
+                    tambah(potongan, wutuh)
+                tembung_sadurunge = ""
+                tandha_sadurunge = "\""
+                kolom = kolom + (i - wiwit)
+            liyane:
+                yen aksara_jeneng(b) lan ora (b >= 48 lan b <= 57):
+                    iki wiwit = i
+                    nalika i < dawa(teks) lan aksara_jeneng(aksara(teks, i)):
+                        i = i + 1
+                    iki jeneng = potong_tulisan(teks, wiwit, i)
+                    iki kolom_jeneng = kolom
+                    kolom = kolom + (i - wiwit)
+                    yen jeneng == "jembar" lan kolom_jeneng == 0 lan sabanjure_global(teks, i):
+                        ana_jembar_global = bener
+                        tambah(potongan, "wadah")
+                        total = total + 1
+                        tembung_sadurunge = "wadah"
+                        tandha_sadurunge = ""
+                        terusake
+                    yen (jeneng == "wadah" utawa jeneng == "umom") lan kolom_jeneng == dawa(tembung_sadurunge) + 1 lan (tembung_sadurunge == "upomo" utawa tembung_sadurunge == "wangun" utawa tembung_sadurunge == "pamilih" utawa tembung_sadurunge == "iki" utawa tembung_sadurunge == "tetep"):
+                        ana_wadah_jeneng = bener
+                    yen jeneng == "penangan":
+                        ana_penengan = bener
+                    yen jeneng == "pangolah" lan (tembung_sadurunge == "iki" utawa tembung_sadurunge == "owah" utawa tembung_sadurunge == "upomo" utawa tembung_sadurunge == "deklarasi"):
+                        ana_pangolah_jeneng = bener
+                    yen jeneng == "pangolah" lan (tembung_sadurunge == "iki" utawa tembung_sadurunge == "owah"):
+                        # Sesudah migrasi v0.39 nama pangolah sah;
+                        # hanya bertabrakan bila penangan lama
+                        # masih ada di berkas yang sama.
+                        ana_pangolah_variabel = bener
+                    yen jeneng == "upomo" lan (tembung_sadurunge == "iki" utawa tembung_sadurunge == "owah"):
+                        ana_upomo_variabel = bener
+                    yen jeneng == "bolean" lan (tembung_sadurunge == "iki" utawa tembung_sadurunge == "owah"):
+                        ana_bolean_variabel = bener
+                    yen jeneng == "deklarasi":
+                        ana_upomo = bener
+                    yen jeneng == "kabeneran":
+                        ana_bolean = bener
+                    iki (anyar, ganti) = ganti_perangan(&jeneng)
+                    total = total + ganti
+                    tambah(potongan, anyar)
+                    tembung_sadurunge = jeneng
+                    tandha_sadurunge = ""
+                liyane:
+                    tambah(potongan, potong_tulisan(teks, i, i + 1))
+                    yen b != 32 lan b != 9 lan b != 10 lan b != 13:
+                        tandha_sadurunge = potong_tulisan(teks, i, i + 1)
+                        tembung_sadurunge = ""
+                    yen b == 10:
+                        kolom = 0
+                    liyane:
+                        kolom = kolom + 1
+                    i = i + 1
+    yen ana_upomo lan ana_upomo_variabel:
+        mbalekake ("", 0, "nama 'upomo' sudah dipakai sebagai variabel dan 'deklarasi' juga ada; ganti nama variabel itu dulu, lalu jalankan jowo migrasi lagi")
+    yen ana_bolean lan ana_bolean_variabel:
+        mbalekake ("", 0, "nama 'bolean' sudah dipakai sebagai variabel dan 'kabeneran' juga ada; ganti nama variabel itu dulu, lalu jalankan jowo migrasi lagi")
+    yen ana_jembar_global lan ana_wadah_jeneng:
+        mbalekake ("", 0, "nama 'wadah' atau 'umom' sudah didefinisikan di tingkat atas dan deklarasi 'jembar' juga ada; mengganti jembar menjadi wadah akan menabrak nama itu. Ganti nama definisi itu dulu, lalu jalankan jowo migrasi lagi")
+    yen ana_penengan lan ana_pangolah_variabel:
+        mbalekake ("", 0, "nama 'pangolah' sudah dipakai sebagai variabel dan 'penangan' juga ada; ganti nama variabel itu dulu, lalu jalankan jowo migrasi lagi")
+    yen ana_penengan lan ana_pangolah_jeneng:
+        mbalekake ("", 0, "nama 'pangolah' sudah dipakai dan 'penangan' juga ada; mengganti penangan akan menabrak nama itu. Ganti salah satu nama dulu, lalu jalankan jowo migrasi lagi")
+    iki asil = ""
+    kanggo p ing potongan:
+        asil = asil + p
+    mbalekake (asil, total, "")
+
+upomo pungkasan_dalan(dalan: &tulisan) -> tulisan:
+    iki pungkasan = 0 - 1
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        yen aksara(dalan, i) == 47:
+            pungkasan = i
+    yen pungkasan < 0:
+        mbalekake salinan(*dalan)
+    mbalekake potong_tulisan(dalan, pungkasan + 1, dawa(dalan))
+
+upomo gabung_dalan(wadhah: &tulisan, jeneng: &tulisan) -> tulisan:
+    yen *wadhah == "" utawa *wadhah == ".":
+        mbalekake salinan(*jeneng)
+    yen aksara(wadhah, dawa(wadhah) - 1) == 47:
+        mbalekake salinan(*wadhah) + salinan(*jeneng)
+    mbalekake salinan(*wadhah) + "/" + salinan(*jeneng)
+
+upomo kumpul(dalan: &tulisan, berkas: &owah dhaptar<tulisan>, wadhah_penengan: &owah dhaptar<tulisan>) -> tulisan:
+    iki jinis = sistem.jinising_dalan(dalan)
+    yen jinis == "berkas":
+        yen dawa(dalan) >= 5 lan potong_tulisan(dalan, dawa(dalan) - 5, dawa(dalan)) == ".jowo":
+            tambah(*berkas, salinan(*dalan))
+        mbalekake ""
+    yen jinis != "wadhah":
+        mbalekake "dalan '" + salinan(*dalan) + "' tidak ditemukan atau bukan berkas/wadah"
+    iki jeneng = pungkasan_dalan(dalan)
+    yen jeneng == ".git" utawa jeneng == "target" utawa jeneng == "asil" utawa jeneng == "__pycache__" utawa jeneng == "data-produksi":
+        mbalekake ""
+    yen jeneng == "penangan":
+        tambah(*wadhah_penengan, salinan(*dalan))
+    kanggo isi_mentah ing sistem.isi_wadhah_wates(dalan, 100000):
+        iki isi = salinan(isi_mentah)
+        yen dawa(isi) > 1 lan aksara(isi, dawa(isi) - 1) == 47:
+            isi = potong_tulisan(isi, 0, dawa(isi) - 1)
+        iki anak = gabung_dalan(dalan, &isi)
+        iki galat = kumpul(&anak, berkas, wadhah_penengan)
+        yen galat != "":
+            mbalekake galat
+    mbalekake ""
+
+upomo bantuan():
+    nulis "Caranya: jowo migrasi [--priksa] [--tanpa-cadangan] <berkas.jowo|wadhah>..."
+    nulis "Mengganti deklarasi menjadi upomo, kabeneran menjadi bolean,"
+    nulis "penangan menjadi pangolah, dan deklarasi global jembar menjadi"
+    nulis "wadah di kode .jowo, termasuk folder"
+    nulis "pangolah/ menjadi pangolah/. Komentar tidak diubah; isi string"
+    nulis "hanya pola jalur/kode yang dikenal. --priksa hanya melaporkan"
+    nulis "tanpa menulis. Berkas yang berubah mendapat cadangan .bak"
+    nulis "kecuali --tanpa-cadangan. Alat ini idempoten: jalan kedua"
+    nulis "tidak mengubah apa pun."
+
+upomo mlaku(args: &dhaptar<tulisan>) -> utuh:
+    iki priksa = salah
+    iki tanpa_cadangan = salah
+    iki tujuan: dhaptar<tulisan> = []
+    kanggo a ing args:
+        yen a == "--priksa":
+            priksa = bener
+        liyane:
+            yen a == "--tanpa-cadangan":
+                tanpa_cadangan = bener
+            liyane:
+                yen a == "-h" utawa a == "--help" utawa a == "bantuan":
+                    bantuan()
+                    mbalekake 0
+                liyane:
+                    yen dawa(a) > 0 lan aksara(&a, 0) == 45:
+                        nulis_galat("jowo: pilihan migrasi '" + a + "' tidak dikenal; lihat jowo migrasi --help")
+                        mbalekake 1
+                    tambah(tujuan, salinan(a))
+    yen dawa(tujuan) == 0:
+        bantuan()
+        mbalekake 1
+    iki berkas: dhaptar<tulisan> = []
+    iki wadhah_penengan: dhaptar<tulisan> = []
+    kanggo t ing tujuan:
+        iki galat = kumpul(&t, &owah berkas, &owah wadhah_penengan)
+        yen galat != "":
+            nulis_galat("jowo: migrasi gagal: " + galat)
+            mbalekake 1
+    iki rencana: dhaptar<Rencana> = []
+    iki total_ganti = 0
+    kanggo dalan ing berkas:
+        iki asli = waca_berkas(&dalan)
+        iki (anyar, ganti, galat) = migrasi_teks(&asli)
+        yen galat != "":
+            nulis_galat("jowo: migrasi berhenti, tidak ada yang ditulis: " + dalan + ": " + galat)
+            mbalekake 1
+        yen ganti > 0:
+            tambah(rencana, Rencana { dalan: salinan(dalan), asli: asli, anyar: anyar, ganti: ganti })
+            total_ganti = total_ganti + ganti
+    # Folder penangan hanya diganti bila tujuan belum ada.
+    kanggo wadhah ing wadhah_penengan:
+        iki induk = potong_tulisan(&wadhah, 0, dawa(wadhah) - 8)
+        iki tujuan_wadhah = induk + "pangolah"
+        yen sistem.ana_dalan(&tujuan_wadhah):
+            nulis_galat("jowo: migrasi berhenti, tidak ada yang ditulis: folder '" + wadhah + "' dan '" + tujuan_wadhah + "' sama-sama ada; gabungkan dulu dengan tangan, lalu jalankan jowo migrasi lagi")
+            mbalekake 1
+    yen priksa:
+        kanggo r ing rencana:
+            nulis r.dalan + ": " + dadi_tulisan(r.ganti) + " ganti"
+        kanggo wadhah ing wadhah_penengan:
+            nulis wadhah + "/ -> pangolah/"
+        nulis "Priksa migrasi: " + dadi_tulisan(dawa(rencana)) + " berkas, " + dadi_tulisan(total_ganti) + " ganti, " + dadi_tulisan(dawa(wadhah_penengan)) + " folder. Tidak ada yang ditulis."
+        mbalekake 0
+    kanggo r ing rencana:
+        yen ora tanpa_cadangan:
+            iki cadangan = r.dalan + ".bak"
+            yen sistem.ana_dalan(&cadangan):
+                cadangan = r.dalan + ".bak-039"
+            yen ora nulis_berkas(&cadangan, &r.asli):
+                nulis_galat("jowo: migrasi gagal menulis cadangan '" + cadangan + "'; berhenti sebelum mengubah berkas itu")
+                mbalekake 1
+        yen ora nulis_berkas(&r.dalan, &r.anyar):
+            nulis_galat("jowo: migrasi gagal menulis '" + r.dalan + "'")
+            mbalekake 1
+        nulis r.dalan + ": " + dadi_tulisan(r.ganti) + " ganti"
+    # Folder diganti paling dalam dulu supaya jalan induk tidak
+    # menggeser jalan anak yang belum diganti.
+    iki i = dawa(wadhah_penengan) - 1
+    nalika i >= 0:
+        iki wadhah = wadhah_penengan[i]
+        iki induk = potong_tulisan(&wadhah, 0, dawa(wadhah) - 8)
+        iki tujuan_wadhah = induk + "pangolah"
+        cocogake sistem.ganti_jeneng(&wadhah, &tujuan_wadhah):
+            Kasil(ok):
+                nulis wadhah + "/ -> " + tujuan_wadhah + "/"
+            Kliru(e):
+                nulis_galat("jowo: migrasi gagal mengganti folder '" + wadhah + "': " + e)
+                mbalekake 1
+        i = i - 1
+    nulis "Migrasi selesai: " + dadi_tulisan(dawa(rencana)) + " berkas, " + dadi_tulisan(total_ganti) + " ganti, " + dadi_tulisan(dawa(wadhah_penengan)) + " folder."
+    mbalekake 0

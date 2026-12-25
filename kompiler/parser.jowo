@@ -1,0 +1,2803 @@
+# parser.jowo — parser recursive descent front-end Jowo, ditulis Jowo.
+# Padanan src/parser.rs kompiler Rust: kabeh pranyatan, upomo,
+# wangun/pamilih/cocogake, watak/nglakoni, generik lan isian jinising
+# cetha spekulatif, cekelan, modul/nganggo/njero/FFI, prioritas
+# operator, lan wates jero ekspresi 200 / blok 100 / jinising 64.
+# Jinising ditulis minangka tulisan ternormalisasi persis parse_tipe
+# Rust (tuladhane "&mut json", "asil<utuh,tulisan>",
+# "upomo(utuh)->kosong").
+# AST arena ana ing ast.jowo. Galat dibalekake minangka tulisan
+# "baris:kolom: pesen" + cuplikan; pemuat modul sing nambahi dalan
+# berkas lan bungkus Bosok sintaks. Fungsi parse mbalekake indeks
+# simpul, utawa -1 yen galat lan perangan galat Parser kebak.
+
+nganggo "ast.jowo" dadi ast
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "lexer.jowo" dadi lexer
+
+wangun Parser:
+    token: dhaptar<ast.Token>
+    posisi: utuh
+    baris_sumber: dhaptar<tulisan>
+    node: dhaptar<ast.Node>
+    galat: tulisan
+    jero_ekspresi: utuh
+    jero_blok: utuh
+    jero_jinising: utuh
+    bebarengan: bolean
+    # Tandha awalan v0.20.0 sing wis dimangan parse_stmt_isi
+    # (publik/aman/bebaya/warisan/bebarengan) lan durung dipasang
+    # menyang simpul definisi; cabang definisi njupuk lan
+    # ngresiki sadurunge ngurai awake.
+    tandha: dhaptar<tulisan>
+
+wangun AsilParser:
+    node: dhaptar<ast.Node>
+    oyod: utuh
+    galat: tulisan
+
+# Wangun debug token persis Rust kanggo pesen galat.
+upomo token_debug(t: ast.Token) -> tulisan:
+    yen t.jenis == "ident":
+        mbalekake "Ident(\"" + diagnostik.lolos_teks(&t.teks) + "\")"
+    yen t.jenis == "utuh":
+        iki resik = lexer.tanpa_nol_ngarep(&t.teks)
+        yen resik == "":
+            resik = "0"
+        mbalekake "Utuh(" + resik + ")"
+    yen t.jenis == "pecahan":
+        mbalekake "Pecahan(" + t.teks + ")"
+    yen t.jenis == "teks":
+        mbalekake "Teks(\"" + diagnostik.lolos_teks(&t.teks) + "\")"
+    yen t.jenis == "nulis":
+        mbalekake "Tulis"
+    yen t.jenis == "iki":
+        mbalekake "Iki"
+    yen t.jenis == "yen":
+        mbalekake "Yen"
+    yen t.jenis == "liyane":
+        mbalekake "Liyane"
+    yen t.jenis == "nalika":
+        mbalekake "Nalika"
+    yen t.jenis == "kanggo":
+        mbalekake "Kanggo"
+    yen t.jenis == "ing":
+        mbalekake "Ing"
+    yen t.jenis == "nganti":
+        mbalekake "Nganti"
+    yen t.jenis == "upomo":
+        mbalekake "Deklarasi"
+    yen t.jenis == "mbalekake":
+        mbalekake "Balekake"
+    yen t.jenis == "bener":
+        mbalekake "Bener"
+    yen t.jenis == "salah":
+        mbalekake "Salah"
+    yen t.jenis == "lan":
+        mbalekake "Lan"
+    yen t.jenis == "utawa":
+        mbalekake "Utawa"
+    yen t.jenis == "ora":
+        mbalekake "Ora"
+    yen t.jenis == "wangun":
+        mbalekake "Struktur"
+    yen t.jenis == "pamilih":
+        mbalekake "Pamilih"
+    yen t.jenis == "cocogake":
+        mbalekake "Cocogake"
+    yen t.jenis == "owah":
+        mbalekake "Mut"
+    yen t.jenis == "nganggo":
+        mbalekake "Nganggo"
+    yen t.jenis == "dadi":
+        mbalekake "Dadi"
+    yen t.jenis == "tambah":
+        mbalekake "Tambah"
+    yen t.jenis == "kurang":
+        mbalekake "Kurang"
+    yen t.jenis == "kali":
+        mbalekake "Kali"
+    yen t.jenis == "bagi":
+        mbalekake "Bagi"
+    yen t.jenis == "sisa":
+        mbalekake "Sisa"
+    yen t.jenis == "sama":
+        mbalekake "SamaDengan"
+    yen t.jenis == "beda":
+        mbalekake "Beda"
+    yen t.jenis == "cilik":
+        mbalekake "LebihKecil"
+    yen t.jenis == "gedhe":
+        mbalekake "LebihBesar"
+    yen t.jenis == "cilik-sama":
+        mbalekake "LebihKecilSama"
+    yen t.jenis == "gedhe-sama":
+        mbalekake "LebihBesarSama"
+    yen t.jenis == "tetep":
+        mbalekake "Tetep"
+    yen t.jenis == "panah":
+        mbalekake "Panah"
+    yen t.jenis == "dan":
+        mbalekake "Dan"
+    yen t.jenis == "lifetime":
+        mbalekake "Lifetime(\"" + t.teks + "\")"
+    yen t.jenis == "kurung-buka":
+        mbalekake "KurungBuka"
+    yen t.jenis == "kurung-tutup":
+        mbalekake "KurungTutup"
+    yen t.jenis == "siku-buka":
+        mbalekake "KurungSikuBuka"
+    yen t.jenis == "siku-tutup":
+        mbalekake "KurungSikuTutup"
+    yen t.jenis == "kurawal-buka":
+        mbalekake "KurungKurawalBuka"
+    yen t.jenis == "kurawal-tutup":
+        mbalekake "KurungKurawalTutup"
+    yen t.jenis == "titik-dua":
+        mbalekake "TitikDua"
+    yen t.jenis == "koma":
+        mbalekake "Koma"
+    yen t.jenis == "titik":
+        mbalekake "Titik"
+    yen t.jenis == "pitakon":
+        mbalekake "Pitakon"
+    yen t.jenis == "seru":
+        mbalekake "Seru"
+    yen t.jenis == "baris-baru":
+        mbalekake "BarisBaru"
+    yen t.jenis == "indent":
+        mbalekake "Indent"
+    yen t.jenis == "dedent":
+        mbalekake "Dedent"
+    mbalekake "Eof"
+
+upomo kini(p: &Parser) -> ast.Token:
+    mbalekake p.token[p.posisi]
+
+upomo intip(p: &Parser, jarak: utuh) -> ast.Token:
+    iki i = p.posisi + jarak
+    yen i >= dawa(p.token):
+        i = dawa(p.token) - 1
+    mbalekake p.token[i]
+
+# Jinising/teks token intipan tanpa nyalin Token wutuh (jenis lan
+# teks-e) saben mriksa sabanjure.
+upomo intip_jenis(p: &Parser, jarak: utuh, jenis: &tulisan) -> bolean:
+    iki i = p.posisi + jarak
+    yen i >= dawa(p.token):
+        i = dawa(p.token) - 1
+    mbalekake p.token[i].jenis == *jenis
+
+upomo intip_teks(p: &Parser, jarak: utuh, teks: &tulisan) -> bolean:
+    iki i = p.posisi + jarak
+    yen i >= dawa(p.token):
+        i = dawa(p.token) - 1
+    mbalekake p.token[i].teks == *teks
+
+upomo maju(p: &owah Parser):
+    yen p.posisi < dawa(p.token) - 1:
+        p.posisi = p.posisi + 1
+
+upomo cocok(p: &owah Parser, jenis: tulisan) -> bolean:
+    yen p.token[p.posisi].jenis == jenis:
+        maju(p)
+        mbalekake bener
+    mbalekake salah
+
+upomo galat_ing(p: &owah Parser, baris: utuh, kolom: utuh, pesen: tulisan):
+    yen p.galat == "":
+        p.galat = diagnostik.format_galat(&p.baris_sumber, baris, kolom, &pesen)
+
+upomo harap(p: &owah Parser, jenis: tulisan, pesen: tulisan) -> bolean:
+    yen p.token[p.posisi].jenis == jenis:
+        maju(p)
+        mbalekake bener
+    iki t = p.token[p.posisi]
+    galat_ing(p, t.baris, t.kolom, "galat: " + pesen + " (ketemu " + token_debug(t) + ")")
+    mbalekake salah
+
+upomo lewati_baris_baru(p: &owah Parser):
+    nalika p.token[p.posisi].jenis == "baris-baru":
+        maju(p)
+
+upomo span_pungkasan(p: &Parser) -> (utuh, utuh):
+    iki i = p.posisi - 1
+    yen i < 0:
+        i = 0
+    mbalekake (p.token[i].baris, p.token[i].kolom)
+
+upomo gawe(p: &owah Parser, jenis: tulisan, nilai: tulisan, teks: tulisan, baris: utuh, kolom: utuh, jero: utuh) -> utuh:
+    iki id = dawa(p.node)
+    tambah(p.node, ast.Node { jenis: jenis, nilai: nilai, teks: teks, anak: [], baris: baris, kolom: kolom, jero: jero })
+    mbalekake id
+
+upomo sambung(p: &owah Parser, induk: utuh, anak: utuh):
+    tambah(p.node[induk].anak, anak)
+
+upomo sambung_kabeh(p: &owah Parser, induk: utuh, anak: dhaptar<utuh>):
+    kanggo a ing anak:
+        sambung(p, induk, a)
+
+# Jero wit ekspresi sawise nambah siji tataran; -1 yen ngluwihi wates.
+upomo jero_sawise(p: &owah Parser, baris: utuh, kolom: utuh, jero_anak: utuh) -> utuh:
+    yen jero_anak >= 200:
+        galat_ing(p, baris, kolom, "galat: ekspresi kakehan disarang (luwih saka 200 tataran); pecahen dadi variabel utawa upomo sing luwih cilik")
+        mbalekake -1
+    mbalekake jero_anak + 1
+
+upomo mlebu_ekspresi(p: &owah Parser) -> bolean:
+    yen p.jero_ekspresi >= 200:
+        iki t = p.token[p.posisi]
+        galat_ing(p, t.baris, t.kolom, "galat: ekspresi kakehan disarang (luwih saka 200 tataran); pecahen dadi variabel utawa upomo sing luwih cilik")
+        mbalekake salah
+    p.jero_ekspresi = p.jero_ekspresi + 1
+    mbalekake bener
+
+upomo jeneng_ident(p: &owah Parser, pesen: tulisan) -> tulisan:
+    iki t = p.token[p.posisi]
+    maju(p)
+    yen t.jenis == "ident":
+        mbalekake t.teks
+    galat_ing(p, t.baris, t.kolom, "galat: " + pesen + " (ketemu " + token_debug(t) + ")")
+    mbalekake ""
+
+# Jeneng upomo/lawas ing blok njero: bener/salah oleh ing kene.
+upomo jeneng_njero(p: &owah Parser, pesen: tulisan) -> tulisan:
+    iki t = p.token[p.posisi]
+    maju(p)
+    yen t.jenis == "ident" utawa t.jenis == "bener" utawa t.jenis == "salah":
+        mbalekake t.teks
+    galat_ing(p, t.baris, t.kolom, "galat: " + pesen + " (ketemu " + token_debug(t) + ")")
+    mbalekake ""
+
+# Program wutuh: pranyatan tataran ndhuwur nganti eof.
+upomo parse_program(token: dhaptar<ast.Token>, baris_sumber: dhaptar<tulisan>) -> AsilParser:
+    iki p = Parser { token: token, posisi: 0, baris_sumber: baris_sumber, node: [], galat: "", jero_ekspresi: 0, jero_blok: 0, jero_jinising: 0, bebarengan: salah, tandha: [] }
+    iki oyod = gawe(p, "program", "", "", 1, 1, 0)
+    lewati_baris_baru(p)
+    nalika p.galat == "" lan p.token[p.posisi].jenis != "eof":
+        iki stmt = parse_stmt(p)
+        yen stmt >= 0:
+            sambung(p, oyod, stmt)
+        lewati_baris_baru(p)
+    mbalekake AsilParser { node: p.node, oyod: oyod, galat: p.galat }
+
+# Blok: ':' baris anyar indent pranyatan dedent.
+upomo parse_blok(p: &owah Parser) -> dhaptar<utuh>:
+    iki stmts: dhaptar<utuh> = []
+    yen ora harap(p, "titik-dua", "dikarepake ':' sawise kahanan"):
+        mbalekake stmts
+    yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+        mbalekake stmts
+    lewati_baris_baru(p)
+    yen ora harap(p, "indent", "dikarepake blok mlebu baris"):
+        mbalekake stmts
+    nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+        iki stmt = parse_stmt(p)
+        yen stmt >= 0:
+            tambah(stmts, stmt)
+        lewati_baris_baru(p)
+    yen p.galat == "":
+        iki ok = harap(p, "dedent", "dikarepake pungkasan blok")
+    mbalekake stmts
+
+upomo parse_stmt(p: &owah Parser) -> utuh:
+    iki t = p.token[p.posisi]
+    yen p.jero_blok >= 100:
+        galat_ing(p, t.baris, t.kolom, "galat: blok kakehan disarang (luwih saka 100 tataran); pecahen dadi upomo sing luwih cilik")
+        mbalekake -1
+    p.jero_blok = p.jero_blok + 1
+    iki id = parse_stmt_isi(p, t.baris, t.kolom)
+    p.jero_blok = p.jero_blok - 1
+    yen id >= 0:
+        p.node[id].baris = t.baris
+        p.node[id].kolom = t.kolom
+    mbalekake id
+
+# <T: Ringkes lan BisaUrut, U> sawise jeneng umum.
+upomo parse_umum(p: &owah Parser) -> dhaptar<utuh>:
+    iki umum: dhaptar<utuh> = []
+    yen ora cocok(p, "cilik"):
+        mbalekake umum
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        iki t = p.token[p.posisi]
+        # Lifetime <'a, T: BisaKaton> ana ing daftar umum sing
+        # padha, sadurunge parameter jinising (v0.17.0).
+        iki nama = ""
+        yen t.jenis == "lifetime":
+            maju(p)
+            nama = t.teks
+        liyane:
+            nama = jeneng_ident(p, "dikarepake jeneng jinising umum utawa lifetime ing <...>")
+        yen p.galat != "":
+            mbalekake umum
+        iki simpul = gawe(p, "umum", nama, "", t.baris, t.kolom, 0)
+        yen cocok(p, "titik-dua"):
+            iki isih = bener
+            nalika isih lan p.galat == "":
+                iki wates = parse_tipe(p)
+                yen p.galat == "":
+                    iki anak = gawe(p, "jinising", wates, "", t.baris, t.kolom, 0)
+                    sambung(p, simpul, anak)
+                yen ora cocok(p, "lan"):
+                    isih = salah
+        tambah(umum, simpul)
+        yen ora cocok(p, "koma"):
+            rampung = bener
+    yen p.galat == "":
+        iki ok = harap(p, "gedhe", "dikarepake '>' sawise jinising umum")
+    mbalekake umum
+
+# turunan BisaSalin, BisaPadha, ... sawise jeneng wangun/pamilih.
+upomo parse_turunan(p: &owah Parser) -> dhaptar<utuh>:
+    iki turunan: dhaptar<utuh> = []
+    iki t = p.token[p.posisi]
+    yen t.jenis != "ident" utawa t.teks != "turunan":
+        mbalekake turunan
+    maju(p)
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        iki nama = jeneng_ident(p, "sawise 'turunan' dikarepake BisaSalin, BisaPadha, BisaUrut, utawa BisaKaton")
+        yen p.galat == "":
+            tambah(turunan, gawe(p, "turunan", nama, "", t.baris, t.kolom, 0))
+        yen ora cocok(p, "koma"):
+            rampung = bener
+    mbalekake turunan
+
+
+# --- Tandha awalan v0.20.0 (publik/aman/bebaya/warisan) --------
+# Semua kata tetap ident di lexer; hanya posisi awalan sebelum
+# definisi yang menjadi tandha. Urutan kanonisnya satu-satunya
+# yang sah: publik, lalu aman/bebaya (keduanya boleh ditulis agar
+# penolakan aman+bebaya tetap jelas di tahap berikutnya), lalu
+# warisan untuk cara, dan bebarengan paling akhir untuk upomo.
+# Urutan lain ditolak di sini, bukan diterima lalu tandhanya
+# hilang diam-diam di tahap berikutnya (B-01): pemindai tandha
+# aman/bebaya berhenti pada anak pertama yang bukan tandha awalan,
+# sehingga "bebarengan aman" dulu membuat aman tidak terlihat.
+# Nama lama di posisi lain tidak disentuh.
+upomo tandha_sabanjure_definisi(p: &Parser) -> bolean:
+    iki t = intip(p, 1)
+    yen t.jenis == "upomo" utawa t.jenis == "wangun" utawa t.jenis == "pamilih":
+        mbalekake bener
+    yen t.jenis != "ident":
+        mbalekake salah
+    mbalekake t.teks == "wadah" utawa t.teks == "watak" utawa t.teks == "nglakoni" utawa t.teks == "tetep" utawa t.teks == "modul" utawa t.teks == "makro" utawa t.teks == "gabungan" utawa t.teks == "abstrak" utawa t.teks == "njaba" utawa t.teks == "publik" utawa t.teks == "aman" utawa t.teks == "bebaya" utawa t.teks == "warisan" utawa t.teks == "bebarengan"
+
+# Peringkat urutan kanonis tandha awalan; aman dan bebaya
+# berperingkat sama supaya kombinasi keduanya sampai ke penolakan
+# aman+bebaya yang sudah ada, bukan ditolak sebagai urutan.
+upomo peringkat_tandha(nama: &tulisan) -> utuh:
+    yen *nama == "publik":
+        mbalekake 0
+    yen *nama == "aman" utawa *nama == "bebaya":
+        mbalekake 1
+    yen *nama == "warisan":
+        mbalekake 2
+    mbalekake 3
+
+upomo maca_tandha_awalan(p: &owah Parser) -> dhaptar<tulisan>:
+    iki tandha: dhaptar<tulisan> = []
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        iki t = p.token[p.posisi]
+        yen t.jenis == "ident" lan (t.teks == "publik" utawa t.teks == "aman" utawa t.teks == "bebaya" utawa t.teks == "warisan" utawa t.teks == "bebarengan") lan tandha_sabanjure_definisi(p):
+            yen ast.ana_ing(&tandha, &t.teks):
+                galat_ing(p, t.baris, t.kolom, "galat: tandha '" + t.teks + "' ditulis kaping pindho; tulisen sepisan wae ing ngarep definisi")
+                mbalekake tandha
+            # Setiap tandha berikutnya harus berperingkat tidak
+            # lebih kecil dari tandha sebelumnya; bila tidak,
+            # tandha yang terlambat bisa tidak terlihat pemindai
+            # tahap berikutnya dan hilang diam-diam.
+            iki peringkat = peringkat_tandha(&t.teks)
+            kanggo sadurunge ing tandha:
+                yen peringkat < peringkat_tandha(&sadurunge):
+                    galat_ing(p, t.baris, t.kolom, "galat: urutan tandha ora sah: '" + t.teks + "' ora oleh sawise '" + sadurunge + "'; urutan tandha kudu publik, banjur aman/bebaya, banjur warisan, lan bebarengan pungkasan\nNdandani: urutna tandhane dadi publik aman/bebaya warisan bebarengan upomo ... (sing ora dienggo busaken), tuladhane aman bebarengan upomo ... dudu bebarengan aman upomo ...")
+                    mbalekake tandha
+            tambah(tandha, salinan(t.teks))
+            maju(p)
+        liyane:
+            rampung = bener
+    mbalekake tandha
+
+# Jupuk tandha sing ngenteni ing Parser lan resiki panggonane.
+upomo jupuk_tandha(p: &owah Parser) -> dhaptar<tulisan>:
+    iki tandha = p.tandha
+    p.tandha = []
+    mbalekake tandha
+
+# Pasang simpul tandha minangka anak awal definisi (sadurunge
+# umum/param/perangan/awak), urutan kaya sing ditulis.
+upomo pasang_tandha(p: &owah Parser, simpul: utuh, tandha: &dhaptar<tulisan>, baris: utuh, kolom: utuh):
+    yen dawa(tandha) == 0:
+        mbalekake
+    iki anak_anyar: dhaptar<utuh> = []
+    kanggo t ing tandha:
+        tambah(anak_anyar, gawe(p, salinan(t), "", "", baris, kolom, 0))
+    kanggo anak ing p.node[simpul].anak:
+        tambah(anak_anyar, anak)
+    p.node[simpul].anak = anak_anyar
+
+# Priksa tandha sing oleh kanggo siji jinising definisi; galat
+# cetha yen ana tandha sing ora cocog. Bali salah yen galat.
+upomo priksa_tandha(p: &owah Parser, tandha: &dhaptar<tulisan>, oleh: &dhaptar<tulisan>, konteks: tulisan, baris: utuh, kolom: utuh) -> bolean:
+    kanggo t ing tandha:
+        yen ora ast.ana_ing(oleh, &t):
+            galat_ing(p, baris, kolom, "galat: tandha '" + t + "' ora oleh ing ngarep " + konteks)
+            mbalekake salah
+    mbalekake bener
+
+# gawan <ekspresi> sawise jinising parameter/perangan. Bali id
+# simpul tandha "gawan" kanthi anak [ekspresi], utawa -1 yen ora
+# ana. Mung diundang ing posisi sawise jinising, dadi tembung
+# gawan ing kene tansah tandha, dudu jeneng.
+upomo parse_gawan(p: &owah Parser) -> utuh:
+    iki t = p.token[p.posisi]
+    yen t.jenis != "ident" utawa t.teks != "gawan":
+        mbalekake -1
+    maju(p)
+    iki nilai = parse_expr(p)
+    yen nilai < 0:
+        mbalekake -1
+    iki simpul = gawe(p, "gawan", "", "", t.baris, t.kolom, 0)
+    sambung(p, simpul, nilai)
+    mbalekake simpul
+
+# ngendi T: Wates1 lan Wates2, U: Wates3 — dide-sugar dadi anak
+# jinising wates ing simpul umum sing padha karo <T: Wates>.
+# Umum sing durung ana digawe anyar. Bali dhaptar umum anyar.
+upomo parse_ngendi(p: &owah Parser, umum: dhaptar<utuh>) -> dhaptar<utuh>:
+    iki asil = umum
+    iki t = p.token[p.posisi]
+    yen t.jenis != "ident" utawa t.teks != "ngendi":
+        mbalekake asil
+    maju(p)
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        iki nt = p.token[p.posisi]
+        iki nama = ""
+        yen nt.jenis == "lifetime":
+            maju(p)
+            nama = nt.teks
+        liyane:
+            nama = jeneng_ident(p, "sawise 'ngendi' dikarepake jeneng jinising umum, tuladhane ngendi T: BisaUrut")
+        yen p.galat != "":
+            mbalekake asil
+        yen ora harap(p, "titik-dua", "sawise jeneng ing 'ngendi' dikarepake ':' lan wates watak, tuladhane ngendi T: BisaUrut"):
+            mbalekake asil
+        iki simpul_umum = -1
+        kanggo u ing asil:
+            yen p.node[u].nilai == nama:
+                simpul_umum = u
+        yen simpul_umum < 0:
+            simpul_umum = gawe(p, "umum", nama, "", nt.baris, nt.kolom, 0)
+            tambah(asil, simpul_umum)
+        iki isih = bener
+        nalika isih lan p.galat == "":
+            iki wates = parse_tipe(p)
+            yen p.galat == "":
+                iki wis_ana = salah
+                kanggo anak ing p.node[simpul_umum].anak:
+                    yen p.node[anak].nilai == wates:
+                        wis_ana = bener
+                yen ora wis_ana:
+                    iki anak_wates = gawe(p, "jinising", wates, "", nt.baris, nt.kolom, 0)
+                    sambung(p, simpul_umum, anak_wates)
+            yen ora cocok(p, "lan"):
+                isih = salah
+        yen p.token[p.posisi].jenis == "koma" lan (intip_jenis(p, 1, "ident") utawa intip_jenis(p, 1, "lifetime")) lan intip_jenis(p, 2, "titik-dua"):
+            maju(p)
+        liyane:
+            rampung = bener
+    mbalekake asil
+
+# Blok perangan wangun/gabungan: ':' baris indent perangan dedent.
+# Perangan oleh tandha publik ing ngarep lan gawan sawise jinising.
+upomo parse_blok_field(p: &owah Parser, konteks: tulisan) -> dhaptar<utuh>:
+    iki field: dhaptar<utuh> = []
+    yen ora harap(p, "titik-dua", "sawise jeneng " + konteks + " dikarepake ':'"):
+        mbalekake field
+    yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+        mbalekake field
+    lewati_baris_baru(p)
+    yen ora harap(p, "indent", "dikarepake dhaptar perangan mlebu baris"):
+        mbalekake field
+    nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+        iki ft = p.token[p.posisi]
+        iki publik = salah
+        yen ft.jenis == "ident" lan ft.teks == "publik" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"):
+            publik = bener
+            maju(p)
+            ft = p.token[p.posisi]
+        maju(p)
+        yen ft.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: dikarepake jeneng perangan (ketemu " + token_debug(ft) + ")")
+            mbalekake field
+        yen ora harap(p, "titik-dua", "sawise jeneng perangan dikarepake ':'"):
+            mbalekake field
+        iki tipe = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake field
+        iki simpul = gawe(p, "field", ft.teks, tipe, ft.baris, ft.kolom, 0)
+        yen publik:
+            iki tandha_publik: dhaptar<tulisan> = ["publik"]
+            pasang_tandha(p, simpul, &tandha_publik, ft.baris, ft.kolom)
+        iki gawan = parse_gawan(p)
+        yen p.galat != "":
+            mbalekake field
+        yen gawan >= 0:
+            sambung(p, simpul, gawan)
+        tambah(field, simpul)
+        lewati_baris_baru(p)
+    yen p.galat == "":
+        iki ok = harap(p, "dedent", "dikarepake pungkasan " + konteks)
+    mbalekake field
+
+# Panggilan makro jeneng!(argumen...) / alias.sub.jeneng!(...).
+# Token saiki kudu "seru". Argumen: <jinising> dadi arg-jinising,
+# jeneng wuda dadi arg-nama, liyane arg-ekspresi anak [ekspresi].
+# Blok ekor ditambahake sing nimbali minangka arg-blok.
+upomo parse_panggilan_makro(p: &owah Parser, nama: tulisan, alias: tulisan, baris: utuh, kolom: utuh) -> utuh:
+    maju(p)
+    yen ora harap(p, "kurung-buka", "sawise '!' panggilan makro dikarepake '(', tuladhane " + nama + "!(...)"):
+        mbalekake -1
+    iki args: dhaptar<utuh> = []
+    iki jero_anak = 0
+    yen p.token[p.posisi].jenis != "kurung-tutup":
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki at = p.token[p.posisi]
+            yen at.jenis == "cilik":
+                maju(p)
+                iki tipe = parse_tipe(p)
+                yen p.galat != "":
+                    mbalekake -1
+                yen ora harap(p, "gedhe", "dikarepake '>' sawise argumen jinising makro <...>"):
+                    mbalekake -1
+                tambah(args, gawe(p, "arg-jinising", tipe, "", at.baris, at.kolom, 0))
+            liyane:
+                yen at.jenis == "ident" lan (intip_jenis(p, 1, "koma") utawa intip_jenis(p, 1, "kurung-tutup")):
+                    maju(p)
+                    tambah(args, gawe(p, "arg-nama", at.teks, "", at.baris, at.kolom, 0))
+                liyane:
+                    iki nilai = parse_expr(p)
+                    yen nilai < 0:
+                        mbalekake -1
+                    yen p.node[nilai].jero > jero_anak:
+                        jero_anak = p.node[nilai].jero
+                    iki simpul_arg = gawe(p, "arg-ekspresi", "", "", at.baris, at.kolom, 0)
+                    sambung(p, simpul_arg, nilai)
+                    tambah(args, simpul_arg)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+    yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise argumen panggilan makro"):
+        mbalekake -1
+    iki jero = jero_sawise(p, baris, kolom, jero_anak)
+    yen jero < 0:
+        mbalekake -1
+    iki simpul = gawe(p, "makro-panggil", nama, alias, baris, kolom, jero)
+    sambung_kabeh(p, simpul, args)
+    mbalekake simpul
+
+# Apa pranyatan saiki panggilan makro mandiri (dipungkasi baris
+# anyar/dedent/eof utawa blok ekor ':')? Pindhai kurung supaya
+# makro!(...) + 1 tetep ekspresi biyasa.
+upomo panggilan_makro_stmt(p: &Parser) -> bolean:
+    iki i = p.posisi
+    yen p.token[i].jenis != "ident":
+        mbalekake salah
+    i = i + 1
+    nalika i + 1 < dawa(p.token) lan p.token[i].jenis == "titik" lan p.token[i + 1].jenis == "ident":
+        i = i + 2
+    yen i + 1 >= dawa(p.token) utawa p.token[i].jenis != "seru" utawa p.token[i + 1].jenis != "kurung-buka":
+        mbalekake salah
+    iki jero_kurung = 0
+    nalika i < dawa(p.token):
+        iki jenis = p.token[i].jenis
+        yen jenis == "kurung-buka" utawa jenis == "siku-buka" utawa jenis == "kurawal-buka":
+            jero_kurung = jero_kurung + 1
+        yen jenis == "kurung-tutup" utawa jenis == "siku-tutup" utawa jenis == "kurawal-tutup":
+            jero_kurung = jero_kurung - 1
+            yen jero_kurung == 0:
+                yen i + 1 >= dawa(p.token):
+                    mbalekake bener
+                iki sabanjure = p.token[i + 1].jenis
+                mbalekake sabanjure == "baris-baru" utawa sabanjure == "dedent" utawa sabanjure == "eof" utawa sabanjure == "titik-dua"
+        yen jenis == "baris-baru" lan jero_kurung <= 1:
+            # Argumen makro siji baris; baris anyar sadurunge ')'
+            # dudu panggilan pranyatan sing sah, ben parser
+            # ekspresi sing menehi galate.
+            mbalekake salah
+        i = i + 1
+    mbalekake salah
+
+# Parameter sing anotasi jinisinge wajib (cekelan lan njero).
+# '(' wis dimangan sing nimbali; ')' dimangan ing kene.
+upomo parse_params_cetha(p: &owah Parser, ngendi: tulisan) -> dhaptar<utuh>:
+    iki params: dhaptar<utuh> = []
+    yen p.token[p.posisi].jenis != "kurung-tutup":
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki t = p.token[p.posisi]
+            iki nama = jeneng_ident(p, "dikarepake jeneng parameter")
+            yen p.galat != "":
+                mbalekake params
+            yen ora harap(p, "titik-dua", "parameter " + ngendi + " kudu mawa jinising cetha, tuladhane x: utuh"):
+                mbalekake params
+            iki tipe = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake params
+            tambah(params, gawe(p, "param", nama, tipe, t.baris, t.kolom, 0))
+            yen ora cocok(p, "koma"):
+                rampung = bener
+    yen p.galat == "":
+        iki ok = harap(p, "kurung-tutup", "dikarepake ')' sawise parameter")
+    mbalekake params
+
+# Siji cara watak/nglakoni.
+upomo parse_cara(p: &owah Parser, awak_kudu: bolean) -> utuh:
+    iki span = p.token[p.posisi]
+    iki tandha = maca_tandha_awalan(p)
+    yen p.galat != "":
+        mbalekake -1
+    yen ora priksa_tandha(p, &tandha, ["publik", "aman", "bebaya", "warisan"], "cara (upomo ing watak/nglakoni/abstrak)", span.baris, span.kolom):
+        mbalekake -1
+    yen ora harap(p, "upomo", "cara diwiwiti tembung 'upomo'"):
+        mbalekake -1
+    iki nama = jeneng_ident(p, "sawise 'upomo' dikarepake jeneng cara")
+    yen p.galat != "":
+        mbalekake -1
+    iki umum = parse_umum(p)
+    yen p.galat != "":
+        mbalekake -1
+    yen ora harap(p, "kurung-buka", "sawise jeneng cara dikarepake '('"):
+        mbalekake -1
+    iki bisa_owah = salah
+    iki lifetime_awake = ""
+    yen cocok(p, "dan"):
+        yen p.token[p.posisi].jenis == "lifetime":
+            lifetime_awake = p.token[p.posisi].teks
+            maju(p)
+        bisa_owah = cocok(p, "owah")
+    iki panampa = jeneng_ident(p, "parameter kapisan cara kudu 'awake' utawa '&owah awake'")
+    yen p.galat != "":
+        mbalekake -1
+    yen panampa != "awake":
+        galat_ing(p, span.baris, span.kolom, "galat: parameter kapisan cara '" + nama + "' kudu 'awake' utawa '&owah awake', dudu '" + panampa + "'")
+        mbalekake -1
+    iki params: dhaptar<utuh> = []
+    nalika p.galat == "" lan cocok(p, "koma"):
+        iki t = p.token[p.posisi]
+        iki n = jeneng_ident(p, "dikarepake jeneng parameter cara")
+        yen p.galat == "" lan harap(p, "titik-dua", "parameter cara kudu mawa jinising cetha, tuladhane x: utuh"):
+            iki tipe = parse_tipe(p)
+            yen p.galat == "":
+                iki simpul_param = gawe(p, "param", n, tipe, t.baris, t.kolom, 0)
+                iki gawan = parse_gawan(p)
+                yen gawan >= 0:
+                    sambung(p, simpul_param, gawan)
+                tambah(params, simpul_param)
+    yen p.galat != "":
+        mbalekake -1
+    yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise parameter cara"):
+        mbalekake -1
+    iki tipe_balik = "kosong"
+    yen cocok(p, "panah"):
+        tipe_balik = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake -1
+    umum = parse_ngendi(p, umum)
+    yen p.galat != "":
+        mbalekake -1
+    iki awak: dhaptar<utuh> = []
+    iki ana_awak = awak_kudu utawa p.token[p.posisi].jenis == "titik-dua"
+    yen ana_awak:
+        awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+    iki teks = salinan(tipe_balik)
+    yen ora ana_awak:
+        teks = "tanpa-awak:" + tipe_balik
+    iki simpul = gawe(p, "cara", nama, teks, span.baris, span.kolom, 0)
+    pasang_tandha(p, simpul, &tandha, span.baris, span.kolom)
+    yen bisa_owah:
+        iki anak_sementara = gawe(p, "owah", "", "", span.baris, span.kolom, 0)
+        sambung(p, simpul, anak_sementara)
+    yen lifetime_awake != "":
+        iki anak_lifetime = gawe(p, "awake-lifetime", lifetime_awake, "", span.baris, span.kolom, 0)
+        sambung(p, simpul, anak_lifetime)
+    sambung_kabeh(p, simpul, umum)
+    sambung_kabeh(p, simpul, params)
+    sambung_kabeh(p, simpul, awak)
+    mbalekake simpul
+
+# Blok watak/nglakoni: jinising gandheng lan cara-cara.
+upomo parse_blok_cara(p: &owah Parser, awak_kudu: bolean) -> (dhaptar<utuh>, dhaptar<utuh>):
+    iki asosiasi: dhaptar<utuh> = []
+    iki cara: dhaptar<utuh> = []
+    yen p.token[p.posisi].jenis != "titik-dua":
+        mbalekake (asosiasi, cara)
+    maju(p)
+    yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+        mbalekake (asosiasi, cara)
+    lewati_baris_baru(p)
+    yen ora harap(p, "indent", "dikarepake dhaptar cara mlebu baris"):
+        mbalekake (asosiasi, cara)
+    nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+        iki t = p.token[p.posisi]
+        yen t.jenis == "ident" lan t.teks == "jinising":
+            maju(p)
+            iki nama = jeneng_ident(p, "sawise 'jinising' dikarepake jeneng jinising gandheng")
+            yen p.galat == "":
+                yen awak_kudu:
+                    yen harap(p, "tetep", "jinising gandheng ing nglakoni ditulis jinising Asil = utuh"):
+                        iki isi = parse_tipe(p)
+                        yen p.galat == "":
+                            tambah(asosiasi, gawe(p, "asosiasi", nama, isi, t.baris, t.kolom, 0))
+                liyane:
+                    yen p.token[p.posisi].jenis == "tetep":
+                        galat_ing(p, t.baris, t.kolom, "galat: jinising gandheng ing watak durung duwe isi; isine ditulis ing nglakoni (jinising Asil = utuh)")
+                    liyane:
+                        iki simpul = gawe(p, "asosiasi", nama, "", t.baris, t.kolom, 0)
+                        yen cocok(p, "titik-dua"):
+                            iki isih = bener
+                            nalika isih lan p.galat == "":
+                                iki wates = parse_tipe(p)
+                                yen p.galat == "":
+                                    iki anak_sementara = gawe(p, "jinising", wates, "", t.baris, t.kolom, 0)
+                                    sambung(p, simpul, anak_sementara)
+                                yen ora cocok(p, "lan"):
+                                    isih = salah
+                        tambah(asosiasi, simpul)
+        liyane:
+            iki siji = parse_cara(p, awak_kudu)
+            yen siji >= 0:
+                tambah(cara, siji)
+        lewati_baris_baru(p)
+    yen p.galat == "":
+        iki ok = harap(p, "dedent", "dikarepake pungkasan dhaptar cara")
+    mbalekake (asosiasi, cara)
+
+# Blok njero: upomo tanpa awak siji saben baris.
+upomo parse_blok_njero(p: &owah Parser) -> dhaptar<utuh>:
+    iki dhaptar_upomo: dhaptar<utuh> = []
+    yen ora harap(p, "titik-dua", "sawise jeneng extension 'njero' dikarepake ':'"):
+        mbalekake dhaptar_upomo
+    yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+        mbalekake dhaptar_upomo
+    lewati_baris_baru(p)
+    yen ora harap(p, "indent", "dikarepake dhaptar upomo njero mlebu baris"):
+        mbalekake dhaptar_upomo
+    nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+        iki span = p.token[p.posisi]
+        iki tandha = maca_tandha_awalan(p)
+        yen p.galat != "":
+            mbalekake dhaptar_upomo
+        yen ora priksa_tandha(p, &tandha, ["aman", "bebaya"], "upomo ing blok njero/njaba (aman utawa bebaya wae)", span.baris, span.kolom):
+            mbalekake dhaptar_upomo
+        yen ora harap(p, "upomo", "isi blok 'njero' mung upomo tanpa awak, tuladhane upomo tutup() -> bolean"):
+            mbalekake dhaptar_upomo
+        iki nama = jeneng_njero(p, "sawise 'upomo' dikarepake jeneng upomo njero")
+        yen p.galat != "":
+            mbalekake dhaptar_upomo
+        yen ora harap(p, "kurung-buka", "sawise jeneng upomo njero dikarepake '(' (tanpa jinising umum)"):
+            mbalekake dhaptar_upomo
+        iki params = parse_params_cetha(p, "njero")
+        yen p.galat != "":
+            mbalekake dhaptar_upomo
+        yen ora harap(p, "panah", "upomo njero kudu nyebut balene, tuladhane -> bolean utawa -> kosong"):
+            mbalekake dhaptar_upomo
+        iki tipe_balik = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake dhaptar_upomo
+        iki lawas = -1
+        iki t = p.token[p.posisi]
+        yen t.jenis == "ident" lan t.teks == "lawas":
+            maju(p)
+            iki jeneng_lawas = jeneng_ident(p, "sawise 'lawas' dikarepake jeneng lawas/simbol runtime")
+            yen p.galat != "":
+                mbalekake dhaptar_upomo
+            lawas = gawe(p, "lawas", jeneng_lawas, "", t.baris, t.kolom, 0)
+        iki simbol = -1
+        iki t2 = p.token[p.posisi]
+        yen t2.jenis == "ident" lan t2.teks == "simbol":
+            maju(p)
+            iki st = p.token[p.posisi]
+            maju(p)
+            yen st.jenis != "teks":
+                iki (sb, sk) = span_pungkasan(p)
+                galat_ing(p, sb, sk, "galat: sawise 'simbol' dikarepake tulisan jeneng simbol C, tuladhane simbol \"sqlite3_open\" (ketemu " + token_debug(st) + ")")
+                mbalekake dhaptar_upomo
+            simbol = gawe(p, "simbol", st.teks, "", t2.baris, t2.kolom, 0)
+        iki variadic = salah
+        yen dawa(params) > 0 lan p.node[params[dawa(params) - 1]].teks == "variadic":
+            variadic = bener
+        yen p.token[p.posisi].jenis == "titik-dua":
+            iki ct = p.token[p.posisi]
+            galat_ing(p, ct.baris, ct.kolom, "galat: upomo njero '" + nama + "' tanpa awak; awake ana ing runtime native, dudu ing blok iki")
+            mbalekake dhaptar_upomo
+        iki simpul = gawe(p, "upomo-njero", nama, tipe_balik, span.baris, span.kolom, 0)
+        pasang_tandha(p, simpul, &tandha, span.baris, span.kolom)
+        sambung_kabeh(p, simpul, params)
+        yen lawas >= 0:
+            sambung(p, simpul, lawas)
+        yen simbol >= 0:
+            sambung(p, simpul, simbol)
+        yen variadic:
+            iki anak_sementara = gawe(p, "variadic", "", "", span.baris, span.kolom, 0)
+            sambung(p, simpul, anak_sementara)
+        tambah(dhaptar_upomo, simpul)
+        lewati_baris_baru(p)
+    yen p.galat == "":
+        iki ok = harap(p, "dedent", "dikarepake pungkasan blok 'njero'")
+    mbalekake dhaptar_upomo
+
+upomo parse_stmt_isi(p: &owah Parser, baris: utuh, kolom: utuh) -> utuh:
+    # Tandha awalan kontekstual v0.20.0 (publik/aman/bebaya/
+    # warisan/bebarengan) sadurunge definisi. Disimpen ing Parser;
+    # cabang definisi njupuk nganggo jupuk_tandha sadurunge ngurai
+    # awake, supaya tandha ing njero awak ora nimpa.
+    p.tandha = maca_tandha_awalan(p)
+    yen p.galat != "":
+        mbalekake -1
+    iki t = p.token[p.posisi]
+    # mandheg/terusake kontekstual (v0.18.4, label v0.20.0): mung
+    # pranyatan mandiri sing langsung ditututi baris anyar/dedent/
+    # eof, utawa jeneng label banjur pungkasan pranyatan, sing dadi
+    # metu/nerusake puteran. Wangun liya (mandheg(...), mandheg = x,
+    # nulis mandheg) tetep jeneng biasa, amarga lexer ora mesen
+    # tembunge. Nilai simpul iku label, utawa "" tanpa label.
+    yen t.jenis == "ident" lan (t.teks == "mandheg" utawa t.teks == "terusake") lan (intip_jenis(p, 1, "baris-baru") utawa intip_jenis(p, 1, "dedent") utawa intip_jenis(p, 1, "eof")):
+        maju(p)
+        mbalekake gawe(p, salinan(t.teks), "", "", baris, kolom, 0)
+    yen t.jenis == "ident" lan (t.teks == "mandheg" utawa t.teks == "terusake") lan intip_jenis(p, 1, "ident") lan (intip_jenis(p, 2, "baris-baru") utawa intip_jenis(p, 2, "dedent") utawa intip_jenis(p, 2, "eof")):
+        maju(p)
+        iki label = jeneng_ident(p, "sawise '" + t.teks + "' dikarepake jeneng label tandha")
+        yen p.galat != "":
+            mbalekake -1
+        mbalekake gawe(p, salinan(t.teks), label, "", baris, kolom, 0)
+    # Panggilan makro pranyatan jeneng!(...) / alias.sub.jeneng!(...),
+    # oleh blok ekor ':' kanggo parameter blok.
+    yen dawa(p.tandha) == 0 lan panggilan_makro_stmt(p):
+        iki segmen: dhaptar<tulisan> = [salinan(t.teks)]
+        maju(p)
+        nalika p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+            maju(p)
+            tambah(segmen, jeneng_ident(p, "sawise '.' dikarepake jeneng makro"))
+            yen p.galat != "":
+                mbalekake -1
+        iki nama_makro = segmen[dawa(segmen) - 1]
+        iki alias_makro = ""
+        yen dawa(segmen) > 1:
+            iki bageyan_alias: dhaptar<tulisan> = []
+            kanggo i ing 0 nganti dawa(segmen) - 2:
+                tambah(bageyan_alias, salinan(segmen[i]))
+            alias_makro = ast.gabung_pamisah(&bageyan_alias, ".")
+        iki panggilan = parse_panggilan_makro(p, nama_makro, alias_makro, baris, kolom)
+        yen panggilan < 0:
+            mbalekake -1
+        yen p.token[p.posisi].jenis == "titik-dua" lan intip_jenis(p, 1, "baris-baru"):
+            iki blok_ekor = parse_blok(p)
+            yen p.galat != "":
+                mbalekake -1
+            iki arg_blok = gawe(p, "arg-blok", "", "", baris, kolom, 0)
+            sambung_kabeh(p, arg_blok, blok_ekor)
+            sambung(p, panggilan, arg_blok)
+        mbalekake panggilan
+    # tandha label: siji puteran langsung (v0.20.0).
+    yen t.jenis == "ident" lan t.teks == "tandha" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: tandha label ora oleh diwenehi tandha awalan")
+            mbalekake -1
+        maju(p)
+        iki label = jeneng_ident(p, "sawise 'tandha' dikarepake jeneng label")
+        yen p.galat != "":
+            mbalekake -1
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        yen dawa(awak) != 1:
+            galat_ing(p, baris, kolom, "galat: awak 'tandha " + label + ":' kudu persis siji puteran langsung (nalika/kanggo), dudu " + dadi_tulisan(dawa(awak)) + " pranyatan")
+            mbalekake -1
+        iki jinising_put = p.node[awak[0]].jenis
+        yen jinising_put != "nalika" lan jinising_put != "kanggo" lan jinising_put != "kanggo-saben":
+            galat_ing(p, baris, kolom, "galat: awak 'tandha " + label + ":' kudu puteran nalika/kanggo langsung")
+            mbalekake -1
+        iki simpul = gawe(p, "tandha", label, "", baris, kolom, 0)
+        sambung(p, simpul, awak[0])
+        mbalekake simpul
+    # coba: ... yen kliru e: ... (v0.20.0). jero = cacah pranyatan
+    # awak coba; anak = [awak..., pangolah...].
+    yen t.jenis == "ident" lan t.teks == "coba" lan intip_jenis(p, 1, "titik-dua"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: blok 'coba:' ora oleh diwenehi tandha awalan")
+            mbalekake -1
+        maju(p)
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        lewati_baris_baru(p)
+        yen p.token[p.posisi].jenis != "yen" utawa ora intip_teks(p, 1, "kliru"):
+            iki kt = p.token[p.posisi]
+            galat_ing(p, kt.baris, kt.kolom, "galat: sawise blok 'coba:' dikarepake pangolah 'yen kliru <jeneng>:' (ketemu " + token_debug(kt) + ")")
+            mbalekake -1
+        maju(p)
+        maju(p)
+        iki jeneng_galat = jeneng_ident(p, "sawise 'yen kliru' dikarepake jeneng variabel galat, tuladhane yen kliru e:")
+        yen p.galat != "":
+            mbalekake -1
+        iki pangolah = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "coba-blok", jeneng_galat, "", baris, kolom, dawa(awak))
+        sambung_kabeh(p, simpul, awak)
+        sambung_kabeh(p, simpul, pangolah)
+        mbalekake simpul
+    # bebaya: blok bebaya (v0.20.0).
+    yen t.jenis == "ident" lan t.teks == "bebaya" lan intip_jenis(p, 1, "titik-dua"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: blok 'bebaya:' ora oleh diwenehi tandha awalan")
+            mbalekake -1
+        maju(p)
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "bebaya", "", "", baris, kolom, 0)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    # ngasilake <ekspresi> ing njero upomo generator (v0.20.0).
+    yen t.jenis == "ident" lan t.teks == "ngasilake" lan ora intip_jenis(p, 1, "baris-baru") lan ora intip_jenis(p, 1, "dedent") lan ora intip_jenis(p, 1, "eof") lan ora intip_jenis(p, 1, "tetep") lan ora intip_jenis(p, 1, "kurung-buka") lan ora intip_jenis(p, 1, "titik") lan ora intip_jenis(p, 1, "koma"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: pranyatan 'ngasilake' ora oleh diwenehi tandha awalan")
+            mbalekake -1
+        maju(p)
+        iki nilai = parse_expr(p)
+        yen nilai < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "ngasilake", "", "", baris, kolom, 0)
+        sambung(p, simpul, nilai)
+        mbalekake simpul
+    # tetep JENENG[: jinising] = <konstanta> (v0.20.0).
+    yen t.jenis == "ident" lan t.teks == "tetep" lan intip_jenis(p, 1, "ident") lan (intip_jenis(p, 2, "titik-dua") utawa intip_jenis(p, 2, "tetep")):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "tetep konstanta (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nama = jeneng_ident(p, "sawise 'tetep' dikarepake jeneng konstanta, tuladhane tetep WATES = 100")
+        yen p.galat != "":
+            mbalekake -1
+        iki tipe = ""
+        yen cocok(p, "titik-dua"):
+            tipe = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake -1
+        yen ora harap(p, "tetep", "sawise jeneng tetep konstanta dikarepake '=' lan nilai konstanta"):
+            mbalekake -1
+        iki nilai = parse_expr(p)
+        yen nilai < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "tetep-konstanta", nama, tipe, baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung(p, simpul, nilai)
+        mbalekake simpul
+    # modul jeneng: anggota... (v0.20.0, modul sebaris).
+    yen t.jenis == "ident" lan t.teks == "modul" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "modul sebaris (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nama = jeneng_ident(p, "sawise 'modul' dikarepake jeneng modul")
+        yen p.galat != "":
+            mbalekake -1
+        iki anggota = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "modul", nama, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, anggota)
+        mbalekake simpul
+    # makro jeneng(param: nama|ekspresi|blok|jinising, ...): awak
+    yen t.jenis == "ident" lan t.teks == "makro" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "kurung-buka"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "makro (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nama = jeneng_ident(p, "sawise 'makro' dikarepake jeneng makro")
+        yen p.galat != "":
+            mbalekake -1
+        maju(p)
+        iki params: dhaptar<utuh> = []
+        iki jeneng_param: dhaptar<tulisan> = []
+        yen p.token[p.posisi].jenis != "kurung-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki pt = p.token[p.posisi]
+                iki jeneng_p = jeneng_ident(p, "dikarepake jeneng parameter makro")
+                yen p.galat != "":
+                    mbalekake -1
+                yen ora harap(p, "titik-dua", "parameter makro kudu mawa jinising parameter: nama, ekspresi, blok, utawa jinising"):
+                    mbalekake -1
+                iki kt = p.token[p.posisi]
+                iki jinising_p = jeneng_ident(p, "dikarepake nama, ekspresi, blok, utawa jinising kanggo parameter makro")
+                yen p.galat != "":
+                    mbalekake -1
+                yen jinising_p != "nama" lan jinising_p != "ekspresi" lan jinising_p != "blok" lan jinising_p != "jinising":
+                    galat_ing(p, kt.baris, kt.kolom, "galat: jinising parameter makro '" + jinising_p + "' ora dikenal; sing ana: nama, ekspresi, blok, jinising")
+                    mbalekake -1
+                yen ast.ana_ing(&jeneng_param, &jeneng_p):
+                    galat_ing(p, pt.baris, pt.kolom, "galat: parameter makro '" + jeneng_p + "' ditulis kaping pindho")
+                    mbalekake -1
+                tambah(jeneng_param, jeneng_p)
+                tambah(params, gawe(p, "param-makro", jeneng_p, jinising_p, pt.baris, pt.kolom, 0))
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise parameter makro"):
+            mbalekake -1
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "makro", nama, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, params)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    # gabungan Jeneng[<umum>] [ngendi ...]: perangan skalar
+    yen t.jenis == "ident" lan t.teks == "gabungan" lan intip_jenis(p, 1, "ident"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "gabungan (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nama = jeneng_ident(p, "sawise 'gabungan' dikarepake jeneng gabungan")
+        yen p.galat != "":
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        iki field = parse_blok_field(p, "gabungan")
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "gabungan", nama, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, field)
+        mbalekake simpul
+    # abstrak wangun Jeneng[<umum>] [ngendi ...]: perangan lan
+    # cara; cara tanpa awak iku abstrak. Abstrak ora bisa warisan;
+    # rantai warisan liwat wangun turunan.
+    yen t.jenis == "ident" lan t.teks == "abstrak" lan (intip_jenis(p, 1, "wangun") utawa intip_jenis(p, 1, "ident")):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "abstrak (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki ok_wangun = cocok(p, "wangun")
+        iki nama = jeneng_ident(p, "sawise 'abstrak wangun' dikarepake jeneng abstrak")
+        yen p.galat != "":
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki induk = ""
+        yen p.token[p.posisi].jenis == "ident" lan p.token[p.posisi].teks == "warisan":
+            galat_ing(p, baris, kolom, "galat: abstrak wangun ora bisa warisan; rantai warisan liwat wangun turunan, tuladhane wangun Turunan warisan Abstrak banjur wangun Anak warisan Turunan")
+            mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        yen ora harap(p, "titik-dua", "sawise jeneng abstrak dikarepake ':'"):
+            mbalekake -1
+        yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+            mbalekake -1
+        lewati_baris_baru(p)
+        yen ora harap(p, "indent", "dikarepake perangan lan cara abstrak mlebu baris"):
+            mbalekake -1
+        iki anggota: dhaptar<utuh> = []
+        nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+            iki mt = p.token[p.posisi]
+            yen mt.jenis == "upomo" utawa (mt.jenis == "ident" lan (mt.teks == "publik" utawa mt.teks == "aman" utawa mt.teks == "bebaya" utawa mt.teks == "warisan") lan tandha_sabanjure_definisi(p) lan ora (mt.teks == "publik" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"))):
+                iki cara = parse_cara(p, salah)
+                yen cara < 0:
+                    mbalekake -1
+                tambah(anggota, cara)
+            liyane:
+                iki publik = salah
+                yen mt.jenis == "ident" lan mt.teks == "publik" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"):
+                    publik = bener
+                    maju(p)
+                    mt = p.token[p.posisi]
+                maju(p)
+                yen mt.jenis != "ident":
+                    galat_ing(p, mt.baris, mt.kolom, "galat: ing abstrak dikarepake perangan (jeneng: jinising) utawa cara (upomo ...) (ketemu " + token_debug(mt) + ")")
+                    mbalekake -1
+                yen ora harap(p, "titik-dua", "sawise jeneng perangan abstrak dikarepake ':'"):
+                    mbalekake -1
+                iki tipe = parse_tipe(p)
+                yen p.galat != "":
+                    mbalekake -1
+                iki simpul_field = gawe(p, "field", mt.teks, tipe, mt.baris, mt.kolom, 0)
+                yen publik:
+                    iki tandha_publik: dhaptar<tulisan> = ["publik"]
+                    pasang_tandha(p, simpul_field, &tandha_publik, mt.baris, mt.kolom)
+                iki gawan = parse_gawan(p)
+                yen p.galat != "":
+                    mbalekake -1
+                yen gawan >= 0:
+                    sambung(p, simpul_field, gawan)
+                tambah(anggota, simpul_field)
+            lewati_baris_baru(p)
+        yen p.galat != "":
+            mbalekake -1
+        yen ora harap(p, "dedent", "dikarepake pungkasan abstrak"):
+            mbalekake -1
+        iki simpul = gawe(p, "abstrak", nama, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        yen induk != "":
+            iki simpul_induk = gawe(p, "warisan", induk, "induk", baris, kolom, 0)
+            sambung(p, simpul, simpul_induk)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, anggota)
+        mbalekake simpul
+    # njaba "soname": / njaba dinamis "soname": (v0.20.0, FFI anyar)
+    yen t.jenis == "ident" lan t.teks == "njaba" lan (intip_jenis(p, 1, "teks") utawa (intip_jenis(p, 1, "ident") lan intip_teks(p, 1, "dinamis") lan intip_jenis(p, 2, "teks"))):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: blok 'njaba' ora oleh diwenehi tandha awalan (publik njaba ora perlu; tandha aman/bebaya ditulis ing upomo njerone)")
+            mbalekake -1
+        maju(p)
+        iki dinamis = salah
+        yen p.token[p.posisi].jenis == "ident" lan p.token[p.posisi].teks == "dinamis":
+            maju(p)
+            dinamis = bener
+        iki pt = p.token[p.posisi]
+        maju(p)
+        yen pt.jenis != "teks":
+            galat_ing(p, pt.baris, pt.kolom, "galat: sawise 'njaba' dikarepake tulisan soname pustaka C, tuladhane njaba \"libc.so.6\": (ketemu " + token_debug(pt) + ")")
+            mbalekake -1
+        iki dhaptar_upomo = parse_blok_njero(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki teks = ""
+        yen dinamis:
+            teks = "dinamis"
+        iki simpul = gawe(p, "njaba-ffi", pt.teks, teks, baris, kolom, 0)
+        sambung_kabeh(p, simpul, dhaptar_upomo)
+        mbalekake simpul
+    yen dawa(p.tandha) > 0 lan t.jenis != "upomo" lan t.jenis != "wangun" lan t.jenis != "pamilih" lan ora (t.jenis == "ident" lan (t.teks == "watak" utawa t.teks == "nglakoni")):
+        iki tandha_kapisan = salinan(p.tandha[0])
+        yen t.jenis == "ident" lan t.teks == "wadah":
+            galat_ing(p, baris, kolom, "galat: tandha '" + tandha_kapisan + "' ora oleh ing ngarep wadah; wadah iku privat modul-e dhewe lan ora diekspor nganggo alias.jeneng")
+            mbalekake -1
+        galat_ing(p, baris, kolom, "galat: tandha awalan '" + tandha_kapisan + "' mung oleh ing ngarep definisi (upomo/wangun/pamilih/watak/tetep/modul/makro/gabungan/abstrak)")
+        mbalekake -1
+    yen t.jenis == "iki":
+        maju(p)
+        yen cocok(p, "kurung-buka"):
+            iki jeneng: dhaptar<utuh> = []
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki jt = p.token[p.posisi]
+                iki n = jeneng_ident(p, "dikarepake jeneng ing iki (...)")
+                yen p.galat == "":
+                    tambah(jeneng, gawe(p, "jeneng", n, "", jt.baris, jt.kolom, 0))
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+                liyane:
+                    yen p.token[p.posisi].jenis == "kurung-tutup":
+                        rampung = bener
+            yen p.galat != "":
+                mbalekake -1
+            yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise jeneng iki (...)"):
+                mbalekake -1
+            yen dawa(jeneng) < 2:
+                iki (sb, sk) = span_pungkasan(p)
+                galat_ing(p, sb, sk, "galat: iki (...) kanggo mecah gandhengan kudu jeneng loro utawa luwih")
+                mbalekake -1
+            yen ora harap(p, "tetep", "sawise iki (...) dikarepake '='"):
+                mbalekake -1
+            iki nilai = parse_expr(p)
+            yen nilai < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "iki-gandhengan", "", "", baris, kolom, 0)
+            sambung_kabeh(p, simpul, jeneng)
+            sambung(p, simpul, nilai)
+            mbalekake simpul
+        iki nt = p.token[p.posisi]
+        maju(p)
+        yen nt.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'iki' dikarepake jeneng variabel (ketemu " + token_debug(nt) + ")")
+            mbalekake -1
+        iki tipe = ""
+        yen cocok(p, "titik-dua"):
+            tipe = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake -1
+        yen ora harap(p, "tetep", "sawise jeneng variabel dikarepake '='"):
+            mbalekake -1
+        iki nilai = parse_expr(p)
+        yen nilai < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "iki", nt.teks, tipe, baris, kolom, 0)
+        sambung(p, simpul, nilai)
+        mbalekake simpul
+    yen t.jenis == "ident" lan t.teks == "njero" lan intip_jenis(p, 1, "ident") lan intip_jenis(p, 2, "titik-dua"):
+        maju(p)
+        iki extension = jeneng_ident(p, "sawise 'njero' dikarepake alias extension, tuladhane njero _gui:")
+        yen p.galat != "":
+            mbalekake -1
+        iki dhaptar_upomo = parse_blok_njero(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "njero", extension, "", baris, kolom, 0)
+        sambung_kabeh(p, simpul, dhaptar_upomo)
+        mbalekake simpul
+    yen t.jenis == "ident" lan t.teks == "njero" lan (intip_jenis(p, 1, "teks") utawa (intip_jenis(p, 1, "ident") lan intip_teks(p, 1, "dinamis") lan intip_jenis(p, 2, "teks"))):
+        maju(p)
+        iki dinamis = salah
+        iki dt = p.token[p.posisi]
+        yen dt.jenis == "ident" lan dt.teks == "dinamis":
+            maju(p)
+            dinamis = bener
+        iki pt = p.token[p.posisi]
+        maju(p)
+        yen pt.jenis != "teks":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'njero' dikarepake alias extension utawa tulisan soname pustaka C, tuladhane njero \"libc.so.6\": (ketemu " + token_debug(pt) + ")")
+            mbalekake -1
+        iki dhaptar_upomo = parse_blok_njero(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki teks = ""
+        yen dinamis:
+            teks = "dinamis"
+        iki simpul = gawe(p, "njero-ffi", pt.teks, teks, baris, kolom, 0)
+        sambung_kabeh(p, simpul, dhaptar_upomo)
+        mbalekake simpul
+    yen t.jenis == "ident" lan t.teks == "watak" lan intip_jenis(p, 1, "ident"):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "watak (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nama = jeneng_ident(p, "sawise 'watak' dikarepake jeneng watak")
+        yen p.galat != "":
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        iki (asosiasi, cara) = parse_blok_cara(p, salah)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "watak", nama, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, asosiasi)
+        sambung_kabeh(p, simpul, cara)
+        mbalekake simpul
+    yen t.jenis == "ident" lan t.teks == "nglakoni" lan (intip_jenis(p, 1, "ident") utawa intip_jenis(p, 1, "cilik")):
+        iki tandha_awalan = jupuk_tandha(p)
+        yen dawa(tandha_awalan) > 0:
+            galat_ing(p, baris, kolom, "galat: nglakoni ora oleh diwenehi tandha awalan; tandha publik ditulis ing watak/wangun/abstrak-e")
+            mbalekake -1
+        maju(p)
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki kapisan = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki watak = ""
+        iki jinising_kanggo = salinan(kapisan)
+        yen cocok(p, "kanggo"):
+            watak = kapisan
+            jinising_kanggo = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        iki (asosiasi, cara) = parse_blok_cara(p, bener)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "nglakoni", jinising_kanggo, watak, baris, kolom, 0)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, asosiasi)
+        sambung_kabeh(p, simpul, cara)
+        mbalekake simpul
+    # Kata wadah dan umom bersifat kontekstual: keduanya hanya
+    # bermakna khusus pada awal pernyataan tingkat atas dalam
+    # bentuk wadah nama: jinising = nilai atau wadah umom nama:
+    # jinising = nilai. Nama variabel, perangan, dan upomo yang
+    # bernama wadah atau umom tetap sah di posisi lain; wadah
+    # umom: utuh = 0 berarti wadah biasa bernama umom.
+    # Bentuk jembar lama ditolak jelas sejak v0.42.0; bukan
+    # alias wadah. Nama jembar sebagai lebar tetap sah di
+    # posisi lain, misalnya ikon.jembar.
+    yen t.jenis == "ident" lan t.teks == "jembar" lan intip_jenis(p, 1, "ident"):
+        galat_ing(p, baris, kolom, "galat: 'jembar' wis ora dienggo kanggo variabel global wiwit v0.42.0; gantinen dadi 'wadah'\nNdandani: tulisen wadah cacah: utuh = 0, utawa lakokna jowo migrasi ing berkas iki supaya jembar diganti wadah kanthi otomatis")
+        mbalekake -1
+    yen t.jenis == "ident" lan t.teks == "wadah" lan intip_jenis(p, 1, "ident"):
+        # Wadah selalu privat bagi modulnya sendiri: tandha
+        # awalan apa pun, termasuk publik, ditolak jelas di sini.
+        iki tandha_awalan_wadah = jupuk_tandha(p)
+        yen dawa(tandha_awalan_wadah) > 0:
+            galat_ing(p, baris, kolom, "galat: tandha '" + tandha_awalan_wadah[0] + "' ora oleh ing ngarep wadah; wadah iku privat modul-e dhewe lan ora diekspor nganggo alias.jeneng")
+            mbalekake -1
+        maju(p)
+        iki umom_wadah = salah
+        yen intip_teks(p, 0, "umom") lan intip_jenis(p, 1, "ident"):
+            umom_wadah = bener
+            maju(p)
+        iki nt = p.token[p.posisi]
+        maju(p)
+        yen nt.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'wadah' dikarepake jeneng variabel (ketemu " + token_debug(nt) + ")")
+            mbalekake -1
+        yen ora harap(p, "titik-dua", "sawise jeneng 'wadah' dikarepake ':' lan jinising, tuladhane wadah cacah: utuh = 0"):
+            mbalekake -1
+        iki tipe = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake -1
+        yen ora harap(p, "tetep", "sawise jinising 'wadah' dikarepake '=' lan nilai wiwitan"):
+            mbalekake -1
+        iki nilai = parse_expr(p)
+        yen nilai < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "wadah", nt.teks, tipe, baris, kolom, 0)
+        sambung(p, simpul, nilai)
+        yen umom_wadah:
+            iki tandha_umom = gawe(p, "umom", "", "", baris, kolom, 0)
+            sambung(p, simpul, tandha_umom)
+        mbalekake simpul
+    yen t.jenis == "nulis":
+        maju(p)
+        iki simpul = gawe(p, "nulis", "", "", baris, kolom, 0)
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki arg = parse_expr(p)
+            yen arg >= 0:
+                sambung(p, simpul, arg)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+        yen p.galat != "":
+            mbalekake -1
+        mbalekake simpul
+    yen t.jenis == "yen":
+        maju(p)
+        iki kondisi = parse_expr(p)
+        yen kondisi < 0:
+            mbalekake -1
+        iki banjur = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        lewati_baris_baru(p)
+        iki awak_liyane: dhaptar<utuh> = []
+        iki ana_liyane = salah
+        yen p.token[p.posisi].jenis == "liyane":
+            maju(p)
+            ana_liyane = bener
+            awak_liyane = parse_blok(p)
+            yen p.galat != "":
+                mbalekake -1
+        iki teks = ""
+        yen ana_liyane:
+            teks = "liyane"
+        iki simpul = gawe(p, "yen", "", teks, baris, kolom, dawa(banjur))
+        sambung(p, simpul, kondisi)
+        sambung_kabeh(p, simpul, banjur)
+        sambung_kabeh(p, simpul, awak_liyane)
+        mbalekake simpul
+    yen t.jenis == "nalika":
+        maju(p)
+        iki kondisi = parse_expr(p)
+        yen kondisi < 0:
+            mbalekake -1
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "nalika", "", "", baris, kolom, 0)
+        sambung(p, simpul, kondisi)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    yen t.jenis == "kanggo":
+        maju(p)
+        iki vt = p.token[p.posisi]
+        maju(p)
+        yen vt.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'kanggo' dikarepake jeneng variabel (ketemu " + token_debug(vt) + ")")
+            mbalekake -1
+        yen ora harap(p, "ing", "sawise variabel 'kanggo' dikarepake 'ing'"):
+            mbalekake -1
+        iki awal = parse_expr(p)
+        yen awal < 0:
+            mbalekake -1
+        yen ora cocok(p, "nganti"):
+            iki awak = parse_blok(p)
+            yen p.galat != "":
+                mbalekake -1
+            iki simpul = gawe(p, "kanggo-saben", vt.teks, "", baris, kolom, 0)
+            sambung(p, simpul, awal)
+            sambung_kabeh(p, simpul, awak)
+            mbalekake simpul
+        iki akhir = parse_expr(p)
+        yen akhir < 0:
+            mbalekake -1
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "kanggo", vt.teks, "", baris, kolom, 0)
+        sambung(p, simpul, awal)
+        sambung(p, simpul, akhir)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    yen t.jenis == "upomo":
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik", "aman", "bebaya", "bebarengan"], "upomo (publik/aman/bebaya/bebarengan)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nt = p.token[p.posisi]
+        maju(p)
+        yen nt.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'upomo' dikarepake jeneng upomo (ketemu " + token_debug(nt) + ")")
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        yen ora harap(p, "kurung-buka", "sawise jeneng upomo dikarepake '('"):
+            mbalekake -1
+        iki params: dhaptar<utuh> = []
+        yen p.token[p.posisi].jenis != "kurung-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki pt = p.token[p.posisi]
+                maju(p)
+                yen pt.jenis != "ident":
+                    iki (sb, sk) = span_pungkasan(p)
+                    galat_ing(p, sb, sk, "galat: dikarepake jeneng parameter (ketemu " + token_debug(pt) + ")")
+                    mbalekake -1
+                iki tipe = "utuh"
+                yen cocok(p, "titik-dua"):
+                    tipe = parse_tipe(p)
+                    yen p.galat != "":
+                        mbalekake -1
+                iki simpul_param = gawe(p, "param", pt.teks, tipe, pt.baris, pt.kolom, 0)
+                iki gawan = parse_gawan(p)
+                yen p.galat != "":
+                    mbalekake -1
+                yen gawan >= 0:
+                    sambung(p, simpul_param, gawan)
+                tambah(params, simpul_param)
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise parameter"):
+            mbalekake -1
+        iki tipe_balik = "utuh"
+        yen cocok(p, "panah"):
+            tipe_balik = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "upomo", nt.teks, tipe_balik, baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, params)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    yen t.jenis == "mbalekake":
+        maju(p)
+        iki simpul = gawe(p, "mbalekake", "", "", baris, kolom, 0)
+        iki kt = p.token[p.posisi].jenis
+        yen kt != "baris-baru" lan kt != "eof" lan kt != "dedent":
+            iki nilai = parse_expr(p)
+            yen nilai < 0:
+                mbalekake -1
+            sambung(p, simpul, nilai)
+        mbalekake simpul
+    yen t.jenis == "wangun":
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "wangun (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nt = p.token[p.posisi]
+        maju(p)
+        yen nt.jenis != "ident":
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: sawise 'wangun' dikarepake jeneng wangun (ketemu " + token_debug(nt) + ")")
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki induk = ""
+        iki turunan: dhaptar<utuh> = []
+        iki puteran_warisan = 0
+        nalika puteran_warisan < 2:
+            puteran_warisan = puteran_warisan + 1
+            yen induk == "" lan p.token[p.posisi].jenis == "ident" lan p.token[p.posisi].teks == "warisan":
+                maju(p)
+                induk = parse_tipe(p)
+                yen p.galat != "":
+                    mbalekake -1
+            yen dawa(turunan) == 0:
+                turunan = parse_turunan(p)
+                yen p.galat != "":
+                    mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        iki field = parse_blok_field(p, "wangun")
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "wangun", nt.teks, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        yen induk != "":
+            iki simpul_induk = gawe(p, "warisan", induk, "induk", baris, kolom, 0)
+            sambung(p, simpul, simpul_induk)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, turunan)
+        sambung_kabeh(p, simpul, field)
+        mbalekake simpul
+    yen t.jenis == "pamilih":
+        iki tandha_awalan = jupuk_tandha(p)
+        yen ora priksa_tandha(p, &tandha_awalan, ["publik"], "pamilih (publik wae)", baris, kolom):
+            mbalekake -1
+        maju(p)
+        iki nt = p.token[p.posisi]
+        maju(p)
+        yen nt.jenis != "ident":
+            galat_ing(p, nt.baris, nt.kolom, "galat: sawise 'pamilih' dikarepake jeneng pamilih (ketemu " + token_debug(nt) + ")")
+            mbalekake -1
+        iki umum = parse_umum(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki turunan = parse_turunan(p)
+        yen p.galat != "":
+            mbalekake -1
+        umum = parse_ngendi(p, umum)
+        yen p.galat != "":
+            mbalekake -1
+        yen ora harap(p, "titik-dua", "sawise jeneng pamilih dikarepake ':'"):
+            mbalekake -1
+        yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+            mbalekake -1
+        lewati_baris_baru(p)
+        yen ora harap(p, "indent", "dikarepake dhaptar varian mlebu baris"):
+            mbalekake -1
+        iki varian: dhaptar<utuh> = []
+        iki jeneng_varian: dhaptar<tulisan> = []
+        nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+            iki vt = p.token[p.posisi]
+            maju(p)
+            yen vt.jenis != "ident":
+                galat_ing(p, vt.baris, vt.kolom, "galat: dikarepake jeneng varian (ketemu " + token_debug(vt) + ")")
+                mbalekake -1
+            iki simpul_varian = gawe(p, "varian", vt.teks, "", vt.baris, vt.kolom, 0)
+            yen cocok(p, "kurung-buka"):
+                yen p.token[p.posisi].jenis != "kurung-tutup":
+                    iki rampung = salah
+                    nalika ora rampung lan p.galat == "":
+                        iki muatan = parse_tipe(p)
+                        yen p.galat == "":
+                            iki anak_sementara = gawe(p, "jinising", muatan, "", vt.baris, vt.kolom, 0)
+                            sambung(p, simpul_varian, anak_sementara)
+                        yen ora cocok(p, "koma"):
+                            rampung = bener
+                    yen p.galat != "":
+                        mbalekake -1
+                yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise muatan varian"):
+                    mbalekake -1
+            yen ast.ana_ing(&jeneng_varian, &vt.teks):
+                iki (sb, sk) = span_pungkasan(p)
+                galat_ing(p, sb, sk, "galat: varian '" + vt.teks + "' ditulis kaping pindho")
+                mbalekake -1
+            tambah(jeneng_varian, vt.teks)
+            tambah(varian, simpul_varian)
+            lewati_baris_baru(p)
+        yen ora harap(p, "dedent", "dikarepake pungkasan pamilih"):
+            mbalekake -1
+        yen dawa(varian) == 0:
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: pamilih kudu duwe varian paling ora siji")
+            mbalekake -1
+        iki simpul = gawe(p, "pamilih", nt.teks, "", baris, kolom, 0)
+        pasang_tandha(p, simpul, &tandha_awalan, baris, kolom)
+        sambung_kabeh(p, simpul, umum)
+        sambung_kabeh(p, simpul, turunan)
+        sambung_kabeh(p, simpul, varian)
+        mbalekake simpul
+    yen t.jenis == "cocogake":
+        maju(p)
+        iki nilai = parse_expr(p)
+        yen nilai < 0:
+            mbalekake -1
+        yen ora harap(p, "titik-dua", "sawise nilai 'cocogake' dikarepake ':'"):
+            mbalekake -1
+        yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise ':'"):
+            mbalekake -1
+        lewati_baris_baru(p)
+        yen ora harap(p, "indent", "dikarepake pang 'cocogake' mlebu baris"):
+            mbalekake -1
+        iki cabang_kabeh: dhaptar<utuh> = []
+        nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+            iki pt = p.token[p.posisi]
+            iki pola = parse_pola(p)
+            yen pola < 0:
+                mbalekake -1
+            iki penjaga = -1
+            yen cocok(p, "yen"):
+                penjaga = parse_expr(p)
+                yen penjaga < 0:
+                    mbalekake -1
+            yen ora harap(p, "titik-dua", "sawise pola dikarepake ':'"):
+                mbalekake -1
+            iki stmts: dhaptar<utuh> = []
+            yen p.token[p.posisi].jenis == "baris-baru":
+                maju(p)
+                lewati_baris_baru(p)
+                yen ora harap(p, "indent", "dikarepake blok pang mlebu baris"):
+                    mbalekake -1
+                nalika p.galat == "" lan p.token[p.posisi].jenis != "dedent" lan p.token[p.posisi].jenis != "eof":
+                    iki stmt = parse_stmt(p)
+                    yen stmt >= 0:
+                        tambah(stmts, stmt)
+                    lewati_baris_baru(p)
+                yen p.galat != "":
+                    mbalekake -1
+                yen ora harap(p, "dedent", "dikarepake pungkasan pang"):
+                    mbalekake -1
+            liyane:
+                iki stmt = parse_stmt(p)
+                yen stmt < 0:
+                    mbalekake -1
+                tambah(stmts, stmt)
+                yen ora harap(p, "baris-baru", "dikarepake baris anyar sawise cabang"):
+                    mbalekake -1
+            iki teks = ""
+            yen penjaga >= 0:
+                teks = "penjaga"
+            iki cabang = gawe(p, "cabang", "", teks, pt.baris, pt.kolom, 0)
+            sambung(p, cabang, pola)
+            yen penjaga >= 0:
+                sambung(p, cabang, penjaga)
+            sambung_kabeh(p, cabang, stmts)
+            tambah(cabang_kabeh, cabang)
+            lewati_baris_baru(p)
+        yen ora harap(p, "dedent", "dikarepake pungkasan 'cocogake'"):
+            mbalekake -1
+        iki simpul = gawe(p, "cocogake", "", "", baris, kolom, 0)
+        sambung(p, simpul, nilai)
+        sambung_kabeh(p, simpul, cabang_kabeh)
+        mbalekake simpul
+    yen t.jenis == "nganggo":
+        maju(p)
+        # nganggo paket.<dalan> / nganggo dhewe.<dalan> (v0.20.0):
+        # simpul nganggo nilai alias (gawan segmen pungkasan utawa
+        # dadi), teks "paket.<dalan>"/"dhewe.<dalan>", anak simpul
+        # jinising "paket"/"dhewe" nilai dalan sawise tembung kapisan.
+        yen p.token[p.posisi].jenis == "ident" lan (p.token[p.posisi].teks == "paket" utawa p.token[p.posisi].teks == "dhewe") lan intip_jenis(p, 1, "titik"):
+            iki jinising_paket = salinan(p.token[p.posisi].teks)
+            maju(p)
+            iki segmen: dhaptar<tulisan> = []
+            nalika p.token[p.posisi].jenis == "titik":
+                maju(p)
+                tambah(segmen, jeneng_ident(p, "sawise '.' ing nganggo " + jinising_paket + " dikarepake jeneng paket/modul"))
+                yen p.galat != "":
+                    mbalekake -1
+            iki dalan_paket = ast.gabung_pamisah(&segmen, ".")
+            iki alias_paket = segmen[dawa(segmen) - 1]
+            yen cocok(p, "dadi"):
+                alias_paket = jeneng_ident(p, "sawise 'dadi' dikarepake jeneng alias modul")
+                yen p.galat != "":
+                    mbalekake -1
+            iki anak_paket = gawe(p, salinan(jinising_paket), salinan(dalan_paket), "", baris, kolom, 0)
+            iki simpul_paket = gawe(p, "nganggo", alias_paket, jinising_paket + "." + dalan_paket, baris, kolom, 0)
+            sambung(p, simpul_paket, anak_paket)
+            mbalekake simpul_paket
+        iki mt = p.token[p.posisi]
+        maju(p)
+        iki jalur = ""
+        iki pustaka = ""
+        iki alias_bawaan = ""
+        yen mt.jenis == "teks":
+            jalur = mt.teks
+        liyane:
+            yen mt.jenis == "ident":
+                pustaka = mt.teks
+                alias_bawaan = mt.teks
+            liyane:
+                galat_ing(p, mt.baris, mt.kolom, "galat: sawise 'nganggo' dikarepake dalan layang .jowo ing kutip utawa jeneng pustaka (ketemu " + token_debug(mt) + ")")
+                mbalekake -1
+        iki alias = alias_bawaan
+        yen cocok(p, "dadi"):
+            iki at = p.token[p.posisi]
+            maju(p)
+            yen at.jenis != "ident":
+                galat_ing(p, at.baris, at.kolom, "galat: sawise 'dadi' dikarepake jeneng alias modul (ketemu " + token_debug(at) + ")")
+                mbalekake -1
+            alias = at.teks
+        liyane:
+            yen alias == "":
+                iki kt = p.token[p.posisi]
+                galat_ing(p, kt.baris, kt.kolom, "galat: impor layang butuh alias, tuladhane nganggo \"modul/alat.jowo\" dadi alat")
+                mbalekake -1
+        iki teks = jalur
+        iki jinising_sasaran = "jalur"
+        yen pustaka != "":
+            teks = pustaka
+            jinising_sasaran = "pustaka"
+        iki anak_sementara = gawe(p, jinising_sasaran, salinan(teks), "", mt.baris, mt.kolom, 0)
+        iki simpul = gawe(p, "nganggo", alias, teks, baris, kolom, 0)
+        sambung(p, simpul, anak_sementara)
+        mbalekake simpul
+    # Tetepan utawa ekspresi biyasa.
+    iki target = parse_expr(p)
+    yen target < 0:
+        mbalekake -1
+    yen p.token[p.posisi].jenis == "tetep":
+        maju(p)
+        iki jinising_target = p.node[target].jenis
+        yen jinising_target == "var" utawa jinising_target == "deref" utawa jinising_target == "akses" utawa jinising_target == "indeks":
+            iki nilai = parse_expr(p)
+            yen nilai < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "tetep", "", "", baris, kolom, 0)
+            sambung(p, simpul, target)
+            sambung(p, simpul, nilai)
+            mbalekake simpul
+        iki kt = p.token[p.posisi]
+        galat_ing(p, kt.baris, kt.kolom, "galat: tujuwan tetepan ora sah")
+        mbalekake -1
+    iki simpul = gawe(p, "ekspresi", "", "", baris, kolom, 0)
+    sambung(p, simpul, target)
+    mbalekake simpul
+
+# Pola cocogake: literal (kalebu negatif), '_', utawa varian.
+upomo parse_pola(p: &owah Parser) -> utuh:
+    iki wiwit = p.token[p.posisi]
+    iki negatif = cocok(p, "kurang")
+    iki t = p.token[p.posisi]
+    maju(p)
+    yen t.jenis == "utuh":
+        iki resik = lexer.tanpa_nol_ngarep(&t.teks)
+        yen resik == "":
+            resik = "0"
+        iki wates = "9223372036854775807"
+        yen negatif:
+            wates = "9223372036854775808"
+        yen lexer.angka_ngluwihi(&t.teks, wates):
+            iki tandha = ""
+            yen negatif:
+                tandha = "-"
+            galat_ing(p, t.baris, t.kolom, "galat: utuh '" + tandha + resik + "' ing njaba wates i64")
+            mbalekake -1
+        iki teks = salinan(resik)
+        yen negatif lan resik != "0":
+            teks = "-" + resik
+        mbalekake gawe(p, "pola", "utuh", teks, wiwit.baris, wiwit.kolom, 0)
+    yen t.jenis == "pecahan":
+        iki teks = t.teks
+        yen negatif:
+            teks = "-" + teks
+        mbalekake gawe(p, "pola", "pecahan", teks, wiwit.baris, wiwit.kolom, 0)
+    yen ora negatif lan t.jenis == "teks":
+        mbalekake gawe(p, "pola", "teks", t.teks, wiwit.baris, wiwit.kolom, 0)
+    yen ora negatif lan (t.jenis == "bener" utawa t.jenis == "salah"):
+        mbalekake gawe(p, "pola", "bool", t.teks, wiwit.baris, wiwit.kolom, 0)
+    yen ora negatif lan t.jenis == "ident":
+        yen t.teks == "_" lan p.token[p.posisi].jenis != "titik":
+            mbalekake gawe(p, "pola", "liyane", "_", wiwit.baris, wiwit.kolom, 0)
+        iki penentu = ""
+        iki nama = t.teks
+        # Rujukan varian berantai alias.sub.Pamilih.Varian: penentu
+        # nyimpen rante sadurunge varian gabungan titik (v0.20.0).
+        nalika p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+            maju(p)
+            iki vt = p.token[p.posisi]
+            maju(p)
+            yen penentu == "":
+                penentu = nama
+            liyane:
+                penentu = penentu + "." + nama
+            nama = vt.teks
+        iki simpul = gawe(p, "pola", "varian", nama, wiwit.baris, wiwit.kolom, 0)
+        yen penentu != "":
+            iki anak_sementara = gawe(p, "penentu", penentu, "", wiwit.baris, wiwit.kolom, 0)
+            sambung(p, simpul, anak_sementara)
+        yen cocok(p, "kurung-buka"):
+            yen p.token[p.posisi].jenis != "kurung-tutup":
+                iki rampung = salah
+                nalika ora rampung lan p.galat == "":
+                    iki it = p.token[p.posisi]
+                    maju(p)
+                    yen it.jenis != "ident":
+                        galat_ing(p, it.baris, it.kolom, "galat: ikatan pola kudu jeneng variabel utawa '_' (ketemu " + token_debug(it) + ")")
+                        mbalekake -1
+                    iki anak_sementara = gawe(p, "ikatan", it.teks, "", it.baris, it.kolom, 0)
+                    sambung(p, simpul, anak_sementara)
+                    yen ora cocok(p, "koma"):
+                        rampung = bener
+            yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise ikatan pola"):
+                mbalekake -1
+        mbalekake simpul
+    galat_ing(p, t.baris, t.kolom, "galat: pola 'cocogake' ora sah (ketemu " + token_debug(t) + ")")
+    mbalekake -1
+
+upomo parse_expr(p: &owah Parser) -> utuh:
+    yen ora mlebu_ekspresi(p):
+        mbalekake -1
+    iki asil = parse_utawa(p)
+    p.jero_ekspresi = p.jero_ekspresi - 1
+    mbalekake asil
+
+upomo gawe_binop(p: &owah Parser, operator: tulisan, baris: utuh, kolom: utuh, kiri: utuh, kanan: utuh) -> utuh:
+    iki jero_anak = p.node[kiri].jero
+    yen p.node[kanan].jero > jero_anak:
+        jero_anak = p.node[kanan].jero
+    iki jero = jero_sawise(p, baris, kolom, jero_anak)
+    yen jero < 0:
+        mbalekake -1
+    iki simpul = gawe(p, "binop", operator, "", baris, kolom, jero)
+    sambung(p, simpul, kiri)
+    sambung(p, simpul, kanan)
+    mbalekake simpul
+
+upomo parse_utawa(p: &owah Parser) -> utuh:
+    iki kiri = parse_lan(p)
+    nalika kiri >= 0 lan p.token[p.posisi].jenis == "utawa":
+        iki t = p.token[p.posisi]
+        maju(p)
+        iki kanan = parse_lan(p)
+        yen kanan < 0:
+            mbalekake -1
+        kiri = gawe_binop(p, "utawa", t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_lan(p: &owah Parser) -> utuh:
+    iki kiri = parse_sama(p)
+    nalika kiri >= 0 lan p.token[p.posisi].jenis == "lan":
+        iki t = p.token[p.posisi]
+        maju(p)
+        iki kanan = parse_sama(p)
+        yen kanan < 0:
+            mbalekake -1
+        kiri = gawe_binop(p, "lan", t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_sama(p: &owah Parser) -> utuh:
+    iki kiri = parse_banding(p)
+    iki rampung = salah
+    nalika kiri >= 0 lan ora rampung:
+        iki t = p.token[p.posisi]
+        iki operator = ""
+        yen t.jenis == "sama":
+            operator = "=="
+        liyane:
+            yen t.jenis == "beda":
+                operator = "!="
+        yen operator == "":
+            rampung = bener
+        liyane:
+            maju(p)
+            iki kanan = parse_banding(p)
+            yen kanan < 0:
+                mbalekake -1
+            kiri = gawe_binop(p, operator, t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_banding(p: &owah Parser) -> utuh:
+    iki kiri = parse_tambah(p)
+    iki rampung = salah
+    nalika kiri >= 0 lan ora rampung:
+        iki t = p.token[p.posisi]
+        iki operator = ""
+        yen t.jenis == "cilik":
+            operator = "<"
+        liyane:
+            yen t.jenis == "gedhe":
+                operator = ">"
+            liyane:
+                yen t.jenis == "cilik-sama":
+                    operator = "<="
+                liyane:
+                    yen t.jenis == "gedhe-sama":
+                        operator = ">="
+        yen operator == "":
+            rampung = bener
+        liyane:
+            maju(p)
+            iki kanan = parse_tambah(p)
+            yen kanan < 0:
+                mbalekake -1
+            kiri = gawe_binop(p, operator, t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_tambah(p: &owah Parser) -> utuh:
+    iki kiri = parse_kali(p)
+    iki rampung = salah
+    nalika kiri >= 0 lan ora rampung:
+        iki t = p.token[p.posisi]
+        iki operator = ""
+        yen t.jenis == "tambah":
+            operator = "+"
+        liyane:
+            yen t.jenis == "kurang":
+                operator = "-"
+        yen operator == "":
+            rampung = bener
+        liyane:
+            maju(p)
+            iki kanan = parse_kali(p)
+            yen kanan < 0:
+                mbalekake -1
+            kiri = gawe_binop(p, operator, t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_kali(p: &owah Parser) -> utuh:
+    iki kiri = parse_unary(p)
+    iki rampung = salah
+    nalika kiri >= 0 lan ora rampung:
+        iki t = p.token[p.posisi]
+        iki operator = ""
+        yen t.jenis == "kali":
+            operator = "*"
+        liyane:
+            yen t.jenis == "bagi":
+                operator = "/"
+            liyane:
+                yen t.jenis == "sisa":
+                    operator = "%"
+        yen operator == "":
+            rampung = bener
+        liyane:
+            maju(p)
+            iki kanan = parse_unary(p)
+            yen kanan < 0:
+                mbalekake -1
+            kiri = gawe_binop(p, operator, t.baris, t.kolom, kiri, kanan)
+    mbalekake kiri
+
+upomo parse_unary(p: &owah Parser) -> utuh:
+    iki t = p.token[p.posisi]
+    # ngenteni <jeneng>... kontekstual mung yen ditututi jeneng.
+    yen t.jenis == "ident" lan t.teks == "ngenteni" lan intip_jenis(p, 1, "ident"):
+        maju(p)
+        yen ora mlebu_ekspresi(p):
+            mbalekake -1
+        iki nilai = parse_unary(p)
+        p.jero_ekspresi = p.jero_ekspresi - 1
+        yen nilai < 0:
+            mbalekake -1
+        iki jero_anak_sementara = p.node[nilai].jero
+        iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak_sementara)
+        yen jero < 0:
+            mbalekake -1
+        # ngenteni f()? iku (ngenteni f())?: '?' kanggo asil sing
+        # wis dienteni, dudu tembe-ne dhewe.
+        iki coba = 0
+        iki njero = nilai
+        nalika p.node[njero].jenis == "coba":
+            coba = coba + 1
+            njero = p.node[njero].anak[0]
+        iki metu = gawe(p, "ngenteni", "", "", t.baris, t.kolom, jero)
+        sambung(p, metu, njero)
+        kanggo i ing 1 nganti coba:
+            iki anyar = gawe(p, "coba", "", "", t.baris, t.kolom, jero)
+            sambung(p, anyar, metu)
+            metu = anyar
+        mbalekake metu
+    yen t.jenis != "ora" lan t.jenis != "kurang" lan t.jenis != "dan" lan t.jenis != "kali":
+        mbalekake parse_postfix(p)
+    yen ora mlebu_ekspresi(p):
+        mbalekake -1
+    iki asil = parse_unary_isi(p, t.baris, t.kolom)
+    p.jero_ekspresi = p.jero_ekspresi - 1
+    mbalekake asil
+
+upomo gawe_unary(p: &owah Parser, jenis: tulisan, nilai: tulisan, baris: utuh, kolom: utuh, anak: utuh) -> utuh:
+    iki jero_anak_sementara = p.node[anak].jero
+    iki jero = jero_sawise(p, baris, kolom, jero_anak_sementara)
+    yen jero < 0:
+        mbalekake -1
+    iki simpul = gawe(p, jenis, nilai, "", baris, kolom, jero)
+    sambung(p, simpul, anak)
+    mbalekake simpul
+
+upomo parse_unary_isi(p: &owah Parser, baris: utuh, kolom: utuh) -> utuh:
+    iki t = p.token[p.posisi]
+    yen t.jenis == "ora":
+        maju(p)
+        iki nilai = parse_unary(p)
+        yen nilai < 0:
+            mbalekake -1
+        mbalekake gawe_unary(p, "unop", "ora", baris, kolom, nilai)
+    yen t.jenis == "kurang":
+        maju(p)
+        iki kt = p.token[p.posisi]
+        yen kt.jenis == "utuh":
+            maju(p)
+            iki resik = lexer.tanpa_nol_ngarep(&kt.teks)
+            yen resik == "":
+                resik = "0"
+            yen lexer.angka_ngluwihi(&kt.teks, "9223372036854775808"):
+                galat_ing(p, kt.baris, kt.kolom, "galat: utuh '-" + resik + "' ing njaba wates i64")
+                mbalekake -1
+            iki teks = salinan(resik)
+            yen resik != "0":
+                teks = "-" + resik
+            mbalekake gawe(p, "utuh", teks, "", kt.baris, kt.kolom, 1)
+        iki nilai = parse_unary(p)
+        yen nilai < 0:
+            mbalekake -1
+        mbalekake gawe_unary(p, "unop", "negatif", baris, kolom, nilai)
+    yen t.jenis == "dan":
+        maju(p)
+        iki bisa_owah = cocok(p, "owah")
+        iki nilai = parse_unary(p)
+        yen nilai < 0:
+            mbalekake -1
+        iki tandha = ""
+        yen bisa_owah:
+            tandha = "owah"
+        mbalekake gawe_unary(p, "pinjam", tandha, baris, kolom, nilai)
+    # Dereferensi *x.
+    maju(p)
+    iki nilai = parse_unary(p)
+    yen nilai < 0:
+        mbalekake -1
+    mbalekake gawe_unary(p, "deref", "", baris, kolom, nilai)
+
+# Anotasi jinising dadi tulisan ternormalisasi; "" yen galat.
+upomo parse_tipe(p: &owah Parser) -> tulisan:
+    yen p.jero_jinising >= 64:
+        iki t = p.token[p.posisi]
+        galat_ing(p, t.baris, t.kolom, "galat: jinising kakehan disarang (luwih saka 64 tataran)")
+        mbalekake ""
+    p.jero_jinising = p.jero_jinising + 1
+    iki asil = parse_tipe_isi(p)
+    p.jero_jinising = p.jero_jinising - 1
+    mbalekake asil
+
+upomo parse_tipe_isi(p: &owah Parser) -> tulisan:
+    iki awalan = ""
+    yen cocok(p, "dan"):
+        # &'a tulisan / &'a owah tulisan; tanpa jeneng tetep
+        # elision lawas (& / &owah).
+        iki lifetime = ""
+        yen p.token[p.posisi].jenis == "lifetime":
+            lifetime = p.token[p.posisi].teks
+            maju(p)
+        yen cocok(p, "owah"):
+            yen lifetime != "":
+                awalan = "&" + lifetime + " mut "
+            liyane:
+                awalan = "&mut "
+        liyane:
+            yen lifetime != "":
+                awalan = "&" + lifetime + " "
+            liyane:
+                awalan = "&"
+        # Silihan sarang &'a &'b tulisan: njerone jinising dhewe.
+        yen p.token[p.posisi].jenis == "dan":
+            iki njero = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake ""
+            mbalekake awalan + njero
+    yen awalan == "" lan p.token[p.posisi].jenis == "lifetime":
+        # Isian lifetime wuda: Panyekel<'a>, dinamis<'a, W>,
+        # tembe<'a, T>, wates 'a: 'b lan T: 'a.
+        iki lt = p.token[p.posisi]
+        maju(p)
+        mbalekake lt.teks
+    iki kelas_upomo = ""
+    yen p.token[p.posisi].jenis == "upomo":
+        kelas_upomo = "upomo"
+    yen p.token[p.posisi].jenis == "ident" lan (p.token[p.posisi].teks == "upomo_owah" utawa p.token[p.posisi].teks == "upomo_siji" utawa p.token[p.posisi].teks == "upomo_owah" utawa p.token[p.posisi].teks == "upomo_siji") lan (intip_jenis(p, 1, "kurung-buka") utawa intip_jenis(p, 1, "cilik")):
+        kelas_upomo = p.token[p.posisi].teks
+        yen kelas_upomo == "upomo_owah":
+            kelas_upomo = "upomo_owah"
+        yen kelas_upomo == "upomo_siji":
+            kelas_upomo = "upomo_siji"
+    yen kelas_upomo != "":
+        maju(p)
+        iki lifetime_tangkapan = ""
+        yen cocok(p, "cilik"):
+            yen p.token[p.posisi].jenis == "lifetime":
+                lifetime_tangkapan = "<" + p.token[p.posisi].teks + ">"
+                maju(p)
+            yen ora harap(p, "gedhe", "dikarepake '>' sawise lifetime tangkapan cekelan"):
+                mbalekake ""
+        yen ora harap(p, "kurung-buka", "sawise '" + kelas_upomo + "' ing jinising dikarepake '('"):
+            mbalekake ""
+        iki params: dhaptar<tulisan> = []
+        yen p.token[p.posisi].jenis != "kurung-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki tipe = parse_tipe(p)
+                yen p.galat == "":
+                    tambah(params, tipe)
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+            yen p.galat != "":
+                mbalekake ""
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise jinising parameter upomo"):
+            mbalekake ""
+        iki balik = "kosong"
+        yen cocok(p, "panah"):
+            balik = parse_tipe(p)
+            yen p.galat != "":
+                mbalekake ""
+        mbalekake awalan + kelas_upomo + lifetime_tangkapan + "(" + ast.gabung_pamisah(&params, ",") + ")->" + balik
+    yen p.token[p.posisi].jenis == "kurung-buka":
+        maju(p)
+        yen cocok(p, "kurung-tutup"):
+            mbalekake awalan + "kosong"
+        iki elemen: dhaptar<tulisan> = []
+        iki ana_koma = salah
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki tipe = parse_tipe(p)
+            yen p.galat == "":
+                tambah(elemen, tipe)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+            liyane:
+                ana_koma = bener
+                yen p.token[p.posisi].jenis == "kurung-tutup":
+                    rampung = bener
+        yen p.galat != "":
+            mbalekake ""
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise jinising"):
+            mbalekake ""
+        yen dawa(elemen) == 1 lan ora ana_koma:
+            mbalekake awalan + elemen[0]
+        yen dawa(elemen) < 2:
+            iki (sb, sk) = span_pungkasan(p)
+            galat_ing(p, sb, sk, "galat: gandhengan kudu isi loro utawa luwih, tuladhane (utuh, tulisan)")
+            mbalekake ""
+        mbalekake awalan + "(" + ast.gabung_pamisah(&elemen, ",") + ")"
+    iki nt = p.token[p.posisi]
+    maju(p)
+    yen nt.jenis != "ident":
+        galat_ing(p, nt.baris, nt.kolom, "galat: dikarepake jeneng jinising (ketemu " + token_debug(nt) + ")")
+        mbalekake ""
+    iki dhasar = nt.teks
+    nalika p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+        maju(p)
+        iki bageyan = jeneng_ident(p, "sawise '.' dikarepake jeneng jinising")
+        yen p.galat != "":
+            mbalekake ""
+        dhasar = dhasar + "." + bageyan
+    yen cocok(p, "cilik"):
+        iki isian: dhaptar<tulisan> = []
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            yen p.token[p.posisi].jenis == "ident" lan intip_jenis(p, 1, "tetep"):
+                iki jeneng = jeneng_ident(p, "dikarepake jeneng jinising gandheng")
+                yen p.galat != "":
+                    mbalekake ""
+                maju(p)
+                iki tipe = parse_tipe(p)
+                yen p.galat != "":
+                    mbalekake ""
+                tambah(isian, jeneng + "=" + tipe)
+            liyane:
+                iki tipe = parse_tipe(p)
+                yen p.galat != "":
+                    mbalekake ""
+                tambah(isian, tipe)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+        yen ora harap(p, "gedhe", "dikarepake '>' sawise jinising generik"):
+            mbalekake ""
+        iki metu = dhasar + "<" + ast.gabung_pamisah(&isian, ",") + ">"
+        yen p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+            maju(p)
+            iki bageyan = jeneng_ident(p, "sawise '.' dikarepake jeneng jinising gandheng")
+            yen p.galat != "":
+                mbalekake ""
+            metu = metu + "." + bageyan
+        mbalekake awalan + metu
+    mbalekake awalan + dhasar
+
+# Isian panggilan; '(' wis dimangan sing nimbali.
+upomo parse_isian(p: &owah Parser, nama: tulisan) -> (dhaptar<utuh>, utuh):
+    iki args: dhaptar<utuh> = []
+    iki jero = 0
+    yen p.token[p.posisi].jenis != "kurung-tutup":
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki a = parse_expr(p)
+            yen a < 0:
+                mbalekake (args, jero)
+            yen p.node[a].jero > jero:
+                jero = p.node[a].jero
+            tambah(args, a)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+    yen p.token[p.posisi].jenis != "kurung-tutup":
+        iki t = p.token[p.posisi]
+        galat_ing(p, t.baris, t.kolom, "galat: dikarepake ')' sawise isian '" + nama + "'")
+        mbalekake (args, jero)
+    maju(p)
+    mbalekake (args, jero)
+
+# Perangan literal wangun; '{' wis dimangan sing nimbali.
+upomo parse_field_struktur(p: &owah Parser) -> (dhaptar<utuh>, utuh):
+    iki field: dhaptar<utuh> = []
+    iki jero = 0
+    yen p.token[p.posisi].jenis != "kurawal-tutup":
+        iki rampung = salah
+        nalika ora rampung lan p.galat == "":
+            iki ft = p.token[p.posisi]
+            maju(p)
+            yen ft.jenis != "ident":
+                iki (sb, sk) = span_pungkasan(p)
+                galat_ing(p, sb, sk, "galat: dikarepake jeneng perangan struktur (ketemu " + token_debug(ft) + ")")
+                mbalekake (field, jero)
+            yen ora harap(p, "titik-dua", "sawise jeneng perangan dikarepake ':'"):
+                mbalekake (field, jero)
+            iki nilai = parse_expr(p)
+            yen nilai < 0:
+                mbalekake (field, jero)
+            yen p.node[nilai].jero > jero:
+                jero = p.node[nilai].jero
+            iki simpul = gawe(p, "field-nilai", ft.teks, "", ft.baris, ft.kolom, 0)
+            sambung(p, simpul, nilai)
+            tambah(field, simpul)
+            yen ora cocok(p, "koma"):
+                rampung = bener
+    yen p.galat == "":
+        iki ok = harap(p, "kurawal-tutup", "dikarepake '}' sawise literal wangun")
+    mbalekake (field, jero)
+
+# Isian jinising cetha <...> spekulatif: a < b dudu isian jinising,
+# mula panggonan dibalekake yen wujude ora pas utawa sabanjure dudu
+# '(', '{', utawa '.'.
+upomo coba_isian_jinising(p: &owah Parser) -> (bolean, dhaptar<tulisan>):
+    iki kosong: dhaptar<tulisan> = []
+    yen p.token[p.posisi].jenis != "cilik":
+        mbalekake (salah, kosong)
+    iki posisi_sadurunge = p.posisi
+    iki jero_sadurunge = p.jero_jinising
+    maju(p)
+    iki isian: dhaptar<tulisan> = []
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        iki tipe = parse_tipe(p)
+        yen p.galat == "":
+            tambah(isian, tipe)
+        yen ora cocok(p, "koma"):
+            rampung = bener
+    yen p.galat == "":
+        iki ok = harap(p, "gedhe", "dikarepake '>' sawise isian jinising")
+    iki kt = p.token[p.posisi].jenis
+    yen p.galat == "" lan (kt == "kurung-buka" utawa kt == "kurawal-buka" utawa kt == "titik"):
+        mbalekake (bener, isian)
+    p.posisi = posisi_sadurunge
+    p.jero_jinising = jero_sadurunge
+    p.galat = ""
+    mbalekake (salah, kosong)
+
+upomo parse_postfix(p: &owah Parser) -> utuh:
+    iki expr = parse_primer(p)
+    iki rampung = salah
+    nalika expr >= 0 lan ora rampung:
+        iki t = p.token[p.posisi]
+        yen t.jenis == "titik":
+            maju(p)
+            iki ft = p.token[p.posisi]
+            maju(p)
+            iki field = ""
+            yen ft.jenis == "ident":
+                field = ft.teks
+            liyane:
+                yen ft.jenis == "utuh":
+                    field = lexer.tanpa_nol_ngarep(&ft.teks)
+                    yen field == "":
+                        field = "0"
+                liyane:
+                    iki (sb, sk) = span_pungkasan(p)
+                    galat_ing(p, sb, sk, "galat: sawise '.' dikarepake jeneng perangan utawa nomer gandhengan (ketemu " + token_debug(ft) + ")")
+                    mbalekake -1
+            iki jero_anak_sementara = p.node[expr].jero
+            iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak_sementara)
+            yen jero < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "akses", field, "", t.baris, t.kolom, jero)
+            sambung(p, simpul, expr)
+            expr = simpul
+        liyane:
+            yen t.jenis == "siku-buka":
+                maju(p)
+                iki indeks = parse_expr(p)
+                yen indeks < 0:
+                    mbalekake -1
+                yen ora harap(p, "siku-tutup", "dikarepake ']' sawise indeks"):
+                    mbalekake -1
+                iki jero_anak = p.node[expr].jero
+                yen p.node[indeks].jero > jero_anak:
+                    jero_anak = p.node[indeks].jero
+                iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "indeks", "", "", t.baris, t.kolom, jero)
+                sambung(p, simpul, expr)
+                sambung(p, simpul, indeks)
+                expr = simpul
+            liyane:
+                yen t.jenis == "cilik":
+                    iki (ana, jinising) = coba_isian_jinising(p)
+                    yen ora ana:
+                        rampung = bener
+                    liyane:
+                        yen p.token[p.posisi].jenis != "kurung-buka":
+                            galat_ing(p, t.baris, t.kolom, "galat: isian jinising cetha ing kene kudu ditututi '(' , tuladhane u.ganti<utuh>(x)")
+                            mbalekake -1
+                        maju(p)
+                        iki (args, anak) = parse_isian(p, "upomo")
+                        yen p.galat != "":
+                            mbalekake -1
+                        iki jero_anak = p.node[expr].jero
+                        yen anak > jero_anak:
+                            jero_anak = anak
+                        iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak)
+                        yen jero < 0:
+                            mbalekake -1
+                        iki simpul = gawe(p, "timbali", "", ast.gabung_pamisah(&jinising, ","), t.baris, t.kolom, jero)
+                        sambung(p, simpul, expr)
+                        sambung_kabeh(p, simpul, args)
+                        expr = simpul
+                liyane:
+                    yen t.jenis == "kurung-buka":
+                        maju(p)
+                        iki (args, anak) = parse_isian(p, "upomo")
+                        yen p.galat != "":
+                            mbalekake -1
+                        iki jero_anak = p.node[expr].jero
+                        yen anak > jero_anak:
+                            jero_anak = anak
+                        iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak)
+                        yen jero < 0:
+                            mbalekake -1
+                        iki simpul = gawe(p, "timbali", "", "", t.baris, t.kolom, jero)
+                        sambung(p, simpul, expr)
+                        sambung_kabeh(p, simpul, args)
+                        expr = simpul
+                    liyane:
+                        yen t.jenis == "pitakon":
+                            maju(p)
+                            iki jero_anak_sementara = p.node[expr].jero
+                            iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak_sementara)
+                            yen jero < 0:
+                                mbalekake -1
+                            iki simpul = gawe(p, "coba", "", "", t.baris, t.kolom, jero)
+                            sambung(p, simpul, expr)
+                            expr = simpul
+                        liyane:
+                            rampung = bener
+    mbalekake expr
+
+upomo simpul_jinising(p: &owah Parser, jinising: dhaptar<tulisan>, baris: utuh, kolom: utuh) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    kanggo j ing jinising:
+        tambah(asil, gawe(p, "jinising", j, "", baris, kolom, 0))
+    mbalekake asil
+
+# Siji tangkapan nyekel(...): panggon (salinan), &panggon,
+# &owah panggon, utawa pindhah panggon. Simpul tangkapan:
+# nilai cara, teks jeneng njero, anak [panggon].
+upomo parse_tangkapan(p: &owah Parser) -> utuh:
+    iki t = p.token[p.posisi]
+    iki cara = "salinan"
+    yen cocok(p, "dan"):
+        yen cocok(p, "owah"):
+            cara = "pinjam-owah"
+        liyane:
+            cara = "pinjam"
+    liyane:
+        yen p.token[p.posisi].jenis == "ident" lan p.token[p.posisi].teks == "pindhah" lan intip_jenis(p, 1, "ident"):
+            maju(p)
+            cara = "pindhah"
+    iki nama = jeneng_ident(p, "tangkapan nyekel kudu panggon, tuladhane nyekel(&s.biji, &owah etung, pindhah jeneng)")
+    yen p.galat != "":
+        mbalekake -1
+    iki jeneng = salinan(nama)
+    iki papan = gawe(p, "var", nama, "", t.baris, t.kolom, 1)
+    iki rampung = salah
+    nalika ora rampung lan p.galat == "":
+        yen p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+            maju(p)
+            iki field = jeneng_ident(p, "sawise '.' ing tangkapan nyekel dikarepake jeneng perangan")
+            yen p.galat != "":
+                mbalekake -1
+            jeneng = salinan(field)
+            iki akses = gawe(p, "akses", field, "", t.baris, t.kolom, 2)
+            sambung(p, akses, papan)
+            papan = akses
+        liyane:
+            yen p.token[p.posisi].jenis == "siku-buka":
+                maju(p)
+                iki indeks = parse_expr(p)
+                yen indeks < 0:
+                    mbalekake -1
+                yen ora harap(p, "siku-tutup", "dikarepake ']' sawise indeks tangkapan nyekel"):
+                    mbalekake -1
+                iki simpul_indeks = gawe(p, "indeks", "", "", t.baris, t.kolom, 2)
+                sambung(p, simpul_indeks, papan)
+                sambung(p, simpul_indeks, indeks)
+                papan = simpul_indeks
+            liyane:
+                rampung = bener
+    iki simpul = gawe(p, "tangkapan", cara, jeneng, t.baris, t.kolom, 0)
+    sambung(p, simpul, papan)
+    mbalekake simpul
+
+# Sisa cekelan sawise tembung upomo dimangan:
+# [nyekel(tangkapan...)] (parameter) [-> balik] : awak.
+# Simpul cekelan nilai: "", "nyekel", "bebarengan", utawa
+# "bebarengan-nyekel"; anak [tangkapan..., param..., awak...].
+upomo parse_cekelan_sisa(p: &owah Parser, t: ast.Token, bebarengan: bolean) -> utuh:
+    iki tangkapan: dhaptar<utuh> = []
+    iki ana_nyekel = salah
+    yen p.token[p.posisi].jenis == "ident" lan p.token[p.posisi].teks == "nyekel" lan intip_jenis(p, 1, "kurung-buka"):
+        ana_nyekel = bener
+        maju(p)
+        maju(p)
+        yen p.token[p.posisi].jenis != "kurung-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki siji = parse_tangkapan(p)
+                yen siji < 0:
+                    mbalekake -1
+                tambah(tangkapan, siji)
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise tangkapan nyekel(...)"):
+            mbalekake -1
+    yen ora harap(p, "kurung-buka", "upomo tanpa jeneng ditulis upomo (x: utuh) -> utuh: ..., utawa upomo nyekel(&x, pindhah y) (x: utuh) -> utuh: ..."):
+        mbalekake -1
+    iki params = parse_params_cetha(p, "upomo tanpa jeneng")
+    yen p.galat != "":
+        mbalekake -1
+    iki tipe_balik = "kosong"
+    yen cocok(p, "panah"):
+        tipe_balik = parse_tipe(p)
+        yen p.galat != "":
+            mbalekake -1
+    iki nilai = ""
+    yen bebarengan lan ana_nyekel:
+        nilai = "bebarengan-nyekel"
+    liyane:
+        yen bebarengan:
+            nilai = "bebarengan"
+        liyane:
+            yen ana_nyekel:
+                nilai = "nyekel"
+    yen p.token[p.posisi].jenis == "titik-dua" lan intip_jenis(p, 1, "baris-baru"):
+        iki awak = parse_blok(p)
+        yen p.galat != "":
+            mbalekake -1
+        iki simpul = gawe(p, "cekelan", nilai, tipe_balik, t.baris, t.kolom, 1)
+        sambung_kabeh(p, simpul, tangkapan)
+        sambung_kabeh(p, simpul, params)
+        sambung_kabeh(p, simpul, awak)
+        mbalekake simpul
+    yen ora harap(p, "titik-dua", "sawise tandatangan upomo tanpa jeneng dikarepake ':'"):
+        mbalekake -1
+    iki isi = parse_expr(p)
+    yen isi < 0:
+        mbalekake -1
+    iki jero_anak_sementara = p.node[isi].jero
+    iki jero = jero_sawise(p, t.baris, t.kolom, jero_anak_sementara)
+    yen jero < 0:
+        mbalekake -1
+    iki simpul = gawe(p, "cekelan", nilai, "ekspresi:" + tipe_balik, t.baris, t.kolom, jero)
+    sambung_kabeh(p, simpul, tangkapan)
+    sambung_kabeh(p, simpul, params)
+    sambung(p, simpul, isi)
+    mbalekake simpul
+
+upomo parse_primer(p: &owah Parser) -> utuh:
+    iki t = p.token[p.posisi]
+    maju(p)
+    yen t.jenis == "utuh":
+        iki resik = lexer.tanpa_nol_ngarep(&t.teks)
+        yen resik == "":
+            resik = "0"
+        yen lexer.angka_ngluwihi(&t.teks, "9223372036854775807"):
+            galat_ing(p, t.baris, t.kolom, "galat: utuh '" + resik + "' kegedhen, wates utuh i64 iku 9223372036854775807")
+            mbalekake -1
+        mbalekake gawe(p, "utuh", resik, "", t.baris, t.kolom, 1)
+    yen t.jenis == "pecahan":
+        mbalekake gawe(p, "pecahan", t.teks, "", t.baris, t.kolom, 1)
+    yen t.jenis == "teks":
+        mbalekake gawe(p, "teks", t.teks, "", t.baris, t.kolom, 1)
+    yen t.jenis == "bener" utawa t.jenis == "salah":
+        mbalekake gawe(p, "bool", t.teks, "", t.baris, t.kolom, 1)
+    yen t.jenis == "ident":
+        iki nama = t.teks
+        yen nama == "bebarengan" lan p.token[p.posisi].jenis == "upomo":
+            iki span = p.token[p.posisi]
+            maju(p)
+            mbalekake parse_cekelan_sisa(p, span, bener)
+        # Panggilan makro ekspresi jeneng!(...).
+        yen p.token[p.posisi].jenis == "seru" lan intip_jenis(p, 1, "kurung-buka"):
+            mbalekake parse_panggilan_makro(p, nama, "", t.baris, t.kolom)
+        # Rante segmen a.b.c (v0.20.0): namespace modul sebaris/
+        # paket, pamilih, utawa akses perangan berantai. Wangun
+        # pungkasan nemtokake simpul: makro-panggil (teks rante
+        # sadurunge jeneng makro), wangun-modul/panggil-modul
+        # (nilai segmen pungkasan, teks rante sadurunge gabungan
+        # titik), utawa akses berantai yen tanpa kurung/kurawal.
+        # Ekspansi sing mutusake rante iku modul utawa variabel.
+        iki segmen: dhaptar<tulisan> = [salinan(nama)]
+        nalika p.token[p.posisi].jenis == "titik" lan (intip_jenis(p, 1, "ident") utawa intip_jenis(p, 1, "bener") utawa intip_jenis(p, 1, "salah")):
+            maju(p)
+            iki at = p.token[p.posisi]
+            maju(p)
+            tambah(segmen, salinan(at.teks))
+        yen dawa(segmen) > 1:
+            iki anggota = segmen[dawa(segmen) - 1]
+            iki bageyan_rante: dhaptar<tulisan> = []
+            kanggo i ing 0 nganti dawa(segmen) - 2:
+                tambah(bageyan_rante, salinan(segmen[i]))
+            iki rante = ast.gabung_pamisah(&bageyan_rante, ".")
+            yen p.token[p.posisi].jenis == "seru" lan intip_jenis(p, 1, "kurung-buka"):
+                mbalekake parse_panggilan_makro(p, anggota, rante, t.baris, t.kolom)
+            iki (ana_jinising, jinising) = coba_isian_jinising(p)
+            yen p.token[p.posisi].jenis == "kurawal-buka":
+                maju(p)
+                iki (sb, sk) = span_pungkasan(p)
+                iki (field, anak) = parse_field_struktur(p)
+                yen p.galat != "":
+                    mbalekake -1
+                iki jero = jero_sawise(p, sb, sk, anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "wangun-modul", anggota, rante, t.baris, t.kolom, jero)
+                iki simpul_jinising_sementara = simpul_jinising(p, jinising, t.baris, t.kolom)
+                sambung_kabeh(p, simpul, simpul_jinising_sementara)
+                sambung_kabeh(p, simpul, field)
+                mbalekake simpul
+            yen p.token[p.posisi].jenis == "kurung-buka":
+                maju(p)
+                iki (sb, sk) = span_pungkasan(p)
+                iki (args, anak) = parse_isian(p, rante + "." + anggota)
+                yen p.galat != "":
+                    mbalekake -1
+                iki jero = jero_sawise(p, sb, sk, anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "panggil-modul", anggota, rante, t.baris, t.kolom, jero)
+                iki simpul_jinising_sementara = simpul_jinising(p, jinising, t.baris, t.kolom)
+                sambung_kabeh(p, simpul, simpul_jinising_sementara)
+                sambung_kabeh(p, simpul, args)
+                mbalekake simpul
+            yen ana_jinising lan p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+                # alias.Pamilih<...>.Varian(...) lan sakancane.
+                maju(p)
+                iki varian = jeneng_ident(p, "sawise '.' dikarepake jeneng varian")
+                yen p.galat != "":
+                    mbalekake -1
+                iki (sb, sk) = span_pungkasan(p)
+                iki args: dhaptar<utuh> = []
+                iki anak = 0
+                yen cocok(p, "kurung-buka"):
+                    iki (args2, anak2) = parse_isian(p, salinan(varian))
+                    args = args2
+                    anak = anak2
+                    yen p.galat != "":
+                        mbalekake -1
+                iki jero = jero_sawise(p, sb, sk, anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "panggil-modul", varian, rante + "." + anggota, t.baris, t.kolom, jero)
+                iki simpul_jinising_sementara = simpul_jinising(p, jinising, t.baris, t.kolom)
+                sambung_kabeh(p, simpul, simpul_jinising_sementara)
+                sambung_kabeh(p, simpul, args)
+                mbalekake simpul
+            yen ana_jinising:
+                # a.b<...> tanpa kurung/kurawal/varian iku dudu
+                # isian jinising; coba_isian_jinising wis janji
+                # mung bener yen sabanjure '(', '{', utawa '.', lan
+                # telu-telune wis ditangani ing ndhuwur, dadi ing
+                # kene ora bakal tekan. Tetep akses berantai.
+                iki abaikan_jinising = jinising
+            iki expr = gawe(p, "var", segmen[0], "", t.baris, t.kolom, 1)
+            kanggo i ing 1 nganti dawa(segmen) - 1:
+                iki jero_expr = p.node[expr].jero
+                iki jero_akses = jero_sawise(p, t.baris, t.kolom, jero_expr)
+                yen jero_akses < 0:
+                    mbalekake -1
+                iki simpul_akses = gawe(p, "akses", segmen[i], "", t.baris, t.kolom, jero_akses)
+                sambung(p, simpul_akses, expr)
+                expr = simpul_akses
+            mbalekake expr
+        iki (ana_jinising, jinising) = coba_isian_jinising(p)
+        yen ana_jinising:
+            iki (sb, sk) = span_pungkasan(p)
+            yen p.token[p.posisi].jenis == "kurawal-buka":
+                maju(p)
+                iki (field, anak) = parse_field_struktur(p)
+                yen p.galat != "":
+                    mbalekake -1
+                iki jero = jero_sawise(p, sb, sk, anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "wangun-literal", nama, ast.gabung_pamisah(&jinising, ","), t.baris, t.kolom, jero)
+                sambung_kabeh(p, simpul, field)
+                mbalekake simpul
+            yen p.token[p.posisi].jenis == "titik" lan intip_jenis(p, 1, "ident"):
+                maju(p)
+                iki varian = jeneng_ident(p, "sawise '.' dikarepake jeneng varian")
+                yen p.galat != "":
+                    mbalekake -1
+                iki args: dhaptar<utuh> = []
+                iki anak = 0
+                yen cocok(p, "kurung-buka"):
+                    iki (args2, anak2) = parse_isian(p, salinan(varian))
+                    args = args2
+                    anak = anak2
+                    yen p.galat != "":
+                        mbalekake -1
+                iki jero = jero_sawise(p, sb, sk, anak)
+                yen jero < 0:
+                    mbalekake -1
+                iki simpul = gawe(p, "panggil-modul", varian, nama, t.baris, t.kolom, jero)
+                iki simpul_jinising_sementara = simpul_jinising(p, jinising, t.baris, t.kolom)
+                sambung_kabeh(p, simpul, simpul_jinising_sementara)
+                sambung_kabeh(p, simpul, args)
+                mbalekake simpul
+            yen ora harap(p, "kurung-buka", "sawise isian jinising cetha dikarepake '(', '{', utawa '.Varian'"):
+                mbalekake -1
+            iki (args, anak) = parse_isian(p, nama)
+            yen p.galat != "":
+                mbalekake -1
+            iki jero = jero_sawise(p, sb, sk, anak)
+            yen jero < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "panggil", nama, ast.gabung_pamisah(&jinising, ","), t.baris, t.kolom, jero)
+            sambung_kabeh(p, simpul, args)
+            mbalekake simpul
+        yen p.token[p.posisi].jenis == "kurawal-buka":
+            maju(p)
+            iki (sb, sk) = span_pungkasan(p)
+            iki (field, anak) = parse_field_struktur(p)
+            yen p.galat != "":
+                mbalekake -1
+            iki jero = jero_sawise(p, sb, sk, anak)
+            yen jero < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "wangun-literal", nama, "", t.baris, t.kolom, jero)
+            sambung_kabeh(p, simpul, field)
+            mbalekake simpul
+        yen p.token[p.posisi].jenis == "kurung-buka":
+            maju(p)
+            iki (sb, sk) = span_pungkasan(p)
+            iki (args, anak) = parse_isian(p, nama)
+            yen p.galat != "":
+                mbalekake -1
+            iki jero = jero_sawise(p, sb, sk, anak)
+            yen jero < 0:
+                mbalekake -1
+            iki simpul = gawe(p, "panggil", nama, "", t.baris, t.kolom, jero)
+            sambung_kabeh(p, simpul, args)
+            mbalekake simpul
+        mbalekake gawe(p, "var", nama, "", t.baris, t.kolom, 1)
+    yen t.jenis == "upomo":
+        mbalekake parse_cekelan_sisa(p, t, salah)
+    yen t.jenis == "kurung-buka":
+        iki (sb, sk) = span_pungkasan(p)
+        yen cocok(p, "kurung-tutup"):
+            mbalekake gawe(p, "gandhengan", "", "", t.baris, t.kolom, 1)
+        iki kapisan = parse_expr(p)
+        yen kapisan < 0:
+            mbalekake -1
+        yen ora cocok(p, "koma"):
+            yen ora harap(p, "kurung-tutup", "dikarepake ')'"):
+                mbalekake -1
+            mbalekake kapisan
+        iki elemen: dhaptar<utuh> = [kapisan]
+        iki anak = p.node[kapisan].jero
+        nalika p.galat == "" lan p.token[p.posisi].jenis != "kurung-tutup":
+            iki e = parse_expr(p)
+            yen e < 0:
+                mbalekake -1
+            yen p.node[e].jero > anak:
+                anak = p.node[e].jero
+            tambah(elemen, e)
+            yen ora cocok(p, "koma"):
+                # Metu puteran: tandha nganggo galat ora oleh, mula
+                # priksa token sabanjure ing ngisor.
+                yen p.token[p.posisi].jenis != "kurung-tutup":
+                    iki ok = harap(p, "kurung-tutup", "dikarepake ')' sawise gandhengan")
+                    mbalekake -1
+        yen ora harap(p, "kurung-tutup", "dikarepake ')' sawise gandhengan"):
+            mbalekake -1
+        yen dawa(elemen) < 2:
+            galat_ing(p, sb, sk, "galat: gandhengan kudu isi loro utawa luwih, tuladhane (1, \"siji\")")
+            mbalekake -1
+        iki jero = jero_sawise(p, sb, sk, anak)
+        yen jero < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "gandhengan", "", "", t.baris, t.kolom, jero)
+        sambung_kabeh(p, simpul, elemen)
+        mbalekake simpul
+    yen t.jenis == "siku-buka":
+        iki (sb, sk) = span_pungkasan(p)
+        iki elemen: dhaptar<utuh> = []
+        iki anak = 0
+        yen p.token[p.posisi].jenis != "siku-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki e = parse_expr(p)
+                yen e < 0:
+                    mbalekake -1
+                yen p.node[e].jero > anak:
+                    anak = p.node[e].jero
+                tambah(elemen, e)
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+        yen p.token[p.posisi].jenis != "siku-tutup":
+            iki kt = p.token[p.posisi]
+            galat_ing(p, kt.baris, kt.kolom, "galat: dikarepake ']' sawise dhaptar")
+            mbalekake -1
+        maju(p)
+        iki jero = jero_sawise(p, sb, sk, anak)
+        yen jero < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "dhaptar", "", "", t.baris, t.kolom, jero)
+        sambung_kabeh(p, simpul, elemen)
+        mbalekake simpul
+    yen t.jenis == "kurawal-buka":
+        iki (sb, sk) = span_pungkasan(p)
+        iki pasangan: dhaptar<utuh> = []
+        iki anak = 0
+        yen p.token[p.posisi].jenis != "kurawal-tutup":
+            iki rampung = salah
+            nalika ora rampung lan p.galat == "":
+                iki kunci = parse_expr(p)
+                yen kunci < 0:
+                    mbalekake -1
+                yen ora harap(p, "titik-dua", "sawise kunci peta dikarepake ':'"):
+                    mbalekake -1
+                iki nilai = parse_expr(p)
+                yen nilai < 0:
+                    mbalekake -1
+                yen p.node[kunci].jero > anak:
+                    anak = p.node[kunci].jero
+                yen p.node[nilai].jero > anak:
+                    anak = p.node[nilai].jero
+                iki simpul_pasangan = gawe(p, "pasangan", "", "", t.baris, t.kolom, 0)
+                sambung(p, simpul_pasangan, kunci)
+                sambung(p, simpul_pasangan, nilai)
+                tambah(pasangan, simpul_pasangan)
+                yen ora cocok(p, "koma"):
+                    rampung = bener
+        yen ora harap(p, "kurawal-tutup", "dikarepake '}' sawise peta"):
+            mbalekake -1
+        iki jero = jero_sawise(p, sb, sk, anak)
+        yen jero < 0:
+            mbalekake -1
+        iki simpul = gawe(p, "peta", "", "", t.baris, t.kolom, jero)
+        sambung_kabeh(p, simpul, pasangan)
+        mbalekake simpul
+    galat_ing(p, t.baris, t.kolom, "galat: ekspresi ora sah (ketemu " + token_debug(t) + ")")
+    mbalekake -1

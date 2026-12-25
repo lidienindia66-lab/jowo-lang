@@ -1,0 +1,2876 @@
+# modul.jowo — pemuat modul front-end Jowo, ditulis Jowo.
+#
+# Padanan src/modul.rs kompiler Rust: resolusi nganggo (dalan kutip,
+# jeneng baku pustaka, jeneng lokal/JOWO_DALAN, extension njero),
+# wates jero/cacah/ukuran, UTF-8, pemeriksaan isi modul, registry
+# API njero, lan validasi FFI pangguna (padanan src/ffi.rs).
+# Galat kode pangguna dibungkus Bosok; galat sakubeng (berkas utama
+# ilang, UTF-8 rusak, pustaka baku ilang/rusak, .jawa lawas) ora
+# dibosokake lan kode metune 2, Bosok kode metune 1.
+
+nganggo sistem
+nganggo "ast.jowo" dadi ast
+nganggo "diagnostik.jowo" dadi diagnostik
+nganggo "lexer.jowo" dadi lexer
+nganggo "parser.jowo" dadi parser
+nganggo "proyek.jowo" dadi proyek
+nganggo "ekspansi.jowo" dadi ekspansi
+nganggo "registry_builtin.jowo" dadi registry_builtin
+
+# Versi kompiler satu-satunya sumber kebenaran: cli_dhasar.versi()
+# meneruskan ke sini, dan kunci cache frontend di bawah memakai
+# nilai yang sama. Naikkan versi cukup di baris ini.
+upomo versi_kompiler() -> tulisan:
+    mbalekake "0.45.2"
+
+wangun ModulDimuat:
+    id: utuh
+    dalan: tulisan
+    sumber: tulisan
+    token: dhaptar<ast.Token>
+    node: dhaptar<ast.Node>
+    oyod: utuh
+    alias_impor: dhaptar<tulisan>
+    sasaran_jenis: dhaptar<tulisan>
+    sasaran_id: dhaptar<utuh>
+    sasaran_nama: dhaptar<tulisan>
+    # Konteks paket v0.20.0: paket pemilik berkas iki ("" yen dudu
+    # bageyan paket dependensi/dhewe), oyod kanonik lan versine.
+    # impor_privat sejajar alias_impor: bener mung kanggo impor
+    # paket.<jeneng> (anggota privat kajaba publik); impor dalan/
+    # jeneng lawas lan dhewe tetep kabukak.
+    paket_jeneng: tulisan
+    paket_oyod: tulisan
+    paket_versi: tulisan
+    impor_privat: dhaptar<bolean>
+
+wangun ProgramDimuat:
+    modul: dhaptar<ModulDimuat>
+    utama: utuh
+    galat: tulisan
+    kode_metu: utuh
+
+wangun Pemuat:
+    modul: dhaptar<ModulDimuat>
+    dalan_dimuat: dhaptar<tulisan>
+    id_dimuat: dhaptar<utuh>
+    # Ember hash indeks dalan_dimuat (256 ember), digawe malas
+    # yen modul wis >= 32 supaya program cilik ora mbayar gawe
+    # ember lan program gedhe ora nggoleki lurus saben impor.
+    dalan_ember: dhaptar<dhaptar<utuh>>
+    tumpukan: dhaptar<tulisan>
+    ukuran_kabeh: utuh
+    galat: tulisan
+    kode_metu: utuh
+    wadhah_pustaka: tulisan
+    ana_pustaka: bolean
+    # Cache manifest paket: kunci wadhah wiwitan utawa "oyod:<oyod>",
+    # asil oyod ketemu, isi manifest, lan galate.
+    manifest_kunci: dhaptar<tulisan>
+    manifest_oyod: dhaptar<tulisan>
+    manifest_isi: dhaptar<proyek.Proyek>
+    manifest_galat: dhaptar<tulisan>
+    # Target kompile untuk pemilihan berkas platform trapan:
+    # benar bila target Windows, salah bila target Linux.
+    # Diisi sekali oleh gawe_pemuat dari setel_target_platform
+    # (atau host bila tidak disetel), lalu setelan globalnya
+    # dikosongkan supaya tidak bocor ke pemuatan berikutnya.
+    target_windows: bolean
+
+# Setelan target platform berikutnya yang menunggu dipakai
+# gawe_pemuat: -1 belum disetel (pakai host), 0 Linux,
+# 1 Windows. Jalur kompile/bangun wajib menyetelnya sebelum
+# muat_program; jalur lain (hansip, jalan langsung, layani,
+# editor) tidak menyetel dan mendapat host. Karena gawe_pemuat
+# mengosongkannya sesudah membaca, satu proses yang memuat
+# banyak program (uji proyek, REPL) tidak mewarisi pilihan
+# target program sebelumnya.
+wadah _target_platform_windows: utuh = -1
+
+upomo setel_target_platform(windows: bolean):
+    yen windows:
+        _target_platform_windows = 1
+    liyane:
+        _target_platform_windows = 0
+
+upomo target_platform_windows() -> bolean:
+    yen _target_platform_windows < 0:
+        mbalekake sistem.ing_windows()
+    mbalekake _target_platform_windows == 1
+
+# Indeks jeneng -> utuh nganggo ember hash sing tuwuh (wiwit 64,
+# tikel papat yen isi ngluwihi kaping pindho ember), kanggo dhaptar
+# jeneng sing digoleki bola-bali: jeneng definisi tataran ndhuwur,
+# jeneng katon blok njero/FFI, lan whitelist jinising njero.
+# Telusuran lurus ing dhaptar atusan jeneng saben upomo njero
+# nggawe muat pustaka gui/sistem kuadratik.
+wangun IndeksJeneng:
+    kunci: dhaptar<tulisan>
+    nilai: dhaptar<utuh>
+    ember: dhaptar<dhaptar<utuh>>
+
+upomo indeks_jeneng_anyar() -> IndeksJeneng:
+    iki ember: dhaptar<dhaptar<utuh>> = []
+    kanggo i ing 0 nganti 63:
+        tambah(ember, [])
+    mbalekake IndeksJeneng { kunci: [], nilai: [], ember: ember }
+
+upomo indeks_jeneng_hash(kunci: &tulisan) -> utuh:
+    iki h = 5381
+    kanggo i ing 0 nganti dawa(kunci) - 1:
+        h = (h * 33 + aksara(kunci, i)) % 1073741824
+    mbalekake h
+
+upomo indeks_jeneng_golek(idx: &IndeksJeneng, kunci: &tulisan) -> utuh:
+    iki ember = indeks_jeneng_hash(kunci) % dawa(idx.ember)
+    kanggo i ing idx.ember[ember]:
+        yen idx.kunci[i] == *kunci:
+            mbalekake idx.nilai[i]
+    mbalekake -1
+
+upomo indeks_jeneng_tuwuh(idx: &owah IndeksJeneng):
+    iki cacah_ember = dawa(idx.ember) * 4
+    iki ember_anyar: dhaptar<dhaptar<utuh>> = []
+    kanggo i ing 0 nganti cacah_ember - 1:
+        tambah(ember_anyar, [])
+    kanggo i ing 0 nganti dawa(idx.kunci) - 1:
+        tambah(ember_anyar[indeks_jeneng_hash(&idx.kunci[i]) % cacah_ember], i)
+    idx.ember = ember_anyar
+
+# Pasang mung yen kunci durung ana (sing pisanan menang, kaya
+# indeks_ing ing dhaptar katon lawas); bali nilai sing kasimpen.
+upomo indeks_jeneng_pasang(idx: &owah IndeksJeneng, kunci: &tulisan, nilai: utuh) -> utuh:
+    iki wis = indeks_jeneng_golek(idx, kunci)
+    yen wis >= 0:
+        mbalekake wis
+    yen dawa(idx.kunci) + 1 > dawa(idx.ember) * 2:
+        indeks_jeneng_tuwuh(idx)
+    iki ember = indeks_jeneng_hash(kunci) % dawa(idx.ember)
+    tambah(idx.ember[ember], dawa(idx.kunci))
+    tambah(idx.kunci, salinan(*kunci))
+    tambah(idx.nilai, nilai)
+    mbalekake nilai
+
+upomo indeks_saka_dhaptar(dhaptar: &dhaptar<tulisan>) -> IndeksJeneng:
+    iki idx = indeks_jeneng_anyar()
+    kanggo i ing 0 nganti dawa(dhaptar) - 1:
+        iki _wis = indeks_jeneng_pasang(&owah idx, &dhaptar[i], i)
+    mbalekake idx
+
+# --- Dalan -------------------------------------------------------
+
+upomo pamisah_dalan() -> tulisan:
+    yen sistem.ing_windows():
+        mbalekake "\\"
+    mbalekake "/"
+
+upomo dalan_mutlak_teks(d: &tulisan) -> bolean:
+    yen dawa(d) > 0 lan (aksara(d, 0) == 47 utawa aksara(d, 0) == 92):
+        mbalekake bener
+    yen dawa(d) >= 3 lan aksara(d, 1) == 58 lan (aksara(d, 2) == 47 utawa aksara(d, 2) == 92):
+        iki b = aksara(d, 0)
+        mbalekake (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122)
+    mbalekake salah
+
+upomo gabung_dalan(a: &tulisan, b: &tulisan) -> tulisan:
+    yen dalan_mutlak_teks(b):
+        mbalekake salinan(*b)
+    yen dawa(a) == 0:
+        mbalekake salinan(*b)
+    iki pungkasan = aksara(a, dawa(a) - 1)
+    yen pungkasan == 47 utawa pungkasan == 92:
+        mbalekake salinan(*a) + salinan(*b)
+    mbalekake salinan(*a) + pamisah_dalan() + salinan(*b)
+
+upomo induk_dalan(d: &tulisan) -> tulisan:
+    iki pungkasan = dawa(d)
+    nalika pungkasan > 1 lan (aksara(d, pungkasan - 1) == 47 utawa aksara(d, pungkasan - 1) == 92):
+        pungkasan = pungkasan - 1
+    iki i = pungkasan - 1
+    nalika i >= 0:
+        yen aksara(d, i) == 47 utawa aksara(d, i) == 92:
+            yen i == 0:
+                mbalekake potong_tulisan(d, 0, 1)
+            mbalekake potong_tulisan(d, 0, i)
+        i = i - 1
+    mbalekake ""
+
+upomo jeneng_pungkasan(d: &tulisan) -> tulisan:
+    iki i = dawa(d) - 1
+    nalika i >= 0:
+        yen aksara(d, i) == 47 utawa aksara(d, i) == 92:
+            mbalekake potong_tulisan(d, i + 1, dawa(d))
+        i = i - 1
+    mbalekake salinan(*d)
+
+# Jenis platform berkas trapan menurut jalur akhirnya:
+# "linux" untuk .../trapan/platform_linux.jowo, "windows"
+# untuk .../trapan/platform_windows.jowo, "" untuk jalur
+# lain. Pemisah / dan \ sama-sama diterima supaya jalur
+# Windows yang ditulis dengan garis miring terbalik tetap
+# dikenali di host mana pun.
+upomo dalan_platform_trapan(dalan: &tulisan) -> tulisan:
+    iki jeneng = jeneng_pungkasan(dalan)
+    yen jeneng != "platform_linux.jowo" lan jeneng != "platform_windows.jowo":
+        mbalekake ""
+    iki induk = induk_dalan(dalan)
+    yen jeneng_pungkasan(&induk) != "trapan":
+        mbalekake ""
+    yen jeneng == "platform_linux.jowo":
+        mbalekake "linux"
+    mbalekake "windows"
+
+# Jalur berkas platform trapan yang sesuai target kompile.
+# renderer.jowo hanya mengimpor tepat satu berkas platform
+# (platform_linux.jowo) dengan API tr_platform_* yang sama
+# di kedua berkas; mengimpor keduanya lalu memilih saat
+# jalan gagal validasi FFI per target (libc.so.6 di PE,
+# user32.dll di ELF). Karena itu pemuat memetakan impor
+# .../trapan/platform_linux.jowo menjadi
+# .../trapan/platform_windows.jowo bila target Windows, dan
+# sebaliknya bila target Linux, termasuk host Windows yang
+# mengompile target Linux. Jalur lain tidak berubah.
+upomo dalan_platform_target(dalan: &tulisan, windows: bolean) -> tulisan:
+    iki jenis = dalan_platform_trapan(dalan)
+    iki induk = induk_dalan(dalan)
+    yen windows lan jenis == "linux":
+        mbalekake gabung_dalan(&induk, "platform_windows.jowo")
+    yen ora windows lan jenis == "windows":
+        mbalekake gabung_dalan(&induk, "platform_linux.jowo")
+    mbalekake salinan(*dalan)
+
+upomo ekstensi_dalan(d: &tulisan) -> tulisan:
+    iki jeneng = jeneng_pungkasan(d)
+    iki i = dawa(jeneng) - 1
+    nalika i > 0:
+        yen aksara(jeneng, i) == 46:
+            mbalekake potong_tulisan(&jeneng, i + 1, dawa(jeneng))
+        i = i - 1
+    mbalekake ""
+
+upomo cilik_ascii(s: &tulisan) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(s) - 1:
+        iki b = aksara(s, i)
+        yen b >= 65 lan b <= 90:
+            tambah(potongan, potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64))
+        liyane:
+            tambah(potongan, potong_tulisan(s, i, i + 1))
+    mbalekake ast.gabung_bageyan(&potongan)
+
+upomo ing_ngisor_wadhah(dalan: &tulisan, wadhah: &tulisan) -> bolean:
+    iki d = salinan(*dalan)
+    iki w = salinan(*wadhah)
+    yen sistem.ing_windows():
+        d = cilik_ascii(&d)
+        w = cilik_ascii(&w)
+    yen d == w:
+        mbalekake bener
+    yen wiwitan(d, w) lan dawa(d) > dawa(w):
+        iki b = aksara(d, dawa(w))
+        mbalekake b == 47 utawa b == 92
+    mbalekake salah
+
+upomo ana_wadhah(d: &tulisan) -> bolean:
+    iki kanonik = sistem.dalan_kanonik(d)
+    yen kanonik == "":
+        mbalekake salah
+    yen berkas_ana(kanonik):
+        mbalekake salah
+    cocogake ukuran_berkas(kanonik):
+        Kasil(u):
+            mbalekake salah
+        Kliru(e):
+            mbalekake ngandhut(e, "iku wadhah")
+
+# Wadhah pustaka baku: JOWO_PUSTAKA/WOJO_PUSTAKA yen disetel, yen
+# ora pustaka/ ing jejere binari; binari pangembangan ing folder
+# binari lama juga melihat akar proyeknya. Kembali (ada, jalur).
+upomo golek_wadhah_pustaka() -> (bolean, tulisan):
+    kanggo jeneng ing ["JOWO_PUSTAKA", "WOJO_PUSTAKA"]:
+        cocogake sistem.sakubeng_tulisan_aman(jeneng, ""):
+            Kasil(nilai):
+                yen nilai != "":
+                    yen ana_wadhah(&nilai):
+                        mbalekake (bener, nilai)
+                    mbalekake (salah, "")
+            Kliru(e):
+                mbalekake (salah, "")
+    iki binari = sistem.wadhah_binari()
+    iki jejere = gabung_dalan(&binari, "pustaka")
+    yen ana_wadhah(&jejere):
+        mbalekake (bener, jejere)
+    iki jeneng_wadhah = jeneng_pungkasan(&binari)
+    yen jeneng_wadhah == "release" utawa jeneng_wadhah == "debug":
+        iki induk = induk_dalan(&binari)
+        yen jeneng_pungkasan(&induk) == "target":
+            iki oyod = induk_dalan(&induk)
+            iki dalan = gabung_dalan(&oyod, "pustaka")
+            yen ana_wadhah(&dalan):
+                mbalekake (bener, dalan)
+    mbalekake (salah, "")
+
+# --- Galat -------------------------------------------------------
+
+upomo galat_layang_lawas(dalan: &tulisan) -> tulisan:
+    mbalekake "galat: '" + salinan(*dalan) + "' iku layang .jawa lawas (Jawascript nganti v0.25.0); Jowo mung maca layang .jowo. Migrasikake dhisik nganggo piranti/migrasi-jowo.py <wadhah utawa layang> (ora nimpa berkas sing wis ana), banjur lakokake sing .jowo"
+
+upomo setel_galat_lingkungan(p: &owah Pemuat, pesen: tulisan):
+    p.galat = pesen
+    p.kode_metu = 2
+
+upomo setel_galat_span(p: &owah Pemuat, tahap: &tulisan, dalan: &tulisan, sumber: &tulisan, baris: utuh, kolom: utuh, pesen: &tulisan):
+    iki baris_sumber = diagnostik.pecah_baris(sumber)
+    iki cuplikan = diagnostik.format_galat(&baris_sumber, baris, kolom, pesen)
+    iki wutuh = salinan(*dalan) + ":" + cuplikan
+    p.galat = diagnostik.bosok(tahap, &wutuh)
+    p.kode_metu = 1
+
+upomo setel_galat_rusak(p: &owah Pemuat, dalan: &tulisan, sumber: &tulisan, baris: utuh, kolom: utuh, pesen: &tulisan):
+    iki baris_sumber = diagnostik.pecah_baris(sumber)
+    iki wutuh_pesen = "galat: pustaka baku rusak: " + salinan(*pesen) + "; pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki"
+    iki cuplikan = diagnostik.format_galat(&baris_sumber, baris, kolom, &wutuh_pesen)
+    p.galat = salinan(*dalan) + ":" + cuplikan
+    p.kode_metu = 2
+
+# --- UTF-8 -------------------------------------------------------
+
+# Indeks bita pisanan sing rusak, -1 yen sah (valid_up_to Rust).
+upomo utf8_rusak_ing(bita: &dhaptar<utuh>) -> utuh:
+    iki i = 0
+    nalika i < dawa(bita):
+        iki b0 = bita[i]
+        yen b0 < 128:
+            i = i + 1
+        liyane:
+            yen b0 >= 194 lan b0 <= 223:
+                yen i + 1 >= dawa(bita) utawa bita[i + 1] < 128 utawa bita[i + 1] > 191:
+                    mbalekake i
+                i = i + 2
+            liyane:
+                yen b0 >= 224 lan b0 <= 239:
+                    yen i + 2 >= dawa(bita):
+                        mbalekake i
+                    iki b1 = bita[i + 1]
+                    iki b2 = bita[i + 2]
+                    yen b1 < 128 utawa b1 > 191 utawa b2 < 128 utawa b2 > 191:
+                        mbalekake i
+                    yen b0 == 224 lan b1 < 160:
+                        mbalekake i
+                    yen b0 == 237 lan b1 > 159:
+                        mbalekake i
+                    i = i + 3
+                liyane:
+                    yen b0 >= 240 lan b0 <= 244:
+                        yen i + 3 >= dawa(bita):
+                            mbalekake i
+                        iki b1 = bita[i + 1]
+                        iki b2 = bita[i + 2]
+                        iki b3 = bita[i + 3]
+                        yen b1 < 128 utawa b1 > 191 utawa b2 < 128 utawa b2 > 191 utawa b3 < 128 utawa b3 > 191:
+                            mbalekake i
+                        yen b0 == 240 lan b1 < 144:
+                            mbalekake i
+                        yen b0 == 244 lan b1 > 143:
+                            mbalekake i
+                        i = i + 4
+                    liyane:
+                        mbalekake i
+    mbalekake -1
+
+# --- Isi modul ---------------------------------------------------
+
+upomo adalah_literal(node: &dhaptar<ast.Node>, id: utuh) -> bolean:
+    iki jenis = node[id].jenis
+    yen jenis == "utuh" utawa jenis == "pecahan" utawa jenis == "teks" utawa jenis == "bool":
+        mbalekake bener
+    yen jenis == "unop" lan node[id].nilai == "negatif" lan dawa(node[id].anak) == 1:
+        iki anak = node[id].anak[0]
+        mbalekake node[anak].jenis == "utuh" utawa node[anak].jenis == "pecahan"
+    mbalekake salah
+
+# Pranyatan blok anak siji pranyatan.
+upomo anak_blok(node: &dhaptar<ast.Node>, id: utuh) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    iki jenis = node[id].jenis
+    iki wiwit = -1
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        wiwit = 1
+    yen jenis == "kanggo":
+        wiwit = 2
+    yen wiwit >= 0:
+        kanggo i ing wiwit nganti dawa(node[id].anak) - 1:
+            tambah(asil, node[id].anak[i])
+        mbalekake asil
+    yen jenis == "upomo" utawa jenis == "cara":
+        kanggo anak ing node[id].anak:
+            iki j = node[anak].jenis
+            yen j != "bebarengan" lan j != "owah" lan j != "umum" lan j != "param" lan j != "awake-lifetime":
+                tambah(asil, anak)
+        mbalekake asil
+    yen jenis == "watak" utawa jenis == "nglakoni":
+        kanggo anak ing node[id].anak:
+            yen node[anak].jenis == "cara":
+                iki awak = anak_blok(node, anak)
+                kanggo s ing awak:
+                    tambah(asil, s)
+        mbalekake asil
+    yen jenis == "cocogake":
+        kanggo i ing 1 nganti dawa(node[id].anak) - 1:
+            iki cabang = node[id].anak[i]
+            iki wiwit_cabang = 1
+            yen node[cabang].teks == "penjaga":
+                wiwit_cabang = 2
+            kanggo k ing wiwit_cabang nganti dawa(node[cabang].anak) - 1:
+                tambah(asil, node[cabang].anak[k])
+        mbalekake asil
+    mbalekake asil
+
+# Ekspresi siji pranyatan dhewe, kanggo nelusur blok cekelan.
+upomo ekspresi_stmt(node: &dhaptar<ast.Node>, id: utuh) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    iki jenis = node[id].jenis
+    yen jenis == "iki" utawa jenis == "wadah" utawa jenis == "iki-gandhengan" utawa jenis == "ekspresi":
+        yen dawa(node[id].anak) > 0:
+            tambah(asil, node[id].anak[dawa(node[id].anak) - 1])
+        mbalekake asil
+    yen jenis == "tetep" utawa jenis == "nulis" utawa jenis == "mbalekake":
+        kanggo anak ing node[id].anak:
+            tambah(asil, anak)
+        mbalekake asil
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        yen dawa(node[id].anak) > 0:
+            tambah(asil, node[id].anak[0])
+        mbalekake asil
+    yen jenis == "kanggo":
+        yen dawa(node[id].anak) >= 2:
+            tambah(asil, node[id].anak[0])
+            tambah(asil, node[id].anak[1])
+        mbalekake asil
+    yen jenis == "cocogake":
+        yen dawa(node[id].anak) > 0:
+            tambah(asil, node[id].anak[0])
+        kanggo i ing 1 nganti dawa(node[id].anak) - 1:
+            iki cabang = node[id].anak[i]
+            yen node[cabang].teks == "penjaga" lan dawa(node[cabang].anak) >= 2:
+                tambah(asil, node[cabang].anak[1])
+        mbalekake asil
+    mbalekake asil
+
+# Telusuran nested siji lakon kanggo papat jinising sing mung oleh
+# ing tataran ndhuwur: metu[0]=wadah, [1]=nganggo, [2]=njero,
+# [3]=njero-ffi, isine simpul kapisan sing ketemu ing urutan
+# telusuran lawas (blok dhisik, banjur ekspresi pranyatan), -1 yen
+# ora ana. Sadurunge saben jinising ditelusuri dhewe-dhewe (papat
+# lakon wutuh saben berkas); asil lan urutan galat periksa_isi
+# tetep persis amarga pamriksane diputer maneh miturut urutan lawas.
+upomo catet_nested(node: &dhaptar<ast.Node>, id: utuh, metu: &owah dhaptar<utuh>):
+    iki jenis = node[id].jenis
+    yen jenis == "wadah" lan (*metu)[0] < 0:
+        (*metu)[0] = id
+    yen jenis == "nganggo" lan (*metu)[1] < 0:
+        (*metu)[1] = id
+    yen jenis == "njero" lan (*metu)[2] < 0:
+        (*metu)[2] = id
+    yen jenis == "njero-ffi" lan (*metu)[3] < 0:
+        (*metu)[3] = id
+
+upomo nested_wis_kabeh(metu: &dhaptar<utuh>) -> bolean:
+    mbalekake (*metu)[0] >= 0 lan (*metu)[1] >= 0 lan (*metu)[2] >= 0 lan (*metu)[3] >= 0
+
+upomo golek_nested_ekspresi(node: &dhaptar<ast.Node>, id: utuh, metu: &owah dhaptar<utuh>):
+    yen nested_wis_kabeh(metu):
+        mbalekake
+    yen node[id].jenis == "cekelan":
+        yen wiwitan(node[id].teks, "ekspresi:"):
+            yen dawa(node[id].anak) > 0:
+                golek_nested_ekspresi(node, node[id].anak[dawa(node[id].anak) - 1], metu)
+            mbalekake
+        kanggo anak ing node[id].anak:
+            yen node[anak].jenis != "param":
+                catet_nested(node, anak, metu)
+                golek_nested_stmt(node, anak, metu)
+        mbalekake
+    kanggo anak ing node[id].anak:
+        golek_nested_ekspresi(node, anak, metu)
+
+# Pranyatan blok anak siji pranyatan, ing urutan anak_blok, tanpa
+# mbangun dhaptar sauntara saben simpul.
+upomo golek_nested_blok(node: &dhaptar<ast.Node>, id: utuh, metu: &owah dhaptar<utuh>):
+    iki jenis = node[id].jenis
+    iki wiwit = -1
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        wiwit = 1
+    yen jenis == "kanggo":
+        wiwit = 2
+    yen wiwit >= 0:
+        kanggo i ing wiwit nganti dawa(node[id].anak) - 1:
+            iki s = node[id].anak[i]
+            catet_nested(node, s, metu)
+            golek_nested_stmt(node, s, metu)
+        mbalekake
+    yen jenis == "upomo" utawa jenis == "cara":
+        kanggo anak ing node[id].anak:
+            iki j = node[anak].jenis
+            yen j != "bebarengan" lan j != "owah" lan j != "umum" lan j != "param" lan j != "awake-lifetime":
+                catet_nested(node, anak, metu)
+                golek_nested_stmt(node, anak, metu)
+        mbalekake
+    yen jenis == "watak" utawa jenis == "nglakoni":
+        kanggo anak ing node[id].anak:
+            yen node[anak].jenis == "cara":
+                golek_nested_blok(node, anak, metu)
+        mbalekake
+    yen jenis == "cocogake":
+        kanggo i ing 1 nganti dawa(node[id].anak) - 1:
+            iki cabang = node[id].anak[i]
+            iki wiwit_cabang = 1
+            yen node[cabang].teks == "penjaga":
+                wiwit_cabang = 2
+            kanggo k ing wiwit_cabang nganti dawa(node[cabang].anak) - 1:
+                iki s = node[cabang].anak[k]
+                catet_nested(node, s, metu)
+                golek_nested_stmt(node, s, metu)
+
+upomo golek_nested_stmt(node: &dhaptar<ast.Node>, id: utuh, metu: &owah dhaptar<utuh>):
+    yen nested_wis_kabeh(metu):
+        mbalekake
+    golek_nested_blok(node, id, metu)
+    # Ekspresi pranyatan dhewe, ing urutan ekspresi_stmt.
+    iki jenis = node[id].jenis
+    yen jenis == "iki" utawa jenis == "wadah" utawa jenis == "iki-gandhengan" utawa jenis == "ekspresi":
+        yen dawa(node[id].anak) > 0:
+            golek_nested_ekspresi(node, node[id].anak[dawa(node[id].anak) - 1], metu)
+        mbalekake
+    yen jenis == "tetep" utawa jenis == "nulis" utawa jenis == "mbalekake":
+        kanggo anak ing node[id].anak:
+            golek_nested_ekspresi(node, anak, metu)
+        mbalekake
+    yen jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo-saben":
+        yen dawa(node[id].anak) > 0:
+            golek_nested_ekspresi(node, node[id].anak[0], metu)
+        mbalekake
+    yen jenis == "kanggo":
+        yen dawa(node[id].anak) >= 2:
+            golek_nested_ekspresi(node, node[id].anak[0], metu)
+            golek_nested_ekspresi(node, node[id].anak[1], metu)
+        mbalekake
+    yen jenis == "cocogake":
+        yen dawa(node[id].anak) > 0:
+            golek_nested_ekspresi(node, node[id].anak[0], metu)
+        kanggo i ing 1 nganti dawa(node[id].anak) - 1:
+            iki cabang = node[id].anak[i]
+            yen node[cabang].teks == "penjaga" lan dawa(node[cabang].anak) >= 2:
+                golek_nested_ekspresi(node, node[cabang].anak[1], metu)
+
+
+# Pemeriksaan panggonan definisi anyar v0.20.0: modul/makro/
+# gabungan/abstrak/njaba mung tataran ndhuwur, anggota modul
+# sebaris, utawa awak makro (kanggo digawe ing panggilan); nganggo
+# mung tataran ndhuwur berkas; publik lokal ing awak ditolak.
+# Konteks: "ndhuwur", "modul", "makro", "awak".
+upomo ana_tandha_publik(node: &dhaptar<ast.Node>, id: utuh) -> bolean:
+    kanggo anak ing node[id].anak:
+        yen node[anak].jenis == "publik":
+            mbalekake bener
+    mbalekake salah
+
+upomo jeneng_anggota_modul(node: &dhaptar<ast.Node>, id: utuh) -> tulisan:
+    iki jenis = node[id].jenis
+    yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta":
+        mbalekake salinan(node[id].nilai)
+    yen jenis == "iki" lan dawa(node[id].anak) > 0 lan adalah_literal(node, node[id].anak[0]):
+        mbalekake salinan(node[id].nilai)
+    mbalekake ""
+
+upomo priksa_panggonan_anyar(p: &owah Pemuat, dalan: &tulisan, sumber: &tulisan, node: &dhaptar<ast.Node>, id: utuh, konteks: tulisan) -> bolean:
+    iki jenis = node[id].jenis
+    yen jenis == "nganggo" lan konteks != "ndhuwur":
+        iki pesen = "galat import: 'nganggo' mung oleh ing tataran ndhuwur layang ('" + salinan(*dalan) + "')"
+        yen konteks == "modul":
+            pesen = "galat import: 'nganggo' ora oleh ing njero modul sebaris; impor ditulis ing tataran ndhuwur berkas, banjur anggota modul ngenggo alias-e"
+        yen konteks == "makro":
+            pesen = "galat import: 'nganggo' ora oleh ing njero awak makro; impor ditulis ing tataran ndhuwur berkas"
+        setel_galat_span(p, "modul", dalan, sumber, node[id].baris, node[id].kolom, &pesen)
+        mbalekake salah
+    yen (jenis == "modul" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "njaba-ffi") lan konteks == "awak":
+        iki pesen = "galat: '" + jenis + "' mung oleh ing tataran ndhuwur berkas utawa ing njero modul sebaris, dudu ing njero upomo utawa blok"
+        setel_galat_span(p, "semantik", dalan, sumber, node[id].baris, node[id].kolom, &pesen)
+        mbalekake salah
+    yen konteks == "awak" lan ana_tandha_publik(node, id):
+        iki pesen = "galat: 'publik' lokal ing njero upomo utawa blok ora nduweni teges; publik mung kanggo anggota modul sebaris lan tataran ndhuwur paket"
+        setel_galat_span(p, "semantik", dalan, sumber, node[id].baris, node[id].kolom, &pesen)
+        mbalekake salah
+    yen jenis == "modul":
+        iki wis_anggota = indeks_jeneng_anyar()
+        kanggo anak ing node[id].anak:
+            iki jeneng_anggota = jeneng_anggota_modul(node, anak)
+            yen jeneng_anggota != "":
+                yen indeks_jeneng_golek(&wis_anggota, &jeneng_anggota) >= 0:
+                    iki pesen = "galat: nama '" + jeneng_anggota + "' ditegesi kaping pindho ing modul '" + node[id].nilai + "' ing '" + salinan(*dalan) + "'"
+                    setel_galat_span(p, "semantik", dalan, sumber, node[anak].baris, node[anak].kolom, &pesen)
+                    mbalekake salah
+                iki _wis_anyar = indeks_jeneng_pasang(&owah wis_anggota, &jeneng_anggota, 1)
+            yen node[anak].jenis == "njaba-ffi":
+                kanggo d ing node[anak].anak:
+                    iki jeneng_d = node[d].nilai
+                    yen indeks_jeneng_golek(&wis_anggota, &jeneng_d) >= 0:
+                        iki pesen = "galat: nama '" + jeneng_d + "' ditegesi kaping pindho ing modul '" + node[id].nilai + "' ing '" + salinan(*dalan) + "'"
+                        setel_galat_span(p, "semantik", dalan, sumber, node[d].baris, node[d].kolom, &pesen)
+                        mbalekake salah
+                    iki _wis_d = indeks_jeneng_pasang(&owah wis_anggota, &jeneng_d, 1)
+    # Konteks anak miturut jinising simpul iki.
+    kanggo anak ing node[id].anak:
+        iki konteks_anak = salinan(konteks)
+        yen jenis == "program":
+            konteks_anak = "ndhuwur"
+        yen jenis == "modul":
+            konteks_anak = "modul"
+        yen jenis == "makro" lan node[anak].jenis != "param-makro" lan node[anak].jenis != "publik":
+            konteks_anak = "makro"
+        yen jenis == "upomo" utawa jenis == "cara" utawa jenis == "cekelan" utawa jenis == "yen" utawa jenis == "nalika" utawa jenis == "kanggo" utawa jenis == "kanggo-saben" utawa jenis == "cocogake" utawa jenis == "cabang" utawa jenis == "coba-blok" utawa jenis == "bebaya" utawa jenis == "tandha":
+            yen konteks == "makro" lan jenis != "upomo" lan jenis != "cara" lan jenis != "cekelan":
+                # Blok ing awak makro tetep bageyan templat, nanging
+                # definisi ing njero blok templat dudu tataran
+                # ndhuwur maneh.
+                konteks_anak = "awak"
+            liyane:
+                konteks_anak = "awak"
+        yen ora priksa_panggonan_anyar(p, dalan, sumber, node, anak, konteks_anak):
+            mbalekake salah
+    mbalekake bener
+
+upomo periksa_isi(p: &owah Pemuat, dalan: &tulisan, sumber: &tulisan, node: &dhaptar<ast.Node>, oyod: utuh, utama: bolean) -> bolean:
+    iki stmts = node[oyod].anak
+    # Siji telusuran saben pranyatan ndhuwur; pamriksan galate
+    # diputer ing urutan lawas (wadah, nganggo, njero/njero-ffi)
+    # supaya galat kapisan lan bunyine ora owah.
+    iki nested_wadah: dhaptar<utuh> = []
+    iki nested_nganggo: dhaptar<utuh> = []
+    iki nested_njero: dhaptar<utuh> = []
+    iki nested_ffi: dhaptar<utuh> = []
+    kanggo s ing stmts:
+        iki metu: dhaptar<utuh> = [-1, -1, -1, -1]
+        golek_nested_stmt(node, s, &owah metu)
+        tambah(nested_wadah, metu[0])
+        tambah(nested_nganggo, metu[1])
+        tambah(nested_njero, metu[2])
+        tambah(nested_ffi, metu[3])
+    kanggo i ing 0 nganti dawa(stmts) - 1:
+        iki s = stmts[i]
+        iki x = nested_wadah[i]
+        yen x >= 0:
+            setel_galat_span(p, "semantik", dalan, sumber, node[x].baris, node[x].kolom, "galat: 'wadah' mung oleh ing tataran ndhuwur layang, dudu ing njero upomo utawa blok")
+            mbalekake salah
+    kanggo i ing 0 nganti dawa(stmts) - 1:
+        iki x = nested_nganggo[i]
+        yen x >= 0:
+            iki pesen = "galat import: 'nganggo' mung oleh ing tataran ndhuwur layang ('" + salinan(*dalan) + "')"
+            setel_galat_span(p, "modul", dalan, sumber, node[x].baris, node[x].kolom, &pesen)
+            mbalekake salah
+    # Saka pustaka baku apa ora iku padha kanggo kabeh blok njero
+    # berkas iki; dalan kanonik wadhah mung digoleki sepisan.
+    iki saka_baku = salah
+    iki saka_baku_dietung = salah
+    kanggo i ing 0 nganti dawa(stmts) - 1:
+        iki s = stmts[i]
+        iki x = nested_njero[i]
+        yen x >= 0:
+            setel_galat_span(p, "modul", dalan, sumber, node[x].baris, node[x].kolom, "galat: blok 'njero' mung oleh ing tataran ndhuwur berkas pustaka baku, dudu ing njero upomo, blok, utawa cekelan")
+            mbalekake salah
+        iki y = nested_ffi[i]
+        yen y >= 0:
+            setel_galat_span(p, "modul", dalan, sumber, node[y].baris, node[y].kolom, "galat: blok 'njero \"soname\":' FFI mung oleh ing tataran ndhuwur layang, dudu ing njero upomo, blok, utawa cekelan")
+            mbalekake salah
+        yen node[s].jenis == "njero":
+            yen ora saka_baku_dietung:
+                saka_baku_dietung = bener
+                yen p.ana_pustaka:
+                    iki kanonik_wadhah = sistem.dalan_kanonik(&p.wadhah_pustaka)
+                    yen kanonik_wadhah != "":
+                        saka_baku = ing_ngisor_wadhah(dalan, &kanonik_wadhah)
+            yen utama utawa ora saka_baku:
+                iki pesen = "galat: blok 'njero " + node[s].nilai + "' mung oleh ing berkas pustaka baku dhewe; tandha tangan extension native dudu bageyan kode pangguna (tulisen nganggo jeneng baku-ne, tuladhane nganggo gui)"
+                setel_galat_span(p, "modul", dalan, sumber, node[s].baris, node[s].kolom, &pesen)
+                mbalekake salah
+    iki wis = indeks_jeneng_anyar()
+    kanggo s ing stmts:
+        iki jenis = node[s].jenis
+        iki label = ""
+        yen jenis == "upomo":
+            label = "upomo"
+        yen jenis == "wangun":
+            label = "wangun"
+        yen jenis == "pamilih":
+            label = "pamilih"
+        yen jenis == "watak":
+            label = "watak"
+        yen jenis == "modul":
+            label = "modul"
+        yen jenis == "makro":
+            label = "makro"
+        yen jenis == "gabungan":
+            label = "gabungan"
+        yen jenis == "abstrak":
+            label = "abstrak"
+        yen jenis == "tetep-konstanta":
+            label = "tetep"
+        yen jenis == "wadah":
+            label = "wadah"
+        yen jenis == "iki" lan ora utama lan dawa(node[s].anak) > 0 lan adalah_literal(node, node[s].anak[0]):
+            label = "tetepan"
+        yen label != "":
+            iki nama = node[s].nilai
+            yen indeks_jeneng_golek(&wis, &nama) >= 0:
+                iki pesen = "galat: nama '" + nama + "' (" + label + ") ditegesi kaping pindho ing '" + salinan(*dalan) + "'"
+                setel_galat_span(p, "semantik", dalan, sumber, node[s].baris, node[s].kolom, &pesen)
+                mbalekake salah
+            iki _wis_anyar = indeks_jeneng_pasang(&owah wis, &nama, 1)
+    yen ora utama:
+        kanggo s ing stmts:
+            iki jenis = node[s].jenis
+            iki oleh = jenis == "nganggo" utawa jenis == "wadah" utawa jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "nglakoni" utawa jenis == "njero" utawa jenis == "njero-ffi" utawa jenis == "njaba-ffi" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta"
+            yen jenis == "iki" lan dawa(node[s].anak) > 0 lan adalah_literal(node, node[s].anak[0]):
+                oleh = bener
+            yen ora oleh:
+                iki pesen = "galat import: modul '" + salinan(*dalan) + "' mung oleh isi nganggo, wadah privat, upomo, wangun, pamilih, watak, nglakoni, modul, makro, gabungan, abstrak, tetep konstanta, njaba, lan tetepan literal tataran ndhuwur (iki JENENG = 8); pranyatan sing nglakokake kode mung ing layang utama"
+                setel_galat_span(p, "modul", dalan, sumber, node[s].baris, node[s].kolom, &pesen)
+                mbalekake salah
+    yen ora priksa_panggonan_anyar(p, dalan, sumber, node, oyod, "ndhuwur"):
+        mbalekake salah
+    mbalekake bener
+
+# --- Resolusi jeneng ---------------------------------------------
+
+upomo pustaka_utama() -> dhaptar<tulisan>:
+    mbalekake ["web", "gui", "data", "sistem", "media", "layanan", "webkit", "webview2", "trapan", "skrip", "laras"]
+
+upomo pustaka_lawas() -> dhaptar<tulisan>:
+    mbalekake ["html", "css", "javascript", "situs", "http", "socket", "jagad_maya", "pandeleng", "dhata", "json", "unicode", "proses", "tanggal", "gambar_swara"]
+
+upomo pustaka_kabeh() -> dhaptar<tulisan>:
+    iki asil = pustaka_utama()
+    kanggo n ing pustaka_lawas():
+        tambah(asil, n)
+    mbalekake asil
+
+upomo extension_kabeh() -> dhaptar<tulisan>:
+    mbalekake ["data", "media", "gui", "web", "webkit", "layanan", "proses", "json", "tanggal", "unicode", "socket", "http", "situs", "css", "webview2", "trapan"]
+
+# Cek jeneng langsung tanpa mbangun dhaptar saben impor; dhaptar
+# pustaka_kabeh mung digawe kanggo pesen galat ing ngisor.
+upomo jeneng_pustaka_utama(nama: &tulisan) -> bolean:
+    mbalekake *nama == "web" utawa *nama == "gui" utawa *nama == "data" utawa *nama == "sistem" utawa *nama == "media" utawa *nama == "layanan" utawa *nama == "webkit" utawa *nama == "webview2" utawa *nama == "trapan" utawa *nama == "skrip" utawa *nama == "laras"
+
+upomo jeneng_pustaka_kabeh(nama: &tulisan) -> bolean:
+    mbalekake jeneng_pustaka_utama(nama) utawa *nama == "html" utawa *nama == "css" utawa *nama == "javascript" utawa *nama == "situs" utawa *nama == "http" utawa *nama == "socket" utawa *nama == "jagad_maya" utawa *nama == "pandeleng" utawa *nama == "dhata" utawa *nama == "json" utawa *nama == "unicode" utawa *nama == "proses" utawa *nama == "tanggal" utawa *nama == "gambar_swara"
+
+upomo jeneng_extension(nama: &tulisan) -> bolean:
+    mbalekake *nama == "data" utawa *nama == "media" utawa *nama == "gui" utawa *nama == "web" utawa *nama == "webkit" utawa *nama == "layanan" utawa *nama == "proses" utawa *nama == "json" utawa *nama == "tanggal" utawa *nama == "unicode" utawa *nama == "socket" utawa *nama == "http" utawa *nama == "situs" utawa *nama == "css" utawa *nama == "webview2" utawa *nama == "trapan"
+
+upomo wadhah_golek(saka_dalan: &tulisan) -> dhaptar<tulisan>:
+    iki asil: dhaptar<tulisan> = [induk_dalan(saka_dalan)]
+    iki nilai_dalan = ""
+    iki ana_nilai = salah
+    cocogake sistem.sakubeng_tulisan_aman("JOWO_DALAN", ""):
+        Kasil(v):
+            yen v != "":
+                nilai_dalan = v
+                ana_nilai = bener
+        Kliru(e):
+            ana_nilai = bener
+    yen ora ana_nilai:
+        cocogake sistem.sakubeng_tulisan_aman("WOJO_DALAN", ""):
+            Kasil(v):
+                yen v != "":
+                    nilai_dalan = v
+                    ana_nilai = bener
+            Kliru(e):
+                ana_nilai = bener
+    yen nilai_dalan != "":
+        iki pamisah = 58
+        yen sistem.ing_windows():
+            pamisah = 59
+        iki wiwit = 0
+        kanggo i ing 0 nganti dawa(nilai_dalan):
+            yen i == dawa(nilai_dalan) utawa aksara(nilai_dalan, i) == pamisah:
+                iki entri = potong_tulisan(&nilai_dalan, wiwit, i)
+                yen dawa(entri) >= 2 lan aksara(entri, 0) == 34 lan aksara(entri, dawa(entri) - 1) == 34:
+                    entri = potong_tulisan(&entri, 1, dawa(entri) - 1)
+                yen entri != "":
+                    tambah(asil, entri)
+                wiwit = i + 1
+    mbalekake asil
+
+# Bali (sasaran_jenis, sasaran_id, sasaran_nama); id -1 lan galat
+# ing pemuat yen gagal.
+upomo hash_dalan(dalan: &tulisan) -> utuh:
+    iki h = 5381
+    kanggo i ing 0 nganti dawa(dalan) - 1:
+        h = (h * 33 + aksara(dalan, i)) % 256
+    mbalekake h
+
+# Indeks dalan ing dalan_dimuat, -1 yen durung dimuat.
+upomo dalan_dimuat_golek(p: &Pemuat, dalan: &tulisan) -> utuh:
+    yen dawa(p.dalan_ember) == 0:
+        mbalekake ast.indeks_ing(&p.dalan_dimuat, dalan)
+    kanggo i ing p.dalan_ember[hash_dalan(dalan)]:
+        yen p.dalan_dimuat[i] == *dalan:
+            mbalekake i
+    mbalekake -1
+
+# Cathet modul sing wis dimuat; ember digawe sepisan yen cacah
+# modul tekan 32.
+upomo dalan_dimuat_catet(p: &owah Pemuat, dalan: tulisan, id: utuh):
+    tambah(p.dalan_dimuat, dalan)
+    tambah(p.id_dimuat, id)
+    yen dawa(p.dalan_ember) > 0:
+        tambah(p.dalan_ember[hash_dalan(&p.dalan_dimuat[dawa(p.dalan_dimuat) - 1])], dawa(p.dalan_dimuat) - 1)
+    liyane:
+        yen dawa(p.dalan_dimuat) >= 32:
+            kanggo i ing 1 nganti 256:
+                tambah(p.dalan_ember, [])
+            kanggo i ing 0 nganti dawa(p.dalan_dimuat) - 1:
+                tambah(p.dalan_ember[hash_dalan(&p.dalan_dimuat[i])], i)
+
+upomo muat_jeneng(p: &owah Pemuat, nama: &tulisan, saka_dalan: &tulisan, saka_sumber: &tulisan, saka_baris: utuh, saka_kolom: utuh) -> (tulisan, utuh, tulisan):
+    iki ana = p.ana_pustaka
+    iki wadhah = p.wadhah_pustaka
+    iki baku_kanonik = ""
+    yen ana:
+        baku_kanonik = sistem.dalan_kanonik(&wadhah)
+    iki saka_baku = baku_kanonik != "" lan ing_ngisor_wadhah(saka_dalan, &baku_kanonik)
+    yen wiwitan(nama, "_"):
+        iki njero = potong_tulisan(nama, 1, dawa(nama))
+        yen ora saka_baku:
+            iki pesen = "galat import: '" + salinan(*nama) + "' iku extension njero, mung oleh diimpor saka berkas pustaka baku; tulisen jeneng baku-ne tanpa '_'"
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake ("", -1, "")
+        yen ora jeneng_extension(&njero):
+            iki pesen = "galat import: extension '" + salinan(*nama) + "' ora dikenal"
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake ("", -1, "")
+        mbalekake ("pustaka", -1, njero)
+    yen jeneng_pustaka_kabeh(nama):
+        yen baku_kanonik == "":
+            iki pesen = "galat import: modul baku '" + salinan(*nama) + "' butuh wadhah pustaka/ ing jejere binari jowo (utawa JOWO_PUSTAKA), nanging ora ketemu; aja misahake binari jowo saka wadhah pustaka/-ne"
+            setel_galat_lingkungan(p, pesen)
+            mbalekake ("", -1, "")
+        iki dalan = ""
+        yen jeneng_pustaka_utama(nama):
+            iki tengah = gabung_dalan(&baku_kanonik, nama)
+            dalan = gabung_dalan(&tengah, "utama.jowo")
+        liyane:
+            iki tengah = gabung_dalan(&baku_kanonik, "lawas")
+            iki berkas = salinan(*nama) + ".jowo"
+            dalan = gabung_dalan(&tengah, &berkas)
+        yen ora berkas_ana(dalan):
+            iki pesen = "galat import: berkas pustaka baku '" + dalan + "' ilang"
+            setel_galat_lingkungan(p, pesen)
+            mbalekake ("", -1, "")
+        iki id = muat_berkas(p, &dalan, bener, saka_dalan, saka_sumber, saka_baris, saka_kolom, salah, "", "", "")
+        yen id < 0:
+            mbalekake ("", -1, "")
+        mbalekake ("berkas", id, "")
+    iki wadhah_golek_dhaptar = wadhah_golek(saka_dalan)
+    iki digoleki: dhaptar<tulisan> = []
+    kanggo d ing wadhah_golek_dhaptar:
+        iki jeneng_berkas = salinan(*nama) + ".jowo"
+        iki berkas = gabung_dalan(&d, &jeneng_berkas)
+        iki tengah = gabung_dalan(&d, nama)
+        iki paket = gabung_dalan(&tengah, "utama.jowo")
+        tambah(digoleki, salinan(berkas))
+        tambah(digoleki, salinan(paket))
+        iki ana_berkas = berkas_ana(berkas)
+        iki ana_paket = berkas_ana(paket)
+        yen ana_berkas lan ana_paket:
+            iki pesen = "galat import: '" + salinan(*nama) + "' rancu ing '" + d + "': ana '" + salinan(*nama) + ".jowo' lan '" + salinan(*nama) + "/utama.jowo' kalorone; busaken utawa ganti jeneng siji"
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake ("", -1, "")
+        iki ketemu = ""
+        yen ana_berkas:
+            ketemu = berkas
+        yen ana_paket:
+            ketemu = paket
+        yen ketemu != "":
+            iki kanonik = sistem.dalan_kanonik(&ketemu)
+            yen kanonik != *saka_dalan:
+                iki id = muat_berkas(p, &ketemu, bener, saka_dalan, saka_sumber, saka_baris, saka_kolom, salah, "", "", "")
+                yen id < 0:
+                    mbalekake ("", -1, "")
+                mbalekake ("berkas", id, "")
+    kanggo d ing wadhah_golek_dhaptar:
+        iki jeneng_lawas = salinan(*nama) + ".jawa"
+        iki lawas1 = gabung_dalan(&d, &jeneng_lawas)
+        yen berkas_ana(lawas1):
+            setel_galat_lingkungan(p, galat_layang_lawas(&lawas1))
+            mbalekake ("", -1, "")
+        iki tengah = gabung_dalan(&d, nama)
+        iki lawas2 = gabung_dalan(&tengah, "utama.jawa")
+        yen berkas_ana(lawas2):
+            setel_galat_lingkungan(p, galat_layang_lawas(&lawas2))
+            mbalekake ("", -1, "")
+    iki kabeh = pustaka_kabeh()
+    iki pesen = "galat import: modul '" + salinan(*nama) + "' ora ketemu ing '" + salinan(*saka_dalan) + "' (digoleki: " + ast.gabung_pamisah(&digoleki, ", ") + "; modul baku: " + ast.gabung_pamisah(&kabeh, ", ") + ")"
+    setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+    mbalekake ("", -1, "")
+
+# --- Muat berkas -------------------------------------------------
+
+# Waca sumber berkas sing ukurane wis dingerteni. waca_berkas
+# mbalekake "" yen berkas ora ana utawa dudu UTF-8 sah, dadi yen
+# dawane persis ukuran berkas, isine mesthi UTF-8 sah wutuh lan
+# ora perlu waca_bita (dhaptar utuh saben bita) + pindhai UTF-8 +
+# waca kapindho saben modul. Yen dawane ora cocog (UTF-8 rusak,
+# berkas owah ing tengah, utawa gagal diwaca), dalan lawas
+# waca_bita sing mutusake pesen galate persis kaya sadurunge.
+# Bali (sumber, pesen_galat); pesen "" yen sah.
+upomo waca_sumber_sah(kanonik: &tulisan, ukuran: utuh, priksa_ukuran_bita: bolean) -> (tulisan, tulisan):
+    iki sumber = waca_berkas(salinan(*kanonik))
+    yen dawa(sumber) == ukuran:
+        mbalekake (sumber, "")
+    iki bita: dhaptar<utuh> = []
+    cocogake waca_bita(salinan(*kanonik)):
+        Kasil(b):
+            bita = b
+        Kliru(e):
+            mbalekake ("", "ora bisa maca '" + salinan(*kanonik) + "': " + e)
+    yen priksa_ukuran_bita lan dawa(bita) > 8388608:
+        mbalekake ("", "galat: layang '" + salinan(*kanonik) + "' kegedhen (" + dadi_tulisan(dawa(bita)) + " bita, watese 8388608 bita)")
+    iki rusak = utf8_rusak_ing(&bita)
+    yen rusak >= 0:
+        mbalekake ("", "galat: '" + salinan(*kanonik) + "' dudu tulisan UTF-8 sing sah (bita pisanan sing rusak ing " + dadi_tulisan(rusak) + "); simpenen maneh minangka UTF-8")
+    mbalekake (waca_berkas(salinan(*kanonik)), "")
+
+
+# --- Paket lan dhewe (v0.20.0) -----------------------------------
+# Manifest pemilik berkas pengimpor digoleki munggah saka wadhah
+# berkas iku (dudu mung cwd), supaya dependensi transitif
+# dirampungake saka manifest pemilik pengimpor. Asil di-cache ing
+# Pemuat miturut wadhah wiwitan.
+upomo manifest_pemilik(p: &owah Pemuat, saka_wadhah: &tulisan) -> (bolean, tulisan, proyek.Proyek, tulisan):
+    iki indeks = ast.indeks_ing(&p.manifest_kunci, saka_wadhah)
+    yen indeks >= 0:
+        iki ana = p.manifest_oyod[indeks] != "" lan p.manifest_galat[indeks] == ""
+        mbalekake (ana, salinan(p.manifest_oyod[indeks]), p.manifest_isi[indeks], salinan(p.manifest_galat[indeks]))
+    iki (ana, oyod, pr, galat) = proyek.golek_oyod_proyek(saka_wadhah)
+    tambah(p.manifest_kunci, salinan(*saka_wadhah))
+    tambah(p.manifest_oyod, salinan(oyod))
+    tambah(p.manifest_isi, salinan(pr))
+    tambah(p.manifest_galat, salinan(galat))
+    mbalekake (ana, oyod, pr, galat)
+
+upomo manifest_oyod_paket(p: &owah Pemuat, oyod: &tulisan) -> (proyek.Proyek, tulisan):
+    iki kunci = "oyod:" + salinan(*oyod)
+    iki indeks = ast.indeks_ing(&p.manifest_kunci, &kunci)
+    yen indeks >= 0:
+        mbalekake (p.manifest_isi[indeks], salinan(p.manifest_galat[indeks]))
+    iki pr = proyek.proyek_kosong()
+    iki galat = ""
+    cocogake proyek.waca_proyek_saka(oyod):
+        Kasil(asil_pr):
+            pr = asil_pr
+        Kliru(e):
+            galat = e
+    tambah(p.manifest_kunci, kunci)
+    tambah(p.manifest_oyod, salinan(*oyod))
+    tambah(p.manifest_isi, salinan(pr))
+    tambah(p.manifest_galat, salinan(galat))
+    mbalekake (pr, galat)
+
+# Berkas submodule ing oyod paket: segmen[wiwit..] dadi dalan,
+# <dalan>.jowo utawa <dalan>/utama.jowo. Bali (dalan, galat).
+upomo berkas_submodul(oyod: &tulisan, segmen: &dhaptar<tulisan>, wiwit: utuh) -> (tulisan, tulisan):
+    iki dalan = salinan(*oyod)
+    kanggo i ing wiwit nganti dawa(segmen) - 1:
+        dalan = gabung_dalan(&dalan, &segmen[i])
+    iki berkas = dalan + ".jowo"
+    iki tengah = gabung_dalan(&dalan, "utama.jowo")
+    iki ana_berkas = berkas_ana(berkas)
+    iki ana_tengah = berkas_ana(tengah)
+    yen ana_berkas lan ana_tengah:
+        mbalekake ("", "galat paket: submodule rancu ing oyod paket '" + salinan(*oyod) + "': ana '" + berkas + "' lan '" + tengah + "' kalorone; busaken utawa ganti jeneng siji")
+    yen ana_berkas:
+        mbalekake (berkas, "")
+    yen ana_tengah:
+        mbalekake (tengah, "")
+    mbalekake ("", "galat paket: submodule ora ketemu ing oyod paket '" + salinan(*oyod) + "' (digoleki: " + berkas + ", " + tengah + ")")
+
+# Muat impor paket.<dalan>/dhewe.<dalan>. Bali (id modul, privat);
+# id -1 lan galat ing pemuat yen gagal. Konteks pemilik pengimpor
+# dianyari liwat parameter &owah supaya impor sabanjure ora
+# nggoleki manifest maneh.
+upomo muat_paket(p: &owah Pemuat, jinising_paket: &tulisan, dalan_segmen: &tulisan, saka_dalan: &tulisan, saka_sumber: &tulisan, saka_baris: utuh, saka_kolom: utuh, pemilik_jeneng: &owah tulisan, pemilik_oyod: &owah tulisan, pemilik_versi: &owah tulisan) -> (utuh, bolean):
+    iki segmen: dhaptar<tulisan> = []
+    iki wiwit = 0
+    kanggo i ing 0 nganti dawa(dalan_segmen):
+        yen i == dawa(dalan_segmen) utawa aksara(dalan_segmen, i) == 46:
+            tambah(segmen, potong_tulisan(dalan_segmen, wiwit, i))
+            wiwit = i + 1
+    iki oyod_pemilik = salinan(*pemilik_oyod)
+    iki pr_pemilik = proyek.proyek_kosong()
+    yen oyod_pemilik != "":
+        iki (pr_cache, galat_cache) = manifest_oyod_paket(p, &oyod_pemilik)
+        yen galat_cache != "":
+            iki pesen = "galat paket: manifest pemilik '" + oyod_pemilik + "': " + galat_cache
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake (-1, salah)
+        pr_pemilik = pr_cache
+    liyane:
+        iki wadhah_saka = induk_dalan(saka_dalan)
+        yen wadhah_saka == "":
+            wadhah_saka = "."
+        iki (ana, oyod_ketemu, pr_ketemu, galat_golek) = manifest_pemilik(p, &wadhah_saka)
+        yen galat_golek != "":
+            iki pesen = "galat paket: " + galat_golek
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake (-1, salah)
+        yen ora ana:
+            iki pesen = "galat paket: 'nganggo " + salinan(*jinising_paket) + "." + salinan(*dalan_segmen) + "' butuh jowo.proyek ing oyod paket pemilik berkas iki, nanging ora ketemu munggah saka '" + salinan(*saka_dalan) + "'; gawea jowo.proyek (jeneng, versi, utama) ing oyod proyek"
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+            mbalekake (-1, salah)
+        oyod_pemilik = oyod_ketemu
+        pr_pemilik = pr_ketemu
+        *pemilik_oyod = salinan(oyod_pemilik)
+        *pemilik_jeneng = salinan(pr_pemilik.jeneng)
+        *pemilik_versi = salinan(pr_pemilik.versi)
+    yen *jinising_paket == "dhewe":
+        # dhewe.<jeneng dhewe> iku oyod paket dhewe; liyane
+        # submodule ing oyod dhewe, kalebu privat tataran berkas.
+        iki target = ""
+        iki galat_target = ""
+        yen dawa(segmen) == 1 lan segmen[0] == pr_pemilik.jeneng:
+            target = gabung_dalan(&oyod_pemilik, &pr_pemilik.utama)
+        liyane:
+            iki (berkas, galat_sub) = berkas_submodul(&oyod_pemilik, &segmen, 0)
+            target = berkas
+            galat_target = galat_sub
+        yen galat_target != "":
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &galat_target)
+            mbalekake (-1, salah)
+        iki id = muat_berkas(p, &target, bener, saka_dalan, saka_sumber, saka_baris, saka_kolom, salah, pr_pemilik.jeneng, oyod_pemilik, pr_pemilik.versi)
+        mbalekake (id, salah)
+    # paket.<jeneng dependensi>[.<submodule>...]
+    iki jeneng_dep = segmen[0]
+    iki indeks_dep = ast.indeks_ing(&pr_pemilik.paket_jeneng, &jeneng_dep)
+    yen indeks_dep < 0:
+        iki pesen = "galat paket: paket '" + jeneng_dep + "' ora dinyatakan ing manifest pemilik '" + oyod_pemilik + "'; tambahna paket." + jeneng_dep + " = <dalan lokal>@<syarat versi> ing jowo.proyek, banjur lakokake jowo kunci"
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    iki dalan_dep = pr_pemilik.paket_dalan[indeks_dep]
+    iki syarat_dep = pr_pemilik.paket_syarat[indeks_dep]
+    iki oyod_dep_mentah = proyek.proyek_gabung_dalan(&oyod_pemilik, &dalan_dep)
+    iki oyod_dep = sistem.dalan_kanonik(&oyod_dep_mentah)
+    yen oyod_dep == "":
+        iki pesen = "galat paket: dependensi 'paket." + jeneng_dep + "' ing '" + oyod_pemilik + "' nuduh dalan '" + dalan_dep + "' sing ora ana; priksa dalan lokal ing jowo.proyek"
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    iki (pr_dep, galat_dep) = manifest_oyod_paket(p, &oyod_dep)
+    yen galat_dep != "":
+        iki pesen = "galat paket: dependensi 'paket." + jeneng_dep + "' saka '" + oyod_pemilik + "': " + galat_dep
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    yen pr_dep.jeneng != jeneng_dep:
+        iki pesen = "galat paket: dependensi 'paket." + jeneng_dep + "' ing '" + oyod_pemilik + "' nuduh paket jenenge '" + pr_dep.jeneng + "' ing '" + oyod_dep + "'; jeneng ing manifest dependensi kudu padha karo kunci paket." + jeneng_dep
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    yen pr_dep.versi == "":
+        iki pesen = "galat paket: paket '" + jeneng_dep + "' ing '" + oyod_dep + "' ora nulis versi ing jowo.proyek; tambahna versi = X.Y.Z supaya syarat '" + syarat_dep + "' bisa dipriksa"
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    yen ora proyek.versi_cocog(&pr_dep.versi, &syarat_dep):
+        iki pesen = "galat paket: paket '" + jeneng_dep + "' versi " + pr_dep.versi + " ing '" + oyod_dep + "' ora netepi syarat '" + syarat_dep + "' saka '" + oyod_pemilik + "'; owahana syarat ing manifest utawa enggoa versi paket sing cocog"
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        mbalekake (-1, salah)
+    iki galat_kunci = proyek.priksa_kunci(&oyod_pemilik, &jeneng_dep, &pr_dep.versi, &oyod_dep)
+    yen galat_kunci != "":
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &galat_kunci)
+        mbalekake (-1, salah)
+    iki target = ""
+    iki galat_target = ""
+    yen dawa(segmen) == 1:
+        target = gabung_dalan(&oyod_dep, &pr_dep.utama)
+    liyane:
+        iki (berkas, galat_sub) = berkas_submodul(&oyod_dep, &segmen, 1)
+        target = berkas
+        galat_target = galat_sub
+    yen galat_target != "":
+        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &galat_target)
+        mbalekake (-1, salah)
+    iki id = muat_berkas(p, &target, bener, saka_dalan, saka_sumber, saka_baris, saka_kolom, salah, pr_dep.jeneng, oyod_dep, pr_dep.versi)
+    mbalekake (id, bener)
+
+# --- Cache frontend per modul -------------------------------------
+#
+# Artefak hasil lex+parse satu modul (token, arena simpul, oyod)
+# disimpan di <oyod cache>/frontend/ dengan nama berkas dari
+# sidik isi sumber persis, panjang sumber, versi kompiler,
+# sidik registry builtin, ukuran binari kompiler, dan versi
+# format artefak. Mengubah satu modul hanya mengganti artefak
+# modul itu; modul lain yang tidak berubah tetap memakai
+# artefaknya, dan modul yang tidak diimpor tidak ikut kunci
+# sama sekali. Ekspansi, pemeriksaan isi modul, registry/API/
+# FFI, Hansip, dan backend tetap berjalan penuh di atas AST
+# hasil cache, jadi cache ini tidak melewati pemeriksaan apa
+# pun: yang disimpan hanya pekerjaan lex+parse yang murni
+# fungsi dari isi sumber.
+#
+# Artefak rusak, terpotong, sidik muatannya tidak cocok, atau
+# strukturnya tidak sah (indeks anak di luar arena, oyod salah,
+# putaran anak, kedalaman berlebihan) selalu diperlakukan
+# sebagai cache miss dan modul di-lex+parse ulang; kegagalan
+# membaca/menulis cache tidak pernah menggagalkan pemuatan.
+# Sidik memakai dua modulus prima sejajar seperti hash_ast;
+# ini pendeteksi kerusakan, bukan tanda tangan: folder cache
+# adalah wilayah tepercaya pemiliknya, sama seperti cache
+# binari kompile di cli_dhasar.jowo.
+#
+# Cache mati bila JOWO_TANPA_CACHE/WOJO_TANPA_CACHE aktif atau
+# JOWO_CACHE_FRONTEND=0, dan bisa dimatikan proses lewat
+# setel_cache_frontend(salah) sebelum muat_program. Bendera
+# --tanpa-cache pada baris perintah kompiler juga mematikan
+# cache ini (pemuat berjalan sebelum pemanggil CLI sempat
+# meneruskan bendera itu), dan perintah hansip tidak menulis
+# cache sama sekali sesuai janji bantuannya; argumen program
+# sesudah -- tidak ikut dipindai.
+
+wadah _cache_frontend_aktif: bolean = bener
+wadah _cache_frontend_env: utuh = -1
+wadah _cache_frontend_cacah: utuh = 0
+wadah _sidik_registry_cache: tulisan = ""
+wadah _ukuran_exe_cache: utuh = -1
+
+upomo setel_cache_frontend(aktif: bolean):
+    _cache_frontend_aktif = aktif
+
+upomo cache_frontend_aktif() -> bolean:
+    yen ora _cache_frontend_aktif:
+        mbalekake salah
+    yen _cache_frontend_env < 0:
+        iki tanpa = sakubeng("JOWO_TANPA_CACHE")
+        yen tanpa == "":
+            tanpa = sakubeng("WOJO_TANPA_CACHE")
+        iki pilihan = sakubeng("JOWO_CACHE_FRONTEND")
+        iki mati_saka_argumen = salah
+        iki i_argumen = 0
+        nalika i_argumen < cacah_argumen() lan ora mati_saka_argumen:
+            iki a = argumen(i_argumen)
+            yen a == "--":
+                i_argumen = cacah_argumen()
+            liyane:
+                yen a == "--tanpa-cache" utawa (i_argumen == 0 lan a == "hansip"):
+                    mati_saka_argumen = bener
+                i_argumen = i_argumen + 1
+        yen (tanpa != "" lan tanpa != "0") utawa pilihan == "0" utawa pilihan == "salah" utawa mati_saka_argumen:
+            _cache_frontend_env = 0
+        liyane:
+            _cache_frontend_env = 1
+    mbalekake _cache_frontend_env == 1
+
+# Oyod cache yang sama dengan cli_dhasar.oyod_cache, diduplikasi
+# di sini karena pemuat modul tidak boleh mengimpor cli_dhasar
+# (cli_dhasar mengimpor modul). Subfolder frontend memisahkan
+# artefak lex+parse dari entri binari kompile/.
+upomo oyod_cache_frontend() -> tulisan:
+    iki saka_env = sakubeng("JOWO_CACHE")
+    yen saka_env == "":
+        saka_env = sakubeng("WOJO_CACHE")
+    yen saka_env != "":
+        mbalekake gabung_dalan(&saka_env, "frontend")
+    yen sistem.ing_windows():
+        iki lokal = sakubeng("LOCALAPPDATA")
+        yen lokal != "":
+            iki asil = gabung_dalan(&lokal, "jowo")
+            asil = gabung_dalan(&asil, "cache")
+            mbalekake gabung_dalan(&asil, "frontend")
+        iki profil = sakubeng("USERPROFILE")
+        yen profil != "":
+            iki asil = gabung_dalan(&profil, "AppData")
+            asil = gabung_dalan(&asil, "Local")
+            asil = gabung_dalan(&asil, "jowo")
+            asil = gabung_dalan(&asil, "cache")
+            mbalekake gabung_dalan(&asil, "frontend")
+        iki tmp = sakubeng("TEMP")
+        yen tmp == "":
+            tmp = sakubeng("TMP")
+        yen tmp == "":
+            tmp = "."
+        mbalekake gabung_dalan(&tmp, "jowo-cache-frontend")
+    iki xdg = sakubeng("XDG_CACHE_HOME")
+    yen xdg != "" lan dalan_mutlak_teks(&xdg):
+        iki asil = gabung_dalan(&xdg, "jowo")
+        mbalekake gabung_dalan(&asil, "frontend")
+    iki omah = sakubeng("HOME")
+    yen omah != "":
+        iki asil = gabung_dalan(&omah, ".cache")
+        asil = gabung_dalan(&asil, "jowo")
+        mbalekake gabung_dalan(&asil, "frontend")
+    iki tmp = sakubeng("TMPDIR")
+    yen tmp == "":
+        tmp = "/tmp"
+    mbalekake gabung_dalan(&tmp, "jowo-cache-frontend")
+
+# Sidik dua modulus prima atas seluruh bita teks. Empat bita
+# sekali langkah dengan pangkat pengali yang sudah dihitung
+# (33^4 dan 131^4); hasilnya persis sama dengan langkah satu
+# bita, tetapi operasi modulusnya seperempat. Nilai antara
+# terbesar h1*33^4 sekitar 1,2e18, aman di utuh 64-bit.
+upomo sidik_teks_cache(s: &tulisan) -> (utuh, utuh):
+    mbalekake sidik_rentang_cache(s, 0, dawa(*s))
+
+upomo sidik_rentang_cache(s: &tulisan, wiwit: utuh, dawa_rentang: utuh) -> (utuh, utuh):
+    iki h1 = 5381
+    iki h2 = 52711
+    iki dawa_s = wiwit + dawa_rentang
+    iki i = wiwit
+    nalika i + 4 <= dawa_s:
+        iki b0 = aksara(*s, i)
+        iki b1 = aksara(*s, i + 1)
+        iki b2 = aksara(*s, i + 2)
+        iki b3 = aksara(*s, i + 3)
+        h1 = (h1 * 1185921 + b0 * 35937 + b1 * 1089 + b2 * 33 + b3) % 1000000007
+        h2 = (h2 * 294499921 + b0 * 2248091 + b1 * 17161 + b2 * 131 + b3) % 998244353
+        i = i + 4
+    nalika i < dawa_s:
+        iki b = aksara(*s, i)
+        h1 = (h1 * 33 + b) % 1000000007
+        h2 = (h2 * 131 + b) % 998244353
+        i = i + 1
+    mbalekake (h1, h2)
+
+upomo sidik_registry_cache() -> tulisan:
+    yen _sidik_registry_cache == "":
+        iki data = registry_builtin.data_registry_builtin()
+        iki (h1, h2) = sidik_teks_cache(&data)
+        _sidik_registry_cache = dadi_tulisan(h1) + "-" + dadi_tulisan(h2)
+    mbalekake _sidik_registry_cache
+
+# Ukuran binari kompiler yang sedang berjalan sebagai penjaga
+# tambahan selama pengembangan satu versi yang sama; 0 bila
+# jalurnya tidak bisa diketahui (misalnya platform tanpa
+# /proc/self/exe), yang berarti hanya versi+format yang
+# membedakan artefak.
+upomo ukuran_exe_cache() -> utuh:
+    yen _ukuran_exe_cache < 0:
+        _ukuran_exe_cache = 0
+        iki dalan = sistem.dalan_kanonik("/proc/self/exe")
+        yen dalan != "":
+            cocogake ukuran_berkas(dalan):
+                Kasil(u):
+                    _ukuran_exe_cache = u
+                Kliru(e):
+                    _ukuran_exe_cache = 0
+    mbalekake _ukuran_exe_cache
+
+upomo jeneng_artefak_frontend(sumber: &tulisan, h1: utuh, h2: utuh) -> tulisan:
+    mbalekake "frontend-1-" + versi_kompiler() + "-" + dadi_tulisan(ukuran_exe_cache()) + "-" + sidik_registry_cache() + "-" + dadi_tulisan(dawa(*sumber)) + "-" + dadi_tulisan(h1) + "-" + dadi_tulisan(h2) + ".artefak"
+
+# Pengkodean artefak: teks sebagai <panjang>:<bita mentah>,
+# angka sebagai <desimal>; sehingga isi apa pun (termasuk baris
+# baru di literal) tidak ambigu tanpa pelolosan.
+upomo tambah_teks_cache(potongan: &owah dhaptar<tulisan>, s: &tulisan):
+    tambah(*potongan, dadi_tulisan(dawa(*s)) + ":" + *s)
+
+upomo tambah_angka_cache(potongan: &owah dhaptar<tulisan>, angka: utuh):
+    tambah(*potongan, dadi_tulisan(angka) + ";")
+
+upomo payload_frontend(token: &dhaptar<ast.Token>, node: &dhaptar<ast.Node>) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(*token) - 1:
+        iki t = (*token)[i]
+        iki siji: dhaptar<tulisan> = []
+        tambah_teks_cache(&owah siji, &t.jenis)
+        tambah_teks_cache(&owah siji, &t.teks)
+        tambah_angka_cache(&owah siji, t.baris)
+        tambah_angka_cache(&owah siji, t.kolom)
+        tambah(potongan, ast.gabung_bageyan(&siji))
+    kanggo i ing 0 nganti dawa(*node) - 1:
+        iki n = (*node)[i]
+        iki siji: dhaptar<tulisan> = []
+        tambah_teks_cache(&owah siji, &n.jenis)
+        tambah_teks_cache(&owah siji, &n.nilai)
+        tambah_teks_cache(&owah siji, &n.teks)
+        tambah_angka_cache(&owah siji, n.baris)
+        tambah_angka_cache(&owah siji, n.kolom)
+        tambah_angka_cache(&owah siji, n.jero)
+        tambah_angka_cache(&owah siji, dawa(n.anak))
+        kanggo a ing n.anak:
+            tambah_angka_cache(&owah siji, a)
+        tambah(potongan, ast.gabung_bageyan(&siji))
+    mbalekake ast.gabung_bageyan(&potongan)
+
+# Batas ukuran artefak: sumber dibatasi 8 MiB oleh pemuat;
+# artefak yang lebih besar dari batas ini tidak disimpan dan
+# tidak dibaca, modulnya selalu di-parse ulang seperti biasa.
+upomo wates_artefak_frontend() -> utuh:
+    mbalekake 25165824
+
+upomo cache_frontend_tulis(sumber: &tulisan, h1: utuh, h2: utuh, token: &dhaptar<ast.Token>, node: &dhaptar<ast.Node>, oyod: utuh):
+    yen ora cache_frontend_aktif():
+        mbalekake
+    iki payload = payload_frontend(token, node)
+    yen dawa(payload) > wates_artefak_frontend():
+        mbalekake
+    iki (p1, p2) = sidik_teks_cache(&payload)
+    iki sirah: dhaptar<tulisan> = []
+    iki format = "jowo-frontend-1"
+    tambah_teks_cache(&owah sirah, &format)
+    iki versi = versi_kompiler()
+    tambah_teks_cache(&owah sirah, &versi)
+    tambah_angka_cache(&owah sirah, h1)
+    tambah_angka_cache(&owah sirah, h2)
+    tambah_angka_cache(&owah sirah, dawa(*sumber))
+    tambah_angka_cache(&owah sirah, dawa(*token))
+    tambah_angka_cache(&owah sirah, dawa(*node))
+    tambah_angka_cache(&owah sirah, oyod)
+    tambah_angka_cache(&owah sirah, dawa(payload))
+    tambah_angka_cache(&owah sirah, p1)
+    tambah_angka_cache(&owah sirah, p2)
+    iki isi = ast.gabung_bageyan(&sirah) + payload
+    iki wadhah = oyod_cache_frontend()
+    cocogake sistem.gawe_wadhah(&wadhah):
+        Kasil(ok):
+            iki _ok = ok
+        Kliru(e):
+            mbalekake
+    iki jeneng = jeneng_artefak_frontend(sumber, h1, h2)
+    iki tujuan = gabung_dalan(&wadhah, &jeneng)
+    _cache_frontend_cacah = _cache_frontend_cacah + 1
+    iki sauntara = tujuan + ".sauntara-" + dadi_tulisan(sistem.pid()) + "-" + dadi_tulisan(_cache_frontend_cacah)
+    yen ora nulis_berkas(&sauntara, &isi):
+        mbalekake
+    cocogake sistem.ganti_jeneng(&sauntara, &tujuan):
+        Kasil(ok):
+            iki _ok2 = ok
+        Kliru(e):
+            sistem.busak_berkas(&sauntara)
+
+wangun KursorCache:
+    pos: utuh
+    sah: bolean
+
+upomo waca_angka_cache(isi: &tulisan, kursor: &owah KursorCache) -> utuh:
+    yen ora kursor.sah:
+        mbalekake 0
+    iki nilai = 0
+    iki ana_digit = salah
+    nalika kursor.pos < dawa(*isi):
+        iki b = aksara(*isi, kursor.pos)
+        yen b == 59:
+            kursor.pos = kursor.pos + 1
+            yen ora ana_digit:
+                kursor.sah = salah
+            mbalekake nilai
+        yen b < 48 utawa b > 57:
+            kursor.sah = salah
+            mbalekake 0
+        ana_digit = bener
+        nilai = nilai * 10 + b - 48
+        # Batas harus menampung sidik dua modulus prima
+        # (sampai 1000000007) di kepala artefak; cacah,
+        # indeks, baris, dan kolom diperiksa lebih ketat
+        # oleh pemanggil masing-masing.
+        yen nilai > 2000000000:
+            kursor.sah = salah
+            mbalekake 0
+        kursor.pos = kursor.pos + 1
+    kursor.sah = salah
+    mbalekake 0
+
+upomo waca_teks_cache(isi: &tulisan, kursor: &owah KursorCache) -> tulisan:
+    yen ora kursor.sah:
+        mbalekake ""
+    iki dawa_teks = 0
+    iki ana_digit = salah
+    nalika kursor.pos < dawa(*isi):
+        iki b = aksara(*isi, kursor.pos)
+        yen b == 58:
+            kursor.pos = kursor.pos + 1
+            yen ora ana_digit utawa kursor.pos + dawa_teks > dawa(*isi):
+                kursor.sah = salah
+                mbalekake ""
+            iki asil = potong_tulisan(*isi, kursor.pos, kursor.pos + dawa_teks)
+            kursor.pos = kursor.pos + dawa_teks
+            mbalekake asil
+        yen b < 48 utawa b > 57:
+            kursor.sah = salah
+            mbalekake ""
+        ana_digit = bener
+        dawa_teks = dawa_teks * 10 + b - 48
+        yen dawa_teks > wates_artefak_frontend():
+            kursor.sah = salah
+            mbalekake ""
+        kursor.pos = kursor.pos + 1
+    kursor.sah = salah
+    mbalekake ""
+
+# Periksa arena hasil cache: indeks anak di dalam arena, tidak
+# ada putaran yang bisa dicapai dari oyod, dan kedalaman
+# tercapai terbatas. Simpul yatim yang tidak tercapai dari
+# oyod dibiarkan seperti hasil parser apa adanya.
+upomo arena_cache_sah(node: &dhaptar<ast.Node>, oyod: utuh) -> bolean:
+    yen oyod < 0 utawa oyod >= dawa(*node):
+        mbalekake salah
+    yen (*node)[oyod].jenis != "program":
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(*node) - 1:
+        kanggo a ing (*node)[i].anak:
+            yen a < 0 utawa a >= dawa(*node) utawa a == i:
+                mbalekake salah
+    iki kahanan: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(*node) - 1:
+        tambah(kahanan, 0)
+    iki tumpukan: dhaptar<utuh> = [oyod]
+    iki indeks_anak: dhaptar<utuh> = [0]
+    iki jero_tumpukan = 1
+    kahanan[oyod] = 1
+    nalika jero_tumpukan > 0:
+        yen jero_tumpukan > 5000:
+            mbalekake salah
+        iki ndhuwur = tumpukan[jero_tumpukan - 1]
+        iki i_anak = indeks_anak[jero_tumpukan - 1]
+        yen i_anak >= dawa((*node)[ndhuwur].anak):
+            kahanan[ndhuwur] = 2
+            jero_tumpukan = jero_tumpukan - 1
+        liyane:
+            indeks_anak[jero_tumpukan - 1] = i_anak + 1
+            iki anak = (*node)[ndhuwur].anak[i_anak]
+            yen kahanan[anak] == 1:
+                mbalekake salah
+            yen kahanan[anak] == 0:
+                kahanan[anak] = 1
+                yen jero_tumpukan < dawa(tumpukan):
+                    tumpukan[jero_tumpukan] = anak
+                    indeks_anak[jero_tumpukan] = 0
+                liyane:
+                    tambah(tumpukan, anak)
+                    tambah(indeks_anak, 0)
+                jero_tumpukan = jero_tumpukan + 1
+    mbalekake bener
+
+# Baca artefak frontend untuk isi sumber persis ini. Bali
+# (token, node, oyod, ketemu); ketemu salah berarti pemanggil
+# wajib lex+parse seperti biasa.
+upomo cache_frontend_waca(sumber: &tulisan, sh1: utuh, sh2: utuh) -> (dhaptar<ast.Token>, dhaptar<ast.Node>, utuh, bolean):
+    iki token_kosong: dhaptar<ast.Token> = []
+    iki node_kosong: dhaptar<ast.Node> = []
+    yen ora cache_frontend_aktif():
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    iki wadhah = oyod_cache_frontend()
+    iki jeneng = jeneng_artefak_frontend(sumber, sh1, sh2)
+    iki dalan = gabung_dalan(&wadhah, &jeneng)
+    iki ukuran = 0
+    cocogake ukuran_berkas(dalan):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            mbalekake (token_kosong, node_kosong, -1, salah)
+    yen ukuran == 0 utawa ukuran > wates_artefak_frontend() + 4096:
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    iki isi = waca_berkas(&dalan)
+    yen dawa(isi) != ukuran:
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    iki kursor = KursorCache { pos: 0, sah: bener }
+    iki format = waca_teks_cache(&isi, &owah kursor)
+    iki versi = waca_teks_cache(&isi, &owah kursor)
+    iki h1 = waca_angka_cache(&isi, &owah kursor)
+    iki h2 = waca_angka_cache(&isi, &owah kursor)
+    iki dawa_sumber = waca_angka_cache(&isi, &owah kursor)
+    iki cacah_token = waca_angka_cache(&isi, &owah kursor)
+    iki cacah_node = waca_angka_cache(&isi, &owah kursor)
+    iki oyod = waca_angka_cache(&isi, &owah kursor)
+    iki dawa_payload = waca_angka_cache(&isi, &owah kursor)
+    iki p1 = waca_angka_cache(&isi, &owah kursor)
+    iki p2 = waca_angka_cache(&isi, &owah kursor)
+    yen ora kursor.sah utawa format != "jowo-frontend-1" utawa versi != versi_kompiler():
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    yen h1 != sh1 utawa h2 != sh2 utawa dawa_sumber != dawa(*sumber):
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    yen cacah_token > 4000000 utawa cacah_node == 0 utawa cacah_node > 4000000 utawa oyod >= cacah_node:
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    yen dawa_payload > wates_artefak_frontend() utawa kursor.pos + dawa_payload != dawa(isi):
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    iki (ph1, ph2) = sidik_rentang_cache(&isi, kursor.pos, dawa_payload)
+    yen ph1 != p1 utawa ph2 != p2:
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    # Dekode token/node inline tanpa panggilan fungsi per
+    # medan: artefak modul besar memuat ratusan ribu medan,
+    # dan panggilan waca_teks/angka_cache per medan membuat
+    # hit cache lebih lambat daripada lex+parse ulang.
+    iki dawa_isi = dawa(isi)
+    iki token: dhaptar<ast.Token> = []
+    kanggo i ing 0 nganti cacah_token - 1:
+        iki jenis = ""
+        iki dawa_jenis = 0
+        iki ana_digit_jenis = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 58:
+            iki b_jenis = aksara(isi, kursor.pos)
+            yen b_jenis < 48 utawa b_jenis > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_jenis = bener
+                dawa_jenis = dawa_jenis * 10 + b_jenis - 48
+                yen dawa_jenis > 25165824:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_jenis utawa kursor.pos >= dawa_isi utawa kursor.pos + 1 + dawa_jenis > dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+            yen dawa_jenis > 0:
+                jenis = potong_tulisan(isi, kursor.pos, kursor.pos + dawa_jenis)
+                kursor.pos = kursor.pos + dawa_jenis
+        iki teks = ""
+        iki dawa_teks = 0
+        iki ana_digit_teks = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 58:
+            iki b_teks = aksara(isi, kursor.pos)
+            yen b_teks < 48 utawa b_teks > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_teks = bener
+                dawa_teks = dawa_teks * 10 + b_teks - 48
+                yen dawa_teks > 25165824:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_teks utawa kursor.pos >= dawa_isi utawa kursor.pos + 1 + dawa_teks > dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+            yen dawa_teks > 0:
+                teks = potong_tulisan(isi, kursor.pos, kursor.pos + dawa_teks)
+                kursor.pos = kursor.pos + dawa_teks
+        iki baris = 0
+        iki ana_digit_baris = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_baris = aksara(isi, kursor.pos)
+            yen b_baris < 48 utawa b_baris > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_baris = bener
+                baris = baris * 10 + b_baris - 48
+                yen baris > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_baris utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        iki kolom = 0
+        iki ana_digit_kolom = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_kolom = aksara(isi, kursor.pos)
+            yen b_kolom < 48 utawa b_kolom > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_kolom = bener
+                kolom = kolom * 10 + b_kolom - 48
+                yen kolom > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_kolom utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        yen ora kursor.sah utawa dawa(jenis) == 0 utawa dawa(jenis) > 64 utawa baris > 10000000 utawa kolom > 10000000:
+            mbalekake (token_kosong, node_kosong, -1, salah)
+        tambah(token, ast.Token { jenis: jenis, teks: teks, baris: baris, kolom: kolom })
+    iki node: dhaptar<ast.Node> = []
+    kanggo i ing 0 nganti cacah_node - 1:
+        iki jenis = ""
+        iki dawa_jenis = 0
+        iki ana_digit_jenis = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 58:
+            iki b_jenis = aksara(isi, kursor.pos)
+            yen b_jenis < 48 utawa b_jenis > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_jenis = bener
+                dawa_jenis = dawa_jenis * 10 + b_jenis - 48
+                yen dawa_jenis > 25165824:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_jenis utawa kursor.pos >= dawa_isi utawa kursor.pos + 1 + dawa_jenis > dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+            yen dawa_jenis > 0:
+                jenis = potong_tulisan(isi, kursor.pos, kursor.pos + dawa_jenis)
+                kursor.pos = kursor.pos + dawa_jenis
+        iki nilai = ""
+        iki dawa_nilai = 0
+        iki ana_digit_nilai = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 58:
+            iki b_nilai = aksara(isi, kursor.pos)
+            yen b_nilai < 48 utawa b_nilai > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_nilai = bener
+                dawa_nilai = dawa_nilai * 10 + b_nilai - 48
+                yen dawa_nilai > 25165824:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_nilai utawa kursor.pos >= dawa_isi utawa kursor.pos + 1 + dawa_nilai > dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+            yen dawa_nilai > 0:
+                nilai = potong_tulisan(isi, kursor.pos, kursor.pos + dawa_nilai)
+                kursor.pos = kursor.pos + dawa_nilai
+        iki teks = ""
+        iki dawa_teks = 0
+        iki ana_digit_teks = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 58:
+            iki b_teks = aksara(isi, kursor.pos)
+            yen b_teks < 48 utawa b_teks > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_teks = bener
+                dawa_teks = dawa_teks * 10 + b_teks - 48
+                yen dawa_teks > 25165824:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_teks utawa kursor.pos >= dawa_isi utawa kursor.pos + 1 + dawa_teks > dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+            yen dawa_teks > 0:
+                teks = potong_tulisan(isi, kursor.pos, kursor.pos + dawa_teks)
+                kursor.pos = kursor.pos + dawa_teks
+        iki baris = 0
+        iki ana_digit_baris = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_baris = aksara(isi, kursor.pos)
+            yen b_baris < 48 utawa b_baris > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_baris = bener
+                baris = baris * 10 + b_baris - 48
+                yen baris > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_baris utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        iki kolom = 0
+        iki ana_digit_kolom = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_kolom = aksara(isi, kursor.pos)
+            yen b_kolom < 48 utawa b_kolom > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_kolom = bener
+                kolom = kolom * 10 + b_kolom - 48
+                yen kolom > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_kolom utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        iki jero = 0
+        iki ana_digit_jero = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_jero = aksara(isi, kursor.pos)
+            yen b_jero < 48 utawa b_jero > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_jero = bener
+                jero = jero * 10 + b_jero - 48
+                yen jero > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_jero utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        iki cacah_anak = 0
+        iki ana_digit_cacah_anak = salah
+        nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+            iki b_cacah_anak = aksara(isi, kursor.pos)
+            yen b_cacah_anak < 48 utawa b_cacah_anak > 57:
+                kursor.sah = salah
+            liyane:
+                ana_digit_cacah_anak = bener
+                cacah_anak = cacah_anak * 10 + b_cacah_anak - 48
+                yen cacah_anak > 2000000000:
+                    kursor.sah = salah
+                kursor.pos = kursor.pos + 1
+        yen ora ana_digit_cacah_anak utawa kursor.pos >= dawa_isi:
+            kursor.sah = salah
+        liyane:
+            kursor.pos = kursor.pos + 1
+        yen ora kursor.sah utawa dawa(jenis) == 0 utawa dawa(jenis) > 64 utawa baris > 10000000 utawa kolom > 10000000 utawa jero > 4000000 utawa cacah_anak > cacah_node:
+            mbalekake (token_kosong, node_kosong, -1, salah)
+        iki anak: dhaptar<utuh> = []
+        kanggo j ing 0 nganti cacah_anak - 1:
+            iki a = 0
+            iki ana_digit_a = salah
+            nalika kursor.sah lan kursor.pos < dawa_isi lan aksara(isi, kursor.pos) != 59:
+                iki b_a = aksara(isi, kursor.pos)
+                yen b_a < 48 utawa b_a > 57:
+                    kursor.sah = salah
+                liyane:
+                    ana_digit_a = bener
+                    a = a * 10 + b_a - 48
+                    yen a > 2000000000:
+                        kursor.sah = salah
+                    kursor.pos = kursor.pos + 1
+            yen ora ana_digit_a utawa kursor.pos >= dawa_isi:
+                kursor.sah = salah
+            liyane:
+                kursor.pos = kursor.pos + 1
+            yen ora kursor.sah utawa a >= cacah_node:
+                mbalekake (token_kosong, node_kosong, -1, salah)
+            tambah(anak, a)
+        tambah(node, ast.Node { jenis: jenis, nilai: nilai, teks: teks, anak: anak, baris: baris, kolom: kolom, jero: jero })
+    yen ora kursor.sah utawa kursor.pos != dawa(isi):
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    yen ora arena_cache_sah(&node, oyod):
+        mbalekake (token_kosong, node_kosong, -1, salah)
+    mbalekake (token, node, oyod, bener)
+
+# Lex+parse satu sumber lewat cache frontend per modul. Bali
+# (token, node, oyod, galat); galat adalah galat lexer/parser
+# mentah tanpa awalan jalur, persis yang sebelumnya dibungkus
+# pemanggil menjadi Bosok sintaks. Hanya hasil sukses yang
+# disimpan ke cache.
+upomo lex_parse_karo_cache(sumber: &tulisan) -> (dhaptar<ast.Token>, dhaptar<ast.Node>, utuh, tulisan):
+    # Sidik sumber dihitung sekali di sini dan diteruskan ke
+    # baca/tulis artefak; cache mati tidak membayar sidik.
+    iki sh1 = 0
+    iki sh2 = 0
+    yen cache_frontend_aktif():
+        iki (h1, h2) = sidik_teks_cache(sumber)
+        sh1 = h1
+        sh2 = h2
+    iki (token_cache, node_cache, oyod_cache, ketemu) = cache_frontend_waca(sumber, sh1, sh2)
+    yen ketemu:
+        mbalekake (token_cache, node_cache, oyod_cache, "")
+    iki token_kosong: dhaptar<ast.Token> = []
+    iki node_kosong: dhaptar<ast.Node> = []
+    iki asil_lexer = lexer.tokenisasi(salinan(*sumber))
+    yen asil_lexer.galat != "":
+        mbalekake (token_kosong, node_kosong, -1, asil_lexer.galat)
+    # Baris saka lexer; mung yen ana BOM pecah maneh saka sumber
+    # asli supaya cuplikan galat parser persis cara lawas.
+    iki baris_sumber = asil_lexer.baris
+    yen dawa(*sumber) >= 3 lan aksara(sumber, 0) == 239 lan aksara(sumber, 1) == 187 lan aksara(sumber, 2) == 191:
+        baris_sumber = diagnostik.pecah_baris(sumber)
+    iki token = asil_lexer.token
+    iki asil_parser = parser.parse_program(token, baris_sumber)
+    yen asil_parser.galat != "":
+        mbalekake (token_kosong, node_kosong, -1, asil_parser.galat)
+    cache_frontend_tulis(sumber, sh1, sh2, &token, &asil_parser.node, asil_parser.oyod)
+    mbalekake (token, asil_parser.node, asil_parser.oyod, "")
+
+upomo muat_berkas(p: &owah Pemuat, dalan: &tulisan, ana_saka: bolean, saka_dalan: &tulisan, saka_sumber: &tulisan, saka_baris: utuh, saka_kolom: utuh, utama: bolean, paket_jeneng: tulisan, paket_oyod: tulisan, paket_versi: tulisan) -> utuh:
+    # Pemilihan platform trapan menurut target kompile hanya
+    # untuk impor, bukan berkas utama yang disebut pengguna:
+    # semua rute impor (jalur kutip, nama lokal, paket/dhewe)
+    # melewati sini, jadi pemetaan cukup di satu tempat dan
+    # impor kedua berkas platform sekaligus menyatu menjadi
+    # berkas target yang sama (dedup jalur kanonik di bawah).
+    yen ora utama:
+        iki dalan_target = dalan_platform_target(dalan, p.target_windows)
+        yen dalan_target != *dalan:
+            mbalekake muat_berkas(p, &dalan_target, ana_saka, saka_dalan, saka_sumber, saka_baris, saka_kolom, utama, paket_jeneng, paket_oyod, paket_versi)
+    iki ekstensi = ekstensi_dalan(dalan)
+    yen ekstensi == "jawa":
+        setel_galat_lingkungan(p, galat_layang_lawas(dalan))
+        mbalekake -1
+    yen ekstensi != "jowo":
+        iki pesen = "galat: '" + salinan(*dalan) + "' dudu layang .jowo"
+        yen ana_saka:
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        liyane:
+            setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    iki kanonik = sistem.dalan_kanonik(dalan)
+    yen kanonik == "":
+        yen ana_saka:
+            iki pesen = "galat import: layang '" + salinan(*dalan) + "' ora ketemu (diimpor saka '" + salinan(*saka_dalan) + "'): No such file or directory (os error 2)"
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        liyane:
+            iki pesen = "ora bisa maca '" + salinan(*dalan) + "': No such file or directory (os error 2)"
+            setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    iki indeks_dimuat = dalan_dimuat_golek(p, &kanonik)
+    yen indeks_dimuat >= 0:
+        iki id_wis = p.id_dimuat[indeks_dimuat]
+        yen paket_oyod != "":
+            yen p.modul[id_wis].paket_oyod == "":
+                p.modul[id_wis].paket_jeneng = salinan(paket_jeneng)
+                p.modul[id_wis].paket_oyod = salinan(paket_oyod)
+                p.modul[id_wis].paket_versi = salinan(paket_versi)
+            liyane:
+                yen p.modul[id_wis].paket_oyod != paket_oyod:
+                    iki pesen = "galat paket: berkas '" + kanonik + "' diklaim loro paket: '" + p.modul[id_wis].paket_jeneng + "' ing '" + p.modul[id_wis].paket_oyod + "' lan '" + paket_jeneng + "' ing '" + paket_oyod + "'"
+                    yen ana_saka:
+                        setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+                    liyane:
+                        setel_galat_lingkungan(p, pesen)
+                    mbalekake -1
+        mbalekake id_wis
+    yen ast.ana_ing(&p.tumpukan, &kanonik):
+        iki rantai: dhaptar<tulisan> = []
+        iki wiwit = ast.indeks_ing(&p.tumpukan, &kanonik)
+        kanggo i ing wiwit nganti dawa(p.tumpukan) - 1:
+            tambah(rantai, salinan(p.tumpukan[i]))
+        tambah(rantai, salinan(kanonik))
+        iki pesen = "galat import: puteran impor ketemu: " + ast.gabung_pamisah(&rantai, " -> ")
+        yen ana_saka:
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        liyane:
+            setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    yen dawa(p.tumpukan) >= 128:
+        iki pesen = "galat import: rante impor kakehan jero (luwih saka 128 layang) tekan '" + kanonik + "'"
+        yen ana_saka:
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        liyane:
+            setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    yen dawa(p.modul) + dawa(p.tumpukan) >= 4096:
+        iki pesen = "galat import: kakehan modul (luwih saka 4096 layang)"
+        yen ana_saka:
+            setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+        liyane:
+            setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    iki ekstensi_kanonik = ekstensi_dalan(&kanonik)
+    yen ekstensi_kanonik == "jawa":
+        setel_galat_lingkungan(p, galat_layang_lawas(&kanonik))
+        mbalekake -1
+    yen ekstensi_kanonik != "jowo":
+        iki pesen = "galat: '" + kanonik + "' dudu layang .jowo"
+        setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    iki ukuran = 0
+    cocogake ukuran_berkas(kanonik):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            yen ngandhut(e, "iku wadhah"):
+                iki pesen = "galat import: '" + kanonik + "' dudu layang biyasa"
+                yen ana_saka:
+                    setel_galat_span(p, "modul", saka_dalan, saka_sumber, saka_baris, saka_kolom, &pesen)
+                liyane:
+                    setel_galat_lingkungan(p, pesen)
+            liyane:
+                iki pesen = "ora bisa maca '" + kanonik + "': " + e
+                setel_galat_lingkungan(p, pesen)
+            mbalekake -1
+    yen ukuran > 8388608:
+        iki pesen = "galat: layang '" + kanonik + "' kegedhen (" + dadi_tulisan(ukuran) + " bita, watese 8388608 bita); pecahen dadi modul sing luwih cilik"
+        setel_galat_lingkungan(p, pesen)
+        mbalekake -1
+    p.ukuran_kabeh = p.ukuran_kabeh + ukuran
+    yen p.ukuran_kabeh > 33554432:
+        setel_galat_lingkungan(p, "galat: kabeh layang .jowo kegedhen (luwih saka 33554432 bita)")
+        mbalekake -1
+    iki (sumber, pesen_waca) = waca_sumber_sah(&kanonik, ukuran, bener)
+    yen pesen_waca != "":
+        setel_galat_lingkungan(p, pesen_waca)
+        mbalekake -1
+    iki (token, node, oyod, galat_frontend) = lex_parse_karo_cache(&sumber)
+    yen galat_frontend != "":
+        iki wutuh = kanonik + ":" + galat_frontend
+        p.galat = diagnostik.bosok("sintaks", &wutuh)
+        p.kode_metu = 1
+        mbalekake -1
+    yen ora periksa_isi(p, &kanonik, &sumber, &node, oyod, utama):
+        mbalekake -1
+    tambah(p.tumpukan, salinan(kanonik))
+    iki alias_impor: dhaptar<tulisan> = []
+    iki sasaran_jenis: dhaptar<tulisan> = []
+    iki sasaran_id: dhaptar<utuh> = []
+    iki sasaran_nama: dhaptar<tulisan> = []
+    iki impor_privat: dhaptar<bolean> = []
+    # Konteks paket berkas iki; bisa diisi muat_paket yen durung
+    # dingerteni saka sing ngimpor (golek manifest munggah).
+    iki konteks_jeneng = salinan(paket_jeneng)
+    iki konteks_oyod = salinan(paket_oyod)
+    iki konteks_versi = salinan(paket_versi)
+    iki stmts = node[oyod].anak
+    kanggo s ing stmts:
+        yen node[s].jenis == "nganggo":
+            iki alias = node[s].nilai
+            yen ast.ana_ing(&alias_impor, &alias):
+                iki pesen = "galat import: alias '" + alias + "' dienggo kaping pindho ing '" + kanonik + "'"
+                setel_galat_span(p, "modul", &kanonik, &sumber, node[s].baris, node[s].kolom, &pesen)
+                mbalekake -1
+            iki sasaran_anak = node[s].anak[0]
+            yen node[sasaran_anak].jenis == "paket" utawa node[sasaran_anak].jenis == "dhewe":
+                iki jinising_paket = node[sasaran_anak].jenis
+                iki dalan_segmen = node[sasaran_anak].nilai
+                iki (id, privat) = muat_paket(p, &jinising_paket, &dalan_segmen, &kanonik, &sumber, node[s].baris, node[s].kolom, &owah konteks_jeneng, &owah konteks_oyod, &owah konteks_versi)
+                yen id < 0:
+                    mbalekake -1
+                tambah(alias_impor, alias)
+                tambah(sasaran_jenis, "berkas")
+                tambah(sasaran_id, id)
+                tambah(sasaran_nama, "")
+                tambah(impor_privat, privat)
+            liyane:
+                yen node[sasaran_anak].jenis == "jalur":
+                    iki induk = induk_dalan(&kanonik)
+                    iki teks_impor = node[s].teks
+                    iki target = gabung_dalan(&induk, &teks_impor)
+                    iki id = muat_berkas(p, &target, bener, &kanonik, &sumber, node[s].baris, node[s].kolom, salah, "", "", "")
+                    yen id < 0:
+                        mbalekake -1
+                    tambah(alias_impor, alias)
+                    tambah(sasaran_jenis, "berkas")
+                    tambah(sasaran_id, id)
+                    tambah(sasaran_nama, "")
+                    tambah(impor_privat, salah)
+                liyane:
+                    iki teks_impor = node[s].teks
+                    iki (jenis_sasaran, id, nama_sasaran) = muat_jeneng(p, &teks_impor, &kanonik, &sumber, node[s].baris, node[s].kolom)
+                    yen jenis_sasaran == "":
+                        mbalekake -1
+                    tambah(alias_impor, alias)
+                    tambah(sasaran_jenis, jenis_sasaran)
+                    tambah(sasaran_id, id)
+                    tambah(sasaran_nama, nama_sasaran)
+                    tambah(impor_privat, salah)
+    iki tumpukan_anyar: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(p.tumpukan) - 2:
+        tambah(tumpukan_anyar, salinan(p.tumpukan[i]))
+    p.tumpukan = tumpukan_anyar
+    iki lokal: dhaptar<tulisan> = []
+    kanggo s ing stmts:
+        iki jenis = node[s].jenis
+        yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "wadah" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta":
+            tambah(lokal, salinan(node[s].nilai))
+        yen jenis == "iki" lan dawa(node[s].anak) > 0 lan adalah_literal(&node, node[s].anak[0]):
+            tambah(lokal, salinan(node[s].nilai))
+    kanggo i ing 0 nganti dawa(alias_impor) - 1:
+        iki alias_i = alias_impor[i]
+        yen ast.ana_ing(&lokal, &alias_i):
+            iki baris = 1
+            iki kolom = 1
+            kanggo s ing stmts:
+                yen node[s].jenis == "nganggo" lan node[s].nilai == alias_impor[i]:
+                    baris = node[s].baris
+                    kolom = node[s].kolom
+            iki pesen = "galat import: alias '" + alias_impor[i] + "' tabrakan karo jeneng lokal ing '" + kanonik + "'"
+            setel_galat_span(p, "modul", &kanonik, &sumber, baris, kolom, &pesen)
+            mbalekake -1
+    iki id = dawa(p.modul)
+    tambah(p.modul, ModulDimuat { id: id, dalan: salinan(kanonik), sumber: sumber, token: token, node: node, oyod: oyod, alias_impor: alias_impor, sasaran_jenis: sasaran_jenis, sasaran_id: sasaran_id, sasaran_nama: sasaran_nama, paket_jeneng: konteks_jeneng, paket_oyod: konteks_oyod, paket_versi: konteks_versi, impor_privat: impor_privat })
+    dalan_dimuat_catet(p, kanonik, id)
+    mbalekake id
+
+# --- Registry njero ----------------------------------------------
+
+upomo tipe_njero_whitelist() -> dhaptar<tulisan>:
+    mbalekake ["pecahan", "utuh", "utuh_lawas", "tulisan", "bolean", "papan", "kosong", "&tulisan", "&papan", "&sambungan", "&panjaluk", "&panyimpen", "&dhaptar<tulisan>", "&dhaptar<pecahan>", "&dhaptar<mbokmenawa<tulisan>>", "&dhaptar<json>", "asil<panyimpen,tulisan>", "asil<utuh,tulisan>", "asil<tulisan,tulisan>", "asil<dhaptar<dhaptar<tulisan>>,tulisan>", "asil<dhaptar<dhaptar<json>>,tulisan>", "asil<json,tulisan>", "asil<tanggal,tulisan>", "asil<bolean,tulisan>", "asil<mbokmenawa<tulisan>,tulisan>", "mbokmenawa<tulisan>", "mbokmenawa<json>", "mbokmenawa<utuh>", "mbokmenawa<pecahan>", "mbokmenawa<bolean>", "json", "tanggal", "&json", "&mut json", "dhaptar<tulisan>", "upomo()->kosong", "upomo(sambungan,panjaluk)->kosong", "upomo(sambungan,panjaluk)->tembe<kosong>", "upomo(tulisan)->tulisan", "upomo()->bolean", "upomo(sambungan,tulisan)->kosong", "upomo(utuh)->bolean", "asil<dhaptar<tulisan>,tulisan>", "sambungan", "panjaluk"]
+
+upomo tipe_balik_dilarang() -> dhaptar<tulisan>:
+    mbalekake ["&tulisan", "&papan", "&sambungan", "&panjaluk", "&panyimpen", "&dhaptar<tulisan>", "&dhaptar<pecahan>", "&dhaptar<mbokmenawa<tulisan>>", "&dhaptar<json>", "&json", "&mut json", "upomo()->kosong", "upomo(sambungan,panjaluk)->kosong", "upomo(sambungan,panjaluk)->tembe<kosong>", "upomo(tulisan)->tulisan", "upomo()->bolean", "upomo(sambungan,tulisan)->kosong", "upomo(utuh)->bolean"]
+
+upomo ater_terusan(alias: &tulisan) -> (bolean, tulisan):
+    yen *alias == "_":
+        mbalekake (bener, "")
+    yen dawa(alias) > 1 lan aksara(alias, dawa(alias) - 1) == 95 lan aksara(alias, 0) != 95:
+        mbalekake (bener, salinan(*alias))
+    mbalekake (salah, "")
+
+# Nama yang terlihat dari berkas ini, termasuk terusan ater
+# (dadi _ / dadi x_). Nama berawalan "_" tidak pernah diteruskan
+# ke berkas lain; akses langsung alias._nama ditolak ekspansi
+# (def_oleh/priksa_privat), jadi kedua jalur sama-sama tertutup
+# dan _privat hanya hidup di berkas/modul pemiliknya.
+upomo jeneng_jowo_katon(p: &Pemuat, id: utuh, jero: utuh) -> (dhaptar<tulisan>, dhaptar<tulisan>):
+    iki metu_jeneng: dhaptar<tulisan> = []
+    iki metu_asal: dhaptar<tulisan> = []
+    yen jero > 32:
+        mbalekake (metu_jeneng, metu_asal)
+    iki m: ModulDimuat = p.modul[id]
+    kanggo s ing m.node[m.oyod].anak:
+        yen m.node[s].jenis == "upomo":
+            tambah(metu_jeneng, salinan(m.node[s].nilai))
+            tambah(metu_asal, "upomo .jowo ing '" + m.dalan + "'")
+        yen m.node[s].jenis == "iki" lan dawa(m.node[s].anak) > 0 lan adalah_literal(&m.node, m.node[s].anak[0]):
+            tambah(metu_jeneng, salinan(m.node[s].nilai))
+            tambah(metu_asal, "tetepan .jowo ing '" + m.dalan + "'")
+        yen m.node[s].jenis == "tetep-konstanta":
+            tambah(metu_jeneng, salinan(m.node[s].nilai))
+            tambah(metu_asal, "tetep konstanta .jowo ing '" + m.dalan + "'")
+    kanggo i ing 0 nganti dawa(m.alias_impor) - 1:
+        iki alias_i = m.alias_impor[i]
+        iki (ana_ater, ater) = ater_terusan(&alias_i)
+        yen ana_ater lan m.sasaran_jenis[i] == "berkas":
+            iki (jeneng_anak, asal_anak) = jeneng_jowo_katon(p, m.sasaran_id[i], jero + 1)
+            kanggo k ing 0 nganti dawa(jeneng_anak) - 1:
+                yen ora wiwitan(jeneng_anak[k], "_"):
+                    tambah(metu_jeneng, ater + jeneng_anak[k])
+                    tambah(metu_asal, asal_anak[k] + " (diterusake liwat '" + m.alias_impor[i] + "')")
+    mbalekake (metu_jeneng, metu_asal)
+
+upomo bangun_api(p: &owah Pemuat) -> bolean:
+    iki blok_extension: dhaptar<tulisan> = []
+    iki blok_dalan: dhaptar<tulisan> = []
+    iki api_extension: dhaptar<tulisan> = []
+    iki whitelist_dhaptar = tipe_njero_whitelist()
+    iki whitelist = indeks_saka_dhaptar(&whitelist_dhaptar)
+    iki balik_dilarang_dhaptar = tipe_balik_dilarang()
+    iki balik_dilarang = indeks_saka_dhaptar(&balik_dilarang_dhaptar)
+    kanggo mi ing 0 nganti dawa(p.modul) - 1:
+        iki m: ModulDimuat = p.modul[mi]
+        # Salinan dalan/sumber khusus pesan galat: m adalah salinan
+        # milik sendiri, tetapi Hansip generasi sebelumnya masih
+        # menganggapnya menyilih p, jadi setel_galat_rusak tidak
+        # boleh meminjam atau membaca perangan m dalam panggilan
+        # yang sama dengan &owah p (baris/kolom disalin per situs)
+        # agar bootstrap dari binari generasi sebelumnya tetap jalan.
+        iki dalan_m = salinan(m.dalan)
+        iki sumber_m = salinan(m.sumber)
+        kanggo s ing m.node[m.oyod].anak:
+            yen m.node[s].jenis == "njero":
+                iki alias = m.node[s].nilai
+                iki indeks_impor = ast.indeks_ing(&m.alias_impor, &alias)
+                yen indeks_impor < 0 utawa m.sasaran_jenis[indeks_impor] != "pustaka":
+                    iki pesen = "blok 'njero " + alias + "' ora nyebut extension native sing diimpor berkas iki (tulis nganggo " + alias + " dhisik)"
+                    iki baris_galat = m.node[s].baris
+                    iki kolom_galat = m.node[s].kolom
+                    setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                    mbalekake salah
+                iki extension = m.sasaran_nama[indeks_impor]
+                yen ora jeneng_extension(&extension):
+                    iki pesen = "extension '_" + extension + "' durung termigrasi menyang blok njero; tandha tangane isih tabel statis kompiler, dadi blok iki bakal dadi sumber kebenaran kapindho"
+                    iki baris_galat = m.node[s].baris
+                    iki kolom_galat = m.node[s].kolom
+                    setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                    mbalekake salah
+                iki indeks_blok = ast.indeks_ing(&blok_extension, &extension)
+                yen indeks_blok >= 0:
+                    iki pesen = "blok 'njero " + alias + "' kaping pindho kanggo extension '_" + extension + "' (sing kapisan ing '" + blok_dalan[indeks_blok] + "'); siji blok saben extension"
+                    iki baris_galat = m.node[s].baris
+                    iki kolom_galat = m.node[s].kolom
+                    setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                    mbalekake salah
+                tambah(blok_extension, salinan(extension))
+                tambah(blok_dalan, salinan(m.dalan))
+                yen dawa(m.node[s].anak) == 0:
+                    iki pesen = "blok 'njero " + alias + "' kosong"
+                    iki baris_galat = m.node[s].baris
+                    iki kolom_galat = m.node[s].kolom
+                    setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                    mbalekake salah
+                iki katon_jeneng = indeks_jeneng_anyar()
+                iki katon_upomo: dhaptar<tulisan> = []
+                kanggo d ing m.node[s].anak:
+                    iki jeneng_dhaptar: dhaptar<tulisan> = [salinan(m.node[d].nilai)]
+                    kanggo anak ing m.node[d].anak:
+                        yen m.node[anak].jenis == "lawas":
+                            tambah(jeneng_dhaptar, salinan(m.node[anak].nilai))
+                    kanggo jeneng ing jeneng_dhaptar:
+                        yen wiwitan(jeneng, "_"):
+                            iki pesen = "jeneng upomo njero '" + jeneng + "' ora oleh diwiwiti '_'"
+                            iki baris_galat = m.node[d].baris
+                            iki kolom_galat = m.node[d].kolom
+                            setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                            mbalekake salah
+                        iki indeks_katon = indeks_jeneng_golek(&katon_jeneng, &jeneng)
+                        yen indeks_katon >= 0:
+                            iki pesen = "jeneng '" + jeneng + "' ing blok 'njero " + alias + "' ganda (wis dienggo upomo '" + katon_upomo[indeks_katon] + "')"
+                            iki baris_galat = m.node[d].baris
+                            iki kolom_galat = m.node[d].kolom
+                            setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                            mbalekake salah
+                        iki _katon_anyar = indeks_jeneng_pasang(&owah katon_jeneng, &jeneng, dawa(katon_upomo))
+                        tambah(katon_upomo, salinan(m.node[d].nilai))
+                    kanggo anak ing m.node[d].anak:
+                        yen m.node[anak].jenis == "simbol" utawa m.node[anak].jenis == "variadic":
+                            iki pesen = "upomo njero '" + m.node[d].nilai + "' nganggo 'simbol'/'variadic' sing mung kanggo FFI pangguna njero \"soname\":, dudu extension baku"
+                            iki baris_galat = m.node[d].baris
+                            iki kolom_galat = m.node[d].kolom
+                            setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                            mbalekake salah
+                    iki jeneng_param: dhaptar<tulisan> = []
+                    kanggo anak ing m.node[d].anak:
+                        yen m.node[anak].jenis == "param":
+                            iki jeneng = m.node[anak].nilai
+                            iki tipe = m.node[anak].teks
+                            yen ast.ana_ing(&jeneng_param, &jeneng):
+                                iki pesen = "parameter '" + jeneng + "' upomo njero '" + m.node[d].nilai + "' ganda"
+                                iki baris_galat = m.node[d].baris
+                                iki kolom_galat = m.node[d].kolom
+                                setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                                mbalekake salah
+                            yen indeks_jeneng_golek(&whitelist, &tipe) < 0:
+                                iki pesen = "jinising '" + tipe + "' parameter '" + jeneng + "' upomo njero '" + m.node[d].nilai + "' ora ana ing whitelist extension native (callback mung upomo(), upomo(sambungan, panjaluk), upomo(sambungan, panjaluk) -> tembe<kosong>, utawa upomo(tulisan) -> tulisan)"
+                                iki baris_galat = m.node[d].baris
+                                iki kolom_galat = m.node[d].kolom
+                                setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                                mbalekake salah
+                            yen tipe == "utuh_lawas":
+                                iki pesen = "'utuh_lawas' mung oleh dadi balen, dudu parameter '" + jeneng + "' upomo njero '" + m.node[d].nilai + "'"
+                                iki baris_galat = m.node[d].baris
+                                iki kolom_galat = m.node[d].kolom
+                                setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                                mbalekake salah
+                            yen tipe == "kosong":
+                                iki pesen = "'kosong' ora oleh dadi parameter '" + jeneng + "' upomo njero '" + m.node[d].nilai + "'"
+                                iki baris_galat = m.node[d].baris
+                                iki kolom_galat = m.node[d].kolom
+                                setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                                mbalekake salah
+                            tambah(jeneng_param, jeneng)
+                    iki tipe_balik = m.node[d].teks
+                    yen indeks_jeneng_golek(&whitelist, &tipe_balik) < 0:
+                        iki pesen = "jinising balen '" + tipe_balik + "' upomo njero '" + m.node[d].nilai + "' ora ana ing whitelist extension native"
+                        iki baris_galat = m.node[d].baris
+                        iki kolom_galat = m.node[d].kolom
+                        setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                        mbalekake salah
+                    yen indeks_jeneng_golek(&balik_dilarang, &tipe_balik) >= 0:
+                        iki pesen = "balen upomo njero '" + m.node[d].nilai + "' ora oleh silihan utawa upomo ('" + tipe_balik + "')"
+                        iki baris_galat = m.node[d].baris
+                        iki kolom_galat = m.node[d].kolom
+                        setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                        mbalekake salah
+                iki (katon_jowo_jeneng, katon_jowo_asal) = jeneng_jowo_katon(p, m.id, 0)
+                kanggo k ing 0 nganti dawa(katon_jowo_jeneng) - 1:
+                    iki jeneng_k = katon_jowo_jeneng[k]
+                    iki indeks_katon = indeks_jeneng_golek(&katon_jeneng, &jeneng_k)
+                    yen indeks_katon >= 0:
+                        iki pesen = "jeneng '" + katon_jowo_jeneng[k] + "' tabrakan: upomo njero '" + katon_upomo[indeks_katon] + "' ing blok 'njero " + alias + "' lan " + katon_jowo_asal[k]
+                        iki baris_galat = m.node[s].baris
+                        iki kolom_galat = m.node[s].kolom
+                        setel_galat_rusak(p, &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                        mbalekake salah
+                tambah(api_extension, extension)
+    kanggo mi ing 0 nganti dawa(p.modul) - 1:
+        iki m: ModulDimuat = p.modul[mi]
+        kanggo i ing 0 nganti dawa(m.alias_impor) - 1:
+            iki nama_sasaran_i = m.sasaran_nama[i]
+            yen m.sasaran_jenis[i] == "pustaka" lan jeneng_extension(&nama_sasaran_i) lan ora ast.ana_ing(&api_extension, &nama_sasaran_i):
+                iki pesen = "galat: pustaka baku rusak: extension '_" + m.sasaran_nama[i] + "' diimpor '" + m.dalan + "' (minangka '" + m.alias_impor[i] + "') nanging blok 'njero' tandha tangane ora dimuat; pasangen maneh wadhah pustaka/ sing cocog karo binari jowo iki, aja misahake utawa nyunting berkas pustaka-ne"
+                setel_galat_lingkungan(p, pesen)
+                mbalekake salah
+    mbalekake bener
+
+# --- FFI ---------------------------------------------------------
+
+upomo soname_sah(s: &tulisan) -> bolean:
+    yen dawa(s) == 0 utawa dawa(s) > 128:
+        mbalekake salah
+    iki cilik = cilik_ascii(s)
+    yen ora ngandhut(s, ".so") lan ora (dawa(s) > 4 lan potong_tulisan(&cilik, dawa(cilik) - 4, dawa(cilik)) == ".dll"):
+        mbalekake salah
+    yen ngandhut(s, ".."):
+        mbalekake salah
+    iki b0 = aksara(s, 0)
+    yen ora ((b0 >= 48 lan b0 <= 57) utawa (b0 >= 65 lan b0 <= 90) utawa (b0 >= 97 lan b0 <= 122) utawa b0 == 95):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(s) - 1:
+        iki b = aksara(s, i)
+        yen ora ((b >= 48 lan b <= 57) utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa b == 46 utawa b == 95 utawa b == 45 utawa b == 43):
+            mbalekake salah
+    mbalekake bener
+
+upomo simbol_sah(s: &tulisan) -> bolean:
+    yen dawa(s) == 0 utawa dawa(s) > 256:
+        mbalekake salah
+    iki b0 = aksara(s, 0)
+    yen ora ((b0 >= 65 lan b0 <= 90) utawa (b0 >= 97 lan b0 <= 122) utawa b0 == 95):
+        mbalekake salah
+    kanggo i ing 0 nganti dawa(s) - 1:
+        iki b = aksara(s, i)
+        yen ora ((b >= 48 lan b <= 57) utawa (b >= 65 lan b <= 90) utawa (b >= 97 lan b <= 122) utawa b == 95):
+            mbalekake salah
+    mbalekake bener
+
+# Daftar larangan simbol FFI kanonis (perbaikan B-02).
+# Ini satu-satunya daftar yang menentukan penolakan: bangun_ffi
+# memvalidasi blok njero-ffi dan njaba-ffi di muat_program,
+# sebelum priksa.jowo berjalan, jadi salinan lama di
+# priksa.jowo (simbol_njaba_dilarang) tidak pernah bisa
+# meloloskan simbol yang ditolak di sini; salinan itu hanya
+# gerbang kedua yang lebih sempit dan harus dihapus/diganti
+# panggilan ke fungsi ini oleh pemilik priksa.jowo supaya
+# tidak drift lagi.
+#
+# Ini pagar kecelakaan, bukan sandbox: njero lama tetap
+# tepercaya, bebaya tetap bisa memakai penunjuk mentah dan
+# ffi_bukak_pustaka, dan tanda tangan C yang salah upomo
+# tetap janji penulis. Kelas yang dilarang: format string,
+# shell/proses/utas mentah, sinyal ke proses lain, pemuatan
+# kode (dlopen/GModule/ekstensi SQLite), memori mentah dan
+# proteksi memori, alokasi/bebas yang kepemilikannya tidak
+# bisa diperiksa Hansip, mutasi lingkungan/uid, syscall
+# mentah dan pembungkus kernel berbahaya, serta lompatan
+# kontrol nonlokal (setjmp/ucontext). Yang sengaja tetap
+# diizinkan karena pemakaian FFI yang sah dan tidak masuk
+# kelas di atas: socket/connect/bind/listen/accept,
+# open/openat/fopen/read/write/close, ioctl pada fd yang
+# sudah dimiliki, prctl/seccomp untuk mengeraskan proses
+# sendiri, dan alokasi GLib (g_malloc/g_free/g_strdup) yang
+# kepemilikannya jelas dari API GTK. Menolak nama-nama itu
+# tidak membuat FFI menjadi sandbox; ia hanya menutup
+# kecelakaan yang paling jelas.
+upomo simbol_akhiran(s: &tulisan, akhiran: &tulisan) -> bolean:
+    yen dawa(s) < dawa(akhiran):
+        mbalekake salah
+    mbalekake potong_tulisan(s, dawa(s) - dawa(akhiran), dawa(s)) == *akhiran
+
+# Normalisasi nama simbol sebelum dicocokkan: awalan glibc
+# (__libc_, __GI_, _IO_), garis bawah di depan, akhiran
+# fortify _chk, dan akhiran 64 (mmap64, dlopen64, dan
+# sejenisnya) dilucuti berulang, jadi varian nama dari
+# fungsi yang sama tidak lolos hanya karena ejaannya beda.
+upomo simbol_dasar(s: &tulisan) -> tulisan:
+    iki t = salinan(*s)
+    iki puteran = 0
+    nalika puteran < 8:
+        puteran = puteran + 1
+        iki ganti = salah
+        yen wiwitan(&t, "__libc_"):
+            t = potong_tulisan(&t, 7, dawa(&t))
+            ganti = bener
+        yen ora ganti lan wiwitan(&t, "__GI_"):
+            t = potong_tulisan(&t, 5, dawa(&t))
+            ganti = bener
+        yen ora ganti lan wiwitan(&t, "_IO_"):
+            t = potong_tulisan(&t, 4, dawa(&t))
+            ganti = bener
+        yen ora ganti lan wiwitan(&t, "_"):
+            t = potong_tulisan(&t, 1, dawa(&t))
+            ganti = bener
+        yen ora ganti lan simbol_akhiran(&t, "_chk"):
+            t = potong_tulisan(&t, 0, dawa(&t) - 4)
+            ganti = bener
+        yen ora ganti lan dawa(&t) > 2 lan simbol_akhiran(&t, "64"):
+            t = potong_tulisan(&t, 0, dawa(&t) - 2)
+            ganti = bener
+        yen ora ganti:
+            mbalekake t
+    mbalekake t
+
+upomo simbol_dilarang(s: &tulisan) -> bolean:
+    iki larangan: dhaptar<tulisan> = ["printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf", "vsprintf", "vsnprintf", "asprintf", "vasprintf", "dprintf", "scanf", "fscanf", "sscanf", "vscanf", "vfscanf", "vsscanf", "wprintf", "fwprintf", "swprintf", "vwprintf", "vfwprintf", "vswprintf", "syslog", "vsyslog", "err", "errx", "warn", "warnx", "verr", "verrx", "vwarn", "vwarnx", "error", "error_at_line", "g_print", "g_printerr", "g_message", "g_warning", "g_critical", "g_error", "g_debug", "g_info", "system", "popen", "pclose", "fork", "vfork", "clone", "clone3", "unshare", "setns", "execve", "execv", "execvp", "execl", "execlp", "execle", "execveat", "fexecve", "syscall", "kill", "killpg", "raise", "tgkill", "tkill", "pthread_kill", "pthread_sigqueue", "sigqueue", "pthread_create", "pthread_cancel", "thrd_create", "g_subprocess_new", "malloc", "calloc", "realloc", "reallocarray", "free", "aligned_alloc", "memalign", "posix_memalign", "valloc", "pvalloc", "strdup", "strndup", "memcpy", "memmove", "memset", "mempcpy", "strcpy", "strncpy", "strcat", "strncat", "stpcpy", "stpncpy", "wcscpy", "wcscat", "wmemcpy", "wmemmove", "wmemset", "gets", "exit", "Exit", "abort", "atexit", "on_exit", "quick_exit", "at_quick_exit", "signal", "sigaction", "sigaltstack", "ptrace", "mmap", "munmap", "mprotect", "pkey_mprotect", "pkey_alloc", "pkey_free", "mremap", "madvise", "memfd_create", "shmget", "shmat", "dlopen", "dlsym", "dlclose", "dlerror", "dladdr", "dlvsym", "dlmopen", "dlinfo", "sqlite3_mprintf", "sqlite3_vmprintf", "sqlite3_snprintf", "sqlite3_exec", "sqlite3_load_extension", "sqlite3_enable_load_extension", "sqlite3_auto_extension", "gtk_message_dialog_new_with_markup", "setenv", "unsetenv", "putenv", "clearenv", "setuid", "setgid", "seteuid", "setegid", "setreuid", "setregid", "setresuid", "setresgid", "setfsuid", "setfsgid", "setgroups", "initgroups", "capset", "chroot", "pivot_root", "mount", "umount", "umount2", "reboot", "init_module", "finit_module", "delete_module", "create_module", "kexec_load", "perf_event_open", "bpf", "io_uring_setup", "io_uring_enter", "io_uring_register", "open_by_handle_at", "process_vm_readv", "process_vm_writev", "keyctl", "add_key", "request_key", "fanotify_init", "acct", "quotactl", "swapon", "swapoff", "sethostname", "setdomainname", "clock_settime", "settimeofday", "adjtimex", "iopl", "ioperm", "modify_ldt", "personality", "setjmp", "longjmp", "sigsetjmp", "siglongjmp", "getcontext", "setcontext", "makecontext", "swapcontext", "luaL_dostring", "luaL_loadstring", "luaL_loadbuffer", "WinExec", "ShellExecuteA", "ShellExecuteW", "ShellExecuteExA", "ShellExecuteExW", "LoadLibraryA", "LoadLibraryW", "LoadLibraryExA", "LoadLibraryExW", "GetProcAddress", "FreeLibrary", "FreeLibraryAndExitThread", "VirtualAlloc", "VirtualAllocEx", "VirtualProtect", "VirtualProtectEx", "VirtualFree", "VirtualFreeEx", "WriteProcessMemory", "ReadProcessMemory", "OpenProcess", "QueueUserAPC", "NtQueueApcThread", "SetWindowsHookExA", "SetWindowsHookExW", "ExitProcess", "TerminateProcess", "TerminateThread", "RtlCreateUserThread", "NtAllocateVirtualMemory", "NtProtectVirtualMemory", "NtWriteVirtualMemory", "NtCreateThreadEx", "ZwAllocateVirtualMemory", "ZwProtectVirtualMemory", "ZwWriteVirtualMemory", "ZwCreateThreadEx", "wsprintfA", "wsprintfW", "wvsprintfA", "wvsprintfW", "HeapAlloc", "HeapFree", "HeapReAlloc", "LocalAlloc", "LocalFree", "GlobalAlloc", "GlobalFree", "beginthread", "beginthreadex"]
+    iki t = simbol_dasar(s)
+    yen ast.ana_ing(&larangan, &t) utawa ast.ana_ing(&larangan, s):
+        mbalekake bener
+    # Keluarga awalan: varian nama satu kelas fungsi yang sama.
+    iki awalan: dhaptar<tulisan> = ["exec", "posix_spawn", "g_spawn_", "g_module_", "g_log", "PyRun_", "ENGINE_load", "gtk_message_dialog_format_secondary_", "CreateProcess", "CreateThread", "CreateRemoteThread", "LoadLibrary", "VirtualAlloc", "VirtualProtect", "ShellExecute", "SetEnvironmentVariable", "SetWindowsHook"]
+    kanggo a ing awalan:
+        yen wiwitan(&t, &a) utawa wiwitan(s, &a):
+            mbalekake bener
+    # Keluarga akhiran format string.
+    iki akhiran: dhaptar<tulisan> = ["_printf", "_vprintf", "_scanf", "_vscanf"]
+    kanggo a2 ing akhiran:
+        yen simbol_akhiran(&t, &a2):
+            mbalekake bener
+    # Varian Windows A/W dari nama yang dilarang.
+    yen dawa(&t) > 1:
+        iki pungkasan = aksara(&t, dawa(&t) - 1)
+        yen pungkasan == 65 utawa pungkasan == 87:
+            iki dhasar_aw = potong_tulisan(&t, 0, dawa(&t) - 1)
+            yen simbol_dilarang(&dhasar_aw):
+                mbalekake bener
+    mbalekake salah
+
+# Allowlist kapabilitas untuk upomo aman njaba
+# (perbaikan B-02): aman adalah janji penulis atas tanda
+# tangan C, jadi simbolnya harus berasal dari keluarga
+# pustaka yang dikenal aman-nyatakan (GTK/GLib/SQLite/
+# OpenSSL dan sejenisnya) atau daftar libc/libm jinak.
+# Simbol di luar allowlist tetap boleh dinyatakan
+# sebagai njaba bebaya (denylist tetap berlaku) atau
+# njero lama; yang ditolak hanya klaim aman-nya. Denylist
+# selalu diperiksa lebih dulu, jadi g_print dan kawan-kawan
+# tetap ditolak walau awalan g_ ada di allowlist.
+upomo simbol_aman_ditampa(s: &tulisan) -> bolean:
+    iki t = simbol_dasar(s)
+    iki awalan: dhaptar<tulisan> = ["g_", "gtk_", "gdk_", "glib_", "cairo_", "pango_", "atk_", "sqlite3_", "SSL_", "EVP_", "X509", "BIO_", "PEM_", "PKCS", "RSA_", "EC_", "ECDSA_", "ECDH_", "DSA_", "DH_", "BN_", "HMAC", "SHA", "MD5", "MD4", "AES_", "DES_", "RAND_", "ERR_", "OBJ_", "ASN1_", "CRYPTO_", "OPENSSL_", "curl_", "png_", "jpeg_", "xml", "xslt", "deflate", "inflate", "FT_", "SDL_", "glfw", "snd_", "Get", "QueryPerformance", "MessageBox"]
+    kanggo a ing awalan:
+        yen wiwitan(&t, &a):
+            mbalekake bener
+    iki jinak: dhaptar<tulisan> = ["abs", "labs", "llabs", "strlen", "strcmp", "strncmp", "strchr", "strrchr", "strstr", "memcmp", "memchr", "atoi", "atof", "atol", "atoll", "strtol", "strtoll", "strtoul", "strtoull", "strtod", "strtof", "getpid", "getuid", "geteuid", "getgid", "getegid", "clock_gettime", "time", "difftime", "sqrt", "pow", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp", "exp2", "expm1", "log", "log10", "log2", "log1p", "floor", "ceil", "round", "fabs", "fmod", "hypot", "fmin", "fmax", "trunc", "rint", "nearbyint", "ldexp", "frexp", "modf", "cbrt", "erf", "erfc", "tgamma", "lgamma", "remainder", "copysign", "fma", "compress", "uncompress", "crc32", "adler32", "Sleep", "Beep", "isalpha", "isdigit", "isalnum", "isspace", "isupper", "islower", "isprint", "ispunct", "iscntrl", "isxdigit", "isblank", "isgraph", "tolower", "toupper"]
+    yen ast.ana_ing(&jinak, &t):
+        mbalekake bener
+    # Varian pecahan32/pecahan dawa libm: sqrtf, sqrtl, lan
+    # sejenisnya diterima bila nama dhasare jinak.
+    yen dawa(&t) > 1:
+        iki pungkasan = aksara(&t, dawa(&t) - 1)
+        yen pungkasan == 102 utawa pungkasan == 108:
+            iki dhasar_fl = potong_tulisan(&t, 0, dawa(&t) - 1)
+            yen ast.ana_ing(&jinak, &dhasar_fl):
+                mbalekake bener
+    mbalekake salah
+
+upomo tipe_param_ffi_ana(tipe: &tulisan) -> bolean:
+    mbalekake *tipe == "utuh" utawa *tipe == "utuh32" utawa *tipe == "utuh8" utawa *tipe == "pecahan" utawa *tipe == "pecahan32" utawa *tipe == "bolean" utawa *tipe == "penunjuk" utawa *tipe == "&tulisan" utawa *tipe == "&mut tulisan" utawa *tipe == "mbokmenawa<tulisan>" utawa *tipe == "&dhaptar<utuh>" utawa *tipe == "&mut dhaptar<utuh>" utawa *tipe == "&mut penunjuk" utawa *tipe == "&mut utuh" utawa *tipe == "&mut utuh32" utawa *tipe == "&mut pecahan"
+
+upomo tipe_balik_ffi_ana(tipe: &tulisan) -> bolean:
+    mbalekake *tipe == "kosong" utawa *tipe == "tulisan_c" utawa *tipe == "mbokmenawa<tulisan>" utawa *tipe == "utuh" utawa *tipe == "utuh32" utawa *tipe == "utuh8" utawa *tipe == "pecahan" utawa *tipe == "pecahan32" utawa *tipe == "bolean" utawa *tipe == "penunjuk"
+
+upomo builtin_ffi_ana(nama: &tulisan) -> bolean:
+    mbalekake *nama == "ffi_bukak_pustaka" utawa *nama == "ffi_tutup_pustaka" utawa *nama == "ffi_simbol_ana" utawa *nama == "ffi_galat_pungkasan" utawa *nama == "ffi_batal_bali" utawa *nama == "ffi_bali_aktif" utawa *nama == "penunjuk_kosong" utawa *nama == "penunjuk_ana" utawa *nama == "penunjuk_saka_utuh" utawa *nama == "utuh_saka_penunjuk" utawa *nama == "tulisan_c_saka_penunjuk" utawa *nama == "dadi_utuh32" utawa *nama == "dadi_utuh8" utawa *nama == "dadi_pecahan32" utawa *nama == "utuh32_dadi_utuh" utawa *nama == "utuh8_dadi_utuh" utawa *nama == "pecahan32_dadi_pecahan"
+
+# Bali pesen galat, "" yen sah.
+upomo validasi_blok_ffi(node: &dhaptar<ast.Node>, stmt: utuh) -> tulisan:
+    iki soname = node[stmt].nilai
+    yen ora soname_sah(&soname):
+        mbalekake "galat: jeneng pustaka FFI '" + soname + "' ora sah; mung basename kaya \"libc.so.6\"/\"libsqlite3.so.0\" (Linux) utawa \"kernel32.dll\"/\"sqlite3.dll\" (Windows PE) sing ditampa, tanpa dalan '/' utawa '..', supaya pustaka ora dimuat saka dalan sing ora dipercaya"
+    yen dawa(node[stmt].anak) == 0:
+        mbalekake "galat: blok FFI \"" + soname + "\" kosong; tulisen paling ora siji upomo fungsi C"
+    kanggo d ing node[stmt].anak:
+        iki nama = node[d].nilai
+        kanggo anak ing node[d].anak:
+            yen node[anak].jenis == "lawas":
+                mbalekake "galat: 'lawas' mung kanggo blok njero pustaka baku; ing FFI pangguna '" + nama + "' nganggoa simbol \"jeneng_c\" yen jeneng C beda"
+        iki simbol = salinan(nama)
+        kanggo anak ing node[d].anak:
+            yen node[anak].jenis == "simbol":
+                simbol = node[anak].nilai
+        yen ora simbol_sah(&simbol):
+            mbalekake "galat: simbol C '" + simbol + "' ora sah; jeneng simbol kudu aksara, angka, lan garis ngisor, diawali aksara utawa garis ngisor"
+        yen simbol_dilarang(&simbol):
+            mbalekake "galat: simbol C '" + simbol + "' dilarang dinyatakan liwat FFI amarga Hansip ora bisa mriksa keamanane (format string, shell/proses, memori mentah, utawa proteksi memori); nganggoa API Jowo sing aman utawa fungsi C sing tandha tangane tetep lan kepemilikane cetha"
+        # Deklarasi aman njaba hanya untuk keluarga pustaka
+        # yang dikenal (allowlist B-02); simbol lain harus
+        # dinyatakan bebaya njaba supaya pemanggilannya
+        # tetap di dalam blok bebaya yang diaudit.
+        yen node[stmt].jenis == "njaba-ffi":
+            iki aman_d = salah
+            kanggo anak2 ing node[d].anak:
+                yen node[anak2].jenis == "aman":
+                    aman_d = bener
+            yen aman_d lan ora simbol_aman_ditampa(&simbol):
+                mbalekake "galat: simbol C '" + simbol + "' ora ana ing allowlist aman njaba (keluarga GTK/GLib/SQLite/OpenSSL lan libc/libm jinak); nyatakna minangka njaba bebaya lan timbalen ing blok bebaya, utawa nganggoa njero lawas yen pancen dipercaya"
+        iki params: dhaptar<utuh> = []
+        kanggo anak ing node[d].anak:
+            yen node[anak].jenis == "param":
+                tambah(params, anak)
+        iki variadic = salah
+        kanggo anak ing node[d].anak:
+            yen node[anak].jenis == "variadic":
+                variadic = bener
+        yen variadic:
+            yen ora (wiwitan(simbol, "g_") utawa wiwitan(simbol, "gtk_") utawa wiwitan(simbol, "gdk_") utawa wiwitan(simbol, "glib_")):
+                mbalekake "galat: fungsi variadic '" + simbol + "' mung ditampa kanggo API GTK/GObject (awalan g_/gtk_/gdk_); fungsi C liyane kudu tandha tangan tetep supaya Hansip bisa mriksa saben argumen"
+            yen dawa(params) < 2:
+                mbalekake "galat: fungsi variadic '" + nama + "' kudu duwe paling ora siji parameter tetep sadurunge 'sisa: variadic'"
+        iki jeneng_katon: dhaptar<tulisan> = []
+        iki cacah_tetep = 0
+        kanggo i ing 0 nganti dawa(params) - 1:
+            iki jeneng = node[params[i]].nilai
+            iki tipe = node[params[i]].teks
+            yen tipe == "variadic":
+                yen i + 1 != dawa(params):
+                    mbalekake "galat: parameter 'variadic' ing '" + nama + "' kudu sing pungkasan dhewe"
+            liyane:
+                yen ast.ana_ing(&jeneng_katon, &jeneng):
+                    mbalekake "galat: jeneng parameter '" + jeneng + "' bola-bali ing upomo FFI '" + nama + "'"
+                tambah(jeneng_katon, jeneng)
+                yen ora tipe_param_ffi_ana(&tipe):
+                    mbalekake "galat: jinising parameter FFI '" + tipe + "' ing '" + nama + "' durung didhukung; sing ditampa: utuh, utuh32, utuh8, pecahan, pecahan32, bolean, penunjuk, &tulisan, mbokmenawa<tulisan>, &dhaptar<utuh>, &owah penunjuk, &owah utuh, &owah utuh32, &owah pecahan. Wangun/struktur liwat nilai lan cekelan langsung ora ditampa"
+                cacah_tetep = cacah_tetep + 1
+        yen cacah_tetep > 12:
+            mbalekake "galat: upomo FFI '" + nama + "' duwe " + dadi_tulisan(cacah_tetep) + " parameter tetep; wates Tahap 2 yaiku 12"
+        iki tipe_balik = node[d].teks
+        yen ora tipe_balik_ffi_ana(&tipe_balik):
+            mbalekake "galat: jinising balen FFI '" + tipe_balik + "' ing '" + nama + "' durung didhukung; sing ditampa: kosong, utuh, utuh32, utuh8, pecahan, pecahan32, bolean, penunjuk, tulisan_c, mbokmenawa<tulisan>"
+    mbalekake ""
+
+upomo bangun_ffi(p: &owah Pemuat) -> bolean:
+    kanggo mi ing 0 nganti dawa(p.modul) - 1:
+        iki m: ModulDimuat = p.modul[mi]
+        # Salinan dalan/sumber khusus pesan galat, alasan sama
+        # seperti di bangun_api: bootstrap generasi sebelumnya.
+        iki dalan_m = salinan(m.dalan)
+        iki sumber_m = salinan(m.sumber)
+        iki katon_jeneng = indeks_jeneng_anyar()
+        iki katon_asal: dhaptar<tulisan> = []
+        kanggo s ing m.node[m.oyod].anak:
+            iki jeneng = ""
+            iki asal = ""
+            yen m.node[s].jenis == "upomo":
+                jeneng = m.node[s].nilai
+                asal = "upomo .jowo"
+            yen m.node[s].jenis == "iki" lan dawa(m.node[s].anak) > 0 lan adalah_literal(&m.node, m.node[s].anak[0]):
+                jeneng = m.node[s].nilai
+                asal = "tetepan .jowo"
+            yen jeneng != "":
+                iki indeks = indeks_jeneng_golek(&katon_jeneng, &jeneng)
+                yen indeks >= 0:
+                    katon_asal[indeks] = asal
+                liyane:
+                    iki _katon_anyar = indeks_jeneng_pasang(&owah katon_jeneng, &jeneng, dawa(katon_asal))
+                    tambah(katon_asal, asal)
+        kanggo s ing m.node[m.oyod].anak:
+            yen m.node[s].jenis == "njero-ffi" utawa m.node[s].jenis == "njaba-ffi":
+                iki pesen = validasi_blok_ffi(&m.node, s)
+                yen pesen != "":
+                    iki baris_galat = m.node[s].baris
+                    iki kolom_galat = m.node[s].kolom
+                    setel_galat_span(p, "semantik", &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen)
+                    mbalekake salah
+                kanggo d ing m.node[s].anak:
+                    iki nama = m.node[d].nilai
+                    yen nama == "ffi_daftar_bali" utawa builtin_ffi_ana(&nama):
+                        iki pesen2 = "galat: jeneng upomo FFI '" + nama + "' wis dienggo builtin FFI Jowo; gantinen jeneng Jowo-ne (simbol C tetep nganggo simbol \"...\")"
+                        iki baris_galat = m.node[s].baris
+                        iki kolom_galat = m.node[s].kolom
+                        setel_galat_span(p, "semantik", &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen2)
+                        mbalekake salah
+                    iki indeks = indeks_jeneng_golek(&katon_jeneng, &nama)
+                    yen indeks >= 0:
+                        iki pesen2 = "galat: jeneng upomo FFI '" + nama + "' tabrakan karo " + katon_asal[indeks] + " ing berkas sing padha; gantinen salah siji"
+                        iki baris_galat = m.node[s].baris
+                        iki kolom_galat = m.node[s].kolom
+                        setel_galat_span(p, "semantik", &dalan_m, &sumber_m, baris_galat, kolom_galat, &pesen2)
+                        mbalekake salah
+                    iki _katon_anyar = indeks_jeneng_pasang(&owah katon_jeneng, &nama, dawa(katon_asal))
+                    tambah(katon_asal, "upomo FFI")
+    mbalekake bener
+
+# --- Program -----------------------------------------------------
+
+upomo gawe_pemuat() -> Pemuat:
+    iki (ana, wadhah) = golek_wadhah_pustaka()
+    # Setelan target platform dipakai tepat sekali di sini,
+    # lalu dikosongkan: pemuatan berikutnya tanpa setelan
+    # baru kembali ke host, tidak mewarisi target sebelumnya.
+    iki windows = target_platform_windows()
+    _target_platform_windows = -1
+    mbalekake Pemuat { modul: [], dalan_dimuat: [], id_dimuat: [], dalan_ember: [], tumpukan: [], ukuran_kabeh: 0, galat: "", kode_metu: 0, wadhah_pustaka: wadhah, ana_pustaka: ana, manifest_kunci: [], manifest_oyod: [], manifest_isi: [], manifest_galat: [], target_windows: windows }
+
+upomo rampungake_galat(p: &Pemuat) -> tulisan:
+    yen ngandhut(p.galat, "\n  |"):
+        mbalekake salinan(p.galat)
+    mbalekake diagnostik.ringkes_pesen(&p.galat, 1000)
+
+upomo muat_program(dalan: &tulisan) -> ProgramDimuat:
+    iki p = gawe_pemuat()
+    # Konteks paket berkas utama yen ana manifest munggah; manifest
+    # rusak ora digagalake ing kene (mung yen paket/dhewe diimpor,
+    # muat_paket sing menehi galate), supaya program lawas ing
+    # wadhah proyek sing manifeste rusak ora owah prilakune.
+    iki konteks_jeneng = ""
+    iki konteks_oyod = ""
+    iki konteks_versi = ""
+    iki kanonik_utama = sistem.dalan_kanonik(dalan)
+    yen kanonik_utama != "":
+        iki wadhah_utama = induk_dalan(&kanonik_utama)
+        yen wadhah_utama == "":
+            wadhah_utama = "."
+        iki (ana_manifest, oyod_manifest, pr_manifest, galat_manifest) = manifest_pemilik(&owah p, &wadhah_utama)
+        yen ana_manifest:
+            konteks_jeneng = pr_manifest.jeneng
+            konteks_oyod = oyod_manifest
+            konteks_versi = pr_manifest.versi
+    iki id = muat_berkas(&owah p, dalan, salah, "", "", 1, 1, bener, konteks_jeneng, konteks_oyod, konteks_versi)
+    yen id < 0:
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    # Pass ekspansi v0.20.0 sawise pemuat, sadurunge registry/API/
+    # FFI: makro, modul sebaris, publik paket, tetep, gawan, coba,
+    # ngasilake, abstrak/warisan, rujukan berantai dadi AST lawas.
+    # Id modul padha karo posisine ing p.modul.
+    iki node_kabeh: dhaptar<dhaptar<ast.Node>> = []
+    iki oyod_kabeh: dhaptar<utuh> = []
+    iki dalan_kabeh: dhaptar<tulisan> = []
+    iki sumber_kabeh: dhaptar<tulisan> = []
+    iki alias_kabeh: dhaptar<dhaptar<tulisan>> = []
+    iki sasaran_jenis_kabeh: dhaptar<dhaptar<tulisan>> = []
+    iki sasaran_id_kabeh: dhaptar<dhaptar<utuh>> = []
+    iki sasaran_nama_kabeh: dhaptar<dhaptar<tulisan>> = []
+    iki impor_privat_kabeh: dhaptar<dhaptar<bolean>> = []
+    iki paket_jeneng_kabeh: dhaptar<tulisan> = []
+    iki paket_oyod_kabeh: dhaptar<tulisan> = []
+    iki paket_versi_kabeh: dhaptar<tulisan> = []
+    kanggo m ing p.modul:
+        tambah(node_kabeh, salinan(m.node))
+        tambah(oyod_kabeh, m.oyod)
+        tambah(dalan_kabeh, salinan(m.dalan))
+        tambah(sumber_kabeh, salinan(m.sumber))
+        tambah(alias_kabeh, salinan(m.alias_impor))
+        tambah(sasaran_jenis_kabeh, salinan(m.sasaran_jenis))
+        tambah(sasaran_id_kabeh, salinan(m.sasaran_id))
+        tambah(sasaran_nama_kabeh, salinan(m.sasaran_nama))
+        tambah(impor_privat_kabeh, salinan(m.impor_privat))
+        tambah(paket_jeneng_kabeh, salinan(m.paket_jeneng))
+        tambah(paket_oyod_kabeh, salinan(m.paket_oyod))
+        tambah(paket_versi_kabeh, salinan(m.paket_versi))
+    iki galat_ekspansi = ekspansi.ekspansi_program(&owah node_kabeh, &owah oyod_kabeh, &dalan_kabeh, &sumber_kabeh, &alias_kabeh, &sasaran_jenis_kabeh, &sasaran_id_kabeh, &sasaran_nama_kabeh, &impor_privat_kabeh, &paket_jeneng_kabeh, &paket_oyod_kabeh, &paket_versi_kabeh, id)
+    yen galat_ekspansi != "":
+        p.galat = galat_ekspansi
+        p.kode_metu = 1
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    kanggo i ing 0 nganti dawa(p.modul) - 1:
+        p.modul[i].node = node_kabeh[i]
+        p.modul[i].oyod = oyod_kabeh[i]
+    yen ora bangun_api(&owah p):
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    yen ora bangun_ffi(&owah p):
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    mbalekake ProgramDimuat { modul: p.modul, utama: id, galat: "", kode_metu: 0 }
+
+# Siji berkas wae: lex+parse tanpa pemuat modul lan tanpa
+# pemeriksaan isi, kanggo mriksa sintaks berkas pustaka.
+upomo muat_siji_berkas(dalan: &tulisan) -> ProgramDimuat:
+    iki p = gawe_pemuat()
+    iki ekstensi = ekstensi_dalan(dalan)
+    yen ekstensi == "jawa":
+        setel_galat_lingkungan(&owah p, galat_layang_lawas(dalan))
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    yen ekstensi != "jowo":
+        iki pesen = "galat: '" + salinan(*dalan) + "' dudu layang .jowo"
+        setel_galat_lingkungan(&owah p, pesen)
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki kanonik = sistem.dalan_kanonik(dalan)
+    yen kanonik == "":
+        iki pesen = "ora bisa maca '" + salinan(*dalan) + "': No such file or directory (os error 2)"
+        setel_galat_lingkungan(&owah p, pesen)
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki ekstensi_kanonik = ekstensi_dalan(&kanonik)
+    yen ekstensi_kanonik == "jawa":
+        setel_galat_lingkungan(&owah p, galat_layang_lawas(&kanonik))
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    yen ekstensi_kanonik != "jowo":
+        iki pesen = "galat: '" + kanonik + "' dudu layang .jowo"
+        setel_galat_lingkungan(&owah p, pesen)
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki ukuran = 0
+    cocogake ukuran_berkas(kanonik):
+        Kasil(u):
+            ukuran = u
+        Kliru(e):
+            yen ngandhut(e, "iku wadhah"):
+                iki pesen = "galat import: '" + kanonik + "' dudu layang biyasa"
+                setel_galat_lingkungan(&owah p, pesen)
+            liyane:
+                iki pesen = "ora bisa maca '" + kanonik + "': " + e
+                setel_galat_lingkungan(&owah p, pesen)
+            mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    yen ukuran > 8388608:
+        iki pesen = "galat: layang '" + kanonik + "' kegedhen (" + dadi_tulisan(ukuran) + " bita, watese 8388608 bita); pecahen dadi modul sing luwih cilik"
+        setel_galat_lingkungan(&owah p, pesen)
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki (sumber, pesen_waca) = waca_sumber_sah(&kanonik, ukuran, salah)
+    yen pesen_waca != "":
+        setel_galat_lingkungan(&owah p, pesen_waca)
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki (token, node, oyod, galat_frontend) = lex_parse_karo_cache(&sumber)
+    yen galat_frontend != "":
+        iki wutuh = kanonik + ":" + galat_frontend
+        p.galat = diagnostik.bosok("sintaks", &wutuh)
+        p.kode_metu = 1
+        mbalekake ProgramDimuat { modul: [], utama: -1, galat: rampungake_galat(&p), kode_metu: p.kode_metu }
+    iki modul_siji = ModulDimuat { id: 0, dalan: kanonik, sumber: sumber, token: token, node: node, oyod: oyod, alias_impor: [], sasaran_jenis: [], sasaran_id: [], sasaran_nama: [], paket_jeneng: "", paket_oyod: "", paket_versi: "", impor_privat: [] }
+    mbalekake ProgramDimuat { modul: [modul_siji], utama: 0, galat: "", kode_metu: 0 }
+
+# --- API trapan lama (WebView) -----------------------------------
+#
+# Trapan mempunyai dua keluarga API: lama berbasis WebView
+# sistem (WebKitGTK di Linux, WebView2 di Windows, lewat
+# extension _trapan) dan raster murni Jowo (*_raster, lewat
+# renderer.jowo + berkas platform). Runtime WebView hanya
+# boleh ditarik bila program benar-benar memakai API lama;
+# program raster saja tidak boleh memuat webkit/asli.jowo
+# atau webview2/asli.jowo. Pemindaian ini sumber kebenaran
+# tunggalnya untuk backend.jowo (bk_butuh_pustaka) dan
+# cli_dhasar.jowo (butuh_asli untuk cache, loader WebView2,
+# dan konflik trapan+webview2).
+#
+# Aturannya berbasis AST sesudah ekspansi, bukan teks sumber,
+# jadi komentar dan tulisan yang menyebut nama API lama tidak
+# memicu, dan berkas pustaka trapan sendiri (utama.jowo yang
+# menyatakan blok njero _trapan, renderer.jowo, dan
+# kawan-kawannya di bawah wadhah pustaka/trapan) tidak memicu
+# dirinya. Yang dicari: rujukan anggota beralias impor trapan
+# (alias bebas, misalnya nganggo trapan dadi tp lalu
+# tp.jendela(...), termasuk di modul pembungkus mana pun dan
+# di badan makro) atau alias impor jalur yang sasarannya
+# .../trapan/utama.jowo. Rujukan *_raster tidak termasuk.
+# Pemindaian harus fail-safe: positif palsu hanya menarik
+# runtime WebView seperti perilaku lama, sedangkan negatif
+# palsu membuat aplikasi lama kehilangan runtime-nya, jadi
+# bentuk rujukan yang ragu (akses anggota sebagai nilai,
+# rantai alias.sub, penanda ekspansi \x01, impor extension
+# _trapan dari luar pustaka trapan) semuanya dihitung memakai.
+
+upomo jeneng_lawas_trapan(nama: &tulisan) -> bolean:
+    mbalekake *nama == "jendela" utawa *nama == "ndhaptarake_prentah" utawa *nama == "kirim_kadadeyan" utawa *nama == "mlaku" utawa *nama == "tutup" utawa *nama == "dialog_pesen" utawa *nama == "kasedhiya" utawa *nama == "galat_pungkasan" utawa *nama == "isi_tulisan" utawa *nama == "isi_utuh" utawa *nama == "isi_pecahan" utawa *nama == "isi_bolean" utawa *nama == "isi_json"
+
+upomo dalan_trapan_utama(dalan: &tulisan) -> bolean:
+    yen jeneng_pungkasan(dalan) != "utama.jowo":
+        mbalekake salah
+    iki induk = induk_dalan(dalan)
+    mbalekake jeneng_pungkasan(&induk) == "trapan"
+
+# Alias ater terusan (padanan ater_terusan): "_" atau alias
+# berakhir "_" yang mengekspor ulang anggota modul sasaran
+# sebagai anggota modul pengimpor.
+upomo alias_terusan_trapan(alias: &tulisan) -> bolean:
+    yen *alias == "_":
+        mbalekake bener
+    mbalekake dawa(alias) > 1 lan aksara(alias, dawa(alias) - 1) == 95 lan aksara(alias, 0) != 95
+
+upomo trapan_lawas_dienggo(program: &ProgramDimuat) -> bolean:
+    # Wadhah pustaka/trapan kanonik untuk mengenali berkas
+    # internal trapan; kosong bila wadhah tidak ditemukan,
+    # dan pengenalan jalur .../trapan/utama.jowo di bawah
+    # tetap menjadi cadangan fail-safe-nya.
+    iki wadhah_trapan = ""
+    iki (ana_wadhah, wadhah) = golek_wadhah_pustaka()
+    yen ana_wadhah:
+        iki kanonik_wadhah = sistem.dalan_kanonik(&wadhah)
+        yen kanonik_wadhah != "":
+            wadhah_trapan = gabung_dalan(&kanonik_wadhah, "trapan")
+    # Modul yang mengekspor ulang API trapan: utama trapan
+    # sendiri, lalu modul yang mengimpornya (atau pembungkus
+    # berikutnya) dengan alias ater terusan, misalnya
+    # pembungkus.jowo berisi nganggo trapan dadi _ sehingga
+    # bungkus.kasedhiya() di pemanggil adalah API lama walau
+    # pembungkus tidak memuat panggilan apa pun. Dihitung
+    # sampai titik tetap supaya rantai pembungkus berapa pun
+    # dalamnya tetap tertangkap.
+    iki reekspor: dhaptar<bolean> = []
+    kanggo m ing program.modul:
+        tambah(reekspor, dalan_trapan_utama(&m.dalan))
+    iki owah_maneh = bener
+    nalika owah_maneh:
+        owah_maneh = salah
+        kanggo idx ing 0 nganti dawa(program.modul) - 1:
+            yen ora reekspor[idx]:
+                iki m = program.modul[idx]
+                kanggo i ing 0 nganti dawa(m.alias_impor) - 1:
+                    yen alias_terusan_trapan(&m.alias_impor[i]):
+                        yen m.sasaran_jenis[i] == "pustaka" lan m.sasaran_nama[i] == "trapan" lan m.alias_impor[i] != "_trapan":
+                            reekspor[idx] = bener
+                            owah_maneh = bener
+                        yen m.sasaran_jenis[i] == "berkas" lan m.sasaran_id[i] >= 0 lan m.sasaran_id[i] < dawa(program.modul) lan reekspor[m.sasaran_id[i]]:
+                            reekspor[idx] = bener
+                            owah_maneh = bener
+    # Alias impor trapan per modul pemiliknya (sejajar).
+    iki alias_modul: dhaptar<utuh> = []
+    iki alias_jeneng: dhaptar<tulisan> = []
+    kanggo m ing program.modul:
+        kanggo i ing 0 nganti dawa(m.alias_impor) - 1:
+            yen m.sasaran_jenis[i] == "pustaka" lan m.sasaran_nama[i] == "trapan":
+                yen m.alias_impor[i] == "_trapan":
+                    # Extension njero trapan hanya sah di berkas
+                    # pustaka trapan sendiri; dari tempat lain
+                    # itu pemakaian runtime WebView langsung.
+                    iki internal = dalan_trapan_utama(&m.dalan)
+                    yen wadhah_trapan != "" lan ing_ngisor_wadhah(&m.dalan, &wadhah_trapan):
+                        internal = bener
+                    yen ora internal:
+                        mbalekake bener
+                liyane:
+                    tambah(alias_modul, m.id)
+                    tambah(alias_jeneng, salinan(m.alias_impor[i]))
+            yen m.sasaran_jenis[i] == "berkas" lan m.sasaran_id[i] >= 0 lan m.sasaran_id[i] < dawa(program.modul):
+                yen reekspor[m.sasaran_id[i]]:
+                    tambah(alias_modul, m.id)
+                    tambah(alias_jeneng, salinan(m.alias_impor[i]))
+    yen dawa(alias_jeneng) == 0:
+        mbalekake salah
+    kanggo m ing program.modul:
+        # Berkas internal pustaka trapan tidak memicu dirinya,
+        # kecuali bila berkas itu sendiri program utamanya
+        # (pengembang mengompile contoh di dalam wadhah itu).
+        iki internal_trapan = salah
+        yen wadhah_trapan != "" lan m.id != program.utama lan ing_ngisor_wadhah(&m.dalan, &wadhah_trapan):
+            internal_trapan = bener
+        yen ora internal_trapan:
+            iki alias_m: dhaptar<tulisan> = []
+            kanggo i ing 0 nganti dawa(alias_jeneng) - 1:
+                yen alias_modul[i] == m.id:
+                    tambah(alias_m, salinan(alias_jeneng[i]))
+            yen dawa(alias_m) > 0:
+                kanggo simpul ing m.node:
+                    yen jeneng_lawas_trapan(&simpul.nilai):
+                        kanggo alias ing alias_m:
+                            iki rantai = alias + "."
+                            iki penanda = alias + "\x01"
+                            yen simpul.teks == alias utawa wiwitan(simpul.teks, rantai) utawa wiwitan(simpul.teks, penanda):
+                                mbalekake bener
+                        # Akses anggota sebagai nilai (tp.mlaku
+                        # tanpa kurung) ditolak Hansip, tetapi
+                        # tetap dihitung memakai supaya fail-safe.
+                        yen simpul.jenis == "akses" lan dawa(simpul.anak) > 0:
+                            iki obyek = m.node[simpul.anak[0]]
+                            yen obyek.jenis == "var":
+                                kanggo alias ing alias_m:
+                                    yen obyek.nilai == alias:
+                                        mbalekake bener
+    mbalekake salah
+
+# --- Ringkesan lan weton -----------------------------------------
+
+upomo etung_jenis(node: &dhaptar<ast.Node>, jenis: &tulisan) -> utuh:
+    iki cacah = 0
+    kanggo n ing node:
+        yen n.jenis == *jenis:
+            cacah = cacah + 1
+    mbalekake cacah
+
+upomo etung_jenis_program(program: &ProgramDimuat, jenis: &tulisan) -> utuh:
+    iki cacah = 0
+    kanggo m ing program.modul:
+        cacah = cacah + etung_jenis(&m.node, jenis)
+    mbalekake cacah
+
+upomo cacah_simbol(m: &ModulDimuat) -> utuh:
+    iki cacah = 0
+    kanggo s ing m.node[m.oyod].anak:
+        iki jenis = m.node[s].jenis
+        yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "wadah" utawa jenis == "modul" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta":
+            cacah = cacah + 1
+        yen jenis == "iki" lan dawa(m.node[s].anak) > 0 lan adalah_literal(&m.node, m.node[s].anak[0]):
+            cacah = cacah + 1
+        yen jenis == "njero" utawa jenis == "njero-ffi" utawa jenis == "njaba-ffi":
+            cacah = cacah + dawa(m.node[s].anak)
+    mbalekake cacah
+
+upomo hash_tulisan(h: utuh, s: &tulisan, modulus: utuh) -> utuh:
+    iki asil = h
+    kanggo i ing 0 nganti dawa(s) - 1:
+        asil = (asil * 31 + aksara(s, i)) % modulus
+    mbalekake (asil * 31) % modulus
+
+upomo hash_ast(program: &ProgramDimuat) -> tulisan:
+    iki h1 = 7
+    iki h2 = 13
+    kanggo m ing program.modul:
+        h1 = hash_tulisan(h1, &m.dalan, 1000000007)
+        h2 = hash_tulisan(h2, &m.dalan, 998244353)
+        kanggo n ing m.node:
+            h1 = hash_tulisan(h1, &n.jenis, 1000000007)
+            h2 = hash_tulisan(h2, &n.jenis, 998244353)
+            h1 = hash_tulisan(h1, &n.nilai, 1000000007)
+            h2 = hash_tulisan(h2, &n.nilai, 998244353)
+            h1 = hash_tulisan(h1, &n.teks, 1000000007)
+            h2 = hash_tulisan(h2, &n.teks, 998244353)
+            h1 = (h1 * 31 + n.baris) % 1000000007
+            h2 = (h2 * 31 + n.baris) % 998244353
+            h1 = (h1 * 31 + n.kolom) % 1000000007
+            h2 = (h2 * 31 + n.kolom) % 998244353
+            h1 = (h1 * 31 + dawa(n.anak)) % 1000000007
+            h2 = (h2 * 31 + dawa(n.anak)) % 998244353
+            kanggo anak ing n.anak:
+                h1 = (h1 * 31 + anak) % 1000000007
+                h2 = (h2 * 31 + anak) % 998244353
+    mbalekake dadi_tulisan(h1) + "-" + dadi_tulisan(h2)
+
+# Id modul pada posisi pos. Lewat upomo ini supaya pembaca
+# lintas modul tidak perlu rantai perangan program.modul[pos].id
+# yang jinisingnya tidak dapat diselesaikan Hansip generasi
+# sebelumnya; bootstrap dari binari generasi sebelumnya bergantung
+# pada bentuk ini.
+upomo id_saka_posisi(program: &ProgramDimuat, pos: utuh) -> utuh:
+    mbalekake program.modul[pos].id
+
+# Salinan dalan/sumber modul pada posisi pos, alasan sama seperti
+# id_saka_posisi: rantai perangan lintas modul tidak dapat
+# diselesaikan Hansip generasi sebelumnya.
+upomo dalan_saka_posisi(program: &ProgramDimuat, pos: utuh) -> tulisan:
+    mbalekake salinan(program.modul[pos].dalan)
+
+upomo sumber_saka_posisi(program: &ProgramDimuat, pos: utuh) -> tulisan:
+    mbalekake salinan(program.modul[pos].sumber)
+
+upomo oyod_saka_posisi(program: &ProgramDimuat, pos: utuh) -> utuh:
+    mbalekake program.modul[pos].oyod
+
+upomo sasaran_id_saka(program: &ProgramDimuat, pos: utuh, i: utuh) -> utuh:
+    mbalekake program.modul[pos].sasaran_id[i]
+
+upomo node_saka_posisi(program: &ProgramDimuat, pos: utuh) -> &dhaptar<ast.Node>:
+    mbalekake &program.modul[pos].node
+
+upomo anak_oyod_saka_posisi(program: &ProgramDimuat, pos: utuh) -> dhaptar<utuh>:
+    mbalekake salinan(program.modul[pos].node[program.modul[pos].oyod].anak)
+
+upomo ringkes(program: &ProgramDimuat) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    iki total_token = 0
+    iki total_simpul = 0
+    iki total_simbol = 0
+    kanggo m ing program.modul:
+        total_token = total_token + dawa(m.token)
+        total_simpul = total_simpul + dawa(m.node)
+        total_simbol = total_simbol + cacah_simbol(&m)
+    tambah(potongan, "format: jowo-ngarep-ringkes-1\n")
+    tambah(potongan, "berkas-utama: " + program.modul[program.utama].dalan + "\n")
+    tambah(potongan, "modul: " + dadi_tulisan(dawa(program.modul)) + "\n")
+    tambah(potongan, "token: " + dadi_tulisan(total_token) + "\n")
+    tambah(potongan, "simpul: " + dadi_tulisan(total_simpul) + "\n")
+    tambah(potongan, "upomo: " + dadi_tulisan(etung_jenis_program(program, "upomo")) + "\n")
+    tambah(potongan, "cara: " + dadi_tulisan(etung_jenis_program(program, "cara")) + "\n")
+    tambah(potongan, "wangun: " + dadi_tulisan(etung_jenis_program(program, "wangun")) + "\n")
+    tambah(potongan, "pamilih: " + dadi_tulisan(etung_jenis_program(program, "pamilih")) + "\n")
+    tambah(potongan, "watak: " + dadi_tulisan(etung_jenis_program(program, "watak")) + "\n")
+    tambah(potongan, "nglakoni: " + dadi_tulisan(etung_jenis_program(program, "nglakoni")) + "\n")
+    tambah(potongan, "impor: " + dadi_tulisan(etung_jenis_program(program, "nganggo")) + "\n")
+    tambah(potongan, "njero: " + dadi_tulisan(etung_jenis_program(program, "njero")) + "\n")
+    tambah(potongan, "njero-ffi: " + dadi_tulisan(etung_jenis_program(program, "njero-ffi")) + "\n")
+    tambah(potongan, "upomo-njero: " + dadi_tulisan(etung_jenis_program(program, "upomo-njero")) + "\n")
+    tambah(potongan, "simbol: " + dadi_tulisan(total_simbol) + "\n")
+    tambah(potongan, "hash-ast: " + hash_ast(program) + "\n")
+    tambah(potongan, "modul-utama: " + dadi_tulisan(program.utama) + "\n")
+    kanggo m ing program.modul:
+        iki upomo_ndhuwur = 0
+        kanggo s ing m.node[m.oyod].anak:
+            yen m.node[s].jenis == "upomo":
+                upomo_ndhuwur = upomo_ndhuwur + 1
+        tambah(potongan, "modul " + dadi_tulisan(m.id) + ": " + m.dalan + " token=" + dadi_tulisan(dawa(m.token)) + " simpul=" + dadi_tulisan(dawa(m.node)) + " upomo=" + dadi_tulisan(upomo_ndhuwur) + " simbol=" + dadi_tulisan(cacah_simbol(&m)) + "\n")
+    iki asil = ast.gabung_bageyan(&potongan)
+    yen dawa(asil) > 0:
+        asil = potong_tulisan(&asil, 0, dawa(asil) - 1)
+    mbalekake asil
+
+upomo ast_teks(program: &ProgramDimuat) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo m ing program.modul:
+        tambah(potongan, "# modul " + dadi_tulisan(m.id) + " " + m.dalan + "\n")
+        iki tumpukan_id: dhaptar<utuh> = [m.oyod]
+        iki tumpukan_jero: dhaptar<utuh> = [0]
+        iki ndhuwur = 1
+        nalika ndhuwur > 0:
+            ndhuwur = ndhuwur - 1
+            iki id = tumpukan_id[ndhuwur]
+            iki jero = tumpukan_jero[ndhuwur]
+            iki baris = ast.baleni("  ", jero) + m.node[id].jenis
+            yen m.node[id].nilai != "":
+                iki nilai_simpul = m.node[id].nilai
+                baris = baris + " " + diagnostik.lolos_teks(&nilai_simpul)
+            yen m.node[id].teks != "":
+                iki teks_simpul = m.node[id].teks
+                baris = baris + " teks=" + diagnostik.lolos_teks(&teks_simpul)
+            baris = baris + " @" + dadi_tulisan(m.node[id].baris) + ":" + dadi_tulisan(m.node[id].kolom) + "\n"
+            tambah(potongan, baris)
+            iki i = dawa(m.node[id].anak) - 1
+            nalika i >= 0:
+                yen ndhuwur < dawa(tumpukan_id):
+                    tumpukan_id[ndhuwur] = m.node[id].anak[i]
+                    tumpukan_jero[ndhuwur] = jero + 1
+                liyane:
+                    tambah(tumpukan_id, m.node[id].anak[i])
+                    tambah(tumpukan_jero, jero + 1)
+                ndhuwur = ndhuwur + 1
+                i = i - 1
+    iki asil = ast.gabung_bageyan(&potongan)
+    yen dawa(asil) > 0:
+        asil = potong_tulisan(&asil, 0, dawa(asil) - 1)
+    mbalekake asil
+
+upomo token_teks(program: &ProgramDimuat) -> tulisan:
+    iki potongan: dhaptar<tulisan> = []
+    kanggo m ing program.modul:
+        tambah(potongan, "# modul " + dadi_tulisan(m.id) + " " + m.dalan + "\n")
+        kanggo t ing m.token:
+            tambah(potongan, dadi_tulisan(t.baris) + ":" + dadi_tulisan(t.kolom) + " " + t.jenis + " " + diagnostik.lolos_teks(&t.teks) + "\n")
+    iki asil = ast.gabung_bageyan(&potongan)
+    yen dawa(asil) > 0:
+        asil = potong_tulisan(&asil, 0, dawa(asil) - 1)
+    mbalekake asil
