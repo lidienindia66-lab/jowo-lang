@@ -55,27 +55,6 @@ Fedora aarch64;
 paket platform lain menyusul lagi kalau versinya sudah
 matang.
 
-Yang diperbaiki di v0.45.2: membuka IDE dari menu
-aplikasi. Di HP editor terbuka normal dari terminal,
-tetapi ikon menu tetap tidak membuka apa-apa, karena
-lingkungan menu jauh lebih miskin daripada terminal dan
-galatnya tidak punya tempat tampil. Sekarang ikon menu
-menjalankan peluncur `jowo-editor-luncur` yang melengkapi
-lingkungan menu seperlunya (layar, `HOME`, `PATH`, folder
-kerja) tanpa menimpa nilai sesi yang benar, mencatat
-setiap peluncuran ke `~/.cache/jowo/launcher.log`, dan
-menampilkan dialog galat bahasa Indonesia bila editor
-gagal dibuka. Skrip pasang menulis launcher itu ke semua
-lokasi menu yang bisa ditulis, termasuk menu sistem dan
-rumah pengguna lain bila folder rumah sesi grafis berbeda
-dari terminal.
-
-Yang diperbaiki di v0.45.1: membuka folder proyek di
-editor jadi lancar — dialog Buka Folder satu tingkat
-demi satu tingkat dengan lima folder terakhir, pohon
-berkas yang dimuat seperlunya, Ctrl+P yang bisa disaring
-sambil mengetik, dan autocomplete otomatis yang hemat di
-berkas besar (Ctrl+Space tetap bisa memintanya).
 
 Yang baru di v0.45.0: kompile inkremental dengan cache
 binari dan cache frontend per modul yang aman dari cache
