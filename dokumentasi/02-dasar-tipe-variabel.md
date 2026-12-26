@@ -40,11 +40,11 @@ Setiap nilai punya **tipe** (di pesan Hansip disebut
 | `tulisan` | teks | `"Arin"`, `"Sugeng rawuh"` |
 | `bolean` | benar/salah | `bener`, `salah` |
 
-Penting: `20` adalah `utuh`, `20.0` adalah `pecahan`. Jowo
-**tidak mencampur** keduanya diam-diam. `umur + 1.5` untuk
+`20` adalah `utuh`, sedangkan `20.0` adalah `pecahan`.
+Jowo tidak mencampur keduanya diam-diam. `umur + 1.5` untuk
 `umur` yang `utuh` ditolak Hansip; ubah tipenya secara jelas
-(bagian konversi di bawah). Aturan ini mencegah bug yang
-tersembunyi.
+(bagian konversi di bawah). Jadi tidak ada perubahan tipe yang terjadi
+diam-diam di belakangmu.
 
 Nama variabel: diawali huruf atau `_`, lanjutannya huruf,
 angka, atau `_`. Ejaan `dh` dan `th` ditulis utuh (`dhaptar`,
@@ -185,7 +185,7 @@ Pira umurmu? 20
 Wis diwasa
 ```
 
-Perhatikan: hasil `takon` selalu `tulisan`, jadi umur harus
+Hasil `takon` selalu `tulisan`, jadi umur harus
 diubah dulu dengan `tulisan_dadi_utuh` sebelum dibandingkan
 dengan `18` yang `utuh`. Tanpa konversi itu Hansip menolak —
 itu memang disengaja.

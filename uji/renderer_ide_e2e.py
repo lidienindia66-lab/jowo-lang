@@ -79,37 +79,37 @@ PROGRAM = r'''
 nganggo trapan
 nganggo sistem
 
-upomo cathet(teks: tulisan):
+fungsi cathet(teks: tulisan):
     iki _a = nambah_berkas("/tmp/jowo-renderer-ide-uji/cathetan.txt", teks + "\n")
 
-upomo editor_owah(data: tulisan) -> tulisan:
+fungsi editor_owah(data: tulisan) -> tulisan:
     iki pesen = trapan.isi_tulisan(data, "_kejadian") + " " + trapan.isi_tulisan(data, "_baris") + ":" + trapan.isi_tulisan(data, "_kolom") + " caret=" + trapan.isi_tulisan(data, "_caret")
     cathet(pesen)
     mbalekake "{}"
 
-upomo simpen(data: tulisan) -> tulisan:
+fungsi simpen(data: tulisan) -> tulisan:
     iki isi = trapan.jupuk_nilai_raster("editor")
     iki _a = nulis_berkas("/tmp/jowo-renderer-ide-uji/hasil.txt", isi)
     cathet("simpen " + trapan.isi_tulisan(data, "_pencet"))
     mbalekake "{\"modal\":{\"modal\":\"bener\"},\"teks\":{\"kahanan\":\"kasimpen\"}}"
 
-upomo modal_ok(data: tulisan) -> tulisan:
+fungsi modal_ok(data: tulisan) -> tulisan:
     cathet("modal_ok")
     mbalekake "{\"modal\":{\"modal\":\"ora\"},\"fokus\":\"editor\"}"
 
-upomo modal_tutup(data: tulisan) -> tulisan:
+fungsi modal_tutup(data: tulisan) -> tulisan:
     cathet("modal_tutup " + trapan.isi_tulisan(data, "_kejadian"))
     mbalekake "{\"modal\":{\"modal\":\"ora\"},\"fokus\":\"editor\"}"
 
-upomo pilih_berkas(data: tulisan) -> tulisan:
+fungsi pilih_berkas(data: tulisan) -> tulisan:
     cathet("pilih " + trapan.isi_tulisan(data, "_data") + " " + trapan.isi_tulisan(data, "_indeks"))
     mbalekake "{\"teks\":{\"kahanan\":\"pilih\"}}"
 
-upomo tutup_tab(data: tulisan) -> tulisan:
+fungsi tutup_tab(data: tulisan) -> tulisan:
     cathet("tutup_tab " + trapan.isi_tulisan(data, "_data"))
     mbalekake "{}"
 
-upomo utama():
+fungsi utama():
     yen ora trapan.jendela_raster("ide", "IDE Raster Uji", "/tmp/jowo-renderer-ide-uji/aset", 960, 620):
         nulis_galat("GAGAL: " + trapan.galat_raster())
         metu(3)

@@ -1,6 +1,6 @@
 # Ruang Jowo — contoh web Jowo
 
-Contoh aplikasi **Laras** (framework Jowo) berbentuk situs
+Contoh aplikasi Laras (framework Jowo) berbentuk situs
 tentang bahasa Jowo sendiri, seperti etalase Ruang Jowo:
 
 - **Publik untuk tamu:** beranda glowing “Jowo, ditempa kaya
@@ -26,7 +26,7 @@ Dokumentasi framework ada di `dokumentasi/27-laras.md`
 (bab 19 template bertipe). Komentar contoh ini bahasa
 Indonesia; kode, nama, dan keluaran bahasa Jawa. Tema
 glowing gelap di `ajeg/gaya.css` (CSS lokal saja, tanpa CDN,
-supaya ringan di HP lama/proot). Port lokal **8768** (beda
+supaya ringan di HP lama/proot). Port lokal 8768 (beda
 dari contoh-laras 8767).
 
 ## Struktur berkas
@@ -246,7 +246,7 @@ letakkan berkas rilis di `unduhan/`, baru nyalakan server
 di belakang HTTPS (reverse proxy atau TLS Laras). Contoh
 deploy lengkap ada di `contoh-laras/deploy/`.
 
-## Batas contoh ini (jujur)
+## Keterbatasan contoh ini
 
 - Mode bawaan `pangembangan` untuk lokal; server sungguhan
   wajib mode produksi di atas. Sandi demo hanya lokal.

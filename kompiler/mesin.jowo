@@ -1,60 +1,62 @@
-# mesin.jowo — emitter instruksi x86_64/aarch64 lan penulis
+# mesin.jowo — emitter instruksi x86_64/aarch64 dan penulis
 # ELF64/PE32+ backend asli, ditulis Jowo (Tahap 4C).
 #
-# Port setia src/asli_mesin.rs (2.976 baris) menyang Jowo ing
-# ndhuwur kontrak ir.jowo. ABI internal padha persis: saben nilai
-# siji tembung 64-bit ing tumpukan ekspresi (aarch64 saben slot
-# 16 bita), isian upomo ing tumpukan arg0 paling jero, asil
-# bali ing rax/x0, sing nimbali ngresiki isiane dhewe. _start
-# nyimpen argc/argv/envp ing wadah runtime 0/1/2, nimbali
-# wiwitan banjur utama, metu 0. Trap: yen cekelan trap urip
-# (wadah 18/19/20) tumpukan/rangka dibalekake lan lompat menyang
-# label cekelan; liyane pesen ditulis stderr lan metu 101.
-# Pesen kebak dianggep ana ing rodata offset 0 dipungkasi \n
-# (frontend njamin, kaya PESEN_KEBAK asli.rs); dawane diitung
-# saka rodata dhewe supaya ora gumantung tetapan njaba.
+# Port setia src/asli_mesin.rs (2.976 baris) ke Jowo di
+# atas kontrak ir.jowo. ABI internal sama persis: setiap nilai
+# satu kata 64-bit di tumpukan ekspresi (aarch64 setiap slot
+# 16 bita), isian fungsi di tumpukan arg0 paling dalam, hasil
+# kembali di rax/x0, yang memanggil membersihkan isiannya sendiri. _start
+# menyimpan argc/argv/envp di wadah runtime 0/1/2, memanggil
+# awal lalu utama, keluar 0. Trap: jika cekelan trap hidup
+# (wadah 18/19/20) tumpukan/rangka dikembalikan dan lompat ke
+# label cekelan; lainnya pesan ditulis stderr dan keluar 101.
+# Pesan penuh dianggap ada di rodata offset 0 diakhiri \n
+# (frontend njamin, seperti PESEN_KEBAK asli.rs); panjangnya dihitung
+# dari rodata sendiri agar tidak bergantung tetapan luar.
 #
-# Layout ELF tetep dudu PIE: basis 0x400000, segmen RX (sirah +
-# kode), R (rodata), RW (wadah nol wiwitan), PT_GNU_STACK RW
-# tanpa X (W^X). ELF dinamis nambah PT_INTERP/PT_DYNAMIC,
-# DT_NEEDED, dynsym/dynstr/hash SysV, rela GLOB_DAT menyang GOT
-# ing segmen RW. PE basis 0x140000000, section .text RX,
+# Layout ELF PIE basis 0: segmen RX (header + stub relokasi
+# mandiri + kode), RW rodata yang jadi R setelah stub nerapake
+# relokasi RELATIVE (PT_GNU_RELRO), RW (wadah nol awal),
+# PT_GNU_STACK RW tanpa X (W^X). ELF dinamis menambah PT_INTERP/PT_DYNAMIC,
+# DT_NEEDED, dynsym/dynstr/hash SysV, rela GLOB_DAT ke GOT
+# di segmen RW. PE basis 0x140000000, section .text RX,
 # .rdata R (rodata + import + pdata/xdata unwind), .data RW
 # (IAT + wadah), .rsrc R (ikon PNG + manifest Common Controls
-# 6), .reloc R (DIR64 penunjuk rodata kanggo ASLR). Ora ana
-# timestamp utawa dalan mesin: kompile kaping pindho identik.
+# 6), .reloc R (DIR64 penunjuk rodata untuk ASLR), load config
+# CFG (tabel target sah + slot periksa). Tidak ada
+# timestamp atau jalur mesin: kompile dua kali identik.
 #
-# Aritmetika utuh Jowo dipriksa kebak lan ora ana bitwise/shift,
-# mula kabeh encoding nganggo aritmetika: bita saka nilai i64
-# dijupuk nganggo modulo 2^32 loro tembung (ms_bita), lapangan
-# instruksi dirakit nganggo kali/tambah pangkat loro, lan xor
-# 32-bit (hash ELF) nganggo puteran bita (ms_xor32).
+# Aritmetika utuh Jowo diperiksa penuh dan tidak ada bitwise/shift,
+# maka semua encoding memakai aritmetika: bita dari nilai i64
+# diambil memakai modulo 2^32 dua kata (ms_bita), lapangan
+# instruksi dirakit memakai kali/tambah pangkat dua, dan xor
+# 32-bit (hash ELF) memakai putaran bita (ms_xor32).
 #
 # Optimasi v0.15.0 (dicerminkan src/asli_mesin.rs): konstanta
-# cilik nganggo push imm8/imm32 x86 utawa movz/movn/movk
-# aarch64 sing cendhak; trap kebak siji blok adhem saben
-# upomo (op checked mung lompat menyang kana, dudu trap
-# inline saben op); peephole pasangan op ing ms_fungsi;
-# disp8 x86 lan ldur/stur aarch64 kanggo lokal cedhak;
-# ms_b1..ms_b5 tanpa alokasi dhaptar literal; ms_w32/ms_w64
-# tanpa ms_bita saben bita. Kabeh ukuran mung gumantung nilai
-# IR, dudu alamat.
+# kecil memakai push imm8/imm32 x86 atau movz/movn/movk
+# aarch64 yang pendek; trap penuh satu blok dingin setiap
+# fungsi (op checked hanya lompat ke sana, bukan trap
+# inline setiap op); peephole pasangan op di ms_fungsi;
+# disp8 x86 dan ldur/stur aarch64 untuk lokal dekat;
+# ms_b1..ms_b5 tanpa alokasi daftar literal; ms_w32/ms_w64
+# tanpa ms_bita setiap bita. Semua ukuran hanya bergantung nilai
+# IR, bukan alamat.
 #
-# Emit sepisan (v0.16.0): saben bageyan mung diemit sepisan
-# nganggo alamat sentinel kanggo rodata/wadah/got/fungsi/
-# trampolin/wndproc/varian (dhasar 2^40, langkah 2^36 saben
-# jinis; fungsi/varian idx*16). Pembantu alamat nyathet
-# tambalan (panggonan/jinis/nilai sentinel) ing Ms, banjur
-# ms_tambal_kode nulis alamat tenan sawise tata letak ELF/PE
-# dingerteni. Alamat bageyan dhewe tenan wiwit wiwitan
-# (alamat_kode dingerteni sadurunge ukuran kode), mula label
-# lan cekelan trap ing njero bageyan ora perlu tambalan.
-# Asil bita persis emit ukur+nyata lawas: encoding kabeh
-# ukuran tetep lan tambalan mung ngganti lapangan alamat.
+# Emit sekali (v0.16.0): setiap bagian hanya diemit sekali
+# memakai alamat sentinel untuk rodata/wadah/got/fungsi/
+# trampolin/wndproc/varian (dasar 2^40, langkah 2^36 setiap
+# jenis; fungsi/varian idx*16). Pembantu alamat mencatat
+# tambalan (panggonan/jinis/nilai sentinel) di Ms, lalu
+# ms_tambal_kode menulis alamat sungguh setelah tata letak ELF/PE
+# diketahui. Alamat bagian sendiri sungguh sejak awal
+# (alamat_kode diketahui sebelum ukuran kode), maka label
+# dan cekelan trap di dalam bagian tidak perlu tambalan.
+# Hasil bita persis emit ukur+nyata lawas: encoding semua
+# ukuran tetap dan tambalan hanya mengganti lapangan alamat.
 
 nganggo "ir.jowo" dadi ir
 
-# Kahanan emitter siji bageyan kode (entry, upomo, trampolin).
+# Kahanan emitter satu bagian kode (entry, fungsi, trampolin).
 wangun Ms:
     kode: dhaptar<utuh>
     alamat: utuh
@@ -66,21 +68,23 @@ wangun Ms:
     alamat_fungsi: dhaptar<utuh>
     alamat_varian: dhaptar<utuh>
     trap_tambal: dhaptar<utuh>
-    # Alamat stub trap wates tumpukan bersama (A-09):
-    # prolog lompat menyang kana yen ngliwati batas,
-    # dudu blok adhem saben upomo (binari ramping).
+    # Alamat stub trap batas tumpukan bersama (A-09):
+    # prolog lompat ke sana jika melewati batas,
+    # bukan blok dingin setiap fungsi (binari ramping).
     jero_alamat: utuh
+    # Sentinel slot periksa CFG PE (jenis sentinel 8).
+    jaga_alamat: utuh
     peta_simbol: dhaptar<utuh>
     mesin: utuh
     windows: bolean
     dawa_kebak: utuh
-    # Peephole anyar v0.16.0: tambalan lompat saka pola
-    # (panggonan/jinis/label, -1 yen ora ana), owahan jero pola,
-    # lan tandha asil CallC/Syscall ora didorong (pola akhir).
+    # Peephole baru v0.16.0: tambalan lompat dari pola
+    # (panggonan/jinis/label, -1 jika tidak ada), perubahan dalam pola,
+    # dan tanda hasil CallC/Syscall tidak didorong (pola akhir).
     lompat_pos: utuh
     lompat_jinis: utuh
     lompat_label: utuh
-    # Tambalan lompat kapindho pola (v0.32.0, cek unik).
+    # Tambalan lompat kedua pola (v0.32.0, cek unik).
     lompat_pos2: utuh
     lompat_jinis2: utuh
     lompat_label2: utuh
@@ -88,41 +92,41 @@ wangun Ms:
     pola_akhir: utuh
     pola_akhir_a: utuh
     pola_akhir_cacah: utuh
-    # Param terus (v0.27.0): param sing ora tau disimpen
-    # StoreLocal lan ora tau dialamatake AddrLocal diwaca
-    # langsung saka panggonan isian ing tumpukan
+    # Param terus (v0.27.0): param yang tidak pernah disimpan
+    # StoreLocal dan tidak pernah dialamatake AddrLocal dibaca
+    # langsung dari tempat isian di tumpukan
     # ([rbp+16+8*(params-1-slot)] x86, [x29+16+16*(...)]
-    # aarch64), ora disalin menyang lokal ing prolog.
-    # param_terus[slot]=1 yen terus; diisi ms_fungsi.
+    # aarch64), tidak disalin ke lokal di prolog.
+    # param_terus[slot]=1 jika terus; diisi ms_fungsi.
     param_cacah: utuh
     param_terus: dhaptar<utuh>
-    # Cacah LoadLocal/AddrLocal saben slot (v0.28.0, diisi
-    # ms_fungsi): simpenan menyang slot sing ora tau dimuat
-    # maneh lan ora tau dialamatake iku mati lan dibuwang
-    # peephole (nilai tetep ing tumpukan/register kaya tanpa
-    # simpenan; sing maca slot mesthi LoadLocal/AddrLocal,
-    # kalebu drop/unwind/writeback sing diemit backend).
+    # Jumlah LoadLocal/AddrLocal setiap slot (v0.28.0, diisi
+    # ms_fungsi): simpanan ke slot yang tidak pernah dimuat
+    # lagi dan tidak pernah dialamatake itu mati dan dibuang
+    # peephole (nilai tetap di tumpukan/register seperti tanpa
+    # simpanan; yang membaca slot pasti LoadLocal/AddrLocal,
+    # termasuk drop/unwind/writeback yang diemit backend).
     muat_cacah: dhaptar<utuh>
     alamat_cacah: dhaptar<utuh>
     tanpa_dorong: bolean
-    # Tambalan alamat sentinel bageyan iki: panggonan ing
-    # kode bageyan, jinis encoding (0 imm64, 1 rel32,
+    # Tambalan alamat sentinel bagian iki: tempat di
+    # kode bagian, jenis encoding (0 imm64, 1 rel32,
     # 2 mov_imm64 aarch64, 3 adrp+add aarch64, 4 bl
-    # aarch64), lan nilai sentinel sing kudu dirampungake.
+    # aarch64), dan nilai sentinel yang harus diselesaikan.
     tambal_pos: dhaptar<utuh>
     tambal_jinis: dhaptar<utuh>
     tambal_nilai: dhaptar<utuh>
 
-# Asil emit kabeh kode: bita kode, alamat saben upomo, lan
-# ukuran saben bageyan (entry, upomo..., trampolin...,
-# varian..., wndproc) kanggo .pdata PE.
+# Hasil emit semua kode: bita kode, alamat setiap fungsi, dan
+# ukuran setiap bagian (entry, fungsi..., trampolin...,
+# varian..., wndproc) untuk .pdata PE.
 wangun MsKode:
     kode: dhaptar<utuh>
     alamat: dhaptar<utuh>
     ukuran: dhaptar<utuh>
-    # Tambalan alamat sentinel kanggo kabeh kode (panggonan
-    # ing kode wutuh) lan alamat bageyan mburi kanggo
-    # ngrampungake sentinel trampolin/wndproc/varian.
+    # Tambalan alamat sentinel untuk semua kode (tempat
+    # di kode utuh) dan alamat bagian belakang untuk
+    # menyelesaikan sentinel trampolin/wndproc/varian.
     tambal_pos: dhaptar<utuh>
     tambal_jinis: dhaptar<utuh>
     tambal_nilai: dhaptar<utuh>
@@ -133,16 +137,16 @@ wangun MsKode:
 
 # ---------- pembantu angka/bita ----------
 
-# Modulo tansah 0..m-1 (m positif), sanajan a negatif.
-upomo ms_mod(a: utuh, m: utuh) -> utuh:
+# Modulo selalu 0..m-1 (m positif), meskipun a negatif.
+fungsi ms_mod(a: utuh, m: utuh) -> utuh:
     iki r = a - (a / m) * m
     yen r < 0:
         r = r + m
     mbalekake r
 
-# Bita kaping i (0 = paling ngisor) saka tembung 64-bit a,
-# diwaca minangka komplemen loro.
-upomo ms_bita(a: utuh, i: utuh) -> utuh:
+# Bita kali i (0 = paling bawah) dari kata 64-bit a,
+# dibaca sebagai komplemen dua.
+fungsi ms_bita(a: utuh, i: utuh) -> utuh:
     iki ngisor = ms_mod(a, 4294967296)
     iki tembung = ngisor
     yen i >= 4:
@@ -156,8 +160,8 @@ upomo ms_bita(a: utuh, i: utuh) -> utuh:
         pangkat = pangkat * 256
     mbalekake (tembung / pangkat) % 256
 
-# Xor tembung 32-bit positif nganggo puteran bita.
-upomo ms_xor32(a: utuh, b: utuh) -> utuh:
+# Xor kata 32-bit positif memakai putaran bita.
+fungsi ms_xor32(a: utuh, b: utuh) -> utuh:
     iki asil = 0
     iki pangkat = 1
     kanggo k ing 0 nganti 31:
@@ -168,44 +172,44 @@ upomo ms_xor32(a: utuh, b: utuh) -> utuh:
         pangkat = pangkat * 2
     mbalekake asil
 
-upomo ms_bunder(n: utuh, m: utuh) -> utuh:
+fungsi ms_bunder(n: utuh, m: utuh) -> utuh:
     mbalekake (n + m - 1) / m * m
 
-# Dhaptar bita nol cacah n.
-upomo ms_nol(n: utuh) -> dhaptar<utuh>:
+# Dhaptar bita nol jumlah n.
+fungsi ms_nol(n: utuh) -> dhaptar<utuh>:
     iki asil: dhaptar<utuh> = []
     kanggo i ing 0 nganti n - 1:
         tambah(asil, 0)
     mbalekake asil
 
-# Tempel siji bita (diwaca modulo 256) menyang dhaptar.
-upomo ms_dorong(wadhah: &owah dhaptar<utuh>, v: utuh):
+# Tempel satu bita (dibaca modulo 256) ke daftar.
+fungsi ms_dorong(wadhah: &owah dhaptar<utuh>, v: utuh):
     tambah(*wadhah, ms_mod(v, 256))
 
-# Tempel dhaptar bita menyang dhaptar liya. Invarian: saben
-# unsur sumber wis 0..255, mula ora perlu %256 maneh. Kabeh
-# pemanggil: kode asil emit (ms_b1..ms_b5 literal bita, ms_w*,
-# ms_i, ms_dorong sing modulo, tambalan pasang* sing bita, lan
-# rel8 Decref sing jarake tetep < 256), rodata/ikon frontend
+# Tempel daftar bita ke daftar lain. Invarian: setiap
+# unsur sumber sudah 0..255, maka tidak perlu %256 lagi. Semua
+# pemanggil: kode hasil emit (ms_b1..ms_b5 literal bita, ms_w*,
+# ms_i, ms_dorong yang modulo, tambalan pasang* yang bita, dan
+# rel8 Decref yang jarake tetap < 256), rodata/ikon frontend
 # (kontrak bita), dynstr/dynsym/hash (ms_teks/ms_w*/nol), grup
 # ikon (wadah/dhuwur dijaga < 256), manifest (ms_teks), xdata
-# (ms_w16 lan sirah cilik), lan sec_isi (kode/rdata/rsrc/reloc
-# sing kabeh dibangun saka bita). Yen nambah pemanggil anyar,
-# jaga invarian iki.
-upomo ms_tempel(wadhah: &owah dhaptar<utuh>, sumber: &dhaptar<utuh>):
+# (ms_w16 dan header kecil), dan sec_isi (kode/rdata/rsrc/reloc
+# yang semua dibangun dari bita). Jika menambah pemanggil baru,
+# jaga invarian ini.
+fungsi ms_tempel(wadhah: &owah dhaptar<utuh>, sumber: &dhaptar<utuh>):
     kanggo i ing 0 nganti dawa(*sumber) - 1:
         tambah(*wadhah, (*sumber)[i])
 
-# Tempel tembung little-endian 16/32/64 bita saka nilai i64.
-# Modulo 2^32 sepisan banjur %256//256 saben bita (luwih
-# cepet tinimbang ms_bita saben bita); kanggo 64 bita tembung
-# ndhuwur diitung komplemen loro persis kaya ms_bita lawas.
-upomo ms_w16(wadhah: &owah dhaptar<utuh>, v: utuh):
+# Tempel kata little-endian 16/32/64 bita dari nilai i64.
+# Modulo 2^32 sekali lalu %256//256 setiap bita (lebih
+# cepat daripada ms_bita setiap bita); untuk 64 bita kata
+# atas dihitung komplemen dua persis seperti ms_bita lama.
+fungsi ms_w16(wadhah: &owah dhaptar<utuh>, v: utuh):
     iki t = ms_mod(v, 65536)
     tambah(*wadhah, t % 256)
     tambah(*wadhah, t / 256)
 
-upomo ms_w32(wadhah: &owah dhaptar<utuh>, v: utuh):
+fungsi ms_w32(wadhah: &owah dhaptar<utuh>, v: utuh):
     iki t = ms_mod(v, 4294967296)
     tambah(*wadhah, t % 256)
     t = t / 256
@@ -214,7 +218,7 @@ upomo ms_w32(wadhah: &owah dhaptar<utuh>, v: utuh):
     tambah(*wadhah, t % 256)
     tambah(*wadhah, t / 256)
 
-upomo ms_w64(wadhah: &owah dhaptar<utuh>, v: utuh):
+fungsi ms_w64(wadhah: &owah dhaptar<utuh>, v: utuh):
     iki ngisor = ms_mod(v, 4294967296)
     iki ndhuwur = v / 4294967296
     yen v < 0 lan v % 4294967296 != 0:
@@ -233,14 +237,14 @@ upomo ms_w64(wadhah: &owah dhaptar<utuh>, v: utuh):
     tambah(*wadhah, ndhuwur % 256)
     tambah(*wadhah, ndhuwur / 256)
 
-# Tulis tembung little-endian ing offset tartamtu (wadhah kudu
-# wis cukup gedhe).
-upomo ms_pasang16(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
+# Tulis kata little-endian di offset tertentu (wadah harus
+# sudah cukup besar).
+fungsi ms_pasang16(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
     iki t = ms_mod(v, 65536)
     (*wadhah)[offset] = t % 256
     (*wadhah)[offset + 1] = t / 256
 
-upomo ms_pasang32(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
+fungsi ms_pasang32(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
     iki t = ms_mod(v, 4294967296)
     (*wadhah)[offset] = t % 256
     t = t / 256
@@ -249,7 +253,7 @@ upomo ms_pasang32(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
     (*wadhah)[offset + 2] = t % 256
     (*wadhah)[offset + 3] = t / 256
 
-upomo ms_pasang64(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
+fungsi ms_pasang64(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
     iki ngisor = ms_mod(v, 4294967296)
     iki ndhuwur = v / 4294967296
     yen v < 0 lan v % 4294967296 != 0:
@@ -268,33 +272,33 @@ upomo ms_pasang64(wadhah: &owah dhaptar<utuh>, offset: utuh, v: utuh):
     (*wadhah)[offset + 6] = ndhuwur % 256
     (*wadhah)[offset + 7] = ndhuwur / 256
 
-# Salin sumber menyang wadhah wiwit offset. Invarian bita
-# 0..255 padha karo ms_tempel ing ndhuwur.
-upomo ms_isi(wadhah: &owah dhaptar<utuh>, offset: utuh, sumber: &dhaptar<utuh>):
+# Salin sumber ke wadah sejak offset. Invarian bita
+# 0..255 sama dengan ms_tempel di atas.
+fungsi ms_isi(wadhah: &owah dhaptar<utuh>, offset: utuh, sumber: &dhaptar<utuh>):
     kanggo i ing 0 nganti dawa(*sumber) - 1:
         (*wadhah)[offset + i] = (*sumber)[i]
 
-# Tempel bita tulisan (UTF-8) menyang dhaptar.
-upomo ms_teks(wadhah: &owah dhaptar<utuh>, s: &tulisan):
+# Tempel bita tulisan (UTF-8) ke daftar.
+fungsi ms_teks(wadhah: &owah dhaptar<utuh>, s: &tulisan):
     kanggo i ing 0 nganti dawa(*s) - 1:
         tambah(*wadhah, aksara(*s, i))
 
-# Dawa pesen kebak ing rodata offset 0 (dipungkasi \n). Yen ora
-# ketemu, nganggo dawa PESEN_KEBAK asli.rs (43).
-upomo ms_dawa_kebak(p: &ir.ProgramIr) -> utuh:
+# Panjang pesan penuh di rodata offset 0 (diakhiri \n). Jika tidak
+# ditemukan, memakai panjang PESEN_KEBAK asli.rs (43).
+fungsi ms_dawa_kebak(p: &ir.ProgramIr) -> utuh:
     kanggo i ing 0 nganti dawa(p.rodata) - 1:
         yen p.rodata[i] == 10:
             mbalekake i + 1
     mbalekake 43
 
-# Nomer syscall kernel saka nomer simbolis runtime 1..58.
-# mesin 1 = x86_64, 2 = aarch64; ora dikenal bali -1.
-# 56 = mprotect (kaca jaga tumpukan fiber), 57 = munmap
-# (mbebasake tumpukan fiber sing ora mlebu pool menyang OS;
-# Windows: VirtualProtect/VirtualFree ing win_syscall),
+# Nomor syscall kernel dari nomor simbolis runtime 1..58.
+# mesin 1 = x86_64, 2 = aarch64; tidak dikenal kembali -1.
+# 56 = mprotect (halaman jaga tumpukan fiber), 57 = munmap
+# (membebaskan tumpukan fiber yang tidak masuk pool ke OS;
+# Windows: VirtualProtect/VirtualFree di win_syscall),
 # 58 = madvise (MADV_HUGEPAGE arena v0.32.0; Windows no-op
-# ing win_syscall).
-upomo ms_nomer_syscall(mesin: utuh, simbolis: utuh) -> utuh:
+# di win_syscall).
+fungsi ms_nomer_syscall(mesin: utuh, simbolis: utuh) -> utuh:
     iki x86: dhaptar<utuh> = [0, 0, 1, 257, 3, 5, 262, 9, 231, 35, 318, 316, 263, 258, 74, 8, 91, 268, 228, 217, 79, 267, 269, 293, 56, 59, 61, 62, 292, 41, 49, 50, 288, 42, 54, 7, 80, 109, 39, 72, 48, 55, 13, 52, 51, 14, 289, 16, 291, 233, 232, 40, 302, 204, 44, 45, 10, 11, 28]
     iki arm: dhaptar<utuh> = [0, 63, 64, 56, 57, 80, 79, 222, 94, 101, 278, 276, 35, 34, 82, 62, 52, 53, 113, 61, 17, 78, 48, 59, 220, 221, 260, 129, 24, 198, 200, 201, 242, 203, 208, 73, 49, 154, 172, 25, 210, 209, 134, 205, 204, 135, 74, 29, 20, 21, 22, 71, 261, 122, 206, 207, 226, 215, 233]
     yen simbolis < 1 utawa simbolis > 58:
@@ -304,90 +308,125 @@ upomo ms_nomer_syscall(mesin: utuh, simbolis: utuh) -> utuh:
     mbalekake x86[simbolis]
 
 
-# ---------- kahanan emitter ----------
+# ---------- keadaan emitter ----------
 
-# alamat_fungsi/peta mung diwaca emitter lan ora tau dimutasi,
-# mula cukup incref bersama (COW njaga yen ana sing mutasi),
-# ora perlu salinan saben upomo.
-upomo ms_gawe(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, alamat_fungsi: &dhaptar<utuh>, peta: &dhaptar<utuh>, jero_alamat: utuh) -> Ms:
-    mbalekake Ms { kode: [], alamat: alamat, rodata: rodata, wadah: wadah, got: got, trampolin_alamat: 0, wndproc_alamat: [], alamat_fungsi: *alamat_fungsi, alamat_varian: [], trap_tambal: [], jero_alamat: jero_alamat, peta_simbol: *peta, mesin: mesin, windows: p.windows, dawa_kebak: ms_dawa_kebak(p), lompat_pos: -1, lompat_jinis: 0, lompat_label: -1, lompat_pos2: -1, lompat_jinis2: 0, lompat_label2: -1, pola_jero: 0, pola_akhir: 0, pola_akhir_a: 0, pola_akhir_cacah: 0, param_cacah: 0, param_terus: [], muat_cacah: [], alamat_cacah: [], tanpa_dorong: salah, tambal_pos: [], tambal_jinis: [], tambal_nilai: [] }
+# alamat_fungsi/peta hanya dibaca emitter dan tidak pernah dimutasi,
+# maka cukup incref bersama (COW menjaga jika ada yang mutasi),
+# tidak perlu salinan setiap fungsi.
+fungsi ms_gawe(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, alamat_fungsi: &dhaptar<utuh>, peta: &dhaptar<utuh>, jero_alamat: utuh) -> Ms:
+    mbalekake Ms { kode: [], alamat: alamat, rodata: rodata, wadah: wadah, got: got, trampolin_alamat: 0, wndproc_alamat: [], alamat_fungsi: *alamat_fungsi, alamat_varian: [], trap_tambal: [], jero_alamat: jero_alamat, jaga_alamat: 1099511627776 + 8 * 68719476736, peta_simbol: *peta, mesin: mesin, windows: p.windows, dawa_kebak: ms_dawa_kebak(p), lompat_pos: -1, lompat_jinis: 0, lompat_label: -1, lompat_pos2: -1, lompat_jinis2: 0, lompat_label2: -1, pola_jero: 0, pola_akhir: 0, pola_akhir_a: 0, pola_akhir_cacah: 0, param_cacah: 0, param_terus: [], muat_cacah: [], alamat_cacah: [], tanpa_dorong: salah, tambal_pos: [], tambal_jinis: [], tambal_nilai: [] }
 
-upomo ms_saiki(e: &Ms) -> utuh:
+fungsi ms_saiki(e: &Ms) -> utuh:
     mbalekake e.alamat + dawa(e.kode)
 
-# Cathet tambalan yen tujuan iku alamat sentinel (2^40 ..
-# 2^40+8*2^36; jinis 7 stub trap wates tumpukan A-09). Alamat tenan (bageyan dhewe, 0 kanggo
-# trampolin/wndproc sing ora ana) lan konstanta cilik ora
-# dicathet, mula encoding-e tetep kaya emit nyata lawas.
-upomo ms_catat(e: &owah Ms, pos: utuh, jinis: utuh, tujuan: utuh):
-    yen tujuan >= 1099511627776 lan tujuan < 1099511627776 + 8 * 68719476736:
+# Catat tambalan jika tujuan itu alamat sentinel (2^40 ..
+# 2^40+8*2^36; jenis 7 stub trap batas tumpukan A-09). Alamat sungguh (bagian sendiri, 0 untuk
+# trampolin/wndproc yang tidak ada) dan konstanta kecil tidak
+# dicatat, maka encoding-e tetap seperti emit nyata lama.
+fungsi ms_catat(e: &owah Ms, pos: utuh, jinis: utuh, tujuan: utuh):
+    yen tujuan >= 1099511627776 lan tujuan < 1099511627776 + 9 * 68719476736:
         tambah(e.tambal_pos, pos)
         tambah(e.tambal_jinis, jinis)
         tambah(e.tambal_nilai, tujuan)
 
-# Tempel rel32 menyang tujuan saka pungkasan tembung iki.
-upomo ms_w32_rel(e: &owah Ms, tujuan: utuh):
+# Tempel rel32 ke tujuan dari akhir kata ini.
+fungsi ms_w32_rel(e: &owah Ms, tujuan: utuh):
     iki pos_catat = dawa(e.kode)
     ms_catat(e, pos_catat, 1, tujuan)
     iki rel = tujuan - (e.alamat + dawa(e.kode) + 4)
     ms_w32(&owah e.kode, rel)
 
-upomo ms_b(e: &owah Ms, bita: dhaptar<utuh>):
+fungsi ms_b(e: &owah Ms, bita: dhaptar<utuh>):
     ms_tempel(&owah e.kode, &bita)
 
-# Tempel 1..5 bita langsung tanpa alokasi dhaptar literal.
-# Kabeh isian kudu wis 0..255 (literal ing situs panggilan,
-# utawa asil etungan sing diwatesi: 132 + r*8 r<8, cc saka
-# dhaptar cc, regs[i], disp8 sing dimodulo dhisik).
-upomo ms_b1(e: &owah Ms, a: utuh):
+# Tempel 1..5 bita langsung tanpa alokasi daftar literal.
+# Semua isian harus sudah 0..255 (literal di situs panggilan,
+# atau hasil hitungan yang dibatasi: 132 + r*8 r<8, cc dari
+# daftar cc, regs[i], disp8 yang dimodulo dulu).
+fungsi ms_b1(e: &owah Ms, a: utuh):
     tambah(e.kode, a)
 
-upomo ms_b2(e: &owah Ms, a: utuh, b: utuh):
+fungsi ms_b2(e: &owah Ms, a: utuh, b: utuh):
     tambah(e.kode, a)
     tambah(e.kode, b)
 
-upomo ms_b3(e: &owah Ms, a: utuh, b: utuh, c: utuh):
+fungsi ms_b3(e: &owah Ms, a: utuh, b: utuh, c: utuh):
     tambah(e.kode, a)
     tambah(e.kode, b)
     tambah(e.kode, c)
 
-upomo ms_b4(e: &owah Ms, a: utuh, b: utuh, c: utuh, d: utuh):
+fungsi ms_b4(e: &owah Ms, a: utuh, b: utuh, c: utuh, d: utuh):
     tambah(e.kode, a)
     tambah(e.kode, b)
     tambah(e.kode, c)
     tambah(e.kode, d)
 
-upomo ms_b5(e: &owah Ms, a: utuh, b: utuh, c: utuh, d: utuh, f: utuh):
+fungsi ms_b5(e: &owah Ms, a: utuh, b: utuh, c: utuh, d: utuh, f: utuh):
     tambah(e.kode, a)
     tambah(e.kode, b)
     tambah(e.kode, c)
     tambah(e.kode, d)
     tambah(e.kode, f)
 
-# Siji instruksi aarch64 32-bit (nilai positif < 2^32).
-upomo ms_i(e: &owah Ms, instruksi: utuh):
+# Satu instruksi aarch64 32-bit (nilai positif < 2^32).
+fungsi ms_i(e: &owah Ms, instruksi: utuh):
     ms_w32(&owah e.kode, instruksi)
 
-upomo ms_alamat_upomo(e: &Ms, idx: utuh) -> utuh:
+fungsi ms_alamat_fungsi(e: &Ms, idx: utuh) -> utuh:
     yen idx >= 0 lan idx < dawa(e.alamat_fungsi):
         mbalekake e.alamat_fungsi[idx]
     mbalekake e.alamat
 
-# x86: lea rdx,[rip+rel32] menyang alamat (rax ora
-# diowahi). Rip-relatif supaya kode benar di ELF PIE
+# x86: lea rdx,[rip+rel32] ke alamat (rax tidak
+# diubah). Rip-relatif agar kode benar di ELF PIE
 # maupun PE ASLR tanpa relokasi teks (perbaikan C-02);
-# tambalan sentinel jinis 1 sama seperti ms_lea_rip.
-upomo ms_alamat_rdx(e: &owah Ms, alamat: utuh):
+# tambalan sentinel jenis 1 sama seperti ms_lea_rip.
+fungsi ms_alamat_rdx(e: &owah Ms, alamat: utuh):
     ms_b3(e, 72, 141, 21)
     ms_w32_rel(e, alamat)
 
-# x86: lea rax,[rip+rel32] menyang tujuan.
-upomo ms_lea_rip(e: &owah Ms, tujuan: utuh):
+# x86: lea rax,[rip+rel32] ke tujuan.
+fungsi ms_lea_rip(e: &owah Ms, tujuan: utuh):
     ms_b3(e, 72, 141, 5)
     ms_w32_rel(e, tujuan)
 
-# aarch64: reg = nilai 64-bit (movz + movk x3, ukuran tetep).
-upomo ms_mov_imm64(e: &owah Ms, reg: utuh, nilai: utuh):
+# Periksa CFG PE sebelum panggilan tidak langsung: target di
+# rcx, panggil slot periksa load config (loader Windows mengganti
+# isinya memakai periksa CFG sistem; di Wine/loader lama isinya
+# stub ret di .text). Periksa sistem bisa merusak register
+# volatil selain rcx, maka target dan argumen yang sudah
+# dimuat disimpan sendiri di sini.
+fungsi ms_jaga_cfg_r10(e: &owah Ms, simpen_rcx: bolean):
+    yen ora e.windows:
+        mbalekake
+    # push r10; mov rcx,r10; call [rip+slot periksa]; pop r10
+    ms_b2(e, 65, 82)
+    ms_b3(e, 73, 137, 209)
+    ms_b2(e, 255, 21)
+    iki tujuan_jaga = e.jaga_alamat
+    ms_w32_rel(e, tujuan_jaga)
+    ms_b2(e, 65, 90)
+
+fungsi ms_jaga_cfg_rax(e: &owah Ms):
+    yen ora e.windows:
+        mbalekake
+    # push rcx; mov rcx,rax; push rax/rdx/r8; call slot;
+    # pop r8/rdx/rax/rcx (argumen trap/entry sudah dimuat)
+    ms_b1(e, 81)
+    ms_b3(e, 72, 137, 193)
+    ms_b1(e, 80)
+    ms_b1(e, 82)
+    ms_b2(e, 65, 80)
+    ms_b2(e, 255, 21)
+    iki tujuan_jaga2 = e.jaga_alamat
+    ms_w32_rel(e, tujuan_jaga2)
+    ms_b2(e, 65, 88)
+    ms_b1(e, 90)
+    ms_b1(e, 88)
+    ms_b1(e, 89)
+
+# aarch64: reg = nilai 64-bit (movz + movk x3, ukuran tetap).
+fungsi ms_mov_imm64(e: &owah Ms, reg: utuh, nilai: utuh):
     iki pos_catat = dawa(e.kode)
     ms_catat(e, pos_catat, 2, nilai)
     kanggo geser ing 0 nganti 3:
@@ -397,14 +436,14 @@ upomo ms_mov_imm64(e: &owah Ms, reg: utuh, nilai: utuh):
             dhasar = 4068474880
         ms_i(e, dhasar + geser * 2097152 + bageyan * 32 + reg)
 
-# aarch64: reg = konstanta IR kanthi movz/movn/movk sing
-# paling cendhak. Mung kanggo nilai sing padha persis ing
-# puteran ukur lan nyata (konstanta IR); alamat sing owah
-# antarane puteran tetep nganggo ms_mov_imm64/ms_alamat_arm
-# ukuran tetep. Potongan 16-bit sing nol (movz) utawa 0xffff
-# (movn) ora perlu instruksi; dipilih dalan sing luwih sithik
-# instruksine, seri milih movz.
-upomo ms_mov_konstanta_arm(e: &owah Ms, reg: utuh, nilai: utuh):
+# aarch64: reg = konstanta IR dengan movz/movn/movk yang
+# paling pendek. Hanya untuk nilai yang sama persis di
+# putaran ukur dan nyata (konstanta IR); alamat yang berubah
+# antara putaran tetap memakai ms_mov_imm64/ms_alamat_arm
+# ukuran tetap. Potongan 16-bit yang nol (movz) atau 0xffff
+# (movn) tidak perlu instruksi; dipilih jalur yang lebih sedikit
+# instruksine, seri memilih movz.
+fungsi ms_mov_konstanta_arm(e: &owah Ms, reg: utuh, nilai: utuh):
     iki ngisor = ms_mod(nilai, 4294967296)
     iki ndhuwur = nilai / 4294967296
     yen nilai < 0 lan nilai % 4294967296 != 0:
@@ -437,7 +476,7 @@ upomo ms_mov_konstanta_arm(e: &owah Ms, reg: utuh, nilai: utuh):
             # nilai -1: movn reg,#0
             ms_i(e, 2457862144 + reg)
             mbalekake
-        # movn pisanan (potongan sing ora 0xffff), movk sisane.
+        # movn pertama (potongan yang tidak 0xffff), movk sisane.
         iki wis = salah
         kanggo geser ing 0 nganti 3:
             iki bageyan = c0
@@ -473,8 +512,8 @@ upomo ms_mov_konstanta_arm(e: &owah Ms, reg: utuh, nilai: utuh):
                 ms_i(e, 3531603968 + geser * 2097152 + bageyan * 32 + reg)
                 wis2 = bener
 
-# aarch64: reg = alamat mutlak liwat adrp+add (ukuran tetep).
-upomo ms_alamat_arm(e: &owah Ms, reg: utuh, tujuan: utuh):
+# aarch64: reg = alamat mutlak melalui adrp+add (ukuran tetap).
+fungsi ms_alamat_arm(e: &owah Ms, reg: utuh, tujuan: utuh):
     iki pos_catat = dawa(e.kode)
     ms_catat(e, pos_catat, 3, tujuan)
     iki saiki = ms_saiki(e)
@@ -486,9 +525,9 @@ upomo ms_alamat_arm(e: &owah Ms, reg: utuh, tujuan: utuh):
     ms_i(e, 2415919104 + immlo * 536870912 + immhi * 32 + reg)
     ms_i(e, 2432696320 + (tujuan % 4096) * 1024 + reg * 32 + reg)
 
-# Timbali upomo indeks idx (rel32 x86 / bl aarch64).
-upomo ms_call_idx(e: &owah Ms, idx: utuh):
-    iki tujuan = ms_alamat_upomo(e, idx)
+# Panggil fungsi indeks idx (rel32 x86 / bl aarch64).
+fungsi ms_call_idx(e: &owah Ms, idx: utuh):
+    iki tujuan = ms_alamat_fungsi(e, idx)
     yen e.mesin == 2:
         iki pos_catat = dawa(e.kode)
         ms_catat(e, pos_catat, 4, tujuan)
@@ -498,25 +537,25 @@ upomo ms_call_idx(e: &owah Ms, idx: utuh):
         ms_b1(e, 232)
         ms_w32_rel(e, tujuan)
 
-# ---------- rangka upomo ----------
+# ---------- rangka fungsi ----------
 
-# Lokal x86: disp8 yen -8*(slot+1) muat -128..127 (slot <= 15),
-# liyane disp32. Ukuran mung gumantung slot.
-upomo ms_simpan_lokal_x86(e: &owah Ms, slot: utuh):
+# Lokal x86: disp8 jika -8*(slot+1) muat -128..127 (slot <= 15),
+# lainnya disp32. Ukuran hanya bergantung slot.
+fungsi ms_simpan_lokal_x86(e: &owah Ms, slot: utuh):
     yen slot <= 15:
         ms_b4(e, 72, 137, 69, ms_mod(-8 * (slot + 1), 256))
     liyane:
         ms_b3(e, 72, 137, 133)
         ms_w32(&owah e.kode, -8 * (slot + 1))
 
-# Disp rbp kanggo maca slot: lokal -8*(slot+1), param terus
-# panggonan isiane dhewe ing ndhuwur rangka.
-upomo ms_disp_lokal(e: &Ms, slot: utuh) -> utuh:
+# Disp rbp untuk membaca slot: lokal -8*(slot+1), param terus
+# tempat isiannya sendiri di atas rangka.
+fungsi ms_disp_lokal(e: &Ms, slot: utuh) -> utuh:
     yen slot >= 0 lan slot < e.param_cacah lan slot < dawa(e.param_terus) lan e.param_terus[slot] == 1:
         mbalekake 16 + 8 * (e.param_cacah - 1 - slot)
     mbalekake -8 * (slot + 1)
 
-upomo ms_muat_lokal_x86(e: &owah Ms, slot: utuh):
+fungsi ms_muat_lokal_x86(e: &owah Ms, slot: utuh):
     iki disp = ms_disp_lokal(e, slot)
     yen disp >= -128 lan disp <= 127:
         ms_b4(e, 72, 139, 69, ms_mod(disp, 256))
@@ -525,10 +564,10 @@ upomo ms_muat_lokal_x86(e: &owah Ms, slot: utuh):
         ms_w32(&owah e.kode, disp)
 
 # aarch64: ldr reg,[x29+offset]. Offset positif kelipatan 8
-# nganggo ldr scaled, offset -256..255 nganggo ldur imm9
-# (lokal slot <= 30 offset -16-8*slot mlebu kene), liyane
-# mov_imm64 + ldr register. Ukuran mung gumantung offset.
-upomo ms_muat_saka_x29(e: &owah Ms, reg: utuh, offset: utuh):
+# memakai ldr scaled, offset -256..255 memakai ldur imm9
+# (lokal slot <= 30 offset -16-8*slot masuk sini), lainnya
+# mov_imm64 + ldr register. Ukuran hanya bergantung offset.
+fungsi ms_muat_saka_x29(e: &owah Ms, reg: utuh, offset: utuh):
     yen offset >= 0 lan offset <= 32760 lan offset % 8 == 0:
         ms_i(e, 4181721088 + (offset / 8) * 1024 + 29 * 32 + reg)
     liyane:
@@ -538,9 +577,9 @@ upomo ms_muat_saka_x29(e: &owah Ms, reg: utuh, offset: utuh):
             ms_mov_konstanta_arm(e, 11, offset)
             ms_i(e, 4167067648 + 11 * 65536 + 29 * 32 + reg)
 
-# aarch64: str reg,[x29+offset] (padha karo muat: scaled,
-# stur imm9, utawa register).
-upomo ms_simpan_menyang_x29(e: &owah Ms, reg: utuh, offset: utuh):
+# aarch64: str reg,[x29+offset] (sama dengan muat: scaled,
+# stur imm9, atau register).
+fungsi ms_simpan_menyang_x29(e: &owah Ms, reg: utuh, offset: utuh):
     yen offset >= 0 lan offset <= 32760 lan offset % 8 == 0:
         ms_i(e, 4177526784 + (offset / 8) * 1024 + 29 * 32 + reg)
     liyane:
@@ -550,58 +589,58 @@ upomo ms_simpan_menyang_x29(e: &owah Ms, reg: utuh, offset: utuh):
             ms_mov_konstanta_arm(e, 11, offset)
             ms_i(e, 4162873344 + 11 * 65536 + 29 * 32 + reg)
 
-upomo ms_simpan_lokal_arm(e: &owah Ms, reg: utuh, slot: utuh):
+fungsi ms_simpan_lokal_arm(e: &owah Ms, reg: utuh, slot: utuh):
     ms_simpan_menyang_x29(e, reg, 0 - 16 - 8 * slot)
 
-upomo ms_offset_lokal_arm(e: &Ms, slot: utuh) -> utuh:
+fungsi ms_offset_lokal_arm(e: &Ms, slot: utuh) -> utuh:
     yen slot >= 0 lan slot < e.param_cacah lan slot < dawa(e.param_terus) lan e.param_terus[slot] == 1:
         mbalekake 16 + 16 * (e.param_cacah - 1 - slot)
     mbalekake 0 - 16 - 8 * slot
 
-upomo ms_muat_lokal_arm(e: &owah Ms, reg: utuh, slot: utuh):
+fungsi ms_muat_lokal_arm(e: &owah Ms, reg: utuh, slot: utuh):
     iki offset = ms_offset_lokal_arm(e, slot)
     ms_muat_saka_x29(e, reg, offset)
 
 # aarch64: str reg,[sp,-16]! / ldr reg,[sp],16
-upomo ms_dorong_arm(e: &owah Ms, reg: utuh):
+fungsi ms_dorong_arm(e: &owah Ms, reg: utuh):
     ms_i(e, 4160752640 + 496 * 4096 + 31 * 32 + reg)
 
-upomo ms_jupuk_arm(e: &owah Ms, reg: utuh):
+fungsi ms_jupuk_arm(e: &owah Ms, reg: utuh):
     ms_i(e, 4164944896 + 16 * 4096 + 31 * 32 + reg)
 
-# Batas tumpukan panggilan upomo Jowo (perbaikan
+# Batas tumpukan panggilan fungsi Jowo (perbaikan
 # A-09, cermin src/asli_mesin.rs): prolog membandingkan
 # penunjuk tumpukan dengan batas bawah tumpukan konteks
 # yang sedang berjalan di wadah 33, tanpa menulis memori
 # dan tanpa pekerjaan di Ret. Batas itu milik konteks
 # yang aktif: tumpukan utama diisi ffi_kahanan runtime,
-# fiber async diganti scheduler intine saat berganti
+# fiber async diganti scheduler intinya saat berganti
 # fiber (disimpan/dipulihkan per ganti, jadi banyak fiber
-# parkir di ngenteni tidak dijumlahkan), dan trampolin
+# parkir di menunggu tidak dijumlahkan), dan trampolin
 # callback C menyesuaikannya bila masuk dari ulir OS
 # lain. Batas 0 (sebelum runtime siap) tidak pernah
 # dilanggar penunjuk tumpukan mana pun. Melanggar batas
 # adalah trap terkendali berpesan Jawa (alamat/panjang
-# pesan di state wadah 8 offset 56/64) dari satu stub
+# pesan di keadaan wadah 8 offset 56/64) dari satu stub
 # bersama di akhir kode, bukan segfault halaman jaga; batas
 # selalu menyisakan margin di atas dasar tumpukan untuk
-# rangka upomo ini dan panggilan asing sesudahnya.
-upomo ms_jero_priksa_x86(e: &owah Ms):
+# rangka fungsi ini dan panggilan asing sesudahnya.
+fungsi ms_jero_priksa_x86(e: &owah Ms):
     # cmp rsp,rbx; jb stub trap bersama. rbx register
-    # cadangan batas tumpukan konteks sing lagi mlaku
+    # cadangan batas tumpukan konteks yang lagi berjalan
     # (cermin wadah 33, diisi op 78/trampolin/trap;
-    # callee-saved SysV+Windows, mula panggilan asing
-    # lan ganti fiber njaga isine saben konteks).
+    # callee-saved SysV+Windows, maka panggilan asing
+    # dan ganti fiber menjaga isinya setiap konteks).
     ms_b3(e, 72, 57, 220)
     ms_b2(e, 15, 130)
     iki tujuan_jero = e.jero_alamat
     ms_w32_rel(e, tujuan_jero)
 
-# Trap batas tumpukan x86 (stub bersama): muat state ke
+# Trap batas tumpukan x86 (stub bersama): muat keadaan ke
 # rax, tidak pernah kembali (lompat ke cekelan trap
-# atau tulis+metu 101). Batas bukan nol menjamin state
+# atau tulis+keluar 101). Batas bukan nol menjamin state
 # sudah dibuat ffi_kahanan.
-upomo ms_trap_jero_x86(e: &owah Ms):
+fungsi ms_trap_jero_x86(e: &owah Ms):
     ms_b3(e, 72, 139, 5)
     iki tujuan_state = e.wadah + 64
     ms_w32_rel(e, tujuan_state)
@@ -620,9 +659,9 @@ upomo ms_trap_jero_x86(e: &owah Ms):
     ms_b4(e, 72, 137, 74, 88)
     ms_b4(e, 72, 139, 72, 64)
     ms_b4(e, 72, 137, 74, 96)
-    # Pulihake batas konteks cekelan (state+80) menyang
-    # wadah 33 lan rbx: cekelan bisa ana ing konteks
-    # liya (scheduler) tinimbang sing trap (fiber).
+    # Pulihake batas konteks cekelan (keadaan+80) ke
+    # wadah 33 dan rbx: cekelan bisa ada di konteks
+    # lain (scheduler) daripada yang trap (fiber).
     ms_b4(e, 72, 139, 72, 80)
     ms_b4(e, 72, 137, 74, 120)
     ms_b3(e, 72, 137, 203)
@@ -639,6 +678,7 @@ upomo ms_trap_jero_x86(e: &owah Ms):
         ms_b3(e, 72, 139, 5)
         iki got0 = e.got
         ms_w32_rel(e, got0)
+        ms_jaga_cfg_rax(e)
         ms_b2(e, 255, 208)
         ms_b3(e, 72, 137, 193)
         ms_b4(e, 73, 139, 82, 56)
@@ -649,12 +689,14 @@ upomo ms_trap_jero_x86(e: &owah Ms):
         ms_b3(e, 72, 139, 5)
         iki got1 = e.got + 8
         ms_w32_rel(e, got1)
+        ms_jaga_cfg_rax(e)
         ms_b2(e, 255, 208)
         ms_b1(e, 185)
         ms_w32(&owah e.kode, 101)
         ms_b3(e, 72, 139, 5)
         iki got2 = e.got + 16
         ms_w32_rel(e, got2)
+        ms_jaga_cfg_rax(e)
         ms_b4(e, 255, 208, 15, 11)
         mbalekake
     ms_b4(e, 72, 139, 112, 56)
@@ -671,15 +713,15 @@ upomo ms_trap_jero_x86(e: &owah Ms):
     ms_b2(e, 15, 5)
     ms_b2(e, 15, 11)
 
-upomo ms_jero_priksa_arm(e: &owah Ms):
+fungsi ms_jero_priksa_arm(e: &owah Ms):
     # x26 register cadangan batas tumpukan konteks
-    # sing lagi mlaku (cermin wadah 33, diisi op
-    # 78/trampolin/trap; callee-saved aarch64, mula
-    # panggilan asing lan ganti fiber njaga isine).
-    # cmp sp,x26; b.hs lewati b menyang stub trap
-    # bersama. Lompat adhem nganggo b imm26 (dudu
-    # b.lo imm19) supaya stub ing pungkasan kode
-    # gedhe tetep tekan.
+    # yang lagi berjalan (cermin wadah 33, diisi op
+    # 78/trampolin/trap; callee-saved aarch64, maka
+    # panggilan asing dan ganti fiber menjaga isinya).
+    # cmp sp,x26; b.hs lewati b ke stub trap
+    # bersama. Lompat dingin memakai b imm26 (bukan
+    # b.lo imm19) agar stub pada akhir kode
+    # besar tetap sampai.
     ms_i(e, 3946472447)
     ms_i(e, 1409286210)
     iki panggonan_b = dawa(e.kode)
@@ -689,7 +731,7 @@ upomo ms_jero_priksa_arm(e: &owah Ms):
 
 # Trap batas tumpukan aarch64 (stub bersama): muat state
 # ke x9, tidak pernah kembali.
-upomo ms_trap_jero_arm(e: &owah Ms):
+fungsi ms_trap_jero_arm(e: &owah Ms):
     iki tujuan_state = e.wadah + 64
     ms_alamat_arm(e, 9, tujuan_state)
     ms_i(e, 4181721385)
@@ -722,9 +764,9 @@ upomo ms_trap_jero_arm(e: &owah Ms):
     ms_i(e, 3556769793)
     ms_i(e, 3558866944)
 
-# Prolog: rangka rbp/x29, rsp/sp rata 16, lokal ing ngisor
-# rangka, isian disalin menyang lokal 0..params-1.
-upomo ms_prolog(e: &owah Ms, params: utuh, lokal: utuh):
+# Prolog: rangka rbp/x29, rsp/sp rata 16, lokal di bawah
+# rangka, isian disalin ke lokal 0..params-1.
+fungsi ms_prolog(e: &owah Ms, params: utuh, lokal: utuh):
     yen e.mesin == 2:
         ms_jero_priksa_arm(e)
         ms_i(e, 2847898621)
@@ -762,11 +804,11 @@ upomo ms_prolog(e: &owah Ms, params: utuh, lokal: utuh):
                     ms_w32(&owah e.kode, saka)
                 ms_simpan_lokal_x86(e, par)
 
-# ---------- lompat lan trap ----------
+# ---------- lompat dan trap ----------
 
-# Emit lompat menyang label (jenis 60 jmp, 61 jz, 62 jnz);
-# bali panggonan tambalan ing kode.
-upomo ms_emit_lompat(e: &owah Ms, jenis: utuh) -> utuh:
+# Emit lompat ke label (jenis 60 jmp, 61 jz, 62 jnz);
+# kembali tempat tambalan di kode.
+fungsi ms_emit_lompat(e: &owah Ms, jenis: utuh) -> utuh:
     iki panggonan = dawa(e.kode)
     yen e.mesin == 2:
         yen jenis == 60:
@@ -791,11 +833,11 @@ upomo ms_emit_lompat(e: &owah Ms, jenis: utuh) -> utuh:
                 ms_b1(e, 0)
     mbalekake panggonan
 
-upomo ms_tambal_lompat(e: &owah Ms, panggonan: utuh, tujuan: utuh, jinis: utuh):
+fungsi ms_tambal_lompat(e: &owah Ms, panggonan: utuh, tujuan: utuh, jinis: utuh):
     iki alamat_tujuan = e.alamat + tujuan
     yen jinis == 1:
-        # x86 pola: instruksi lompat ing panggonan dhewe;
-        # rel32 ing 4 bita pungkasan instruksi (e9 = 5 bita,
+        # x86 pola: instruksi lompat di tempat sendiri;
+        # rel32 di 4 bita akhir instruksi (e9 = 5 bita,
         # 0f 8x = 6 bita).
         iki dawa_instruksi = 6
         yen e.kode[panggonan] == 233:
@@ -803,8 +845,8 @@ upomo ms_tambal_lompat(e: &owah Ms, panggonan: utuh, tujuan: utuh, jinis: utuh):
         ms_pasang32(&owah e.kode, panggonan + dawa_instruksi - 4, alamat_tujuan - (e.alamat + panggonan + dawa_instruksi))
         mbalekake
     yen jinis == 2:
-        # aarch64 pola: b.cond/cbz/cbnz imm19 ing panggonan;
-        # lapangan imm19 bit 23..5, bit liyane tetep.
+        # aarch64 pola: b.cond/cbz/cbnz imm19 di tempat;
+        # lapangan imm19 bit 23..5, bit lainnya tetap.
         iki tembung = e.kode[panggonan] + 256 * e.kode[panggonan + 1] + 65536 * e.kode[panggonan + 2] + 16777216 * e.kode[panggonan + 3]
         iki rel19 = (tujuan - panggonan) / 4
         iki dhasar = tembung - (tembung / 32 % 524288) * 32
@@ -827,23 +869,23 @@ upomo ms_tambal_lompat(e: &owah Ms, panggonan: utuh, tujuan: utuh, jinis: utuh):
         iki ms_tmp1 = alamat_tujuan - (e.alamat + pungkasan)
         ms_pasang32(&owah e.kode, pungkasan - 4, ms_tmp1)
 
-# CekelTrap: simpen rsp/sp, rbp/x29, alamat label menyang
-# wadah 18/19/20. Bali panggonan tambalan alamat label.
-upomo ms_emit_cekel(e: &owah Ms) -> utuh:
+# CekelTrap: simpan rsp/sp, rbp/x29, alamat label ke
+# wadah 18/19/20. Kembali tempat tambalan alamat label.
+fungsi ms_emit_cekel(e: &owah Ms) -> utuh:
     yen e.mesin == 2:
         iki ms_tmp2 = e.wadah + 144
         ms_alamat_arm(e, 10, ms_tmp2)
         ms_i(e, 2432697321)
         ms_i(e, 4177527113)
-        # str x29,[x10,#8]; dhasar 4177527808 wis kalebu imm12=1,
-        # aja ditambah 1024 maneh (kuwi offset 16, nimpa label).
+        # str x29,[x10,#8]; dasar 4177527808 sudah termasuk imm12=1,
+        # jangan ditambah 1024 lagi (itu offset 16, menimpa label).
         ms_i(e, 4177527808 + 10 * 32 + 29)
         iki panggonan = dawa(e.kode)
         iki ms_tmp3 = e.alamat
         ms_alamat_arm(e, 9, ms_tmp3)
         ms_i(e, 4177529161)
-        # Simpan batas konteks ini (x26) ke state+80:
-        # trap yang dicekel bisa berasal dari konteks
+        # Simpan batas konteks ini (x26) ke keadaan+80:
+        # trap yang dipegang bisa berasal dari konteks
         # lain (fiber), dan batas cekelan ini yang
         # harus dipulihkan saat lompat ke label.
         ms_i(e, 4166713675)
@@ -854,18 +896,18 @@ upomo ms_emit_cekel(e: &owah Ms) -> utuh:
     ms_b5(e, 72, 137, 34, 72, 137)
     ms_b2(e, 106, 8)
     iki panggonan = dawa(e.kode)
-    # lea rax,[rip+rel32] menyang label cekelan; alamat
+    # lea rax,[rip+rel32] ke label cekelan; alamat
     # label dihitung saat jalan, jadi benar di PIE/ASLR.
     ms_b3(e, 72, 141, 5)
     ms_w32(&owah e.kode, 0)
     ms_b4(e, 72, 137, 66, 16)
-    # Simpan batas konteks ini (rbx) ke state+80.
+    # Simpan batas konteks ini (rbx) ke keadaan+80.
     ms_b3(e, 72, 137, 216)
     ms_b4(e, 72, 139, 74, 176)
     ms_b4(e, 72, 137, 65, 80)
     mbalekake panggonan
 
-upomo ms_tambal_cekel(e: &owah Ms, panggonan: utuh, tujuan: utuh):
+fungsi ms_tambal_cekel(e: &owah Ms, panggonan: utuh, tujuan: utuh):
     iki alamat_tujuan = e.alamat + tujuan
     yen e.mesin == 2:
         iki saiki = e.alamat + panggonan
@@ -879,7 +921,7 @@ upomo ms_tambal_cekel(e: &owah Ms, panggonan: utuh, tujuan: utuh):
     liyane:
         ms_pasang32(&owah e.kode, panggonan + 3, alamat_tujuan - (e.alamat + panggonan + 7))
 
-upomo ms_emit_bebas_trap(e: &owah Ms):
+fungsi ms_emit_bebas_trap(e: &owah Ms):
     yen e.mesin == 2:
         iki ms_tmp5 = e.wadah + 160
         ms_alamat_arm(e, 10, ms_tmp5)
@@ -890,14 +932,14 @@ upomo ms_emit_bebas_trap(e: &owah Ms):
         ms_b5(e, 72, 199, 2, 0, 0)
         ms_b2(e, 0, 0)
 
-# Trap: yen cekelan urip balekake tumpukan/rangka lan lompat
-# menyang label-e; liyane tulis pesen stderr, metu 101.
-# Pesen trap disimpen menyang wadah 29 (alamat) lan 30 (dawa)
-# sadurunge lompat menyang cekelan, supaya sing nangani
-# (trampolin gaweyan async v0.26.0, handler web) bisa maca
-# pesene. offset -2 tegese pesen wis disiapake sing nimbali
-# ing wadah 29/30 dhewe (__asli_trap_siap), ora ditimpa.
-upomo ms_emit_trap(e: &owah Ms, offset: utuh, dawa_pesen: utuh):
+# Trap: jika cekelan hidup kembalikan tumpukan/rangka dan lompat
+# ke label-e; lainnya tulis pesan stderr, keluar 101.
+# Pesan trap disimpan ke wadah 29 (alamat) dan 30 (panjang)
+# sebelum lompat ke cekelan, agar yang menangani
+# (trampolin pekerjaan async v0.26.0, handler web) bisa membaca
+# pesannya. offset -2 artinya pesan sudah disiapake yang memanggil
+# di wadah 29/30 sendiri (__asli_trap_siap), tidak ditimpa.
+fungsi ms_emit_trap(e: &owah Ms, offset: utuh, dawa_pesen: utuh):
     yen e.mesin == 2:
         iki ms_tmp7 = e.wadah + 144
         ms_alamat_arm(e, 10, ms_tmp7)
@@ -941,26 +983,27 @@ upomo ms_emit_trap(e: &owah Ms, offset: utuh, dawa_pesen: utuh):
             ms_b4(e, 72, 199, 66, 96)
             ms_w32(&owah e.kode, dawa_pesen)
         # Pulihake batas konteks cekelan (state+80)
-        # menyang wadah 33 lan rbx sadurunge lompat.
+        # ke wadah 33 dan rbx sebelum lompat.
         ms_b4(e, 72, 139, 74, 176)
         ms_b4(e, 72, 139, 73, 80)
         ms_b4(e, 72, 137, 74, 120)
         ms_b3(e, 72, 137, 203)
         ms_b2(e, 255, 224)
     yen offset == -2:
-        # Dalan cetak trap siap (ora ana cekelan): pesen wis
-        # ditangani sing nimbali; cukup metu 101 tanpa teks.
+        # Jalur cetak trap siap (tidak ada cekelan): pesan sudah
+        # ditangani yang memanggil; cukup keluar 101 tanpa teks.
         offset = 0
         dawa_pesen = 0
     yen e.windows:
         # GetStdHandle(-12) -> WriteFile -> ExitProcess(101),
-        # simbol IAT 0/1/2 kernel32 kadhaptar dhisik kompiler.
+        # simbol IAT 0/1/2 kernel32 terdaftar dulu kompiler.
         ms_b5(e, 72, 131, 228, 240, 72)
         ms_b4(e, 131, 236, 48, 185)
         ms_w32(&owah e.kode, -12)
         ms_b3(e, 72, 139, 5)
         iki ms_tmp9 = e.got
         ms_w32_rel(e, ms_tmp9)
+        ms_jaga_cfg_rax(e)
         ms_b5(e, 255, 208, 72, 137, 193)
         iki ms_tmp10 = e.rodata + offset
         ms_lea_rip(e, ms_tmp10)
@@ -972,11 +1015,13 @@ upomo ms_emit_trap(e: &owah Ms, offset: utuh, dawa_pesen: utuh):
         ms_b2(e, 139, 5)
         iki ms_tmp11 = e.got + 8
         ms_w32_rel(e, ms_tmp11)
+        ms_jaga_cfg_rax(e)
         ms_b3(e, 255, 208, 185)
         ms_w32(&owah e.kode, 101)
         ms_b3(e, 72, 139, 5)
         iki ms_tmp12 = e.got + 16
         ms_w32_rel(e, ms_tmp12)
+        ms_jaga_cfg_rax(e)
         ms_b4(e, 255, 208, 15, 11)
         mbalekake
     yen e.mesin == 2:
@@ -1003,37 +1048,37 @@ upomo ms_emit_trap(e: &owah Ms, offset: utuh, dawa_pesen: utuh):
         ms_w32(&owah e.kode, 101)
         ms_b4(e, 15, 5, 15, 11)
 
-upomo ms_trap_kebak(e: &owah Ms):
+fungsi ms_trap_kebak(e: &owah Ms):
     iki ms_tmp15 = e.dawa_kebak
     ms_emit_trap(e, 0, ms_tmp15)
 
 
 # ---------- op x86_64 ----------
 
-# Trap adhem: op checked mung lompat kondisional menyang siji
-# blok trap kebak ing pungkasan upomo (diemit
-# ms_rampung_trap_adhem ing ms_fungsi), dudu trap inline
-# saben op. Blok adhem iku ms_emit_trap lawas persis (pesen
-# rodata offset 0, metu 101, cekelan trap mbalekake rsp/rbp
-# lan lompat menyang label cekelan), mula prilaku trap lan
-# cekelan ora owah; sing owah mung panggonane. Panggonan
-# tambalan rel32 disimpen ing e.trap_tambal.
-# cc: 128 jo (kebak), 132 je (nol/MIN dipara -1).
-upomo ms_trap_adhem_x86(e: &owah Ms, cc: utuh):
+# Trap dingin: op checked hanya lompat kondisional ke satu
+# blok trap penuh pada akhir fungsi (diemit
+# ms_rampung_trap_adhem di ms_fungsi), bukan trap inline
+# setiap op. Blok dingin itu ms_emit_trap lama persis (pesan
+# rodata offset 0, keluar 101, cekelan trap mengembalikan rsp/rbp
+# dan lompat ke label cekelan), maka perilaku trap dan
+# cekelan tidak berubah; yang berubah hanya tempatnya. Tempat
+# tambalan rel32 disimpan di e.trap_tambal.
+# cc: 128 jo (penuh), 132 je (nol/MIN dipara -1).
+fungsi ms_trap_adhem_x86(e: &owah Ms, cc: utuh):
     ms_b2(e, 15, cc)
     tambah(e.trap_tambal, dawa(e.kode))
     ms_w32(&owah e.kode, 0)
 
-# Emit blok trap adhem ing pungkasan upomo: blok
-# kebak yen ana op checked, banjur tambal kabeh lompat
-# menyang kana (trap wates tumpukan A-09 ana ing stub
-# bersama pungkasan kode, dudu saben upomo).
+# Emit blok trap dingin pada akhir fungsi: blok
+# penuh jika ada op checked, lalu tambal semua lompat
+# ke sana (trap batas tumpukan A-09 ada di stub
+# bersama akhir kode, bukan setiap fungsi).
 # Lompat tanpa syarat
-# ing ngarepe njaga tiba-tembus (label ing pungkasan
-# utawa upomo tanpa Ret) tetep menyang sawise blok,
-# kaya sadurunge blok iki ana. Blok trap dhewe ora tau
-# tiba-tembus (metu 101 utawa lompat cekelan).
-upomo ms_rampung_trap_adhem(e: &owah Ms):
+# di depannya menjaga tiba-tembus (label pada akhir
+# atau fungsi tanpa Ret) tetap ke setelah blok,
+# seperti sebelum blok ini ada. Blok trap sendiri tidak pernah
+# tiba-tembus (keluar 101 atau lompat cekelan).
+fungsi ms_rampung_trap_adhem(e: &owah Ms):
     yen dawa(e.trap_tambal) == 0:
         mbalekake
     iki njaga = 0
@@ -1059,7 +1104,7 @@ upomo ms_rampung_trap_adhem(e: &owah Ms):
     liyane:
         ms_pasang32(&owah e.kode, njaga, pungkasan - (njaga + 4))
 
-upomo ms_resik_isian_x86(e: &owah Ms, cacah: utuh):
+fungsi ms_resik_isian_x86(e: &owah Ms, cacah: utuh):
     yen cacah > 0:
         yen cacah * 8 <= 127:
             ms_b4(e, 72, 131, 196, cacah * 8)
@@ -1067,8 +1112,8 @@ upomo ms_resik_isian_x86(e: &owah Ms, cacah: utuh):
             ms_b3(e, 72, 129, 196)
             ms_w32(&owah e.kode, cacah * 8)
 
-# add/sub rsp, n nganggo imm8 yen muat (n positif).
-upomo ms_rsp_tambah(e: &owah Ms, n: utuh):
+# add/sub rsp, n memakai imm8 jika muat (n positif).
+fungsi ms_rsp_tambah(e: &owah Ms, n: utuh):
     yen n > 0:
         yen n <= 127:
             ms_b4(e, 72, 131, 196, n)
@@ -1076,7 +1121,7 @@ upomo ms_rsp_tambah(e: &owah Ms, n: utuh):
             ms_b3(e, 72, 129, 196)
             ms_w32(&owah e.kode, n)
 
-upomo ms_rsp_kurang(e: &owah Ms, n: utuh):
+fungsi ms_rsp_kurang(e: &owah Ms, n: utuh):
     yen n > 0:
         yen n <= 127:
             ms_b4(e, 72, 131, 236, n)
@@ -1084,26 +1129,26 @@ upomo ms_rsp_kurang(e: &owah Ms, n: utuh):
             ms_b3(e, 72, 129, 236)
             ms_w32(&owah e.kode, n)
 
-# mov rax,[rsp+disp] / mov [rsp+disp],rax, disp8 yen muat.
-upomo ms_muat_rsp_rax(e: &owah Ms, disp: utuh):
+# mov rax,[rsp+disp] / mov [rsp+disp],rax, disp8 jika muat.
+fungsi ms_muat_rsp_rax(e: &owah Ms, disp: utuh):
     yen disp >= -128 lan disp <= 127:
         ms_b5(e, 72, 139, 68, 36, ms_mod(disp, 256))
     liyane:
         ms_b4(e, 72, 139, 132, 36)
         ms_w32(&owah e.kode, disp)
 
-upomo ms_simpan_rsp_rax(e: &owah Ms, disp: utuh):
+fungsi ms_simpan_rsp_rax(e: &owah Ms, disp: utuh):
     yen disp >= -128 lan disp <= 127:
         ms_b5(e, 72, 137, 68, 36, ms_mod(disp, 256))
     liyane:
         ms_b4(e, 72, 137, 132, 36)
         ms_w32(&owah e.kode, disp)
 
-# Emit siji op x86_64; bali owahan jero tumpukan ekspresi.
-# jero iku jero sadurunge op (kanggo rata panggilan C).
-upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
+# Emit satu op x86_64; kembali perubahan dalam tumpukan ekspresi.
+# dalam itu dalam sebelum op (untuk rata panggilan C).
+fungsi ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
     yen jenis == 0:
-        # push imm8/imm32 tandha-dawa yen muat, liyane movabs.
+        # push imm8/imm32 tandha-dawa jika muat, lainnya movabs.
         yen a >= -128 lan a <= 127:
             ms_b2(e, 106, ms_mod(a, 256))
         liyane:
@@ -1126,7 +1171,7 @@ upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         ms_b1(e, 80)
         mbalekake 1
     yen jenis == 3:
-        iki ms_tmp19 = ms_alamat_upomo(e, a)
+        iki ms_tmp19 = ms_alamat_fungsi(e, a)
         ms_lea_rip(e, ms_tmp19)
         ms_b1(e, 80)
         mbalekake 1
@@ -1153,12 +1198,12 @@ upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         ms_b5(e, 89, 88, 72, 137, 8)
         mbalekake -2
     yen jenis == 78:
-        # Op 78: Store menyang wadah 33 + rbx=nilai.
+        # Op 78: Store ke wadah 33 + rbx=nilai.
         ms_b5(e, 89, 88, 72, 137, 8)
         ms_b3(e, 72, 137, 203)
         mbalekake -2
     yen jenis == 79:
-        # Op 79: mung register cadangan rbx.
+        # Op 79: hanya register cadangan rbx.
         ms_b1(e, 91)
         mbalekake -1
     yen jenis == 9:
@@ -1315,8 +1360,9 @@ upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         ms_b1(e, 80)
         mbalekake 1 - b
     yen jenis == 57:
-        ms_b5(e, 88, 73, 137, 194, 65)
-        ms_b2(e, 255, 210)
+        ms_b4(e, 88, 73, 137, 194)
+        ms_jaga_cfg_r10(e, salah)
+        ms_b3(e, 65, 255, 210)
         ms_resik_isian_x86(e, a)
         ms_b1(e, 80)
         mbalekake 0 - a
@@ -1400,11 +1446,11 @@ upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         mbalekake 0
     yen jenis == 77:
         # GantiTumpukan x86_64: [alamat_simpan_sp, sp_baru] -> [0].
-        # Simpen rbx,rbp,r12-r15,rdi,rsi (SysV + Windows) lan
-        # xmm6-xmm15 (Windows) ing tumpukan saiki; rangka saka
+        # Simpan rbx,rbp,r12-r15,rdi,rsi (SysV + Windows) dan
+        # xmm6-xmm15 (Windows) di tumpukan sekarang; rangka dari
         # SP: xmm6..xmm15 (160 bita), rsi,rdi,r15,r14,r13,r12,
-        # rbp,rbx. Banjur SP disimpen lan diganti; bageyan
-        # mbalekake mlaku ing konteks tujuan.
+        # rbp,rbx. Lalu SP disimpan dan diganti; bagian
+        # mengembalikan berjalan di konteks tujuan.
         ms_b5(e, 88, 89, 83, 85, 65)
         ms_b5(e, 84, 65, 85, 65, 86)
         ms_b5(e, 65, 87, 87, 86, 72)
@@ -1446,17 +1492,17 @@ upomo ms_op_x86(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
 
 # ---------- op aarch64 ----------
 
-# Trap adhem aarch64: instruksi liwati (+8, b.kondisi utawa
-# cbnz sing wis dirakit pemanggil) ngliwati siji b menyang
-# blok trap adhem pungkasan upomo. b imm26 jangkauane
-# adoh, mula ora ana wates ukuran upomo kaya b.cond
-# imm19 langsung menyang blok adhem.
-upomo ms_trap_adhem_arm(e: &owah Ms, liwati: utuh):
+# Trap dingin aarch64: instruksi lewati (+8, b.kondisi atau
+# cbnz yang sudah dirakit pemanggil) melewati satu b ke
+# blok trap dingin akhir fungsi. b imm26 jangkauane
+# jauh, maka tidak ada batas ukuran fungsi seperti b.cond
+# imm19 langsung ke blok dingin.
+fungsi ms_trap_adhem_arm(e: &owah Ms, liwati: utuh):
     ms_i(e, liwati)
     tambah(e.trap_tambal, dawa(e.kode))
     ms_i(e, 335544320)
 
-upomo ms_resik_isian_arm(e: &owah Ms, cacah: utuh):
+fungsi ms_resik_isian_arm(e: &owah Ms, cacah: utuh):
     yen cacah > 0:
         iki total = cacah * 16
         yen total < 4096:
@@ -1465,8 +1511,8 @@ upomo ms_resik_isian_arm(e: &owah Ms, cacah: utuh):
             ms_mov_konstanta_arm(e, 9, total)
             ms_i(e, 2334745599)
 
-# Emit siji op aarch64; bali owahan jero tumpukan ekspresi.
-upomo ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh) -> utuh:
+# Emit satu op aarch64; kembali perubahan dalam tumpukan ekspresi.
+fungsi ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh) -> utuh:
     yen jenis == 0:
         ms_mov_konstanta_arm(e, 9, a)
         ms_dorong_arm(e, 9)
@@ -1482,7 +1528,7 @@ upomo ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         ms_dorong_arm(e, 9)
         mbalekake 1
     yen jenis == 3:
-        iki ms_tmp26 = ms_alamat_upomo(e, a)
+        iki ms_tmp26 = ms_alamat_fungsi(e, a)
         ms_alamat_arm(e, 9, ms_tmp26)
         ms_dorong_arm(e, 9)
         mbalekake 1
@@ -1514,14 +1560,14 @@ upomo ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         ms_i(e, 4177527082)
         mbalekake -2
     yen jenis == 78:
-        # Op 78: Store menyang wadah 33 + x26=nilai.
+        # Op 78: Store ke wadah 33 + x26=nilai.
         ms_jupuk_arm(e, 10)
         ms_jupuk_arm(e, 9)
         ms_i(e, 4177527082)
         ms_i(e, 2852783098)
         mbalekake -2
     yen jenis == 79:
-        # Op 79: mung register cadangan x26.
+        # Op 79: hanya register cadangan x26.
         ms_jupuk_arm(e, 26)
         mbalekake -1
     yen jenis == 9:
@@ -1796,9 +1842,9 @@ upomo ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
         mbalekake 0
     yen jenis == 77:
         # GantiTumpukan aarch64: [alamat_simpan_sp, sp_baru] -> [0].
-        # Simpen x19-x30 lan d8-d15; rangka saka SP: d8..d15
+        # Simpan x19-x30 dan d8-d15; rangka dari SP: d8..d15
         # (64 bita), x29,x30, x27,x28, x25,x26, x23,x24,
-        # x21,x22, x19,x20 (gunggung 160 bita). SP tetep rata 16.
+        # x21,x22, x19,x20 (jumlah 160 bita). SP tetap rata 16.
         ms_jupuk_arm(e, 9)
         ms_jupuk_arm(e, 10)
         ms_i(e, 2847888371)
@@ -1833,9 +1879,9 @@ upomo ms_op_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c:
 
 # ---------- panggilan C (FFI) ----------
 
-# mov reg,[rsp+saka] saka tabel kode 4 bita saben register
-# (mod10 disp32); disp8 (mod01) yen saka muat.
-upomo ms_muat_arg_rsp(e: &owah Ms, reg_kode: &dhaptar<utuh>, indeks: utuh, saka: utuh):
+# mov reg,[rsp+dari] dari tabel kode 4 bita setiap register
+# (mod10 disp32); disp8 (mod01) jika dari muat.
+fungsi ms_muat_arg_rsp(e: &owah Ms, reg_kode: &dhaptar<utuh>, indeks: utuh, saka: utuh):
     yen saka <= 127:
         ms_b5(e, (*reg_kode)[indeks * 4], (*reg_kode)[indeks * 4 + 1], (*reg_kode)[indeks * 4 + 2] - 64, 36, saka)
     liyane:
@@ -1843,8 +1889,8 @@ upomo ms_muat_arg_rsp(e: &owah Ms, reg_kode: &dhaptar<utuh>, indeks: utuh, saka:
             ms_dorong(&owah e.kode, (*reg_kode)[indeks * 4 + k])
         ms_w32(&owah e.kode, saka)
 
-# movsd/movss xmm(r),[rsp+saka], disp8 yen muat.
-upomo ms_muat_pecahan_rsp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
+# movsd/movss xmm(r),[rsp+dari], disp8 jika muat.
+fungsi ms_muat_pecahan_rsp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
     iki awalan = 242
     yen kelas == 2:
         awalan = 243
@@ -1862,14 +1908,14 @@ upomo ms_muat_pecahan_rsp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
 # modrm mod10/rm SIB, 36]; bentuk [rbp+disp] memakai rm=101
 # tanpa SIB, jadi modrm disp8 adalah reg_kode[2]-63 dan
 # modrm disp32 adalah reg_kode[2]+1.
-upomo ms_muat_arg_rbp(e: &owah Ms, reg_kode: &dhaptar<utuh>, indeks: utuh, saka: utuh):
+fungsi ms_muat_arg_rbp(e: &owah Ms, reg_kode: &dhaptar<utuh>, indeks: utuh, saka: utuh):
     yen saka <= 127:
         ms_b4(e, (*reg_kode)[indeks * 4], (*reg_kode)[indeks * 4 + 1], (*reg_kode)[indeks * 4 + 2] - 63, saka)
     liyane:
         ms_b3(e, (*reg_kode)[indeks * 4], (*reg_kode)[indeks * 4 + 1], (*reg_kode)[indeks * 4 + 2] + 1)
         ms_w32(&owah e.kode, saka)
 
-upomo ms_muat_pecahan_rbp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
+fungsi ms_muat_pecahan_rbp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
     iki awalan = 242
     yen kelas == 2:
         awalan = 243
@@ -1879,28 +1925,28 @@ upomo ms_muat_pecahan_rbp(e: &owah Ms, kelas: utuh, r: utuh, saka: utuh):
         ms_b4(e, awalan, 15, 16, 133 + r * 8)
         ms_w32(&owah e.kode, saka)
 
-# mov rax,[rbp+saka] dan mov r10,[rbp+saka].
-upomo ms_muat_rbp_rax(e: &owah Ms, saka: utuh):
+# mov rax,[rbp+dari] dan mov r10,[rbp+dari].
+fungsi ms_muat_rbp_rax(e: &owah Ms, saka: utuh):
     yen saka <= 127:
         ms_b4(e, 72, 139, 69, saka)
     liyane:
         ms_b3(e, 72, 139, 133)
         ms_w32(&owah e.kode, saka)
 
-upomo ms_muat_rbp_r10(e: &owah Ms, saka: utuh):
+fungsi ms_muat_rbp_r10(e: &owah Ms, saka: utuh):
     yen saka <= 127:
         ms_b4(e, 76, 139, 85, saka)
     liyane:
         ms_b3(e, 76, 139, 149)
         ms_w32(&owah e.kode, saka)
 
-# Owahi asil bali C ing rax/xmm0 dadi tembung Jowo, dorong
-# (kajaba pola akhir njaluk tanpa_dorong, asil tetep ing rax).
-# Cathetan variadic pecahan32: kelas 2 ing kene tansah parameter
-# tetep float (ora dipromosikake); argumen sisa pecahan32 wis
-# dipromosikake backend dadi kelas 1 double kanthi bita f64
-# persis, mula mesin ora oleh mromosikake kelas 2 maneh.
-upomo ms_balik_c_x86(e: &owah Ms, balik: utuh):
+# Ubah hasil kembali C di rax/xmm0 jadi kata Jowo, dorong
+# (kecuali pola akhir meminta tanpa_dorong, hasil tetap di rax).
+# Catatan variadic pecahan32: kelas 2 di sini selalu parameter
+# tetap pecahan (tidak dipromosikake); argumen sisa pecahan32 sudah
+# dipromosikake backend jadi kelas 1 double dengan bita f64
+# persis, maka mesin tidak boleh mromosikake kelas 2 lagi.
+fungsi ms_balik_c_x86(e: &owah Ms, balik: utuh):
     yen balik == 0:
         ms_b2(e, 49, 192)
     yen balik == 2:
@@ -1922,11 +1968,11 @@ upomo ms_balik_c_x86(e: &owah Ms, balik: utuh):
     yen ora e.tanpa_dorong:
         ms_b1(e, 80)
 
-# Panggilan C x86_64: System V (Linux) utawa Windows x64 yen
-# e.windows. simbol -1 tegese alamat ana ing ndhuwur isian.
-# b indeks kelas_c, c = balik + 16*variadic, jero jero tumpukan
-# ekspresi kalebu isian (lan alamat yen ora langsung).
-upomo ms_call_c_x86(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
+# Panggilan C x86_64: System V (Linux) atau Windows x64 jika
+# e.windows. simbol -1 artinya alamat ada di atas isian.
+# b indeks kelas_c, c = balik + 16*variadic, dalam dalam tumpukan
+# ekspresi termasuk isian (dan alamat jika tidak langsung).
+fungsi ms_call_c_x86(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
     iki balik = c % 16
     iki variadic = c / 16
     iki kelas: dhaptar<utuh> = []
@@ -1938,7 +1984,7 @@ upomo ms_call_c_x86(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
         ind = 1
     yen e.windows:
         mbalekake ms_call_c_windows(e, kelas, simbol, balik, variadic, jero, ind)
-    # Nemtokake register utawa tumpukan saben isian.
+    # Menentukan register atau tumpukan setiap isian.
     iki panggonan: dhaptar<utuh> = []
     iki tumpukan: dhaptar<utuh> = []
     iki reg_utuh = 0
@@ -1989,7 +2035,7 @@ upomo ms_call_c_x86(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
                 ms_muat_arg_rbp(e, &reg_kode, r, saka)
             liyane:
                 ms_muat_pecahan_rbp(e, kelas[i], r, saka)
-    # Alamat callee dimuat ke r10, bukan rax, supaya AL
+    # Alamat callee dimuat ke r10, bukan rax, agar AL
     # variadic di bawah tidak tertimpa byte rendah alamat.
     yen simbol >= 0:
         iki slot = simbol
@@ -2014,11 +2060,11 @@ upomo ms_call_c_x86(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
     ms_balik_c_x86(e, balik)
     mbalekake 1 - n - ind
 
-# Panggilan C Windows x64: isian 0..3 ing rcx/rdx/r8/r9 utawa
-# xmm0..3 miturut panggonane, sisa ing tumpukan sawise shadow
-# space 32 bita, rsp rata 16 sadurunge call. Variadic: pecahan
-# uga disalin menyang register utuh panggonan sing padha.
-upomo ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: utuh, variadic: utuh, jero: utuh, ind: utuh) -> utuh:
+# Panggilan C Windows x64: isian 0..3 di rcx/rdx/r8/r9 atau
+# xmm0..3 menurut tempatnya, sisa di tumpukan setelah shadow
+# space 32 bita, rsp rata 16 sebelum call. Variadic: pecahan
+# juga disalin ke register utuh tempat yang sama.
+fungsi ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: utuh, variadic: utuh, jero: utuh, ind: utuh) -> utuh:
     iki n = dawa(kelas)
     iki tumpukan = n - 4
     yen tumpukan < 0:
@@ -2028,7 +2074,7 @@ upomo ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: 
     # seperti System V). Area adalah kelipatan 16 yang
     # memuat shadow space 32 byte plus argumen tumpukan;
     # bantalan bila ada diletakkan sesudah argumen terakhir
-    # supaya rsp tetap sejajar 16 sebelum call dan argumen
+    # agar rsp tetap sejajar 16 sebelum call dan argumen
     # pertama tetap di [rsp+32].
     iki area = 32 + ms_bunder(tumpukan * 8, 16)
     ms_b1(e, 85)
@@ -2039,6 +2085,18 @@ upomo ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: 
         iki saka = 8 + ind * 8 + (n - 1 - i) * 8
         ms_muat_rbp_rax(e, saka)
         ms_simpan_rsp_rax(e, 32 + (i - 4) * 8)
+    # Alamat callee ke r10 dan periksa CFG sebelum argumen
+    # register dimuat, agar periksa tidak merusak argumen.
+    yen simbol >= 0:
+        iki slot = simbol
+        yen dawa(e.peta_simbol) > 0 lan simbol < dawa(e.peta_simbol):
+            slot = e.peta_simbol[simbol]
+        ms_b3(e, 76, 139, 21)
+        iki ms_tmp31 = e.got + slot * 8
+        ms_w32_rel(e, ms_tmp31)
+    liyane:
+        ms_muat_rbp_r10(e, 8)
+    ms_jaga_cfg_r10(e, salah)
     iki reg_kode: dhaptar<utuh> = [72, 139, 140, 36, 72, 139, 148, 36, 76, 139, 132, 36, 76, 139, 140, 36]
     iki wates = n
     yen wates > 4:
@@ -2051,16 +2109,6 @@ upomo ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: 
             ms_muat_pecahan_rbp(e, kelas[i], i, saka)
             yen variadic != 0:
                 ms_muat_arg_rbp(e, &reg_kode, i, saka)
-    # Alamat callee ke r10 (register gores Windows x64).
-    yen simbol >= 0:
-        iki slot = simbol
-        yen dawa(e.peta_simbol) > 0 lan simbol < dawa(e.peta_simbol):
-            slot = e.peta_simbol[simbol]
-        ms_b3(e, 76, 139, 21)
-        iki ms_tmp31 = e.got + slot * 8
-        ms_w32_rel(e, ms_tmp31)
-    liyane:
-        ms_muat_rbp_r10(e, 8)
     ms_b3(e, 65, 255, 210)
     ms_b3(e, 72, 137, 236)
     ms_b1(e, 93)
@@ -2070,8 +2118,8 @@ upomo ms_call_c_windows(e: &owah Ms, kelas: dhaptar<utuh>, simbol: utuh, balik: 
     mbalekake 1 - n - ind
 
 # Panggilan C aarch64 AAPCS64: register utuh x0..x7, pecahan
-# d0..d7/s0..s7, sisa ing tumpukan slot 8 bita.
-upomo ms_call_c_arm(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utuh) -> utuh:
+# d0..d7/s0..s7, sisa di tumpukan slot 8 bita.
+fungsi ms_call_c_arm(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utuh) -> utuh:
     iki balik = c % 16
     iki kelas: dhaptar<utuh> = []
     yen b >= 0 lan b < dawa(p.kelas_c):
@@ -2109,7 +2157,7 @@ upomo ms_call_c_arm(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
     kanggo urutan ing 0 nganti dawa(tumpukan) - 1:
         iki i = tumpukan[urutan]
         iki saka = area + ind * 16 + (n - 1 - i) * 16
-        # ldr x9,[sp,#saka] scaled; saka kelipatan 16.
+        # ldr x9,[sp,#dari] scaled; dari kelipatan 16.
         yen saka <= 32760:
             ms_i(e, 4181721088 + (saka / 8) * 1024 + 31 * 32 + 9)
         liyane:
@@ -2125,8 +2173,8 @@ upomo ms_call_c_arm(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
         iki r = panggonan[i]
         yen r >= 0:
             iki saka = area + ind * 16 + (n - 1 - i) * 16
-            # ldr x/d/s(r),[sp,#saka] scaled (saka kelipatan 16);
-            # dalan register mung yen saka ngluwihi imm12 scaled.
+            # ldr x/d/s(r),[sp,#dari] scaled (dari kelipatan 16);
+            # jalur register hanya jika dari melebihi imm12 scaled.
             yen saka <= 32760:
                 yen kelas[i] == 0:
                     ms_i(e, 4181721088 + (saka / 8) * 1024 + 31 * 32 + r)
@@ -2181,15 +2229,15 @@ upomo ms_call_c_arm(e: &owah Ms, p: &ir.ProgramIr, simbol: utuh, b: utuh, c: utu
         ms_dorong_arm(e, 0)
     mbalekake 1 - n - ind
 
-# ---------- entry, upomo, trampolin ----------
+# ---------- entry, fungsi, trampolin ----------
 
-# _start/entry PE: simpen argc/argv/envp (Linux) menyang wadah
-# 0/1/2 lan penunjuk tumpukan awal menyang wadah 8 (sementara,
-# dibaca ffi_kahanan kanggo ngetung batas tumpukan utama A-09
-# banjur diganti penunjuk state), timbali wiwitan runtime
-# banjur utama, metu 0. Windows: shadow space, wiwitan, utama,
-# ExitProcess(0) liwat IAT simbol 2.
-upomo ms_wiwitan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, alamat_fungsi: &dhaptar<utuh>, peta: &dhaptar<utuh>) -> Ms:
+# _start/entry PE: simpan argc/argv/envp (Linux) ke wadah
+# 0/1/2 dan penunjuk tumpukan awal ke wadah 8 (sementara,
+# dibaca ffi_kahanan untuk menghitung batas tumpukan utama A-09
+# lalu diganti penunjuk state), panggil awal runtime
+# lalu utama, keluar 0. Windows: shadow space, awal, utama,
+# ExitProcess(0) melalui IAT simbol 2.
+fungsi ms_wiwitan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, alamat_fungsi: &dhaptar<utuh>, peta: &dhaptar<utuh>) -> Ms:
     iki e = ms_gawe(p, mesin, alamat, rodata, wadah, got, alamat_fungsi, peta, 0)
     yen p.windows:
         ms_b4(&owah e, 85, 72, 137, 229)
@@ -2202,6 +2250,7 @@ upomo ms_wiwitan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wada
         ms_call_idx(&owah e, p.utama)
         ms_b5(&owah e, 49, 201, 72, 139, 5)
         ms_w32_rel(e, got + 16)
+        ms_jaga_cfg_rax(&owah e)
         ms_b4(&owah e, 255, 208, 15, 11)
         mbalekake e
     yen mesin == 2:
@@ -2252,22 +2301,22 @@ upomo ms_wiwitan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, rodata: utuh, wada
     ms_b4(&owah e, 49, 255, 15, 5)
     mbalekake e
 
-# Peephole pasangan op jejer ing ms_fungsi. Mung pola sing
-# kabukten aman: ora tau ngliwati Label/Jmp/Jz/Jnz/CekelTrap
-# (pola mung op jejer tanpa label ing tengah, mula ora ana
-# lompat sing bisa mlebu tengah pola), ora ana trap ing pola
-# kajaba ing njero Call (kahanan tumpukan nalika call padha
-# persis karo tanpa peephole), lan owahan jero bali padha
-# karo gunggung owahan loro op asline, mula jero kanggo
-# perataan CallC lan label tetep konsisten. Pola:
-#  StoreLocal t;LoadLocal t  simpen tanpa muat maneh
-#  LoadLocal a;StoreLocal b   salin lokal (a==b: ora ana kode)
-#  Const v;StoreLocal t       simpen langsung
-#  LoadLocal/Const;Drop       ora ana kode
-#  Dup;StoreLocal t           simpen saka ndhuwur tumpukan
-#  LoadLocal/Const;Ret        bali langsung
-#  Call/CallInd;Drop          asil ora didorong
-upomo ms_pola_cocok(j1: utuh, j2: utuh) -> bolean:
+# Peephole pasangan op bersebelahan di ms_fungsi. Hanya pola yang
+# terbukti aman: tidak pernah melewati Label/Jmp/Jz/Jnz/CekelTrap
+# (pola hanya op bersebelahan tanpa label di tengah, maka tidak ada
+# lompat yang bisa masuk tengah pola), tidak ada trap di pola
+# kecuali di dalam Call (keadaan tumpukan ketika call sama
+# persis dengan tanpa peephole), dan perubahan dalam kembali sama
+# dengan jumlah perubahan dua op aslinya, maka dalam untuk
+# perataan CallC dan label tetap konsisten. Pola:
+#  StoreLocal t;LoadLocal t  simpan tanpa muat lagi
+#  LoadLocal a;StoreLocal b   salin lokal (a==b: tidak ada kode)
+#  Const v;StoreLocal t       simpan langsung
+#  LoadLocal/Const;Drop       tidak ada kode
+#  Dup;StoreLocal t           simpan dari atas tumpukan
+#  LoadLocal/Const;Ret        kembali langsung
+#  Call/CallInd;Drop          hasil tidak didorong
+fungsi ms_pola_cocok(j1: utuh, j2: utuh) -> bolean:
     yen j1 == 5 lan j2 == 4:
         mbalekake bener
     yen j1 == 4 lan (j2 == 5 utawa j2 == 12 utawa j2 == 58):
@@ -2280,17 +2329,17 @@ upomo ms_pola_cocok(j1: utuh, j2: utuh) -> bolean:
         mbalekake bener
     mbalekake salah
 
-# Emit pola sing wis cocog ms_pola_cocok; a2 mung kanggo
-# StoreLocal/LoadLocal kapindho, b1 cacah isian Call.
-# Bali owahan jero gunggung loro op.
-upomo ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh) -> utuh:
+# Emit pola yang sudah cocok ms_pola_cocok; a2 hanya untuk
+# StoreLocal/LoadLocal kedua, b1 jumlah isian Call.
+# Kembali perubahan dalam jumlah dua op.
+fungsi ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh) -> utuh:
     yen j2 == 12 lan (j1 == 4 utawa j1 == 0):
         mbalekake 0
     yen e.mesin == 2:
         yen j1 == 5:
             # StoreLocal t;LoadLocal t (a1 == a2 dijaga
-            # pemanggil): nilai tetep ing tumpukan, mung
-            # disalin menyang slot (ldr x9,[sp]).
+            # pemanggil): nilai tetap di tumpukan, hanya
+            # disalin ke slot (ldr x9,[sp]).
             ms_i(e, 4181721088 + 31 * 32 + 9)
             ms_simpan_lokal_arm(e, 9, a1)
             mbalekake 0
@@ -2308,12 +2357,12 @@ upomo ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh
             ms_simpan_lokal_arm(e, 9, a2)
             mbalekake 0
         yen j2 == 58:
-            # LoadLocal/Const (+1) banjur Ret (-1): owahan jero
-            # gunggung 0, dudu -1. Yen -1, jero sawise Ret awal
-            # geser kumulatif lan paritas perataan CallC
-            # sabanjure ing upomo iki kuwalik (rsp miring 8
-            # sadurunge call C, contone dlopen ing ffi_bukak
-            # sawise Ret cabang galat soname).
+            # LoadLocal/Const (+1) lalu Ret (-1): perubahan dalam
+            # jumlah 0, bukan -1. Jika -1, dalam setelah Ret awal
+            # geser kumulatif dan paritas perataan CallC
+            # selanjutnya di fungsi ini kuwalik (rsp miring 8
+            # sebelum call C, contone dlopen di ffi_bukak
+            # setelah Ret cabang galat soname).
             yen j1 == 4:
                 ms_muat_lokal_arm(e, 0, a1)
             liyane:
@@ -2332,8 +2381,8 @@ upomo ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh
         ms_resik_isian_arm(e, a1)
         mbalekake 0 - a1 - 1
     yen j1 == 5:
-        # StoreLocal t;LoadLocal t: nilai tetep ing
-        # tumpukan, mung disalin menyang slot.
+        # StoreLocal t;LoadLocal t: nilai tetap di
+        # tumpukan, hanya disalin ke slot.
         ms_b4(e, 72, 139, 4, 36)
         ms_simpan_lokal_x86(e, a1)
         mbalekake 0
@@ -2373,7 +2422,7 @@ upomo ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh
                 liyane:
                     ms_b2(e, 72, 184)
                     ms_w64(&owah e.kode, a1)
-        # Kaya aarch64 ing dhuwur: owahan jero 0.
+        # Seperti aarch64 di dhuwur: perubahan dalam 0.
         ms_b2(e, 201, 195)
         mbalekake 0
     yen j1 == 56:
@@ -2381,53 +2430,54 @@ upomo ms_pola_emit(e: &owah Ms, j1: utuh, a1: utuh, b1: utuh, j2: utuh, a2: utuh
         ms_resik_isian_x86(e, b1)
         mbalekake 0 - b1
     # CallInd;Drop
-    ms_b5(e, 88, 73, 137, 194, 65)
-    ms_b2(e, 255, 210)
+    ms_b4(e, 88, 73, 137, 194)
+    ms_jaga_cfg_r10(e, salah)
+    ms_b3(e, 65, 255, 210)
     ms_resik_isian_x86(e, a1)
     mbalekake 0 - a1 - 1
 
-# ---------- peephole anyar v0.16.0 ----------
+# ---------- peephole baru v0.16.0 ----------
 #
-# Pola multi-op umum (dudu khusus benchmark): idiom binop
+# Pola multi-op umum (bukan khusus benchmark): idiom binop
 # backend (src;Store a;src;Store b;Load a;Load b;Binop),
-# src;src;Binop, src;Binop (kiwa ing tumpukan), Binop/Unary
-# kanthi akhir (StoreLocal/Ret/Jz/Jnz/Load/LoadByte/Incref/
+# src;src;Binop, src;Binop (kiri di tumpukan), Binop/Unary
+# dengan akhir (StoreLocal/Ret/Jz/Jnz/Load/LoadByte/Incref/
 # Decref/Drop/Store/StoreByte/Dup/Swap), Call/CallInd/CallC/
-# Syscall kanthi akhir utawa Binop, src kanthi akhir, lan
-# lompat menyang label jejer. Asil sauntara tetep ing
-# rax/xmm0 (x86) utawa x9/d0 (aarch64) tinimbang didorong
-# menyang tumpukan ekspresi banjur dijupuk maneh; banding
-# sing langsung dilompat ora dimaterialake dadi 0/1.
+# Syscall dengan akhir atau Binop, src dengan akhir, dan
+# lompat ke label bersebelahan. Hasil sementara tetap di
+# rax/xmm0 (x86) atau x9/d0 (aarch64) daripada didorong
+# ke tumpukan ekspresi lalu diambil lagi; banding
+# yang langsung dilompat tidak dimaterialake jadi 0/1.
 #
-# Aman: pola mung op jejer tanpa Label ing tengah, mula ora
-# ana lompat sing bisa mlebu tengah pola; trap checked tetep
-# menyang blok adhem sing padha; kahanan tumpukan ing saben
-# Call lan ing label padha persis karo tanpa pola (owahan
-# jero pola padha karo gunggung owahan op asline). Simpenan
-# menyang slot sauntara a/b ing idiom binop mung dibuwang
-# yen slot iku ing sak upomo mung dimuat sepisan (yaiku
-# muatan ing pola iki dhewe) lan ora tau dialamatake
-# AddrLocal, mula ora ana sing bisa maca nilai lawas iku.
-# Kabeh pilihan pola lan ukuran mung gumantung nilai IR,
-# mula puteran ukur lan nyata tetep padha lan deterministik.
+# Aman: pola hanya op bersebelahan tanpa Label di tengah, maka tidak
+# ada lompat yang bisa masuk tengah pola; trap checked tetap
+# ke blok dingin yang sama; keadaan tumpukan pada setiap
+# Call dan di label sama persis dengan tanpa pola (perubahan
+# dalam pola sama dengan jumlah perubahan op aslinya). Simpanan
+# ke slot sementara a/b di idiom binop hanya dibuang
+# jika slot itu di satu fungsi hanya dimuat sekali (yaiku
+# muatan di pola ini sendiri) dan tidak pernah dialamatake
+# AddrLocal, maka tidak ada yang bisa membaca nilai lama itu.
+# Semua pilihan pola dan ukuran hanya bergantung nilai IR,
+# maka putaran ukur dan nyata tetap sama dan deterministik.
 #
-# Kode akhir: 0 dorong asil, 5 StoreLocal, 105 StoreLocal
-# banjur dorong, 58 Ret, 61 Jz, 62 Jnz, 7 Load, 9 LoadByte,
+# Kode akhir: 0 dorong hasil, 5 StoreLocal, 105 StoreLocal
+# lalu dorong, 58 Ret, 61 Jz, 62 Jnz, 7 Load, 9 LoadByte,
 # 67 Incref, 68 Decref, 12 Drop, 8 Store, 10 StoreByte,
-# 11 Dup, 13 Swap. akhir_a iku slot/label/indeks pembebas
-# miturut akhir. Akhir rantai (v0.27.0): 200+X Load banjur
-# akhir X, 300+X LoadByte banjur X, 400+X Dup banjur X
-# (X dudu Store/StoreByte), 500+X Incref banjur X; nilai
-# tetep ing rax/x9 ing antarane, ora didorong-dijupuk.
-# 700/701: LoadLocal/Const banjur Store menyang alamat ing
-# rax/x9; 702/703 padha nanging StoreByte. akhir_a slot
-# utawa nilai konstanta sumber.
+# 11 Dup, 13 Swap. akhir_a itu slot/label/indeks pembebas
+# menurut akhir. Akhir rantai (v0.27.0): 200+X Load lalu
+# akhir X, 300+X LoadByte lalu X, 400+X Dup lalu X
+# (X bukan Store/StoreByte), 500+X Incref lalu X; nilai
+# tetap di rax/x9 di antara, tidak didorong-dijupuk.
+# 700/701: LoadLocal/Const lalu Store ke alamat di
+# rax/x9; 702/703 sama tetapi StoreByte. akhir_a slot
+# atau nilai konstanta sumber.
 
-upomo ms_akhir_sah(jenis: utuh) -> bolean:
+fungsi ms_akhir_sah(jenis: utuh) -> bolean:
     mbalekake jenis == 5 utawa jenis == 58 utawa jenis == 61 utawa jenis == 62 utawa jenis == 7 utawa jenis == 9 utawa jenis == 67 utawa jenis == 68 utawa jenis == 12 utawa jenis == 8 utawa jenis == 10 utawa jenis == 11 utawa jenis == 13
 
-# Owahan jero akhir yen asil wis dianggep ana ing tumpukan.
-upomo ms_akhir_jero(akhir: utuh) -> utuh:
+# Perubahan dalam akhir jika hasil sudah dianggap ada di tumpukan.
+fungsi ms_akhir_jero(akhir: utuh) -> utuh:
     yen akhir >= 200 lan akhir < 300:
         mbalekake ms_akhir_jero(akhir - 200)
     yen akhir >= 300 lan akhir < 400:
@@ -2446,17 +2496,17 @@ upomo ms_akhir_jero(akhir: utuh) -> utuh:
         mbalekake 1
     mbalekake 0
 
-upomo ms_binop_utuh(jenis: utuh) -> bolean:
+fungsi ms_binop_utuh(jenis: utuh) -> bolean:
     mbalekake (jenis >= 14 lan jenis <= 16) utawa (jenis >= 18 lan jenis <= 22) utawa (jenis >= 24 lan jenis <= 26) utawa (jenis >= 28 lan jenis <= 42)
 
-upomo ms_binop_pecahan(jenis: utuh) -> bolean:
+fungsi ms_binop_pecahan(jenis: utuh) -> bolean:
     mbalekake (jenis >= 43 lan jenis <= 46) utawa (jenis >= 48 lan jenis <= 53)
 
-upomo ms_unary(jenis: utuh) -> bolean:
+fungsi ms_unary(jenis: utuh) -> bolean:
     mbalekake jenis == 17 utawa jenis == 23 utawa jenis == 27 utawa jenis == 47 utawa jenis == 54 utawa jenis == 55 utawa jenis == 75 utawa jenis == 76
 
-# --- akhir saka rax (x86) ---
-upomo ms_akhir_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
+# --- akhir dari rax (x86) ---
+fungsi ms_akhir_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
     yen akhir >= 200 lan akhir < 300:
         ms_b3(e, 72, 139, 0)
         ms_akhir_x86(e, akhir - 200, akhir_a)
@@ -2530,8 +2580,8 @@ upomo ms_akhir_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
         ms_b4(e, 72, 137, 4, 36)
         ms_b1(e, 81)
 
-# --- akhir saka register x9/x0 (aarch64) ---
-upomo ms_akhir_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh, reg: utuh):
+# --- akhir dari register x9/x0 (aarch64) ---
+fungsi ms_akhir_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh, reg: utuh):
     yen akhir >= 200 lan akhir < 300:
         ms_i(e, 4181721088 + reg * 32 + reg)
         ms_akhir_arm(e, akhir - 200, akhir_a, reg)
@@ -2620,8 +2670,8 @@ upomo ms_akhir_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh, reg: utuh):
         ms_i(e, 4177526784 + 31 * 32 + reg)
         ms_dorong_arm(e, 10)
 
-# --- akhir saka xmm0 (x86) / d0 (aarch64) ---
-upomo ms_akhir_pecahan_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
+# --- akhir dari xmm0 (x86) / d0 (aarch64) ---
+fungsi ms_akhir_pecahan_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
     yen akhir == 12:
         mbalekake
     yen akhir == 5:
@@ -2639,7 +2689,7 @@ upomo ms_akhir_pecahan_x86(e: &owah Ms, akhir: utuh, akhir_a: utuh):
         mbalekake
     ms_akhir_x86(e, akhir, akhir_a)
 
-upomo ms_akhir_pecahan_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh):
+fungsi ms_akhir_pecahan_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh):
     yen akhir == 12:
         mbalekake
     yen akhir == 58:
@@ -2656,8 +2706,8 @@ upomo ms_akhir_pecahan_arm(e: &owah Ms, akhir: utuh, akhir_a: utuh):
     ms_i(e, 2657484809)
     ms_akhir_arm(e, akhir, akhir_a, 9)
 
-# --- konstanta menyang rax/rcx (x86) ---
-upomo ms_rax_konstanta(e: &owah Ms, nilai: utuh):
+# --- konstanta ke rax/rcx (x86) ---
+fungsi ms_rax_konstanta(e: &owah Ms, nilai: utuh):
     yen nilai == 0:
         ms_b2(e, 49, 192)
     liyane:
@@ -2672,7 +2722,7 @@ upomo ms_rax_konstanta(e: &owah Ms, nilai: utuh):
                 ms_b2(e, 72, 184)
                 ms_w64(&owah e.kode, nilai)
 
-upomo ms_rcx_konstanta(e: &owah Ms, nilai: utuh):
+fungsi ms_rcx_konstanta(e: &owah Ms, nilai: utuh):
     yen nilai == 0:
         ms_b2(e, 49, 201)
     liyane:
@@ -2688,7 +2738,7 @@ upomo ms_rcx_konstanta(e: &owah Ms, nilai: utuh):
                 ms_w64(&owah e.kode, nilai)
 
 # mov rcx,[rbp+disp slot]
-upomo ms_rcx_lokal(e: &owah Ms, slot: utuh):
+fungsi ms_rcx_lokal(e: &owah Ms, slot: utuh):
     iki disp = ms_disp_lokal(e, slot)
     yen disp >= -128 lan disp <= 127:
         ms_b4(e, 72, 139, 77, ms_mod(disp, 256))
@@ -2696,30 +2746,30 @@ upomo ms_rcx_lokal(e: &owah Ms, slot: utuh):
         ms_b3(e, 72, 139, 141)
         ms_w32(&owah e.kode, disp)
 
-# --- Para/sisa kanthi pambagi konstanta (v0.19.2) ---
-# CDiv/CRem tandha lan DivU/RemU tanpa tandha kanthi pambagi
-# konstanta ora nganggo idiv/div/sdiv/udiv maneh. Pangkat loro
-# nganggo bias+geser (para) utawa bias+mask (sisa) supaya asil
-# negatif tetep ngethok menyang nol lan tandha sisa melu sing
-# dipara, persis idiv/sdiv. Dudu pangkat loro nganggo magic
-# multiplication: kanggo tandha, Ms = ceil(2^(63+l)/|d|) - 2^64
-# kanthi l = ceil(log2 |d|), q = ((mulhi_tandha(Ms,x)+x) >> (l-1))
-# - (x>>63), banjur dinegatif yen d negatif; sisa = x - q*d.
-# Kanggo tanpa tandha, M = ceil(2^(64+l)/d); yen M >= 2^64
-# nganggo M-2^64 lan koreksi ((n-mulhi)>>1)+mulhi sadurunge
-# geser l-1, liyane mulhi>>l. Parameter diitung ing kene nganggo
-# para dawa 32-bit supaya ora perlu u128/bitwise ing Jowo lan
-# asile padha karo cermin Rust. Pambagi 0 tetep dalan lawas
-# (trap), 1 identitas, -1 para tetep neg+trap kebak.
+# --- Para/sisa dengan pambagi konstanta (v0.19.2) ---
+# CDiv/CRem tanda dan DivU/RemU tanpa tanda dengan pambagi
+# konstanta tidak memakai idiv/div/sdiv/udiv lagi. Pangkat dua
+# memakai bias+geser (para) atau bias+mask (sisa) agar hasil
+# negatif tetap ngethok ke nol dan tanda sisa ikut yang
+# dipara, persis idiv/sdiv. Bukan pangkat dua memakai magic
+# multiplication: untuk tanda, Ms = ceil(2^(63+l)/|d|) - 2^64
+# dengan l = ceil(log2 |d|), q = ((mulhi_tandha(Ms,x)+x) >> (l-1))
+# - (x>>63), lalu dinegatif jika d negatif; sisa = x - q*d.
+# Untuk tanpa tanda, M = ceil(2^(64+l)/d); jika M >= 2^64
+# memakai M-2^64 dan koreksi ((n-mulhi)>>1)+mulhi sebelum
+# geser l-1, lainnya mulhi>>l. Parameter dihitung di sini memakai
+# para panjang 32-bit agar tidak perlu u128/bitwise di Jowo dan
+# hasilnya sama dengan cermin Rust. Pambagi 0 tetap jalur lama
+# (trap), 1 identitas, -1 para tetap neg+trap penuh.
 
-upomo ms_pangkat_loro(n: utuh) -> utuh:
+fungsi ms_pangkat_loro(n: utuh) -> utuh:
     iki asil = 1
     kanggo i ing 0 nganti n - 1:
         asil = asil * 2
     mbalekake asil
 
-# k yen |d| = 2^k (kalebu d = i64::MIN, k=63), liyane -1.
-upomo ms_pangkat_loro_tandha(d: utuh) -> utuh:
+# k jika |d| = 2^k (termasuk d = i64::MIN, k=63), lainnya -1.
+fungsi ms_pangkat_loro_tandha(d: utuh) -> utuh:
     yen d == 0 - 9223372036854775807 - 1:
         mbalekake 63
     iki mag = d
@@ -2733,16 +2783,16 @@ upomo ms_pangkat_loro_tandha(d: utuh) -> utuh:
             p = p * 2
     mbalekake -1
 
-# k yen bita d minangka u64 = 2^k, liyane -1.
-upomo ms_pangkat_loro_tanpa_tandha(d: utuh) -> utuh:
+# k jika bita d sebagai u64 = 2^k, lainnya -1.
+fungsi ms_pangkat_loro_tanpa_tandha(d: utuh) -> utuh:
     yen d == 0 - 9223372036854775807 - 1:
         mbalekake 63
     yen d <= 0:
         mbalekake -1
     mbalekake ms_pangkat_loro_tandha(d)
 
-# ceil(log2(mag)) kanggo 1 <= mag <= 2^63.
-upomo ms_ceil_log2(mag: utuh) -> utuh:
+# ceil(log2(mag)) untuk 1 <= mag <= 2^63.
+fungsi ms_ceil_log2(mag: utuh) -> utuh:
     iki p = 1
     kanggo k ing 0 nganti 62:
         yen p >= mag:
@@ -2751,8 +2801,8 @@ upomo ms_ceil_log2(mag: utuh) -> utuh:
             p = p * 2
     mbalekake 63
 
-# Dawa bita nilai positif (0 -> 0).
-upomo ms_dawa_bita(n: utuh) -> utuh:
+# Panjang bita nilai positif (0 -> 0).
+fungsi ms_dawa_bita(n: utuh) -> utuh:
     iki asil = 0
     iki p = 1
     nalika p <= n lan asil < 63:
@@ -2761,11 +2811,11 @@ upomo ms_dawa_bita(n: utuh) -> utuh:
             p = p * 2
     mbalekake asil
 
-# Para dawa: ceil(2^eksponen / pambagi) kanthi pambagi hi/lo
-# 32-bit. Bali (q_hi, q_lo, q65, ana_sisa): q65 = bita kaping
-# 64 asil para (mung kanggo magic tanpa tandha), ana_sisa
-# tandha asil para kudu ditambah siji kanggo ceil.
-upomo ms_para_dawa(p_hi: utuh, p_lo: utuh, eksponen: utuh) -> (utuh, utuh, utuh, bolean):
+# Para dawa: ceil(2^eksponen / pambagi) dengan pambagi hi/lo
+# 32-bit. Kembali (q_hi, q_lo, q65, ana_sisa): q65 = bita kali
+# 64 hasil para (hanya untuk magic tanpa tanda), ana_sisa
+# tanda hasil para harus ditambah satu untuk ceil.
+fungsi ms_para_dawa(p_hi: utuh, p_lo: utuh, eksponen: utuh) -> (utuh, utuh, utuh, bolean):
     iki r_hi = 0
     iki r_lo = 0
     iki q_hi = 0
@@ -2795,8 +2845,8 @@ upomo ms_para_dawa(p_hi: utuh, p_lo: utuh, eksponen: utuh) -> (utuh, utuh, utuh,
         pos = pos - 1
     mbalekake (q_hi, q_lo, q65, r_hi != 0 utawa r_lo != 0)
 
-# Tambah siji menyang q hi/lo (+q65 yen kebak).
-upomo ms_q_tambah_siji(q_hi: utuh, q_lo: utuh, q65: utuh) -> (utuh, utuh, utuh):
+# Tambah satu ke q hi/lo (+q65 jika penuh).
+fungsi ms_q_tambah_siji(q_hi: utuh, q_lo: utuh, q65: utuh) -> (utuh, utuh, utuh):
     q_lo = q_lo + 1
     yen q_lo >= 4294967296:
         q_lo = 0
@@ -2806,14 +2856,14 @@ upomo ms_q_tambah_siji(q_hi: utuh, q_lo: utuh, q65: utuh) -> (utuh, utuh, utuh):
             q65 = 1
     mbalekake (q_hi, q_lo, q65)
 
-# Bita tandha saka q hi/lo.
-upomo ms_q_bita(q_hi: utuh, q_lo: utuh) -> utuh:
+# Bita tanda dari q hi/lo.
+fungsi ms_q_bita(q_hi: utuh, q_lo: utuh) -> utuh:
     yen q_hi >= 2147483648:
         mbalekake (q_hi - 4294967296) * 4294967296 + q_lo
     mbalekake q_hi * 4294967296 + q_lo
 
-# (Ms, geser) magic tandha kanggo |d| >= 2 dudu pangkat loro.
-upomo ms_magic_tandha(d: utuh) -> (utuh, utuh):
+# (Ms, geser) magic tanda untuk |d| >= 2 bukan pangkat dua.
+fungsi ms_magic_tandha(d: utuh) -> (utuh, utuh):
     iki mag = d
     yen mag < 0:
         mag = 0 - mag
@@ -2825,14 +2875,14 @@ upomo ms_magic_tandha(d: utuh) -> (utuh, utuh):
         q_lo = l2
     mbalekake (ms_q_bita(q_hi, q_lo), l - 1)
 
-# (M, geser, tambah) magic tanpa tandha kanggo d u64 >= 2
-# dudu pangkat loro; d diwaca bita tandha.
-upomo ms_magic_tanpa_tandha(d: utuh) -> (utuh, utuh, bolean):
+# (M, geser, tambah) magic tanpa tanda untuk d u64 >= 2
+# bukan pangkat dua; d dibaca bita tanda.
+fungsi ms_magic_tanpa_tandha(d: utuh) -> (utuh, utuh, bolean):
     iki p_lo = ms_mod(d, 4294967296)
     iki p_hi = (d - p_lo) / 4294967296
     yen d < 0:
         p_hi = p_hi + 4294967296
-    # l = ceil(log2(d)) = dawa bita (d-1).
+    # l = ceil(log2(d)) = panjang bita (d-1).
     iki m_hi = p_hi
     iki m_lo = p_lo - 1
     yen p_lo == 0:
@@ -2854,7 +2904,7 @@ upomo ms_magic_tanpa_tandha(d: utuh) -> (utuh, utuh, bolean):
     mbalekake (ms_q_bita(q_hi, q_lo), l, salah)
 
 # and rax, 2^k-1 (k 1..63).
-upomo ms_and_mask_x86(e: &owah Ms, k: utuh):
+fungsi ms_and_mask_x86(e: &owah Ms, k: utuh):
     yen k <= 32:
         ms_b1(e, 37)
         ms_w32(&owah e.kode, ms_pangkat_loro(k) - 1)
@@ -2865,8 +2915,8 @@ upomo ms_and_mask_x86(e: &owah Ms, k: utuh):
         ms_b4(e, 73, 193, 232, 64 - k)
         ms_b3(e, 76, 33, 192)
 
-# rdx = rdx * d (d konstanta, asil ngisor).
-upomo ms_rdx_kali_konstanta(e: &owah Ms, d: utuh):
+# rdx = rdx * d (d konstanta, hasil bawah).
+fungsi ms_rdx_kali_konstanta(e: &owah Ms, d: utuh):
     yen d >= -128 lan d <= 127:
         ms_b3(e, 72, 107, 210)
         ms_b1(e, ms_mod(d, 256))
@@ -2878,11 +2928,11 @@ upomo ms_rdx_kali_konstanta(e: &owah Ms, d: utuh):
             ms_rcx_konstanta(e, d)
             ms_b4(e, 72, 15, 175, 209)
 
-# Para/sisa konstanta x86: kiwa rax, asil rax. Sing nimbali
-# njamin d != 0, d != 1, lan dudu CDiv -1.
-upomo ms_para_konstanta_x86(e: &owah Ms, jenis: utuh, d: utuh):
+# Para/sisa konstanta x86: kiri rax, hasil rax. Yang memanggil
+# njamin d != 0, d != 1, dan bukan CDiv -1.
+fungsi ms_para_konstanta_x86(e: &owah Ms, jenis: utuh, d: utuh):
     yen jenis == 22 lan d == -1:
-        # Sisa -1 nol, kajaba i64::MIN trap kaya lawas.
+        # Sisa -1 nol, kecuali i64::MIN trap seperti lama.
         ms_b2(e, 72, 185)
         ms_w64(&owah e.kode, 0 - 9223372036854775807 - 1)
         ms_b3(e, 72, 57, 200)
@@ -2921,7 +2971,7 @@ upomo ms_para_konstanta_x86(e: &owah Ms, jenis: utuh, d: utuh):
         mbalekake
     iki k2 = ms_pangkat_loro_tandha(d)
     yen k2 >= 0:
-        # bias = (x>>63) >> (64-k) logis: mask yen x negatif.
+        # bias = (x>>63) >> (64-k) logis: mask jika x negatif.
         # mov rcx,rax; sar rcx,63; shr rcx,64-k; add rax,rcx
         ms_b3(e, 72, 137, 193)
         ms_b3(e, 72, 193, 249)
@@ -2939,7 +2989,7 @@ upomo ms_para_konstanta_x86(e: &owah Ms, jenis: utuh, d: utuh):
             ms_b3(e, 72, 41, 200)
         mbalekake
     iki (magic2, geser2) = ms_magic_tandha(d)
-    # mov r8,rax; mov rcx,magic; imul rcx (rdx=mulhi tandha)
+    # mov r8,rax; mov rcx,magic; imul rcx (rdx=mulhi tanda)
     ms_b3(e, 73, 137, 192)
     ms_rcx_konstanta(e, magic2)
     ms_b3(e, 72, 247, 233)
@@ -2962,8 +3012,8 @@ upomo ms_para_konstanta_x86(e: &owah Ms, jenis: utuh, d: utuh):
         ms_b3(e, 76, 137, 192)
         ms_b3(e, 72, 41, 208)
 
-# Para/sisa konstanta aarch64: kiwa x9, asil x9.
-upomo ms_para_konstanta_arm(e: &owah Ms, jenis: utuh, d: utuh):
+# Para/sisa konstanta aarch64: kiri x9, hasil x9.
+fungsi ms_para_konstanta_arm(e: &owah Ms, jenis: utuh, d: utuh):
     yen jenis == 22 lan d == -1:
         ms_mov_konstanta_arm(e, 10, 0 - 9223372036854775807 - 1)
         ms_i(e, 3943366975)
@@ -3035,11 +3085,11 @@ upomo ms_para_konstanta_arm(e: &owah Ms, jenis: utuh, d: utuh):
         ms_mov_konstanta_arm(e, 10, d)
         ms_i(e, 2601166185)
 
-# Identitas binop kanthi konstanta tengen: bali 1 yen asil
-# kiwa dhewe, 2 yen asil nol, 3 yen asil -1, 0 liyane.
-# Mung sing ora bisa trap: CAdd/CSub 0, CMul 1, CDiv 1 ora
-# trap; CRem 1 asil nol tanpa trap (dipara 1).
-upomo ms_identitas(jenis: utuh, nilai: utuh) -> utuh:
+# Identitas binop dengan konstanta kanan: kembali 1 jika hasil
+# kiri sendiri, 2 jika hasil nol, 3 jika hasil -1, 0 lainnya.
+# Hanya yang tidak bisa trap: CAdd/CSub 0, CMul 1, CDiv 1 tidak
+# trap; CRem 1 hasil nol tanpa trap (dipara 1).
+fungsi ms_identitas(jenis: utuh, nilai: utuh) -> utuh:
     yen (jenis == 14 utawa jenis == 18 utawa jenis == 15 utawa jenis == 19 utawa jenis == 25 utawa jenis == 26) lan nilai == 0:
         mbalekake 1
     yen jenis == 24 lan nilai == -1:
@@ -3058,10 +3108,10 @@ upomo ms_identitas(jenis: utuh, nilai: utuh) -> utuh:
         mbalekake 3
     mbalekake 0
 
-# Binop utuh x86: kiwa ing rax, tengen rcx (rhs_jinis 0),
-# imm (1), utawa lokal (2). Bali 1 yen akhir wis ditangani
-# (banding + Jz/Jnz/Drop), 0 yen asil ing rax.
-upomo ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, akhir: utuh, akhir_a: utuh) -> utuh:
+# Binop utuh x86: kiri di rax, kanan rcx (rhs_jinis 0),
+# imm (1), atau lokal (2). Kembali 1 jika akhir sudah ditangani
+# (banding + Jz/Jnz/Drop), 0 jika hasil di rax.
+fungsi ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, akhir: utuh, akhir_a: utuh) -> utuh:
     yen rhs_jinis == 1:
         iki id = ms_identitas(jenis, rhs_nilai)
         yen id == 1:
@@ -3081,9 +3131,9 @@ upomo ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
             ms_b3(e, 72, 247, 216)
             ms_trap_adhem_x86(e, 128)
             mbalekake 0
-        # Kali bungkus pangkat loro dadi geser kiwa
-        # (v0.32.0); CMul (20) tetep imul amarga trap
-        # kebak kudu tetep.
+        # Sungai bungkus pangkat dua jadi geser kiri
+        # (v0.32.0); CMul (20) tetap imul karena trap
+        # penuh harus tetap.
         yen jenis == 16 lan rhs_nilai > 1:
             iki geser_kali = ms_pangkat_loro_tanpa_tandha(rhs_nilai)
             yen geser_kali > 0:
@@ -3092,7 +3142,7 @@ upomo ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
     yen rhs_jinis == 1 lan (jenis == 21 utawa jenis == 22 utawa jenis == 31 utawa jenis == 32) lan rhs_nilai != 0:
         ms_para_konstanta_x86(e, jenis, rhs_nilai)
         mbalekake 0
-    # Tengen sing ora bisa imm/lokal langsung dimuat rcx.
+    # Kanan yang tidak bisa imm/lokal langsung dimuat rcx.
     yen rhs_jinis == 1 lan (jenis == 21 utawa jenis == 22 utawa jenis == 31 utawa jenis == 32):
         ms_rcx_konstanta(e, rhs_nilai)
         rhs_jinis = 0
@@ -3104,7 +3154,7 @@ upomo ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
         ms_rcx_lokal(e, rhs_nilai)
         rhs_jinis = 0
     yen jenis >= 33 lan jenis <= 42:
-        # cmp rax, tengen
+        # cmp rax, kanan
         yen rhs_jinis == 0:
             ms_b3(e, 72, 57, 200)
         yen rhs_jinis == 1:
@@ -3239,9 +3289,9 @@ upomo ms_binop_x86(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
         ms_trap_adhem_x86(e, 128)
     mbalekake 0
 
-# Binop pecahan x86: kiwa xmm0, tengen xmm1. Bali 2 yen asil
-# ing rax (banding), 0 yen asil ing xmm0.
-upomo ms_binop_pecahan_x86(e: &owah Ms, jenis: utuh) -> utuh:
+# Binop pecahan x86: kiri xmm0, kanan xmm1. Kembali 2 jika hasil
+# di rax (banding), 0 jika hasil di xmm0.
+fungsi ms_binop_pecahan_x86(e: &owah Ms, jenis: utuh) -> utuh:
     yen jenis >= 48 lan jenis <= 53:
         ms_b4(e, 102, 15, 47, 193)
         yen jenis == 48:
@@ -3273,9 +3323,9 @@ upomo ms_binop_pecahan_x86(e: &owah Ms, jenis: utuh) -> utuh:
         ms_b4(e, 242, 15, 94, 193)
     mbalekake 0
 
-# Binop utuh aarch64: kiwa x9, tengen x10 (0), imm (1),
-# lokal (2). Bali 1 yen akhir wis ditangani, 0 asil ing x9.
-upomo ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, akhir: utuh, akhir_a: utuh) -> utuh:
+# Binop utuh aarch64: kiri x9, kanan x10 (0), imm (1),
+# lokal (2). Kembali 1 jika akhir sudah ditangani, 0 hasil di x9.
+fungsi ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, akhir: utuh, akhir_a: utuh) -> utuh:
     yen rhs_jinis == 1:
         iki id = ms_identitas(jenis, rhs_nilai)
         yen id == 1:
@@ -3291,8 +3341,8 @@ upomo ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
             yen jenis != 16:
                 ms_trap_adhem_arm(e, 1409286144 + 64 + 7)
             mbalekake 0
-        # Kali bungkus pangkat loro dadi lsl (UBFM)
-        # (v0.32.0); CMul tetep dalan lawas trap kebak.
+        # Sungai bungkus pangkat dua jadi lsl (UBFM)
+        # (v0.32.0); CMul tetap jalur lama trap penuh.
         yen jenis == 16 lan rhs_nilai > 1:
             iki geser_kali = ms_pangkat_loro_tanpa_tandha(rhs_nilai)
             yen geser_kali > 0:
@@ -3301,7 +3351,7 @@ upomo ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
     yen rhs_jinis == 1 lan (jenis == 21 utawa jenis == 22 utawa jenis == 31 utawa jenis == 32) lan rhs_nilai != 0:
         ms_para_konstanta_arm(e, jenis, rhs_nilai)
         mbalekake 0
-    # Imm mung kanggo tambah/kurang/banding imm12.
+    # Imm hanya untuk tambah/kurang/banding imm12.
     yen rhs_jinis == 1:
         iki imm_cocok = salah
         yen jenis == 14 utawa jenis == 18 utawa jenis == 15 utawa jenis == 19 utawa (jenis >= 33 lan jenis <= 42):
@@ -3370,8 +3420,8 @@ upomo ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
             ms_i(e, 2596940073)
         mbalekake 0
     yen rhs_jinis == 1:
-        # tambah/kurang imm12; negatif nganggo walikane,
-        # adds/subs njaga trap kebak sing padha.
+        # tambah/kurang imm12; negatif memakai walikane,
+        # adds/subs menjaga trap penuh yang sama.
         iki gedhe = rhs_nilai
         yen gedhe < 0:
             gedhe = 0 - gedhe
@@ -3426,9 +3476,9 @@ upomo ms_binop_arm(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh, a
         ms_trap_adhem_arm(e, 1409286144 + 64 + 0)
     mbalekake 0
 
-# Binop pecahan aarch64: kiwa d0, tengen d1. Bali 2 yen asil
-# ing x9 (banding), 0 yen asil ing d0.
-upomo ms_binop_pecahan_arm(e: &owah Ms, jenis: utuh) -> utuh:
+# Binop pecahan aarch64: kiri d0, kanan d1. Kembali 2 jika hasil
+# di x9 (banding), 0 jika hasil di d0.
+fungsi ms_binop_pecahan_arm(e: &owah Ms, jenis: utuh) -> utuh:
     yen jenis >= 48 lan jenis <= 53:
         ms_i(e, 509681664)
         iki kondisi: dhaptar<utuh> = [0, 1, 3, 9, 12, 10]
@@ -3445,9 +3495,9 @@ upomo ms_binop_pecahan_arm(e: &owah Ms, jenis: utuh) -> utuh:
         ms_i(e, 509679616)
     mbalekake 0
 
-# Unary x86: nilai ing rax, asil rax (utuh) utawa xmm0
-# (I2F). Bali 2 yen asil ing xmm0, 0 yen ing rax.
-upomo ms_unary_x86(e: &owah Ms, jenis: utuh) -> utuh:
+# Unary x86: nilai di rax, hasil rax (utuh) atau xmm0
+# (I2F). Kembali 2 jika hasil di xmm0, 0 jika di rax.
+fungsi ms_unary_x86(e: &owah Ms, jenis: utuh) -> utuh:
     yen jenis == 17:
         ms_b3(e, 72, 247, 216)
     yen jenis == 23:
@@ -3456,7 +3506,7 @@ upomo ms_unary_x86(e: &owah Ms, jenis: utuh) -> utuh:
     yen jenis == 27:
         ms_b3(e, 72, 247, 208)
     yen jenis == 47:
-        # btc rax,63: walik tandha pecahan.
+        # btc rax,63: walik tanda pecahan.
         ms_b5(e, 72, 15, 186, 248, 63)
     yen jenis == 54:
         ms_b5(e, 242, 72, 15, 42, 192)
@@ -3474,8 +3524,8 @@ upomo ms_unary_x86(e: &owah Ms, jenis: utuh) -> utuh:
         ms_b5(e, 102, 72, 15, 126, 192)
     mbalekake 0
 
-# Unary aarch64: nilai ing x9, asil x9 utawa d0 (I2F, bali 2).
-upomo ms_unary_arm(e: &owah Ms, jenis: utuh) -> utuh:
+# Unary aarch64: nilai di x9, hasil x9 atau d0 (I2F, kembali 2).
+fungsi ms_unary_arm(e: &owah Ms, jenis: utuh) -> utuh:
     yen jenis == 17:
         ms_i(e, 3406365673)
     yen jenis == 23:
@@ -3503,15 +3553,15 @@ upomo ms_unary_arm(e: &owah Ms, jenis: utuh) -> utuh:
         ms_i(e, 2657484809)
     mbalekake 0
 
-# Temtokake akhir ing posisi m (yen ana): isi pola_akhir,
-# pola_akhir_a, pola_akhir_cacah ing e.
-# Slot mati kanggo simpenan sing mung dimuat kaping muat
-# (0 = ora tau dimuat, 1 = mung muatan jejer ing pola iki)
-# lan ora tau dialamatake ing sak upomo.
-upomo ms_slot_mati(e: &Ms, slot: utuh, muat: utuh) -> bolean:
+# Tentukan akhir di posisi m (jika ada): isi pola_akhir,
+# pola_akhir_a, pola_akhir_cacah di e.
+# Slot mati untuk simpanan yang hanya dimuat kali muat
+# (0 = tidak pernah dimuat, 1 = hanya muatan bersebelahan di pola ini)
+# dan tidak pernah dialamatake di satu fungsi.
+fungsi ms_slot_mati(e: &Ms, slot: utuh, muat: utuh) -> bolean:
     mbalekake slot >= 0 lan slot < dawa(e.muat_cacah) lan e.muat_cacah[slot] == muat lan e.alamat_cacah[slot] == 0
 
-upomo ms_temtokake_akhir(e: &owah Ms, jenis_d: &dhaptar<utuh>, a_d: &dhaptar<utuh>, m: utuh):
+fungsi ms_temtokake_akhir(e: &owah Ms, jenis_d: &dhaptar<utuh>, a_d: &dhaptar<utuh>, m: utuh):
     e.pola_akhir = 0
     e.pola_akhir_a = 0
     e.pola_akhir_cacah = 0
@@ -3531,20 +3581,20 @@ upomo ms_temtokake_akhir(e: &owah Ms, jenis_d: &dhaptar<utuh>, a_d: &dhaptar<utu
         yen e.pola_akhir == 5 lan m + 1 < dawa(*jenis_d) lan (*jenis_d)[m + 1] == 4 lan (*a_d)[m + 1] == e.pola_akhir_a:
             e.pola_akhir = 105
             e.pola_akhir_cacah = 2
-        # Simpenan temp mati (v0.28.0): StoreLocal;LoadLocal
-        # slot sing mung dimuat ing kene dadi dorong asil
-        # thok (105 -> 0); StoreLocal slot sing ora tau
-        # dimuat dadi Drop (5 -> 12, asil ing register
-        # dibuwang). Owahan jero loro-lorone padha.
+        # Simpanan temp mati (v0.28.0): StoreLocal;LoadLocal
+        # slot yang hanya dimuat di sini jadi dorong hasil
+        # saja (105 -> 0); StoreLocal slot yang tidak pernah
+        # dimuat jadi Drop (5 -> 12, hasil di register
+        # dibuang). Perubahan dalam keduanya sama.
         yen e.pola_akhir == 105 lan ms_slot_mati(e, e.pola_akhir_a, 1):
             e.pola_akhir = 0
         yen e.pola_akhir == 5 lan ms_slot_mati(e, e.pola_akhir_a, 0):
             e.pola_akhir = 12
         yen (e.pola_akhir == 7 utawa e.pola_akhir == 9 utawa e.pola_akhir == 67 utawa e.pola_akhir == 11) lan m + 1 < dawa(*jenis_d) lan ms_akhir_sah((*jenis_d)[m + 1]):
             iki sabanjure = (*jenis_d)[m + 1]
-            # Dup;Store/StoreByte ora dirantai: tumpukan
-            # [alamat, nilai, nilai] simpenane menyang nilai,
-            # dudu alamat ing ngisore.
+            # Dup;Store/StoreByte tidak dirantai: tumpukan
+            # [alamat, nilai, nilai] simpenane ke nilai,
+            # bukan alamat di bawahnya.
             yen e.pola_akhir != 11 utawa (sabanjure != 8 lan sabanjure != 10):
                 iki dhasar_rantai = 200
                 yen e.pola_akhir == 9:
@@ -3559,9 +3609,9 @@ upomo ms_temtokake_akhir(e: &owah Ms, jenis_d: &dhaptar<utuh>, a_d: &dhaptar<utu
                 yen sabanjure == 5 lan ms_slot_mati(e, e.pola_akhir_a, 0):
                     e.pola_akhir = dhasar_rantai + 12
 
-# Sumber nilai/alamat menyang rax (x86): Const, LoadLocal,
+# Sumber nilai/alamat ke rax (x86): Const, LoadLocal,
 # AddrRodata/Global/Func/Got/Trampolin/Varian/Wndproc/Local.
-upomo ms_src_rax(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh):
+fungsi ms_src_rax(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh):
     yen jenis == 0:
         ms_rax_konstanta(e, a)
     yen jenis == 4:
@@ -3579,7 +3629,7 @@ upomo ms_src_rax(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh):
         iki tujuan = e.wadah + a * 8
         ms_lea_rip(e, tujuan)
     yen jenis == 3:
-        iki tujuan = ms_alamat_upomo(e, a)
+        iki tujuan = ms_alamat_fungsi(e, a)
         ms_lea_rip(e, tujuan)
     yen jenis == 71:
         iki tujuan = e.got + a * 8
@@ -3598,8 +3648,8 @@ upomo ms_src_rax(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh):
             tujuan = e.wndproc_alamat[a]
         ms_lea_rip(e, tujuan)
 
-# Sumber menyang register x9/x10 (aarch64), padha ms_src_rax.
-upomo ms_src_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, reg: utuh):
+# Sumber ke register x9/x10 (aarch64), sama ms_src_rax.
+fungsi ms_src_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, reg: utuh):
     yen jenis == 0:
         ms_mov_konstanta_arm(e, reg, a)
     yen jenis == 4:
@@ -3618,7 +3668,7 @@ upomo ms_src_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, reg: utuh)
         iki tujuan = e.wadah + a * 8
         ms_alamat_arm(e, reg, tujuan)
     yen jenis == 3:
-        iki tujuan = ms_alamat_upomo(e, a)
+        iki tujuan = ms_alamat_fungsi(e, a)
         ms_alamat_arm(e, reg, tujuan)
     yen jenis == 71:
         iki tujuan = e.got + a * 8
@@ -3637,9 +3687,9 @@ upomo ms_src_arm(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, reg: utuh)
             tujuan = e.wndproc_alamat[a]
         ms_alamat_arm(e, reg, tujuan)
 
-# Sumber pecahan (Const bita utawa LoadLocal) menyang
-# xmm0/xmm1 (x86) utawa d0/d1 (aarch64).
-upomo ms_src_pecahan_x86(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
+# Sumber pecahan (Const bita atau LoadLocal) ke
+# xmm0/xmm1 (x86) atau d0/d1 (aarch64).
+fungsi ms_src_pecahan_x86(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
     yen jenis == 4:
         iki disp = ms_disp_lokal(e, a)
         yen disp >= -128 lan disp <= 127:
@@ -3656,7 +3706,7 @@ upomo ms_src_pecahan_x86(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
             ms_rcx_konstanta(e, a)
             ms_b5(e, 102, 72, 15, 110, 201)
 
-upomo ms_src_pecahan_arm(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
+fungsi ms_src_pecahan_arm(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
     yen jenis == 4:
         iki offset = ms_offset_lokal_arm(e, a)
         yen offset >= -256 lan offset <= 255:
@@ -3667,8 +3717,8 @@ upomo ms_src_pecahan_arm(e: &owah Ms, jenis: utuh, a: utuh, reg: utuh):
         ms_mov_konstanta_arm(e, 9 + reg, a)
     ms_i(e, 2657550336 + (9 + reg) * 32 + reg)
 
-# Simpen xmm0/xmm1 utawa d0/d1 menyang lokal (temp idiom).
-upomo ms_simpan_pecahan_lokal(e: &owah Ms, slot: utuh, reg: utuh):
+# Simpan xmm0/xmm1 atau d0/d1 ke lokal (temp idiom).
+fungsi ms_simpan_pecahan_lokal(e: &owah Ms, slot: utuh, reg: utuh):
     yen e.mesin == 2:
         iki offset = 0 - 16 - 8 * slot
         yen offset >= -256:
@@ -3684,9 +3734,9 @@ upomo ms_simpan_pecahan_lokal(e: &owah Ms, slot: utuh, reg: utuh):
             ms_b4(e, 242, 15, 17, 133 + reg * 8)
             ms_w32(&owah e.kode, -8 * (slot + 1))
 
-# Rampungake binop (kiwa wis ing rax/xmm0 utawa x9/d0) lan
-# akhire. rhs_jinis/rhs_nilai mung kanggo binop utuh.
-upomo ms_rampung_binop(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh):
+# Selesaikan binop (kiri sudah di rax/xmm0 atau x9/d0) dan
+# akhire. rhs_jinis/rhs_nilai hanya untuk binop utuh.
+fungsi ms_rampung_binop(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utuh):
     iki akhir = e.pola_akhir
     iki akhir_a = e.pola_akhir_a
     yen ms_binop_pecahan(jenis):
@@ -3712,7 +3762,7 @@ upomo ms_rampung_binop(e: &owah Ms, jenis: utuh, rhs_jinis: utuh, rhs_nilai: utu
         yen ditangani == 0:
             ms_akhir_x86(e, akhir, akhir_a)
 
-upomo ms_rampung_unary(e: &owah Ms, jenis: utuh):
+fungsi ms_rampung_unary(e: &owah Ms, jenis: utuh):
     iki akhir = e.pola_akhir
     iki akhir_a = e.pola_akhir_a
     yen e.mesin == 2:
@@ -3728,9 +3778,9 @@ upomo ms_rampung_unary(e: &owah Ms, jenis: utuh):
         liyane:
             ms_akhir_x86(e, akhir, akhir_a)
 
-# Timbali Call/CallInd/Syscall/CallC/CallIndC tanpa dorong
-# asil (asil tetep rax/x0); bali owahan jero kaya op asline.
-upomo ms_timbali_tanpa_dorong(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
+# Panggil Call/CallInd/Syscall/CallC/CallIndC tanpa dorong
+# hasil (hasil tetap rax/x0); kembali perubahan dalam seperti op aslinya.
+fungsi ms_timbali_tanpa_dorong(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utuh, b: utuh, c: utuh, jero: utuh) -> utuh:
     yen jenis == 56:
         ms_call_idx(e, a)
         yen e.mesin == 2:
@@ -3744,8 +3794,9 @@ upomo ms_timbali_tanpa_dorong(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utu
             ms_i(e, 3594453280)
             ms_resik_isian_arm(e, a)
         liyane:
-            ms_b5(e, 88, 73, 137, 194, 65)
-            ms_b2(e, 255, 210)
+            ms_b4(e, 88, 73, 137, 194)
+            ms_jaga_cfg_r10(e, salah)
+            ms_b3(e, 65, 255, 210)
             ms_resik_isian_x86(e, a)
         mbalekake 0 - a
     e.tanpa_dorong = bener
@@ -3757,10 +3808,10 @@ upomo ms_timbali_tanpa_dorong(e: &owah Ms, p: &ir.ProgramIr, jenis: utuh, a: utu
     e.tanpa_dorong = salah
     mbalekake owahan
 
-# Pola anyar ing posisi k; bali cacah op sing dikonsumsi
-# (0 = ora ana pola, dalan lawas sing mlaku) lan isi
-# e.pola_jero sarta tambalan lompat yen ana.
-upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utuh, muat_cacah: &dhaptar<utuh>, alamat_cacah: &dhaptar<utuh>) -> utuh:
+# Pola baru di posisi k; kembali jumlah op yang dikonsumsi
+# (0 = tidak ada pola, jalur lama yang berjalan) dan isi
+# e.pola_jero sarta tambalan lompat jika ada.
+fungsi ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utuh, muat_cacah: &dhaptar<utuh>, alamat_cacah: &dhaptar<utuh>) -> utuh:
     e.lompat_pos = -1
     e.lompat_jinis = 0
     e.lompat_label = -1
@@ -3776,7 +3827,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
     iki a = a_d[k]
     iki akhir = 0
     iki akhir_a = 0
-    # Lompat menyang label jejer: ora perlu lompat.
+    # Lompat ke label bersebelahan: tidak perlu lompat.
     yen (jenis == 60 utawa jenis == 61 utawa jenis == 62) lan k + 1 < cacah_op lan jenis_d[k + 1] == 59 lan a_d[k + 1] == a:
         yen jenis != 60:
             yen e.mesin == 2:
@@ -3806,12 +3857,12 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
                 ms_w32(&owah e.kode, 0)
         e.pola_jero = 0
         mbalekake 2
-    # Simpenan temp mati (v0.28.0): StoreLocal;LoadLocal
-    # slot sing mung dimuat ing kene ora perlu kode babar
-    # pisan (nilai wis ana ing ndhuwur tumpukan kaya asil
-    # LoadLocal); StoreLocal slot sing ora tau dimuat lan
-    # ora tau dialamatake dadi Drop. Ora ngliwati label:
-    # pola mung op jejer.
+    # Simpanan temp mati (v0.28.0): StoreLocal;LoadLocal
+    # slot yang hanya dimuat di sini tidak perlu kode sama sekali
+    # sekali (nilai sudah ada di atas tumpukan seperti hasil
+    # LoadLocal); StoreLocal slot yang tidak pernah dimuat dan
+    # tidak pernah dialamatake jadi Drop. Tidak melewati label:
+    # pola hanya op bersebelahan.
     yen jenis == 5 lan k + 1 < cacah_op lan jenis_d[k + 1] == 4 lan a_d[k + 1] == a lan ms_slot_mati(e, a, 1):
         e.pola_jero = 0
         mbalekake 2
@@ -3891,10 +3942,10 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
         e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 7 + e.pola_akhir_cacah
     # Cek unik COW (v0.32.0, cermin src/asli_mesin.rs):
-    # Dup; Jz L; Dup; Load; Const c; Gt; Jz L dadi test
-    # nol + banding cacah rujukan langsung, nilai tetep
-    # ing tumpukan. Loro lompat menyang label sing padha
-    # nganggo tambalan kapindho.
+    # Dup; Jz L; Dup; Load; Const c; Gt; Jz L jadi test
+    # nol + banding jumlah rujukan langsung, nilai tetap
+    # di tumpukan. Dua lompat ke label yang sama
+    # memakai tambalan kedua.
     yen jenis == 11 lan k + 6 < cacah_op lan jenis_d[k + 1] == 61 lan jenis_d[k + 2] == 11 lan jenis_d[k + 3] == 7 lan jenis_d[k + 4] == 0 lan jenis_d[k + 5] == 37 lan jenis_d[k + 6] == 61 lan a_d[k + 6] == a_d[k + 1]:
         iki c_unik = a_d[k + 4]
         yen e.mesin != 2 utawa (c_unik >= 0 lan c_unik < 4096):
@@ -3932,10 +3983,10 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             mbalekake 7
     # Akses terindeks (v0.32.0, cermin src/asli_mesin.rs):
     # LoadLocal a [; Const c; Add]; LoadLocal b;
-    # Const 8|16; Mul; Add; Load/LoadByte [akhir] utawa
-    # Src; Store dadi lea/add-geser siji. Idiom
-    # dhaptar/peta/runtime (kata + 32 + i*8). Mung op
-    # jejer; jero tumpukan padha persis.
+    # Const 8|16; Mul; Add; Load/LoadByte [akhir] atau
+    # Src; Store jadi lea/add-geser satu. Idiom
+    # dhaptar/peta/runtime (kata + 32 + i*8). Hanya op
+    # bersebelahan; dalam tumpukan sama persis.
     yen jenis == 4 lan k + 5 < cacah_op:
         iki c_indeks = 0
         iki m_indeks = k + 1
@@ -4001,13 +4052,13 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
                     mbalekake m_indeks + 6 - k
                 e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
                 mbalekake m_indeks + 5 - k + e.pola_akhir_cacah
-    # Dhasar+geser konstanta (v0.32.0, cermin
+    # Dasar+geser konstanta (v0.32.0, cermin
     # src/asli_mesin.rs): LoadLocal/Dup; Const c; Add;
-    # Load/LoadByte [akhir] lan ...; Src; Store dadi
-    # siji muatan/simpenan kanthi disp, tanpa add
-    # kapisah. Mung op jejer tanpa label ing tengah,
-    # mula ora ana lompat sing bisa mlebu tengah pola;
-    # jero tumpukan padha persis karo tanpa pola.
+    # Load/LoadByte [akhir] dan ...; Src; Store jadi
+    # satu muatan/simpanan dengan disp, tanpa add
+    # terpisah. Hanya op bersebelahan tanpa label di tengah,
+    # maka tidak ada lompat yang bisa masuk tengah pola;
+    # dalam tumpukan sama persis dengan tanpa pola.
     yen (jenis == 4 utawa jenis == 11) lan k + 3 < cacah_op lan jenis_d[k + 1] == 0 lan jenis_d[k + 2] == 14 lan (jenis_d[k + 3] == 7 utawa jenis_d[k + 3] == 9):
         iki c_disp = a_d[k + 1]
         iki bita_disp = jenis_d[k + 3] == 9
@@ -4096,7 +4147,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_rampung_binop(e, binop, rhs_jinis, rhs_nilai)
         e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 3 + e.pola_akhir_cacah
-    # Call lan sakanca kanthi akhir/binop/unary.
+    # Call dan sakanca dengan akhir/binop/unary.
     yen jenis == 56 utawa jenis == 57 utawa jenis == 63 utawa jenis == 69 utawa jenis == 70:
         yen k + 1 < cacah_op lan (jenis_d[k + 1] == 0 utawa jenis_d[k + 1] == 4) lan k + 2 < cacah_op lan (ms_binop_utuh(jenis_d[k + 2]) utawa ms_binop_pecahan(jenis_d[k + 2])):
             iki binop = jenis_d[k + 2]
@@ -4170,8 +4221,8 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             e.pola_jero = owahan + ms_akhir_jero(e.pola_akhir)
             mbalekake 1 + e.pola_akhir_cacah
         mbalekake 0
-    # Src;Binop [akhir], kiwa ing tumpukan. Dup;Binop padha
-    # nanging kiwa lan tengen nilai ndhuwur tumpukan.
+    # Src;Binop [akhir], kiri di tumpukan. Dup;Binop sama
+    # tetapi kiri dan kanan nilai atas tumpukan.
     yen ((jenis == 0 utawa jenis == 4) lan k + 1 < cacah_op lan (ms_binop_utuh(jenis_d[k + 1]) utawa ms_binop_pecahan(jenis_d[k + 1]))) utawa (jenis == 11 lan k + 1 < cacah_op lan ms_binop_utuh(jenis_d[k + 1])):
         iki binop = jenis_d[k + 1]
         ms_temtokake_akhir(e, &jenis_d, &a_d, k + 2)
@@ -4208,7 +4259,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
                 ms_rampung_binop(e, binop, rhs_jinis, rhs_nilai)
         e.pola_jero = ms_akhir_jero(e.pola_akhir)
         mbalekake 2 + e.pola_akhir_cacah
-    # Binop kanthi akhir, loro-lorone ing tumpukan.
+    # Binop dengan akhir, keduanya di tumpukan.
     yen (ms_binop_utuh(jenis) utawa ms_binop_pecahan(jenis)) lan k + 1 < cacah_op lan ms_akhir_sah(jenis_d[k + 1]):
         ms_temtokake_akhir(e, &jenis_d, &a_d, k + 1)
         akhir = e.pola_akhir
@@ -4234,7 +4285,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_rampung_binop(e, jenis, 0, 0)
         e.pola_jero = -1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 1 + e.pola_akhir_cacah
-    # Src;Unary [akhir] lan Unary kanthi akhir ing tumpukan.
+    # Src;Unary [akhir] dan Unary dengan akhir di tumpukan.
     yen (jenis == 0 utawa jenis == 4) lan k + 1 < cacah_op lan ms_unary(jenis_d[k + 1]):
         ms_temtokake_akhir(e, &jenis_d, &a_d, k + 2)
         akhir = e.pola_akhir
@@ -4274,7 +4325,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_akhir_x86(e, akhir, akhir_a)
         e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 2 + e.pola_akhir_cacah
-    # Dup kanthi akhir (kajaba StoreLocal, pasangan lawas).
+    # Dup dengan akhir (kecuali StoreLocal, pasangan lama).
     yen jenis == 11 lan k + 1 < cacah_op lan ms_akhir_sah(jenis_d[k + 1]) lan jenis_d[k + 1] != 5:
         ms_temtokake_akhir(e, &jenis_d, &a_d, k + 1)
         akhir = e.pola_akhir
@@ -4287,13 +4338,13 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_akhir_x86(e, akhir, akhir_a)
         e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 1 + e.pola_akhir_cacah
-    # Src murni/Dup;StoreLocal slot mati: ora ana kode
-    # (src ora ana efek samping, simpenane ora tau diwaca).
+    # Src murni/Dup;StoreLocal slot mati: tidak ada kode
+    # (src tidak ada efek samping, simpenane tidak pernah dibaca).
     yen (jenis == 0 utawa jenis == 1 utawa jenis == 2 utawa jenis == 3 utawa jenis == 4 utawa jenis == 6 utawa jenis == 11 utawa jenis == 71 utawa jenis == 72 utawa jenis == 73 utawa jenis == 74) lan k + 1 < cacah_op lan jenis_d[k + 1] == 5 lan ms_slot_mati(e, a_d[k + 1], 0):
         e.pola_jero = 0
         mbalekake 2
-    # Src kanthi akhir. Const/LoadLocal + StoreLocal/Ret/Drop
-    # tetep pasangan lawas sing luwih cendhak.
+    # Src dengan akhir. Const/LoadLocal + StoreLocal/Ret/Drop
+    # tetap pasangan lama yang lebih pendek.
     yen (jenis == 0 utawa jenis == 1 utawa jenis == 2 utawa jenis == 3 utawa jenis == 4 utawa jenis == 6 utawa jenis == 71 utawa jenis == 72 utawa jenis == 73 utawa jenis == 74) lan k + 1 < cacah_op lan ms_akhir_sah(jenis_d[k + 1]):
         yen (jenis == 0 utawa jenis == 4) lan (jenis_d[k + 1] == 5 utawa jenis_d[k + 1] == 58 utawa jenis_d[k + 1] == 12):
             mbalekake 0
@@ -4308,8 +4359,8 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_akhir_x86(e, akhir, akhir_a)
         e.pola_jero = 1 + ms_akhir_jero(e.pola_akhir)
         mbalekake 1 + e.pola_akhir_cacah
-    # StoreLocal a;LoadLocal a;akhir: nilai tetep ing
-    # rax/x9, disimpen menyang a banjur akhir langsung.
+    # StoreLocal a;LoadLocal a;akhir: nilai tetap di
+    # rax/x9, disimpan ke a lalu akhir langsung.
     yen jenis == 5 lan k + 2 < cacah_op lan jenis_d[k + 1] == 4 lan a_d[k + 1] == a lan ms_akhir_sah(jenis_d[k + 2]):
         ms_temtokake_akhir(e, &jenis_d, &a_d, k + 2)
         akhir = e.pola_akhir
@@ -4325,7 +4376,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
         e.pola_jero = ms_akhir_jero(e.pola_akhir)
         mbalekake 2 + e.pola_akhir_cacah
     # Swap;Store/StoreByte: [nilai, alamat] langsung
-    # simpen tanpa tukar tumpukan.
+    # simpan tanpa tukar tumpukan.
     yen jenis == 13 lan k + 1 < cacah_op lan (jenis_d[k + 1] == 8 utawa jenis_d[k + 1] == 10):
         yen e.mesin == 2:
             ms_i(e, 4181721088 + 31 * 32 + 9)
@@ -4345,7 +4396,7 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
             ms_b4(e, 72, 131, 196, 16)
         e.pola_jero = -2
         mbalekake 2
-    # StoreLocal a;LoadLocal b (a != b) x86: push saka lokal.
+    # StoreLocal a;LoadLocal b (a != b) x86: push dari lokal.
     yen jenis == 5 lan e.mesin != 2 lan k + 1 < cacah_op lan jenis_d[k + 1] == 4 lan a_d[k + 1] != a:
         ms_b1(e, 88)
         ms_simpan_lokal_x86(e, a)
@@ -4359,22 +4410,22 @@ upomo ms_pola_anyar(e: &owah Ms, p: &ir.ProgramIr, idx: utuh, k: utuh, jero: utu
         mbalekake 2
     mbalekake 0
 
-# Emit siji upomo: prolog, op siji-siji (kanthi peephole
-# pasangan jejer) lan pelacakan jero tumpukan, blok trap
-# adhem, tambalan label ing pungkasan.
-upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, trampolin_alamat: utuh, wndproc_alamat: &dhaptar<utuh>, alamat_fungsi: &dhaptar<utuh>, alamat_varian: &dhaptar<utuh>, peta: &dhaptar<utuh>, jero_alamat: utuh) -> Ms:
+# Emit satu fungsi: prolog, op satu per satu (dengan peephole
+# pasangan bersebelahan) dan pelacakan dalam tumpukan, blok trap
+# dingin, tambalan label pada akhir.
+fungsi ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: utuh, wadah: utuh, got: utuh, trampolin_alamat: utuh, wndproc_alamat: &dhaptar<utuh>, alamat_fungsi: &dhaptar<utuh>, alamat_varian: &dhaptar<utuh>, peta: &dhaptar<utuh>, jero_alamat: utuh) -> Ms:
     iki e = ms_gawe(p, mesin, alamat, rodata, wadah, got, alamat_fungsi, peta, jero_alamat)
-    # Variabel antara berjinising berkualifikasi supaya rantai
-    # perangan lintas modul dapat diselesaikan Hansip generasi
+    # Variabel antara berjinising berkualifikasi agar rantai
+    # bagian lintas modul dapat diselesaikan Hansip generasi
     # sebelumnya (bootstrap).
     iki f: ir.FungsiIr = p.isi_fungsi[idx]
     e.trampolin_alamat = trampolin_alamat
     e.wndproc_alamat = *wndproc_alamat
     e.alamat_varian = *alamat_varian
-    # Param terus: ora tau StoreLocal/AddrLocal ing awak
-    # (termasuk op sing dikonsumsi pola akhir, amarga
-    # pindai iki ing IR mentah), mula nilaine ora owah lan
-    # alamate ora tau bocor; diwaca langsung saka isian.
+    # Param terus: tidak pernah StoreLocal/AddrLocal di isi
+    # (termasuk op yang dikonsumsi pola akhir, karena
+    # pindai ini di IR mentah), maka nilaine tidak berubah dan
+    # alamate tidak pernah bocor; dibaca langsung dari isian.
     e.param_cacah = f.params
     e.param_terus = ms_nol(f.params)
     kanggo par ing 0 nganti f.params - 1:
@@ -4392,8 +4443,8 @@ upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: 
     iki tambal_cekel: dhaptar<utuh> = []
     iki jero = 0
     iki cacah_op = dawa(f.jenis)
-    # Cacah muat/alamat saben slot lokal kanggo mbuwang
-    # simpenan temp mati ing idiom binop (ms_pola_anyar).
+    # Jumlah muat/alamat setiap slot lokal untuk membuang
+    # simpanan temp mati di idiom binop (ms_pola_anyar).
     iki muat_cacah = ms_nol(f.lokal)
     iki alamat_cacah = ms_nol(f.lokal)
     kanggo t ing 0 nganti cacah_op - 1:
@@ -4405,13 +4456,13 @@ upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: 
                 alamat_cacah[slot_t] = alamat_cacah[slot_t] + 1
     e.muat_cacah = salinan(muat_cacah)
     e.alamat_cacah = salinan(alamat_cacah)
-    # Sirah puteran (v0.32.0, cermin src/asli_mesin.rs):
-    # label sing dadi tujuan lompat mundur diratakake 16
-    # bita ing x86_64 nganggo NOP. Alignment sirah puteran
-    # panas bisa ngowahi kecepatan kaping pindho ing CPU
-    # tartamtu (wates jendela fetch/DSB); aarch64 ora perlu
-    # amarga instruksi tetep 4 bita. Ukuran tetep gumantung
-    # mung posisi kode, mula puteran ukur lan nyata padha.
+    # Header putaran (v0.32.0, cermin src/asli_mesin.rs):
+    # label yang jadi tujuan lompat mundur diratakake 16
+    # bita di x86_64 memakai NOP. Alignment header putaran
+    # panas bisa mengubah kecepatan dua kali di CPU
+    # tertentu (batas jendela fetch/DSB); aarch64 tidak perlu
+    # karena instruksi tetap 4 bita. Ukuran tetap bergantung
+    # hanya posisi kode, maka putaran ukur dan nyata sama.
     iki label_posisi: peta<utuh, utuh> = {}
     kanggo t2 ing 0 nganti cacah_op - 1:
         yen f.jenis[t2] == 59 lan ora ana_kunci(label_posisi, f.a[t2]):
@@ -4446,7 +4497,7 @@ upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: 
             yen k + 1 < cacah_op:
                 iki j2 = f.jenis[k + 1]
                 yen ms_pola_cocok(jenis, j2):
-                    # StoreLocal;LoadLocal mung yen slot padha.
+                    # StoreLocal;LoadLocal hanya jika slot sama.
                     yen jenis != 5 utawa f.a[k + 1] == a:
                         pola = bener
             yen pola:
@@ -4504,7 +4555,7 @@ upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: 
 # lain), memasang batas untuk tumpukan ulir ini:
 # Windows dari StackLimit TEB gs:[16] + margin 256 KiB,
 # Linux/aarch64 rsp/sp - 1 MiB (ukuran tumpukan ulir
-# asing tidak diketahui; anggaran konservatif supaya
+# asing tidak diketahui; anggaran konservatif agar
 # trap mendahului halaman jaga ulir kecil). Callback
 # bersarang di tumpukan yang sama berada di dalam
 # jendela, jadi batas asal tetap berlaku dan rekursi
@@ -4514,7 +4565,7 @@ upomo ms_fungsi(p: &ir.ProgramIr, mesin: utuh, idx: utuh, alamat: utuh, rodata: 
 # tidak aman (arena/refcount satu ulir), ini hanya
 # membuat masuk-keluar callback antar-ulir berurutan
 # benar.
-upomo ms_wates_callback_x86(e: &owah Ms, geser: utuh):
+fungsi ms_wates_callback_x86(e: &owah Ms, geser: utuh):
     ms_b3(e, 72, 139, 5)
     iki tujuan = e.wadah + 264
     ms_w32_rel(e, tujuan)
@@ -4537,24 +4588,24 @@ upomo ms_wates_callback_x86(e: &owah Ms, geser: utuh):
     iki tujuan2 = e.wadah + 264
     ms_w32_rel(e, tujuan2)
 
-upomo ms_wates_bali_x86(e: &owah Ms, geser: utuh):
+fungsi ms_wates_bali_x86(e: &owah Ms, geser: utuh):
     ms_b4(e, 76, 139, 85, ms_mod(geser, 256))
     ms_b3(e, 76, 137, 21)
     iki tujuan = e.wadah + 264
     ms_w32_rel(e, tujuan)
     ms_b3(e, 76, 137, 211)
 
-# Muat register cadangan rbx saka wadah 33 sawise
-# isian C dipindhah/didorong (varian nganggo rbx
-# kanggo isian kaping lima), sadurunge dispatcher.
-upomo ms_wates_reg_x86(e: &owah Ms):
+# Muat register cadangan rbx dari wadah 33 setelah
+# isian C dipindah/didorong (varian memakai rbx
+# untuk isian kali lima), sebelum dispatcher.
+fungsi ms_wates_reg_x86(e: &owah Ms):
     ms_b3(e, 72, 139, 29)
     iki tujuan = e.wadah + 264
     ms_w32_rel(e, tujuan)
 
-# aarch64: sing nimbali kudu stp x25,x26 dhisik lan
-# ms_wates_bali_arm ngemot ldp-e ing epilog.
-upomo ms_wates_callback_arm(e: &owah Ms):
+# aarch64: yang memanggil harus stp x25,x26 dulu dan
+# ms_wates_bali_arm memuat ldp-e di epilog.
+fungsi ms_wates_callback_arm(e: &owah Ms):
     iki tujuan = e.wadah + 264
     ms_alamat_arm(e, 9, tujuan)
     ms_i(e, 4181721385)
@@ -4566,8 +4617,8 @@ upomo ms_wates_callback_arm(e: &owah Ms):
     # melompat melewati pemasangan batas baru; tanpa baris
     # ini x26 berisi nilai rangka C pemanggil (misalnya
     # rangka GTK), dan nilai apa pun di atas sp membuat
-    # prolog upomo pertama trap "panggilan upomo jero
-    # banget" keluar 101. Itu akar crash Pemutar MP3 Jowo
+    # prolog fungsi pertama trap "panggilan fungsi dalam
+    # sekali" keluar 101. Itu akar crash Pemutar MP3 Jowo
     # aarch64 di HP (25 Des 2026): callback pertamanya
     # masuk lewat rangka GTK yang x26-nya di atas sp,
     # sedangkan aplikasi lain kebetulan x26-nya rendah.
@@ -4585,14 +4636,14 @@ upomo ms_wates_callback_arm(e: &owah Ms):
     ms_i(e, 4177527113)
     ms_i(e, 2852717562)
 
-upomo ms_wates_bali_arm(e: &owah Ms):
+fungsi ms_wates_bali_arm(e: &owah Ms):
     # Pulihkan wadah 33 dan register cadangan x26 ke batas
     # lama (x25), persis ms_wates_bali_x86 memulihkan rbx.
     # Pasangan tersimpan x25,x26 dibuang ke x25,x9: x26
     # pemanggil C tidak boleh dipulihkan, karena prolog
-    # upomo Jowo berikutnya membandingkan sp dengan
+    # fungsi Jowo berikutnya membandingkan sp dengan
     # x26 sebagai batas; nilai C apa pun di atas sp membuat
-    # trap "panggilan upomo jero banget" pada callback
+    # trap "panggilan fungsi jero banget" pada callback
     # kedua (bug IDE aarch64/proot v0.35.0, HTML dan native,
     # jendela muncul sebentar lalu keluar 101).
     iki tujuan = e.wadah + 264
@@ -4602,8 +4653,8 @@ upomo ms_wates_bali_arm(e: &owah Ms):
     ms_i(e, 2831230969)
 
 # WNDPROC(hwnd,msg,wparam,lparam) -> dispatcher ABI internal
-# kanthi isian sing padha, asil bali ing rax.
-upomo ms_wndproc(p: &ir.ProgramIr, alamat: utuh, dispatcher: utuh, wadah: utuh) -> Ms:
+# dengan isian yang sama, hasil kembali di rax.
+fungsi ms_wndproc(p: &ir.ProgramIr, alamat: utuh, dispatcher: utuh, wadah: utuh) -> Ms:
     iki kosong: dhaptar<utuh> = []
     iki e = ms_gawe(p, 1, alamat, 0, wadah, 0, &kosong, &kosong, 0)
     ms_b5(&owah e, 85, 72, 137, 229, 83)
@@ -4635,7 +4686,7 @@ upomo ms_wndproc(p: &ir.ProgramIr, alamat: utuh, dispatcher: utuh, wadah: utuh) 
 # argumen cekelan menurut posisi didokumentasikan di
 # runtime ffi_bali_jalan_akeh dan dokumentasi FFI.
 # Argumen C ke-5 dan seterusnya tidak diteruskan.
-upomo ms_trampolin(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh, wadah: utuh) -> Ms:
+fungsi ms_trampolin(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh, wadah: utuh) -> Ms:
     iki kosong: dhaptar<utuh> = []
     iki e = ms_gawe(p, mesin, alamat, 0, wadah, 0, &kosong, &kosong, 0)
     yen mesin == 2:
@@ -4649,7 +4700,7 @@ upomo ms_trampolin(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh
         ms_i(&owah e, 2847894521)
         ms_wates_callback_arm(&owah e)
         # mov x19,x0; mov x20,x1; mov x21,x2; mov x22,x3,
-        # banjur dorong (a1,a2,a3,a4) isian internal.
+        # lalu dorong (a1,a2,a3,a4) isian internal.
         ms_i(&owah e, 2852127731)
         ms_i(&owah e, 2852193268)
         ms_i(&owah e, 2852258805)
@@ -4672,10 +4723,10 @@ upomo ms_trampolin(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh
         ms_i(&owah e, 2831252477)
         ms_i(&owah e, 3596551104)
         mbalekake e
-    # x86_64 SysV lan Windows: rangka padha, mung register
-    # isian C sing beda. push rbp; mov rbp,rsp; push
-    # rbx,r12,r13,r14,r15; sub rsp,8. Batas lawas A-09
-    # disimpen ing [rbp-48].
+    # x86_64 SysV dan Windows: rangka sama, hanya register
+    # isian C yang beda. push rbp; mov rbp,rsp; push
+    # rbx,r12,r13,r14,r15; sub rsp,8. Batas lama A-09
+    # disimpan di [rbp-48].
     ms_b5(&owah e, 85, 72, 137, 229, 83)
     ms_b5(&owah e, 65, 84, 65, 85, 65)
     ms_b5(&owah e, 86, 65, 87, 72, 131)
@@ -4705,14 +4756,14 @@ upomo ms_trampolin(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh
     ms_b1(&owah e, 195)
     mbalekake e
 
-# Trampolin callback varian Tahap 3E. Dispatcher internal nampa
-# 5 isian (konteks,a,b,c,d). Varian 1..5: konteks ing isian C
-# pungkasan. Varian 6..8: konteks ing isian C pisanan (COM
+# Trampolin callback varian Tahap 3E. Dispatcher internal menerima
+# 5 isian (konteks,a,b,c,d). Varian 1..5: konteks di isian C
+# akhir. Varian 6..8: konteks di isian C pertama (COM
 # WebView2 this,...). Varian 9 (v0.22.0, __asli_cb_trampolin(6)):
-# isian C (a,b,c,d,e,konteks), dispatcher nampa 7 isian
-# (konteks,a,b,c,d,e,f) kanthi f == konteks. Balen diterusake
-# ing rax/x0. Cermin src/asli_mesin.rs emit_trampolin_varian.
-upomo ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh, varian: utuh, wadah: utuh) -> Ms:
+# isian C (a,b,c,d,e,konteks), dispatcher menerima 7 isian
+# (konteks,a,b,c,d,e,f) dengan f == konteks. Kembalian diteruskan
+# di rax/x0. Cermin src/asli_mesin.rs emit_trampolin_varian.
+fungsi ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatcher: utuh, varian: utuh, wadah: utuh) -> Ms:
     iki peta: dhaptar<utuh> = [0, -1, -1, -1, -1]
     yen varian == 2:
         peta = [1, 0, -1, -1, -1]
@@ -4754,8 +4805,8 @@ upomo ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatche
         iki rel = (dispatcher - ms_saiki(&e)) / 4
         ms_i(&owah e, 2483027968 + ms_mod(rel, 67108864))
         # add sp,sp,#80 (varian 9: #112, 7 isian x 16 bita):
-        # 5 isian internal x 16 bita. Encoding imm12 ana ing bit
-        # 21..10; #20 (0x910053ff) ngrusak rangka callback
+        # 5 isian internal x 16 bita. Encoding imm12 ada di bit
+        # 21..10; #20 (0x910053ff) merusak rangka callback
         # aarch64 (SIGBUS editor v0.15.0).
         yen varian == 9:
             ms_i(&owah e, 2432812031)
@@ -4774,10 +4825,10 @@ upomo ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatche
     ms_b2(&owah e, 236, 8)
     ms_wates_callback_x86(&owah e, -48)
     yen varian == 9:
-        # Dorong langsung saka register/tumpukan C, urut isian
-        # internal (konteks,a,b,c,d,e,f); register isian ora
-        # owah dening push. Windows: isian C 5/6 ing
-        # [rbp+48]/[rbp+56] (sawise shadow space 32 bita).
+        # Dorong langsung dari register/tumpukan C, urut isian
+        # internal (konteks,a,b,c,d,e,f); register isian tidak
+        # berubah oleh push. Windows: isian C 5/6 di
+        # [rbp+48]/[rbp+56] (setelah shadow space 32 bita).
         yen p.windows:
             ms_b3(&owah e, 255, 117, 56)
             ms_b2(&owah e, 81, 82)
@@ -4800,9 +4851,9 @@ upomo ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatche
         ms_b5(&owah e, 65, 92, 91, 93, 195)
         mbalekake e
     yen p.windows:
-        # Isian C kaping 5 ing [rbp+48]: [rbp+16] iku slot shadow
-        # rcx, dudu isian tumpukan (didandani v0.22.0; varian 5
-        # Windows sadurunge maca shadow space).
+        # Isian C kali 5 di [rbp+48]: [rbp+16] itu slot shadow
+        # rcx, bukan isian tumpukan (diperbaiki v0.22.0; varian 5
+        # Windows sebelum membaca shadow space).
         ms_b5(&owah e, 73, 137, 204, 73, 137)
         ms_b5(&owah e, 213, 77, 137, 198, 77)
         ms_b5(&owah e, 137, 207, 72, 139, 93)
@@ -4834,17 +4885,17 @@ upomo ms_trampolin_varian(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, dispatche
     ms_b5(&owah e, 65, 92, 91, 93, 195)
     mbalekake e
 
-# Emit kabeh kode sepisan: entry, saben upomo,
-# trampolin, varian, wndproc, urut kaya tata letak pungkasan
-# lan alamat bageyan tenan (alamat_kode dingerteni sadurunge
+# Emit semua kode sekali: entry, setiap fungsi,
+# trampolin, varian, wndproc, urut seperti tata letak akhir
+# dan alamat bagian sungguh (alamat_kode diketahui sebelum
 # ukuran kode). Alamat rodata/wadah/got/fungsi/trampolin/
-# wndproc/varian nganggo sentinel (dhasar 2^40, langkah 2^36
-# saben jinis 0..6, fungsi/varian idx*16); tambalane
-# dicathet pembantu alamat lan dirampungake ms_tambal_kode
-# sawise penulis ELF/PE ngerti alamat tenan. Ukuran saben
-# bageyan (entry, upomo..., trampolin..., varian...,
-# wndproc) kanggo .pdata PE, urutan persis lawas.
-upomo ms_tempel_bageyan(kode: &owah dhaptar<utuh>, tambal_pos: &owah dhaptar<utuh>, tambal_jinis: &owah dhaptar<utuh>, tambal_nilai: &owah dhaptar<utuh>, e: &Ms):
+# wndproc/varian memakai sentinel (dasar 2^40, langkah 2^36
+# setiap jenis 0..6, fungsi/varian idx*16); tambalane
+# dicatat pembantu alamat dan diselesaikan ms_tambal_kode
+# setelah penulis ELF/PE mengerti alamat sungguh. Ukuran setiap
+# bagian (entry, fungsi..., trampolin..., varian...,
+# wndproc) untuk .pdata PE, urutan persis lama.
+fungsi ms_tempel_bageyan(kode: &owah dhaptar<utuh>, tambal_pos: &owah dhaptar<utuh>, tambal_jinis: &owah dhaptar<utuh>, tambal_nilai: &owah dhaptar<utuh>, e: &Ms):
     iki dhasar = dawa(*kode)
     ms_tempel(kode, &e.kode)
     kanggo t ing 0 nganti dawa(e.tambal_pos) - 1:
@@ -4852,11 +4903,11 @@ upomo ms_tempel_bageyan(kode: &owah dhaptar<utuh>, tambal_pos: &owah dhaptar<utu
         tambah(*tambal_jinis, e.tambal_jinis[t])
         tambah(*tambal_nilai, e.tambal_nilai[t])
 
-# Rataake alamat bageyan sabanjure menyang 16 nganggo NOP.
-# Alamat upomo kudu rata 16: bit ngisor alamat tugas
-# cekelan dienggo tandha cekelan bebarengan (v0.26.0), dadi
-# alamat ganjil ora oleh katon minangka tandha.
-upomo ms_rata_kode(kode: &owah dhaptar<utuh>, mesin: utuh, alamat_kode: utuh):
+# Rataake alamat bagian selanjutnya ke 16 memakai NOP.
+# Alamat fungsi harus rata 16: bit bawah alamat tugas
+# cekelan dipakai tanda cekelan bersamaan (v0.26.0), jadi
+# alamat ganjil tidak boleh terlihat sebagai tanda.
+fungsi ms_rata_kode(kode: &owah dhaptar<utuh>, mesin: utuh, alamat_kode: utuh):
     nalika (alamat_kode + dawa(*kode)) % 16 != 0:
         yen mesin == 2:
             tambah(*kode, 31)
@@ -4866,10 +4917,10 @@ upomo ms_rata_kode(kode: &owah dhaptar<utuh>, mesin: utuh, alamat_kode: utuh):
         liyane:
             tambah(*kode, 144)
 
-# Stub trap wates tumpukan bersama (A-09) ing pungkasan
-# kode: siji kanggo kabeh upomo, prolog lompat
-# menyang kene yen ngliwati batas wadah 33.
-upomo ms_trap_jero_bageyan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, wadah: utuh, got: utuh) -> Ms:
+# Stub trap batas tumpukan bersama (A-09) pada akhir
+# kode: satu untuk semua fungsi, prolog lompat
+# ke sini jika melewati batas wadah 33.
+fungsi ms_trap_jero_bageyan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, wadah: utuh, got: utuh) -> Ms:
     iki kosong: dhaptar<utuh> = []
     iki e = ms_gawe(p, mesin, alamat, 0, wadah, got, &kosong, &kosong, 0)
     yen mesin == 2:
@@ -4878,7 +4929,7 @@ upomo ms_trap_jero_bageyan(p: &ir.ProgramIr, mesin: utuh, alamat: utuh, wadah: u
         ms_trap_jero_x86(&owah e)
     mbalekake e
 
-upomo ms_emit_kode(p: &ir.ProgramIr, mesin: utuh, alamat_kode: utuh, peta: &dhaptar<utuh>) -> MsKode:
+fungsi ms_emit_kode(p: &ir.ProgramIr, mesin: utuh, alamat_kode: utuh, peta: &dhaptar<utuh>) -> MsKode:
     iki dhasar = 1099511627776
     iki langkah = 68719476736
     iki rodata_s = dhasar
@@ -4895,8 +4946,8 @@ upomo ms_emit_kode(p: &ir.ProgramIr, mesin: utuh, alamat_kode: utuh, peta: &dhap
     iki trampolin_s = 0
     yen p.trampolin >= 0:
         trampolin_s = dhasar + 4 * langkah
-    # Saben trampolin wndproc (v0.19.0 bisa luwih saka siji:
-    # gui lan trapan) sentinel jinis 5 + slot*16, kaya varian.
+    # Setiap trampolin wndproc (v0.19.0 bisa lebih dari satu:
+    # gui dan trapan) sentinel jenis 5 + slot*16, seperti varian.
     iki wndproc_s: dhaptar<utuh> = []
     kanggo wi ing 0 nganti dawa(p.wndproc) - 1:
         tambah(wndproc_s, dhasar + 5 * langkah + wi * 16)
@@ -4962,11 +5013,11 @@ upomo ms_emit_kode(p: &ir.ProgramIr, mesin: utuh, alamat_kode: utuh, peta: &dhap
             nulis_galat("alamat " + dadi_tulisan(i) + " " + p.isi_fungsi[i].jeneng + " " + dadi_tulisan(alamat[i]) + " ukuran " + dadi_tulisan(ukuran[i + 1]))
     mbalekake MsKode { kode: kode, alamat: alamat, ukuran: ukuran, tambal_pos: tambal_pos, tambal_jinis: tambal_jinis, tambal_nilai: tambal_nilai, alamat_trampolin: alamat_trampolin, alamat_wndproc: alamat_wndproc, alamat_varian: alamat_varian, alamat_jero: alamat_jero }
 
-# Rampungake tambalan sentinel dadi alamat tenan. got iku
-# alamat GOT ELF dinamis utawa IAT PE (0 kanggo ELF statis,
-# persis emit nyata lawas). Encoding sing ditambal persis
-# sing ditulis pembantu alamat ing emit nyata lawas.
-upomo ms_tambal_kode(k: &owah MsKode, alamat_kode: utuh, rodata: utuh, wadah: utuh, got: utuh):
+# Selesaikan tambalan sentinel jadi alamat sungguh. got itu
+# alamat GOT ELF dinamis atau IAT PE (0 untuk ELF statis,
+# persis emit nyata lama). Encoding yang ditambal persis
+# yang ditulis pembantu alamat di emit nyata lama.
+fungsi ms_tambal_kode(k: &owah MsKode, alamat_kode: utuh, rodata: utuh, wadah: utuh, got: utuh, jaga: utuh):
     iki dhasar = 1099511627776
     iki langkah = 68719476736
     kanggo t ing 0 nganti dawa(k.tambal_pos) - 1:
@@ -4991,6 +5042,8 @@ upomo ms_tambal_kode(k: &owah MsKode, alamat_kode: utuh, rodata: utuh, wadah: ut
             tujuan = k.alamat_varian[sisa / 16]
         yen jinis_sentinel == 7:
             tujuan = k.alamat_jero
+        yen jinis_sentinel == 8:
+            tujuan = jaga + sisa
         iki jinis = k.tambal_jinis[t]
         yen jinis == 0:
             ms_pasang64(&owah k.kode, pos, tujuan)
@@ -5018,13 +5071,13 @@ upomo ms_tambal_kode(k: &owah MsKode, alamat_kode: utuh, rodata: utuh, wadah: ut
             iki rel = (tujuan - (alamat_kode + pos)) / 4
             ms_pasang32(&owah k.kode, pos, 2483027968 + ms_mod(rel, 67108864))
         yen jinis == 5:
-            # b imm26 aarch64 menyang stub trap A-09.
+            # b imm26 aarch64 ke stub trap A-09.
             iki rel_b = (tujuan - (alamat_kode + pos)) / 4
             ms_pasang32(&owah k.kode, pos, 335544320 + ms_mod(rel_b, 67108864))
 
 # ---------- penulis ELF64 ----------
 
-upomo ms_ph(wadhah: &owah dhaptar<utuh>, i: utuh, jinis: utuh, idin: utuh, offset: utuh, alamat: utuh, ukuran_berkas: utuh, ukuran_memori: utuh, rata: utuh):
+fungsi ms_ph(wadhah: &owah dhaptar<utuh>, i: utuh, jinis: utuh, idin: utuh, offset: utuh, alamat: utuh, ukuran_berkas: utuh, ukuran_memori: utuh, rata: utuh):
     iki o = 64 + i * 56
     ms_pasang32(wadhah, o, jinis)
     ms_pasang32(wadhah, o + 4, idin)
@@ -5035,7 +5088,7 @@ upomo ms_ph(wadhah: &owah dhaptar<utuh>, i: utuh, jinis: utuh, idin: utuh, offse
     ms_pasang64(wadhah, o + 40, ukuran_memori)
     ms_pasang64(wadhah, o + 48, rata)
 
-upomo ms_sirah_elf(wadhah: &owah dhaptar<utuh>, mesin: utuh, entry: utuh, cacah_ph: utuh, jinis: utuh):
+fungsi ms_sirah_elf(wadhah: &owah dhaptar<utuh>, mesin: utuh, entry: utuh, cacah_ph: utuh, jinis: utuh):
     (*wadhah)[0] = 127
     (*wadhah)[1] = 69
     (*wadhah)[2] = 76
@@ -5056,28 +5109,151 @@ upomo ms_sirah_elf(wadhah: &owah dhaptar<utuh>, mesin: utuh, entry: utuh, cacah_
     ms_pasang16(wadhah, 54, 56)
     ms_pasang16(wadhah, 56, cacah_ph)
 
-# Isi rodata lan relokasi penunjuk rodata ing offset berkas.
-upomo ms_isi_rodata(wadhah: &owah dhaptar<utuh>, p: &ir.ProgramIr, offset_rodata: utuh, alamat_rodata: utuh):
+# Isi rodata dan relokasi penunjuk rodata di offset berkas.
+fungsi ms_isi_rodata(wadhah: &owah dhaptar<utuh>, p: &ir.ProgramIr, offset_rodata: utuh, alamat_rodata: utuh):
     ms_isi(wadhah, offset_rodata, &p.rodata)
     iki i = 0
     nalika i + 1 < dawa(p.relokasi):
         ms_pasang64(wadhah, offset_rodata + p.relokasi[i], alamat_rodata + p.relokasi[i + 1])
         i = i + 2
 
-# ELF statis: RX sirah+kode, R rodata, RW wadah, GNU_STACK.
-upomo ms_elf_statis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
-    iki basis = 4194304
-    iki sirah = 64 + 4 * 56
+# Stub relokasi mandiri ELF statis PIE x86_64 (95 bita):
+# menghitung basis muat dari RIP, nerapake setiap relokasi
+# RELATIVE di tabel (slot = basis + addend), lalu
+# mprotect segmen rodata jadi hanya-baca dan lompat ke
+# entry kode. Register yang dipakai dinolake lagi agar
+# keadaan entry sama dengan ELF lama. Hasil mprotect tidak
+# diperiksa: jika gagal (proot lama) rodata tetap RW dan
+# program tetap berjalan, tidak mati diam-diam.
+fungsi ms_stub_pie_x86(sirah: utuh, offset_tabel: utuh, cacah: utuh, offset_rodata: utuh, dawa_mprotect: utuh) -> dhaptar<utuh>:
+    iki stub: dhaptar<utuh> = []
+    # lea rbx,[rip+0]; sub rbx,header+7 -> rbx = basis muat
+    ms_tempel(&owah stub, &[72, 141, 29])
+    ms_w32(&owah stub, 0)
+    ms_tempel(&owah stub, &[72, 129, 235])
+    ms_w32(&owah stub, sirah + 7)
+    # lea rsi,[rbx+offset_tabel]; mov ecx,jumlah
+    ms_tempel(&owah stub, &[72, 141, 179])
+    ms_w32(&owah stub, offset_tabel)
+    tambah(stub, 185)
+    ms_w32(&owah stub, cacah)
+    # putaran: test ecx,ecx; jz selesai
+    ms_tempel(&owah stub, &[133, 201, 116, 24])
+    # mov rax,[rsi]; mov rdx,[rsi+16]; add rax,rbx;
+    # add rdx,rbx; mov [rax],rdx; add rsi,24; dec ecx;
+    # jmp -28 kembali ke test (bukan -30: itu masuk
+    # tengah imm32 mov ecx dan merusak penunjuk hasil
+    # relokasi setiap putaran kedua dan selanjutnya).
+    ms_tempel(&owah stub, &[72, 139, 6, 72, 139, 86, 16, 72, 1, 216, 72, 1, 218, 72, 137, 16, 72, 131, 198, 24, 255, 201, 235, 228])
+    # lea rdi,[rbx+offset_rodata]; mov esi,panjang;
+    # mov edx,1 (PROT_READ); mov eax,10 (mprotect); syscall
+    ms_tempel(&owah stub, &[72, 141, 187])
+    ms_w32(&owah stub, offset_rodata)
+    tambah(stub, 190)
+    ms_w32(&owah stub, dawa_mprotect)
+    tambah(stub, 186)
+    ms_w32(&owah stub, 1)
+    tambah(stub, 184)
+    ms_w32(&owah stub, 10)
+    ms_tempel(&owah stub, &[15, 5])
+    # nolake rax/rcx/rdx/rsi/rdi/rbx; jmp entry kode selanjutnya
+    ms_tempel(&owah stub, &[49, 192, 49, 201, 49, 210, 49, 246, 49, 255, 49, 219, 233])
+    ms_w32(&owah stub, 0)
+    mbalekake stub
+
+# Stub relokasi mandiri ELF statis PIE aarch64 (40 instruksi):
+# sama dengan x86, basis dari adr, mprotect syscall 226.
+fungsi ms_stub_pie_arm(sirah: utuh, offset_tabel: utuh, cacah: utuh, offset_rodata: utuh, dawa_mprotect: utuh) -> dhaptar<utuh>:
+    iki stub: dhaptar<utuh> = []
+    # adr x9,. ; sub x9,x9,#header -> x9 = basis muat
+    ms_w32(&owah stub, 268435465)
+    ms_w32(&owah stub, 3506438144 + sirah * 1024 + 9 * 32 + 9)
+    # x10 = offset_tabel (movz/movk), lalu x10 += x9
+    kanggo geser ing 0 nganti 3:
+        iki potongan = (offset_tabel / ms_pangkat16(geser)) % 65536
+        iki dhasar_i = 3531603968
+        yen geser > 0:
+            dhasar_i = 4068474880 + (geser - 1) * 2097152 + 2097152
+        ms_w32(&owah stub, dhasar_i + potongan * 32 + 10)
+    ms_w32(&owah stub, 2332033024 + 9 * 65536 + 10 * 32 + 10)
+    # w11 = jumlah
+    ms_w32(&owah stub, 1384120320 + (cacah % 65536) * 32 + 11)
+    ms_w32(&owah stub, 1923088384 + ((cacah / 65536) % 65536) * 32 + 11)
+    # putaran: cbz w11,selesai; ldr x12,[x10];
+    # ldr x13,[x10,#16]; add x12,x12,x9; add x13,x13,x9;
+    # str x13,[x12]; add x10,x10,#24; sub w11,w11,#1; b
+    ms_w32(&owah stub, 872415232 + 9 * 32 + 11)
+    ms_w32(&owah stub, 4181721088 + 10 * 32 + 12)
+    ms_w32(&owah stub, 4181721088 + 2 * 1024 + 10 * 32 + 13)
+    ms_w32(&owah stub, 2332033024 + 9 * 65536 + 12 * 32 + 12)
+    ms_w32(&owah stub, 2332033024 + 9 * 65536 + 13 * 32 + 13)
+    ms_w32(&owah stub, 4177526784 + 12 * 32 + 13)
+    ms_w32(&owah stub, 2432696320 + 24 * 1024 + 10 * 32 + 10)
+    ms_w32(&owah stub, 1358954496 + 1 * 1024 + 11 * 32 + 11)
+    ms_w32(&owah stub, 335544320 + 67108864 - 8)
+    # x0 = basis + offset_rodata; x1 = panjang; x2 = 1;
+    # x8 = 226 (mprotect); svc #0
+    kanggo geser2 ing 0 nganti 3:
+        iki potongan2 = (offset_rodata / ms_pangkat16(geser2)) % 65536
+        iki dhasar2 = 3531603968
+        yen geser2 > 0:
+            dhasar2 = 4068474880 + (geser2 - 1) * 2097152 + 2097152
+        ms_w32(&owah stub, dhasar2 + potongan2 * 32 + 0)
+    ms_w32(&owah stub, 2332033024 + 9 * 65536 + 0 * 32 + 0)
+    kanggo geser3 ing 0 nganti 3:
+        iki potongan3 = (dawa_mprotect / ms_pangkat16(geser3)) % 65536
+        iki dhasar3 = 3531603968
+        yen geser3 > 0:
+            dhasar3 = 4068474880 + (geser3 - 1) * 2097152 + 2097152
+        ms_w32(&owah stub, dhasar3 + potongan3 * 32 + 1)
+    ms_w32(&owah stub, 3531603968 + 1 * 32 + 2)
+    ms_w32(&owah stub, 3531603968 + 226 * 32 + 8)
+    ms_w32(&owah stub, 3556769793)
+    # nolake register yang dipakai; entry kode selanjutnya
+    # x26 juga dinolake: register batas tumpukan harus 0
+    # di entry (ET_DYN tidak njamin isinya nol).
+    kanggo reg ing [0, 1, 2, 8, 9, 10, 11, 12, 13, 26]:
+        ms_w32(&owah stub, 3531603968 + reg)
+    mbalekake stub
+
+# Pangkat 16 untuk potongan movz/movk stub PIE.
+fungsi ms_pangkat16(geser: utuh) -> utuh:
+    yen geser == 0:
+        mbalekake 1
+    yen geser == 1:
+        mbalekake 65536
+    yen geser == 2:
+        mbalekake 4294967296
+    mbalekake 281474976710656
+
+# ELF statis PIE (static-pie): ET_DYN basis 0 tanpa
+# interpreter, stub relokasi mandiri di entry nerapake
+# relokasi RELATIVE penunjuk rodata lalu mprotect rodata
+# jadi hanya-baca (PT_GNU_RELRO + PT_DYNAMIC DT_RELA/
+# RELACOUNT/FLAGS_1 PIE). Kode semua PC-relatif, maka tidak
+# ada relokasi teks. Segmen: RX header+stub+kode, RW rodata+
+# tabel rela+dynamic, RW wadah, GNU_STACK non-exec.
+fungsi ms_elf_statis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
+    iki cacah_ph = 6
+    iki sirah = 64 + cacah_ph * 56
+    iki ukuran_stub = 95
+    yen mesin == 2:
+        ukuran_stub = 160
+    iki alamat_kode = sirah + ukuran_stub
     iki kosong: dhaptar<utuh> = []
-    iki alamat_kode = basis + sirah
     iki asil_kode = ms_emit_kode(p, mesin, alamat_kode, &kosong)
     iki ukuran_kode = dawa(asil_kode.kode)
-    iki offset_rodata = ms_bunder(sirah + ukuran_kode, 4096)
-    iki offset_wadah = ms_bunder(offset_rodata + dawa(p.rodata), 4096)
-    iki alamat_rodata = basis + offset_rodata
-    iki alamat_wadah = basis + offset_wadah
-    ms_tambal_kode(&owah asil_kode, alamat_kode, alamat_rodata, alamat_wadah, 0)
+    iki offset_rodata = ms_bunder(alamat_kode + ukuran_kode, 4096)
+    iki cacah_rela = dawa(p.relokasi) / 2
+    iki offset_tabel = offset_rodata + ms_bunder(dawa(p.rodata), 8)
+    iki ukuran_tabel = cacah_rela * 24
+    iki offset_dynamic = offset_tabel + ukuran_tabel
+    iki ukuran_dynamic = 96
+    iki pungkasan_rodata = offset_dynamic + ukuran_dynamic
+    iki offset_wadah = ms_bunder(pungkasan_rodata, 4096)
+    iki ukuran_seg_rodata = pungkasan_rodata - offset_rodata
     iki ukuran_wadah = p.cacah_wadah * 8
+    ms_tambal_kode(&owah asil_kode, alamat_kode, offset_rodata, offset_wadah, 0, 0)
     # Wadah ditulis sebagai nol di berkas (filesz=memsz,
     # bentuk v0.43.0 yang terbukti di HP). Segmen BSS
     # filesz=0 di offset persis akhir berkas (v0.44.0)
@@ -5086,22 +5262,50 @@ upomo ms_elf_statis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     # disentuh entry tidak terpetakan sebagai memori
     # anonim. Jangan kembalikan filesz=0.
     iki elf = ms_nol(offset_wadah + ukuran_wadah)
-    # ELF statis tetap ET_EXEC non-PIE: tanpa interpreter
-    # tidak ada loader yang menerapkan relokasi RELATIVE
-    # penunjuk rodata, dan stub relokasi mandiri belum
-    # ada. PIE hanya untuk ELF dinamis (C-02).
-    ms_sirah_elf(&owah elf, mesin, alamat_kode, 4, 2)
-    iki ukuran_rx = sirah + ukuran_kode
-    ms_ph(&owah elf, 0, 1, 5, 0, basis, ukuran_rx, ukuran_rx, 4096)
-    ms_ph(&owah elf, 1, 1, 4, offset_rodata, alamat_rodata, dawa(p.rodata), dawa(p.rodata), 4096)
-    ms_ph(&owah elf, 2, 1, 6, offset_wadah, alamat_wadah, ukuran_wadah, ukuran_wadah, 4096)
-    ms_ph(&owah elf, 3, 1685382481, 6, 0, 0, 0, 0, 16)
-    ms_isi(&owah elf, sirah, &asil_kode.kode)
-    ms_isi_rodata(&owah elf, p, offset_rodata, alamat_rodata)
+    ms_sirah_elf(&owah elf, mesin, sirah, cacah_ph, 3)
+    iki ukuran_rx = alamat_kode + ukuran_kode
+    ms_ph(&owah elf, 0, 1, 5, 0, 0, ukuran_rx, ukuran_rx, 4096)
+    ms_ph(&owah elf, 1, 1, 6, offset_rodata, offset_rodata, ukuran_seg_rodata, ukuran_seg_rodata, 4096)
+    ms_ph(&owah elf, 2, 1, 6, offset_wadah, offset_wadah, ukuran_wadah, ukuran_wadah, 4096)
+    ms_ph(&owah elf, 3, 2, 6, offset_dynamic, offset_dynamic, ukuran_dynamic, ukuran_dynamic, 8)
+    ms_ph(&owah elf, 4, 1685382482, 4, offset_rodata, offset_rodata, ukuran_seg_rodata, ukuran_seg_rodata, 1)
+    ms_ph(&owah elf, 5, 1685382481, 6, 0, 0, 0, 0, 16)
+    iki stub: dhaptar<utuh> = []
+    yen mesin == 2:
+        stub = ms_stub_pie_arm(sirah, offset_tabel, cacah_rela, offset_rodata, offset_wadah - offset_rodata)
+    liyane:
+        stub = ms_stub_pie_x86(sirah, offset_tabel, cacah_rela, offset_rodata, offset_wadah - offset_rodata)
+    ms_isi(&owah elf, sirah, &stub)
+    ms_isi(&owah elf, alamat_kode, &asil_kode.kode)
+    ms_isi(&owah elf, offset_rodata, &p.rodata)
+    iki jinis_relatif = 8
+    yen mesin == 2:
+        jinis_relatif = 1027
+    iki ri = 0
+    nalika ri + 1 < dawa(p.relokasi):
+        iki o = offset_tabel + (ri / 2) * 24
+        ms_pasang64(&owah elf, o, offset_rodata + p.relokasi[ri])
+        ms_pasang64(&owah elf, o + 8, jinis_relatif)
+        ms_pasang64(&owah elf, o + 16, offset_rodata + p.relokasi[ri + 1])
+        ms_pasang64(&owah elf, offset_rodata + p.relokasi[ri], offset_rodata + p.relokasi[ri + 1])
+        ri = ri + 2
+    iki d = offset_dynamic
+    ms_pasang64(&owah elf, d, 7)
+    ms_pasang64(&owah elf, d + 8, offset_tabel)
+    ms_pasang64(&owah elf, d + 16, 8)
+    ms_pasang64(&owah elf, d + 24, ukuran_tabel)
+    ms_pasang64(&owah elf, d + 32, 9)
+    ms_pasang64(&owah elf, d + 40, 24)
+    ms_pasang64(&owah elf, d + 48, 1879048185)
+    ms_pasang64(&owah elf, d + 56, cacah_rela)
+    ms_pasang64(&owah elf, d + 64, 1879048187)
+    ms_pasang64(&owah elf, d + 72, 134217728)
+    ms_pasang64(&owah elf, d + 80, 0)
+    ms_pasang64(&owah elf, d + 88, 0)
     mbalekake elf
 
-# Hash SysV ELF kanggo jeneng simbol (tembung 32-bit).
-upomo ms_elf_hash(jeneng: &tulisan) -> utuh:
+# Hash SysV ELF untuk nama simbol (kata 32-bit).
+fungsi ms_elf_hash(jeneng: &tulisan) -> utuh:
     iki h = 0
     kanggo i ing 0 nganti dawa(*jeneng) - 1:
         h = ms_mod(h * 16 + aksara(*jeneng, i), 4294967296)
@@ -5111,27 +5315,27 @@ upomo ms_elf_hash(jeneng: &tulisan) -> utuh:
     mbalekake h
 
 # ELF dinamis PIE ET_DYN basis 0 (perbaikan C-02):
-# PT_PHDR + PT_INTERP + PT_LOAD RX (sirah+kode) +
-# PT_LOAD RW sing dadi PT_GNU_RELRO wutuh (rodata,
+# PT_PHDR + PT_INTERP + PT_LOAD RX (header+kode) +
+# PT_LOAD RW yang jadi PT_GNU_RELRO utuh (rodata,
 # dynstr/hash/dynsym/rela, PT_DYNAMIC, GOT; loader
-# mprotect dadi R sawise relokasi) + PT_LOAD RW wadah +
+# mprotect jadi R setelah relokasi) + PT_LOAD RW wadah +
 # PT_GNU_STACK non-exec. DT_BIND_NOW + DT_FLAGS
 # BIND_NOW + DT_FLAGS_1 NOW (full RELRO), DT_RUNPATH
-# $ORIGIN supaya pustaka ing jejere exe ketemu kaya
-# app-dir Windows, rela GLOB_DAT menyang GOT lan rela
-# RELATIVE kanggo penunjuk rodata. Kode kabeh
-# PC-relatif (lea rip/adrp, call rel32/bl), mula ora ana
-# relokasi teks lan determinisme tetep. Cathetan:
-# RUNPATH kalah karo LD_LIBRARY_PATH (prilaku ELF
-# standar) lan mung kanggo dependensi langsung; folder
-# exe sing bisa ditulis wong liya tetep tanggung jawab
-# penyebaran, padha karo app-dir Windows.
-upomo ms_elf_dinamis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
+# $ORIGIN agar pustaka di samping exe ditemukan seperti
+# app-dir Windows, rela GLOB_DAT ke GOT dan rela
+# RELATIVE untuk penunjuk rodata. Kode semua
+# PC-relatif (lea rip/adrp, call rel32/bl), maka tidak ada
+# relokasi teks dan determinisme tetap. Catatan:
+# RUNPATH kalah dengan LD_LIBRARY_PATH (perilaku ELF
+# standar) dan hanya untuk dependensi langsung; folder
+# exe yang bisa ditulis orang lain tetap tanggung jawab
+# penyebaran, sama dengan app-dir Windows.
+fungsi ms_elf_dinamis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     iki interp = "/lib64/ld-linux-x86-64.so.2"
     yen mesin == 2:
         interp = "/lib/ld-linux-aarch64.so.1"
     iki dawa_interp = dawa(interp) + 1
-    # dynstr: nol, soname needed, jeneng simbol, $ORIGIN.
+    # dynstr: nol, soname needed, nama simbol, $ORIGIN.
     iki dynstr: dhaptar<utuh> = [0]
     iki needed_off: dhaptar<utuh> = []
     kanggo i ing 0 nganti dawa(p.needed) - 1:
@@ -5194,7 +5398,7 @@ upomo ms_elf_dinamis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     iki pungkasan_relro = offset_got + dawa(p.simbol_jeneng) * 8
     iki offset_wadah = ms_bunder(pungkasan_relro, 4096)
     iki ukuran_wadah = p.cacah_wadah * 8
-    ms_tambal_kode(&owah asil_kode, offset_kode, offset_rodata, offset_wadah, offset_got)
+    ms_tambal_kode(&owah asil_kode, offset_kode, offset_rodata, offset_wadah, offset_got, 0)
     # Wadah ditulis nol di berkas seperti ELF statis
     # (filesz=memsz); filesz=0 di akhir berkas Bus error
     # di proot HP (v0.44.0), jangan dikembalikan.
@@ -5263,7 +5467,7 @@ upomo ms_elf_dinamis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     ms_pasang64(&owah elf, d + 8, 24)
     d = d + 16
     # DT_RUNPATH $ORIGIN, DT_BIND_NOW, DT_FLAGS BIND_NOW,
-    # DT_FLAGS_1 NOW: full RELRO kanggo segmen RELRO.
+    # DT_FLAGS_1 NOW: full RELRO untuk segmen RELRO.
     ms_pasang64(&owah elf, d, 29)
     ms_pasang64(&owah elf, d + 8, runpath_off)
     d = d + 16
@@ -5280,24 +5484,24 @@ upomo ms_elf_dinamis(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     ms_pasang64(&owah elf, d + 8, 0)
     mbalekake elf
 
-# Tulis bita tulisan ing offset tartamtu.
-upomo ms_teks_isi(wadhah: &owah dhaptar<utuh>, offset: utuh, s: &tulisan):
+# Tulis bita tulisan di offset tertentu.
+fungsi ms_teks_isi(wadhah: &owah dhaptar<utuh>, offset: utuh, s: &tulisan):
     kanggo i ing 0 nganti dawa(*s) - 1:
         (*wadhah)[offset + i] = aksara(*s, i)
 
-# Gawe ELF64 wutuh saka IR. mesin 1 = x86_64, 2 = aarch64.
-# Yen needed/simbol ora kosong, ELF dinamis; liyane statis.
-upomo gawe_elf(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
+# Buat ELF64 utuh dari IR. mesin 1 = x86_64, 2 = aarch64.
+# Jika needed/simbol tidak kosong, ELF dinamis; lainnya statis.
+fungsi gawe_elf(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
     yen dawa(p.needed) > 0 utawa dawa(p.simbol_jeneng) > 0:
         mbalekake ms_elf_dinamis(p, mesin)
     mbalekake ms_elf_statis(p, mesin)
 
 # ---------- penulis PE32+ Windows ----------
 
-# Xdata unwind siji bageyan. jinis 0 upomo/entry (rangka
+# Xdata unwind satu bagian. jenis 0 fungsi/entry (rangka
 # rbp), 1 trampolin, 2 wndproc/trampolin varian. Kode ditulis
 # urutan walik eksekusi prolog.
-upomo ms_unwind_alloc(kode: &owah dhaptar<utuh>, offset: utuh, ukuran: utuh):
+fungsi ms_unwind_alloc(kode: &owah dhaptar<utuh>, offset: utuh, ukuran: utuh):
     yen ukuran == 0:
         mbalekake
     yen ukuran <= 128:
@@ -5306,7 +5510,7 @@ upomo ms_unwind_alloc(kode: &owah dhaptar<utuh>, offset: utuh, ukuran: utuh):
         tambah(*kode, offset + 256)
         tambah(*kode, ukuran / 8)
 
-upomo ms_unwind_xdata(prolog: utuh, rangka: utuh, jinis: utuh) -> dhaptar<utuh>:
+fungsi ms_unwind_xdata(prolog: utuh, rangka: utuh, jinis: utuh) -> dhaptar<utuh>:
     iki kode: dhaptar<utuh> = []
     yen jinis == 0:
         ms_unwind_alloc(&owah kode, prolog, rangka)
@@ -5339,10 +5543,10 @@ upomo ms_unwind_xdata(prolog: utuh, rangka: utuh, jinis: utuh) -> dhaptar<utuh>:
         tambah(x, 0)
     mbalekake x
 
-# Bageyan .rsrc: ikon PNG (RT_ICON 3 + RT_GROUP_ICON 14, id 1)
-# lan manifest Common Controls 6 (RT_MANIFEST 24, id 1), basa
-# 0x0409, tata letak kaya windres.
-upomo ms_resource(p: &ir.ProgramIr, basis_rva: utuh) -> dhaptar<utuh>:
+# Bagian .rsrc: ikon PNG (RT_ICON 3 + RT_GROUP_ICON 14, id 1)
+# dan manifest Common Controls 6 (RT_MANIFEST 24, id 1), basa
+# 0x0409, tata letak seperti windres.
+fungsi ms_resource(p: &ir.ProgramIr, basis_rva: utuh) -> dhaptar<utuh>:
     iki grup: dhaptar<utuh> = []
     ms_w16(&owah grup, 0)
     ms_w16(&owah grup, 1)
@@ -5419,10 +5623,10 @@ upomo ms_resource(p: &ir.ProgramIr, basis_rva: utuh) -> dhaptar<utuh>:
             ms_tempel(&owah rsrc, &manifest_bita)
     mbalekake rsrc
 
-# Gawe PE32+ wutuh saka IR Windows. Simbol diurutake miturut DLL
-# (urutan DLL kapisan tetep, mula simbol trap kernel32 0/1/2 ora
-# owah) lan CallC dipetakake maneh liwat peta_simbol.
-upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
+# Buat PE32+ utuh dari IR Windows. Simbol diurutkan menurut DLL
+# (urutan DLL pertama tetap, maka simbol trap kernel32 0/1/2 tidak
+# berubah) dan CallC dipetakake lagi melalui peta_simbol.
+fungsi gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
     iki dll_katon: dhaptar<tulisan> = []
     kanggo i ing 0 nganti dawa(p.simbol_pustaka) - 1:
         iki ketemu = salah
@@ -5444,7 +5648,7 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
     kanggo i ing 0 nganti dawa(urutan) - 1:
         tambah(urut_pustaka, salinan(p.simbol_pustaka[urutan[i]]))
         tambah(urut_jeneng, salinan(p.simbol_jeneng[urutan[i]]))
-    # Klompok DLL ing urutan anyar (jejer).
+    # Klompok DLL di urutan baru (bersebelahan).
     iki dll_jeneng: dhaptar<tulisan> = []
     iki dll_wiwit: dhaptar<utuh> = []
     iki dll_cacah: dhaptar<utuh> = []
@@ -5458,6 +5662,10 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
             dll_cacah[pungkasan_dll] = dll_cacah[pungkasan_dll] + 1
     iki basis = 5368709120
     iki asil_kode = ms_emit_kode(p, 1, basis + 4096, &peta)
+    # Stub ret periksa CFG pada akhir .text: isi awal slot
+    # periksa load config sebelum loader Windows mengganti
+    # memakai periksa CFG sistem (Wine/loader lawas: no-op).
+    tambah(asil_kode.kode, 195)
     iki ukuran_kode = dawa(asil_kode.kode)
     iki ukuran_bageyan = salinan(asil_kode.ukuran)
     # .rdata: rodata, import, pdata/xdata.
@@ -5502,13 +5710,21 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
                 liyane:
                     x = ms_unwind_xdata(17, 8, 2)
         ms_tempel(&owah xdata, &x)
-    iki ukuran_rdata = offset_xdata + dawa(xdata)
+    # Load config CFG + tabel target sah (setiap awal
+    # bageyan: entry, fungsi, trampolin, varian, wndproc,
+    # stub trap, stub ret periksa) + tabel IAT address-taken.
+    iki offset_loadcfg = ms_bunder(offset_xdata + dawa(xdata), 8)
+    iki ukuran_loadcfg = 200
+    iki offset_tabel_jaga = offset_loadcfg + ukuran_loadcfg
+    iki cacah_jaga = cacah_bageyan + 1
+    iki offset_tabel_iat = offset_tabel_jaga + cacah_jaga * 4
+    iki ukuran_rdata = offset_tabel_iat + dawa(urut_jeneng) * 4
     iki rva_text = 4096
     iki rva_rdata = rva_text + ms_bunder(ukuran_kode, 4096)
     iki rva_data = rva_rdata + ms_bunder(ukuran_rdata, 4096)
     iki ukuran_iat = dawa(urut_jeneng) * 8
     iki ukuran_wadah = p.cacah_wadah * 8
-    iki ukuran_data_virtual = ukuran_iat + ukuran_wadah
+    iki ukuran_data_virtual = ukuran_iat + 16 + ukuran_wadah
     iki data_virtual_bunder = ukuran_data_virtual
     yen data_virtual_bunder < 1:
         data_virtual_bunder = 1
@@ -5520,7 +5736,7 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
     iki rva_reloc = rva_rsrc
     yen ukuran_rsrc > 0:
         rva_reloc = rva_rsrc + ms_bunder(ukuran_rsrc, 4096)
-    # Relokasi DIR64 kanggo penunjuk rodata, diklompokake kaca.
+    # Relokasi DIR64 untuk penunjuk rodata, diklompokake halaman.
     iki reloc: dhaptar<utuh> = []
     iki kaca_dhasar: dhaptar<utuh> = []
     iki kaca_mlebu: dhaptar<dhaptar<utuh>> = []
@@ -5539,6 +5755,22 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
         liyane:
             tambah(kaca_mlebu[ketemu], mlebu)
         ri = ri + 2
+    # DIR64 untuk slot periksa CFG di .data dan lapangan
+    # alamat load config, agar ASLR memperbaiki semua.
+    iki reloc_jaga: dhaptar<utuh> = [rva_data + ukuran_iat, rva_data + ukuran_iat + 8, rva_rdata + offset_loadcfg + 112, rva_rdata + offset_loadcfg + 120, rva_rdata + offset_loadcfg + 128, rva_rdata + offset_loadcfg + 160]
+    kanggo rj ing 0 nganti dawa(reloc_jaga) - 1:
+        iki rva2 = reloc_jaga[rj]
+        iki dhasar2 = rva2 - rva2 % 4096
+        iki mlebu2 = 10 * 4096 + rva2 % 4096
+        iki ketemu2 = -1
+        kanggo k2 ing 0 nganti dawa(kaca_dhasar) - 1:
+            yen kaca_dhasar[k2] == dhasar2:
+                ketemu2 = k2
+        yen ketemu2 < 0:
+            tambah(kaca_dhasar, dhasar2)
+            tambah(kaca_mlebu, [mlebu2])
+        liyane:
+            tambah(kaca_mlebu[ketemu2], mlebu2)
     kanggo k ing 0 nganti dawa(kaca_dhasar) - 1:
         iki mlebu = salinan(kaca_mlebu[k])
         yen dawa(mlebu) % 2 != 0:
@@ -5556,8 +5788,9 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
     iki alamat_kode = basis + rva_text
     iki alamat_rodata = basis + rva_rdata
     iki alamat_iat = basis + rva_data
-    iki alamat_wadah = alamat_iat + ukuran_iat
-    ms_tambal_kode(&owah asil_kode, alamat_kode, alamat_rodata, alamat_wadah, alamat_iat)
+    iki alamat_jaga = alamat_iat + ukuran_iat
+    iki alamat_wadah = alamat_jaga + 16
+    ms_tambal_kode(&owah asil_kode, alamat_kode, alamat_rodata, alamat_wadah, alamat_iat, alamat_jaga)
     # Isi .rdata.
     iki rdata = ms_nol(ukuran_rdata)
     ms_isi_rodata(&owah rdata, p, 0, alamat_rodata)
@@ -5580,11 +5813,32 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
         ms_pasang32(&owah rdata, o + 8, rva_rdata + xdata_offset[i])
         wiwit_bageyan = wiwit_bageyan + ukuran_bageyan[i]
     ms_isi(&owah rdata, offset_xdata, &xdata)
-    # Isi .data mentah: mung IAT (wadah nol virtual).
-    iki data = ms_nol(ukuran_iat)
+    # Load config: Size, GuardCFCheck/DispatchFunctionPointer
+    # ke slot .data, GuardCFFunctionTable/Count,
+    # GuardFlags CF_INSTRUMENTED|CF_FUNCTION_TABLE_PRESENT,
+    # GuardAddressTakenIatEntryTable/Count.
+    ms_pasang32(&owah rdata, offset_loadcfg, ukuran_loadcfg)
+    ms_pasang64(&owah rdata, offset_loadcfg + 112, alamat_jaga)
+    ms_pasang64(&owah rdata, offset_loadcfg + 120, alamat_jaga + 8)
+    ms_pasang64(&owah rdata, offset_loadcfg + 128, basis + rva_rdata + offset_tabel_jaga)
+    ms_pasang64(&owah rdata, offset_loadcfg + 136, cacah_jaga)
+    ms_pasang32(&owah rdata, offset_loadcfg + 144, 1280)
+    ms_pasang64(&owah rdata, offset_loadcfg + 160, basis + rva_rdata + offset_tabel_iat)
+    ms_pasang64(&owah rdata, offset_loadcfg + 168, dawa(urut_jeneng))
+    iki wiwit_jaga = rva_text
+    kanggo i2 ing 0 nganti cacah_bageyan - 1:
+        ms_pasang32(&owah rdata, offset_tabel_jaga + i2 * 4, wiwit_jaga)
+        wiwit_jaga = wiwit_jaga + ukuran_bageyan[i2]
+    ms_pasang32(&owah rdata, offset_tabel_jaga + cacah_bageyan * 4, rva_text + ukuran_kode - 1)
+    kanggo i3 ing 0 nganti dawa(urut_jeneng) - 1:
+        ms_pasang32(&owah rdata, offset_tabel_iat + i3 * 4, rva_data + i3 * 8)
+    # Isi .data mentah: hanya IAT (wadah nol virtual).
+    iki data = ms_nol(ukuran_iat + 16)
     kanggo i ing 0 nganti dawa(urut_jeneng) - 1:
         ms_pasang64(&owah data, i * 8, rva_rdata + jeneng_simbol[i])
-    # Section: jeneng, rva, ukuran virtual, isi, ciri.
+    ms_pasang64(&owah data, ukuran_iat, basis + rva_text + ukuran_kode - 1)
+    ms_pasang64(&owah data, ukuran_iat + 8, basis + rva_text + ukuran_kode - 1)
+    # Section: nama, rva, ukuran virtual, isi, ciri.
     iki sec_jeneng: dhaptar<tulisan> = [".text", ".rdata", ".data"]
     iki sec_rva: dhaptar<utuh> = [rva_text, rva_rdata, rva_data]
     iki sec_virtual: dhaptar<utuh> = [ukuran_kode, ukuran_rdata, ukuran_data_virtual]
@@ -5639,7 +5893,8 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
         ms_pasang16(&owah pe, opt + 68, 2)
     liyane:
         ms_pasang16(&owah pe, opt + 68, 3)
-    ms_pasang16(&owah pe, opt + 70, 33120)
+    # HIGH_ENTROPY_VA|DYNAMIC_BASE|NX|GUARD_CF|TERMINAL_SERVER_AWARE
+    ms_pasang16(&owah pe, opt + 70, 49504)
     ms_pasang64(&owah pe, opt + 72, 8388608)
     ms_pasang64(&owah pe, opt + 80, 65536)
     ms_pasang64(&owah pe, opt + 88, 1048576)
@@ -5656,6 +5911,8 @@ upomo gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
     yen ukuran_reloc > 0:
         ms_pasang32(&owah pe, dir + 40, rva_reloc)
         ms_pasang32(&owah pe, dir + 44, ukuran_reloc)
+    ms_pasang32(&owah pe, dir + 80, rva_rdata + offset_loadcfg)
+    ms_pasang32(&owah pe, dir + 84, ukuran_loadcfg)
     ms_pasang32(&owah pe, dir + 96, rva_data)
     ms_pasang32(&owah pe, dir + 100, ukuran_iat)
     kanggo i ing 0 nganti dawa(sec_jeneng) - 1:

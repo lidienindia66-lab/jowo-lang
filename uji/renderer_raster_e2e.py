@@ -697,17 +697,17 @@ img { display: block; margin: 10px 0; border: 1px solid #3a4656; }
 
 KONTROL_JOWO = """nganggo trapan
 
-upomo gagal(pesen: tulisan):
+fungsi gagal(pesen: tulisan):
     nulis_galat(pesen)
     metu(1)
 
-upomo uji(muatan: tulisan) -> tulisan:
+fungsi uji(muatan: tulisan) -> tulisan:
     iki dalan: tulisan = sakubeng("KONTROL_MUATAN")
     yen dalan != "":
         iki _ = nulis_berkas(dalan, muatan)
     mbalekake "{\\"teks\\":{\\"status\\":\\"Wis dikirim\\"}}"
 
-upomo rusak(muatan: tulisan) -> tulisan:
+fungsi rusak(muatan: tulisan) -> tulisan:
     # Balasan iki sengaja rusak: kunci asing kudu nolak kabeh, kalebu
     # owahan teks sing katon sah, supaya tampilan lawas tetep utuh.
     mbalekake "{\\"teks\\":{\\"status\\":\\"OWAH\\"},\\"kunci_asing\\":1}"
@@ -871,7 +871,7 @@ def uji_kontrol(layar):
 
 NEGATIF_JOWO = """nganggo trapan
 
-upomo gagal(pesen: tulisan):
+fungsi gagal(pesen: tulisan):
     nulis_galat(pesen)
     metu(1)
 
@@ -885,7 +885,7 @@ nulis "MLAKU-OK"
 
 KIRIM_JOWO = """nganggo trapan
 
-upomo gagal(pesen: tulisan):
+fungsi gagal(pesen: tulisan):
     nulis_galat(pesen)
     metu(1)
 
@@ -1000,7 +1000,7 @@ def uji_negatif():
 
 WEBVIEW_LAWAS_JOWO = """nganggo trapan
 
-upomo gagal(pesen: tulisan):
+fungsi gagal(pesen: tulisan):
     nulis_galat(pesen)
     metu(1)
 

@@ -240,30 +240,30 @@ wadah kode_owah: utuh = 0
 wadah kode_kursor: utuh = 0
 wadah aksi_cacah: utuh = 0
 
-upomo oyod() -> tulisan:
+fungsi oyod() -> tulisan:
     mbalekake sakubeng("OYOD_UJI")
 
-upomo aksi():
+fungsi aksi():
     aksi_cacah = aksi_cacah + 1
 
-upomo tab_owah():
+fungsi tab_owah():
     tab_callback = tab_callback + 1
     yen gui.tab_aktif("tab") < 0:
         tab_kosong = 1
 
-upomo wit_owah():
+fungsi wit_owah():
     wit_callback = wit_callback + 1
 
-upomo kode_owah_aksi():
+fungsi kode_owah_aksi():
     kode_owah = kode_owah + 1
 
-upomo kode_kursor_aksi():
+fungsi kode_kursor_aksi():
     kode_kursor = kode_kursor + 1
 
-upomo arep_tutup():
+fungsi arep_tutup():
     nulis "arep tutup program:", gui.kaca_arep_tutup()
 
-upomo uji():
+fungsi uji():
     nulis "wit awale:[" + gui.dalan_wit_kapilih("wit") + "]", gui.simpul_wit_kabukak("wit", oyod()), wit_callback
     iki pilih_jero = gui.pilih_wit("wit", sakubeng("OYOD_MIRING") + "/src/modul/aksi.jowo")
     nulis "wit pilih jero:", pilih_jero, gui.dalan_wit_kapilih("wit"), wit_callback >= 1
@@ -430,7 +430,7 @@ def uji_api(layar, td, oyod):
 GEDHE = '''
 nganggo gui
 
-upomo uji():
+fungsi uji():
     gui.atur_isi("kode", waca_berkas(sakubeng("TEKS_GEDHE")))
     nulis "gedhe:", dawa(gui.isine("kode")), gui.warnani_jowo("kode")
     gui.atur_isi("kode", waca_berkas(sakubeng("TEKS_100")))
@@ -473,13 +473,13 @@ nganggo gui
 wadah tutup_cacah: utuh = 0
 wadah kode_owah: utuh = 0
 
-upomo aksi():
+fungsi aksi():
     nulis "aksi ikon"
 
-upomo tab_owah():
+fungsi tab_owah():
     nulis "tab aktif:", gui.kaca_tab_aktif("tab")
 
-upomo arep_tutup():
+fungsi arep_tutup():
     tutup_cacah = tutup_cacah + 1
     iki id = gui.kaca_arep_tutup()
     yen tutup_cacah == 1:
@@ -487,27 +487,27 @@ upomo arep_tutup():
     liyane:
         nulis "arep tutup tenan:", salinan(id), gui.tutup_kaca_tab(salinan(id)), gui.cacah_tab("tab"), gui.kaca_tab_aktif("tab")
 
-upomo wit_kapilih():
+fungsi wit_kapilih():
     nulis "wit kapilih:", gui.dalan_wit_kapilih("wit")
 
-upomo wit_aktif():
+fungsi wit_aktif():
     nulis "wit aktif:", gui.dalan_wit_kapilih("wit")
 
-upomo kode_owah_aksi():
+fungsi kode_owah_aksi():
     kode_owah = kode_owah + 1
     nulis "kode owah:", kode_owah, dawa(gui.isine("kode"))
     gui.warnani_jowo("kode")
 
-upomo lapor():
+fungsi lapor():
     nulis "lapor:", gui.panggonan_paned("paned"), gui.kaca_tab_aktif("tab"), gui.dalan_wit_kapilih("wit")
 
-upomo pintasan_equal():
+fungsi pintasan_equal():
     nulis "pintasan equal"
 
-upomo pintasan_plus():
+fungsi pintasan_plus():
     nulis "pintasan plus"
 
-upomo fokus_wit():
+fungsi fokus_wit():
     gui.fokus("wit")
 
 gui.gaya("peteng")
@@ -550,7 +550,7 @@ gui.kaca_tab_bisa_tutup("tab", "kaca_a", "utama.jowo", arep_tutup)
 gui.atur_pinggir("kaca_a", 0)
 gui.atur_jarak("kaca_a", 0)
 gui.atur_kelas("kaca_a", "kaca-uji")
-gui.papan_kode("kaca_a", "kode", "# Editor Jowo ing Wine\\nnganggo gui\\n\\nupomo sapa(jeneng: tulisan) -> tulisan:\\n    mbalekake \\"Halo \\" + jeneng\\n\\niki cacah: utuh = 42\\niki rega: pecahan = 12.5\\nnulis sapa(\\"Arin\\"), cacah, rega\\n")
+gui.papan_kode("kaca_a", "kode", "# Editor Jowo ing Wine\\nnganggo gui\\n\\nfungsi sapa(jeneng: tulisan) -> tulisan:\\n    mbalekake \\"Halo \\" + jeneng\\n\\niki cacah: utuh = 42\\niki rega: pecahan = 12.5\\nnulis sapa(\\"Arin\\"), cacah, rega\\n")
 gui.atur_kelas("kode", "uji-kode")
 gui.warnani_jowo("kode")
 gui.nalika_owah("kode", kode_owah_aksi)
@@ -725,7 +725,7 @@ nganggo gui
 
 wadah aktif: tulisan = ""
 
-upomo slot():
+fungsi slot():
     iki id = gui.tombol_kapencet()
     nulis "slot kapencet:", id
     yen aktif != "":
@@ -733,15 +733,15 @@ upomo slot():
     aktif = salinan(id)
     nulis "atur aktif:", gui.atur_kelas(salinan(id), "aktif")
 
-upomo njaba():
+fungsi njaba():
     nulis "njaba wiwit:", gui.tombol_kapencet()
     nulis "nested nutul:", gui.nutul("slot3")
     nulis "njaba sakwise nested:", gui.tombol_kapencet()
 
-upomo menu_aksi():
+fungsi menu_aksi():
     nulis "menu aksi, kapencet:", gui.tombol_kapencet()
 
-upomo siap():
+fungsi siap():
     nulis "siap potret:", gui.tombol_kapencet(), aktif
 
 nulis "kapencet awale:[" + gui.tombol_kapencet() + "]"

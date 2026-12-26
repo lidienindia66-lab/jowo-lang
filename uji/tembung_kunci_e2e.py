@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""E2E tembung kunci v0.15.0: `iki` lan `upomo`.
+"""E2E tembung kunci v0.15.0: `iki` lan `fungsi`.
 
 `ayo` -> `iki` (variabel lan mecah gandhengan), `kriya` (lan alias
-v0.8-ne `fungsi`) -> `upomo` (upomo, cekelan, jinising
-upomo, cara watak/nglakoni). Sing dipriksa: sintaks anyar kebak
-mlaku tenan (kalebu jinising upomo sarang lan tanpa balen, sing
+v0.8-ne `fungsi`) -> `fungsi` (fungsi, cekelan, jinising
+fungsi, cara watak/nglakoni). Sing dipriksa: sintaks anyar kebak
+mlaku tenan (kalebu jinising fungsi sarang lan tanpa balen, sing
 offset tembunge ganti), tembung lawas ing panggonan apa wae iku galat
 migrasi sing nyebut gantine kanthi layang:baris:kolom lan ora tau
 tekan rustc, tembung lawas ing tulisan/komentar tetep sah, `iki`/
-`upomo` dipesen, REPL lan cache, lan jowo migrasi
+`fungsi` dipesen, REPL lan cache, lan jowo migrasi
 (tulisan/komentar ora disentuh, asile mlaku, idempoten, tabrakan
 jeneng ditolak tanpa nulis berkas siji-sijia).
 
@@ -90,76 +90,76 @@ def main():
 wangun Wong:
     jeneng: tulisan
     umur: utuh
-    pengolah: upomo(utuh) -> utuh
+    pengolah: fungsi(utuh) -> utuh
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
+    fungsi ringkesan(awake) -> tulisan
 nglakoni Ringkes kanggo Wong:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake awake.jeneng
 nglakoni Wong:
-    upomo nambah(&owah awake, n: utuh):
+    fungsi nambah(&owah awake, n: utuh):
         awake.umur = awake.umur + n
 pamilih Aksi:
-    Lakokake(upomo(utuh) -> utuh)
+    Lakokake(fungsi(utuh) -> utuh)
     Mandheg
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     iki asil = n * 2
     mbalekake asil
-upomo lakokake<T>(x: T, f: upomo(T) -> T) -> T:
+fungsi lakokake<T>(x: T, f: fungsi(T) -> T) -> T:
     mbalekake f(x)
-upomo gawe_penambah(tambahan: utuh) -> upomo(utuh) -> utuh:
-    mbalekake upomo (x: utuh) -> utuh: x + tambahan
+fungsi gawe_penambah(tambahan: utuh) -> fungsi(utuh) -> utuh:
+    mbalekake fungsi (x: utuh) -> utuh: x + tambahan
 iki wong = Wong { jeneng: "Arin", umur: 20, pengolah: tikel }
 wong.nambah(1)
 iki bonus = 5
-iki cekelan = upomo (x: utuh) -> utuh:
+iki cekelan = fungsi (x: utuh) -> utuh:
     iki dhasar = x + bonus
     mbalekake dhasar * 2
 iki salinan = cekelan
-iki d: dhaptar<upomo(utuh) -> utuh> = [tikel, gawe_penambah(10)]
-iki g: upomo(upomo(utuh) -> utuh) -> utuh = upomo (f: upomo(utuh) -> utuh) -> utuh: f(21)
-iki tanpa_balen: upomo(utuh) = upomo (x: utuh):
+iki d: dhaptar<fungsi(utuh) -> utuh> = [tikel, gawe_penambah(10)]
+iki g: fungsi(fungsi(utuh) -> utuh) -> utuh = fungsi (f: fungsi(utuh) -> utuh) -> utuh: f(21)
+iki tanpa_balen: fungsi(utuh) = fungsi (x: utuh):
     nulis "tanpa balen", x
 iki (jeneng, njero) = ("pasangan", (2, 3))
 nulis wong.ringkesan(), wong.umur, wong.pengolah(4)
 nulis cekelan(1), salinan(1), d[0](4), d[1](4), g(tikel), lakokake(5, tikel)
 tanpa_balen(7)
 nulis jeneng, njero.0 + njero.1
-cocogake Aksi.Lakokake(upomo (x: utuh) -> utuh: x * 3):
+cocogake Aksi.Lakokake(fungsi (x: utuh) -> utuh: x * 3):
     Lakokake(f): nulis f(4)
     Mandheg: nulis 0
 ''', "Arin 21 8\n12 12 8 14 42 10\ntanpa balen 7\npasangan 5\n12\n")
 
-        # Tetepan modul, upomo modul dadi nilai, tembung lawas ing
+        # Tetepan modul, fungsi modul dadi nilai, tembung lawas ing
         # tulisan/komentar, lan jeneng sing ngemot tembung lawas/anyar.
         u.mlaku("modul-tulisan-komentar", '''
 nganggo "alat.jowo" dadi alat
 # ayo kriya fungsi ing komentar dudu kode
-iki f: upomo(utuh) -> utuh = alat.tikel
+iki f: fungsi(utuh) -> utuh = alat.tikel
 iki ayo_wae = 1
 iki kriyane = 2
 iki ikine = 3
-iki upomone = 4
-nulis alat.WATES, f(21), ayo_wae + kriyane + ikine + upomone
+iki fungsine = 4
+nulis alat.WATES, f(21), ayo_wae + kriyane + ikine + fungsine
 nulis "ayo kriya fungsi"
 ''', "42 42 10\nayo kriya fungsi\n", {"alat.jowo": '''
 iki WATES = 42
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     mbalekake n * 2
 '''})
 
-        # Regresi v0.37.0: upomo modul berkas sebagai nilai
+        # Regresi v0.37.0: fungsi modul berkas sebagai nilai
         # (termasuk bebarengan) harus bisa disimpan dan
         # dipanggil, bukan hanya dipanggil langsung alat.tikel().
-        u.mlaku("modul-upomo-nilai", '''
+        u.mlaku("modul-fungsi-nilai", '''
 nganggo "alat.jowo" dadi alat
 iki f = alat.tikel
-iki g: upomo(utuh, utuh) -> tembe<utuh> = alat.turu_banjur
+iki g: fungsi(utuh, utuh) -> tembe<utuh> = alat.turu_banjur
 nulis f(21), lakokake_bebarengan(g(1, 7))
 ''', "42 7\n", {"alat.jowo": '''
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     mbalekake n * 2
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 '''})
@@ -171,48 +171,48 @@ bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
         u.galat("lawas-ayo-gandhengan", "ayo (a, b) = (1, 2)\n",
                 ":1:1:", "gantinen 'iki'", "iki (a, b)")
         u.galat("lawas-kriya", "kriya f(n: utuh) -> utuh:\n    mbalekake n\n",
-                ":1:1:", "tembung kunci lawas 'kriya'", "gantinen 'upomo'")
+                ":1:1:", "tembung kunci lawas 'kriya'", "gantinen 'fungsi'")
         u.galat("lawas-kriya-cekelan", "iki f = kriya (x: utuh) -> utuh: x\n",
-                ":1:9:", "gantinen 'upomo'")
+                ":1:9:", "gantinen 'fungsi'")
         u.galat("lawas-kriya-jinising",
                 "wangun W:\n    pengolah: kriya(utuh) -> utuh\n",
-                ":2:15:", "gantinen 'upomo'", "upomo(utuh) -> utuh")
+                ":2:15:", "gantinen 'fungsi'", "fungsi(utuh) -> utuh")
         u.galat("lawas-kriya-cara",
                 "watak A:\n    kriya a(awake) -> utuh\n",
-                ":2:5:", "gantinen 'upomo'")
+                ":2:5:", "gantinen 'fungsi'")
         u.galat("lawas-fungsi-v08", "fungsi f():\n    nulis 1\n",
-                ":1:1:", "tembung kunci lawas 'fungsi'", "gantinen 'upomo'")
+                ":1:1:", "tembung kunci lawas 'fungsi'", "gantinen 'fungsi'")
         u.galat("lawas-ing-modul",
                 'nganggo "alat.jowo" dadi alat\nnulis alat.f(1)\n',
-                ":1:1:", "gantinen 'upomo'",
+                ":1:1:", "gantinen 'fungsi'",
                 modul={"alat.jowo": "kriya f(n: utuh) -> utuh:\n    mbalekake n\n"},
                 berkas="alat.jowo")
 
-        # ---- iki/upomo dipesen; pesen galat nganggo tembung anyar ----
+        # ---- iki/fungsi dipesen; pesen galat nganggo tembung anyar ----
         u.galat("iki-dudu-jeneng", "iki iki = 1\n",
                 "sawise 'iki' dikarepake jeneng variabel")
-        u.galat("upomo-dudu-jeneng", "iki upomo = 1\n",
+        u.galat("fungsi-dudu-jeneng", "iki fungsi = 1\n",
                 "sawise 'iki' dikarepake jeneng variabel")
         u.galat("iki-dudu-perangan", "wangun W:\n    iki: utuh\n",
                 "dikarepake jeneng perangan")
-        u.galat("upomo-ora-dikenal", "nulis ora_ana_babar(1)\n",
-                "upomo 'ora_ana_babar' ora dikenal")
-        u.galat("dudu-upomo", "iki f = 3\nnulis f(1)\n", "dudu upomo")
-        u.galat("jinising-upomo-kliru",
-                "iki f: upomo(utuh) -> tulisan = upomo (x: utuh) -> utuh: x\n",
-                "upomo(utuh) -> tulisan")
+        u.galat("fungsi-ora-dikenal", "nulis ora_ana_babar(1)\n",
+                "fungsi 'ora_ana_babar' ora dikenal")
+        u.galat("dudu-fungsi", "iki f = 3\nnulis f(1)\n", "dudu fungsi")
+        u.galat("jinising-fungsi-kliru",
+                "iki f: fungsi(utuh) -> tulisan = fungsi (x: utuh) -> utuh: x\n",
+                "fungsi(utuh) -> tulisan")
         u.galat("variabel-ora-dikenal", "durung_ana = 1\n",
                 "tulisen dhisik nganggo iki durung_ana = ...")
 
         # ---- REPL: sintaks anyar keri, tembung lawas galat nanging sesi urip ----
         env = dict(os.environ, JOWO_CACHE=str(w / "cache"))
-        masukan = ("ayo x = 1\niki x = 20\nupomo tikel(n: utuh) -> utuh:\n"
+        masukan = ("ayo x = 1\niki x = 20\nfungsi tikel(n: utuh) -> utuh:\n"
                    "    mbalekake n * 2\n\ntikel(x) + 2\npitulung\nmetu\n")
         r = subprocess.run([str(JOWO), "-i"], input=masukan, cwd=w,
                            capture_output=True, text=True, env=env)
         priksa("repl-anyar-lan-lawas", r.returncode == 0 and "42\n" in r.stdout
                and "iki x = 20" in r.stdout
-               and "upomo tikel(n: utuh) -> utuh:" in r.stdout
+               and "fungsi tikel(n: utuh) -> utuh:" in r.stdout
                and "<repl>:1:1:" in r.stderr and "gantinen 'iki'" in r.stderr,
                r.stdout + r.stderr)
 
@@ -267,12 +267,12 @@ nulis ayo_wae + ꦲꦤꦕꦫꦏ, pesen
         priksa("migrasi-tulisan-komentar-utuh", r.returncode == 0
                and "# ayo kriya fungsi ing komentar kudu tetep persis" in anyar
                and 'iki pesen = "ayo kriya fungsi \\"ayo\\" # dudu komentar"' in anyar
-               and "pengolah: upomo(utuh) -> utuh" in anyar
-               and "    upomo ringkesan(awake) -> tulisan\n" in anyar
-               and "upomo gawe(tambahan: utuh) -> upomo(utuh) -> utuh:" in anyar
+               and "pengolah: fungsi(utuh) -> utuh" in anyar
+               and "    fungsi ringkesan(awake) -> tulisan\n" in anyar
+               and "fungsi gawe(tambahan: utuh) -> fungsi(utuh) -> utuh:" in anyar
                and "iki (a, b) = (20, 1)" in anyar
                and "iki ayo_wae = 5" in anyar and "iki ꦲꦤꦕꦫꦏ = 6" in anyar
-               and (m / "alat.jowo").read_text().startswith("iki WATES = 42\nupomo "),
+               and (m / "alat.jowo").read_text().startswith("iki WATES = 42\nfungsi "),
                r.stdout + r.stderr + anyar)
         r = subprocess.run([str(JOWO), str(m / "utama.jowo"), "-o", str(m / "bin")],
                            capture_output=True, text=True)
@@ -304,7 +304,7 @@ tulis sapa(w.jeneng)
         c = subprocess.run([str(JOWO), str(v08)], capture_output=True,
                            text=True, env=env)
         priksa("migrasi-v08-langsung-v015", r.returncode == 0
-               and "upomo sapa(nama: tulisan) -> tulisan:" in r.stdout
+               and "fungsi sapa(nama: tulisan) -> tulisan:" in r.stdout
                and "iki w = " in r.stdout and "kriya" not in r.stdout
                and c.returncode == 0 and c.stdout == "Halo Arin\n",
                r.stdout + r.stderr + c.stdout + c.stderr)
@@ -314,12 +314,12 @@ tulis sapa(w.jeneng)
                 ("tabrakan-iki-variabel", "ayo iki = 1\nnulis iki\n"),
                 ("tabrakan-iki-kanggo", "kanggo iki ing 1 nganti 3:\n    nulis iki\n"),
                 ("tabrakan-iki-perangan", "wangun W:\n    iki: utuh\n"),
-                ("tabrakan-upomo-parameter",
-                 "kriya f(upomo: utuh) -> utuh:\n    mbalekake upomo\n"),
-                ("tabrakan-upomo-panggilan",
-                 "ayo upomo = 1\nnulis upomo\n"),
-                ("jinising-upomo-ambigu",
-                 "iki f: upomo(utuh) = upomo (x: utuh):\n    nulis x\n")]:
+                ("tabrakan-fungsi-parameter",
+                 "kriya f(fungsi: utuh) -> utuh:\n    mbalekake fungsi\n"),
+                ("tabrakan-fungsi-panggilan",
+                 "ayo fungsi = 1\nnulis fungsi\n"),
+                ("jinising-fungsi-ambigu",
+                 "iki f: fungsi(utuh) = fungsi (x: utuh):\n    nulis x\n")]:
             d = w / jeneng; d.mkdir()
             (d / "nabrak.jowo").write_text(sumber)
             (d / "resik.jowo").write_text("ayo x = 1\nnulis x\n")

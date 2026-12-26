@@ -43,7 +43,7 @@ def priksa(jeneng, kahanan, katerangan=""):
 
 
 SUMBER = r'''
-upomo priksa(jeneng: tulisan, asil: bolean):
+fungsi priksa(jeneng: tulisan, asil: bolean):
     yen asil:
         nulis "OK " + jeneng
     liyane:

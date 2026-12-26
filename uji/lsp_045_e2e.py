@@ -35,7 +35,7 @@ Yang diuji perilaku nyata, bukan substring sumber:
   Ctrl+Space menampilkan saran pada awalan kosong, dan
   anggota modul lokal muncul sesudah titik.
 
-Batas jujur: diagnostik adalah galat pertama Hansip saja;
+Keterbatasannya: diagnostik adalah galat pertama Hansip saja;
 simbol dari pemindaian teks, bukan AST; anggota paket/
 dhewe tidak dirampungake LSP; autocomplete IDE hanya
 modul lokal sesudah titik (pustaka baku lewat LSP).
@@ -63,7 +63,7 @@ CACAH = 0
 
 KATA57 = [
     "nulis", "iki", "yen", "liyane", "nalika", "kanggo", "ing",
-    "nganti", "upomo", "mbalekake", "bener", "salah", "lan",
+    "nganti", "fungsi", "mbalekake", "bener", "salah", "lan",
     "utawa", "ora", "wangun", "pamilih", "cocogake", "owah",
     "nganggo", "dadi",
     "watak", "nglakoni", "awake", "Awake", "kosong", "wadah",
@@ -76,22 +76,22 @@ KATA57 = [
 ]
 
 ISI_MODUL = (
-    'upomo salam_kanggo(jeneng: tulisan) -> tulisan:\n'
+    'fungsi salam_kanggo(jeneng: tulisan) -> tulisan:\n'
     '    mbalekake "salam " + jeneng\n'
     '\n'
     'tetep WATES: utuh = 10\n'
 )
 
-# Baris 0-based: 0 impor, 2 upomo sapa, 5 upomo angka,
+# Baris 0-based: 0 impor, 2 fungsi sapa, 5 fungsi angka,
 # 6 mbalekake salah tipe, 8 wadah umom, 9 bolean,
 # 10 pemakaian sapa, 12 pemakaian modulku.salam_kanggo.
 ISI_ALA = (
     'nganggo "modulku.jowo" dadi modulku\n'
     '\n'
-    'upomo sapa(jeneng: tulisan) -> tulisan:\n'
+    'fungsi sapa(jeneng: tulisan) -> tulisan:\n'
     '    mbalekake "halo " + jeneng\n'
     '\n'
-    'upomo angka() -> utuh:\n'
+    'fungsi angka() -> utuh:\n'
     '    mbalekake "teks"\n'
     '\n'
     'wadah umom cacah: atom_utuh = gawe_atom(0)\n'
@@ -365,7 +365,7 @@ def uji_lsp(w):
         priksa("hover bolean jinising dudu kata kunci",
                "bukan kata kunci" in hover(9, 14), hover(9, 14))
         priksa("hover simbol sapa nuduhake definisi",
-               "upomo sapa" in hover(10, 13), hover(10, 13))
+               "fungsi sapa" in hover(10, 13), hover(10, 13))
         priksa("hover tembung ora dikenal null",
                hover(10, 19) == "", repr(hover(10, 19)))
 
@@ -376,15 +376,15 @@ def uji_lsp(w):
             return w_.get("result")
 
         lok = definition(10, 13)
-        priksa("definition sapa menyang baris 2 kolom 6",
+        priksa("definition sapa menyang baris 2 kolom 7",
                lok == {"uri": uri, "range": {
-                   "start": {"line": 2, "character": 6},
-                   "end": {"line": 2, "character": 10}}}, repr(lok))
+                   "start": {"line": 2, "character": 7},
+                   "end": {"line": 2, "character": 11}}}, repr(lok))
         lok = definition(12, 16)
         priksa("definition anggota modul menyang berkas modul",
                lok == {"uri": uri_modul, "range": {
-                   "start": {"line": 0, "character": 6},
-                   "end": {"line": 0, "character": 18}}}, repr(lok))
+                   "start": {"line": 0, "character": 7},
+                   "end": {"line": 0, "character": 19}}}, repr(lok))
         lok = definition(12, 8)
         priksa("definition alias menyang token alias kolom 28",
                lok == {"uri": uri, "range": {

@@ -24,7 +24,7 @@ Sesudah bab ini kamu bisa:
 ## Konsep: kegagalan adalah nilai
 
 Di Jowo, operasi yang bisa gagal tidak membuat program runtuh
-diam-diam. Ia mengembalikan nilai yang **wajib** kamu tangani:
+diam-diam. Ia mengembalikan nilai yang wajib kamu tangani:
 
 - **`asil<T, E>`** — berhasil berisi `T` (`Kasil(x)`) atau
   gagal berisi galat `E` (`Kliru(e)`). Contoh:
@@ -35,19 +35,19 @@ diam-diam. Ia mengembalikan nilai yang **wajib** kamu tangani:
   belum tentu ada.
 
 Keduanya dibuka dengan `cocogake`, dan Hansip mewajibkan semua
-varian ditangani — kamu tidak bisa lupa menangani kegagalannya.
+varian ditangani. Cabang yang lupa ditulis akan ditolak.
 
 ## Kode lengkap
 
 Buat berkas `asil.jowo`:
 
 ```jowo
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("dipara nol")
     mbalekake Kasil(a / b)
 
-upomo etung() -> asil<utuh, tulisan>:
+fungsi etung() -> asil<utuh, tulisan>:
     iki n = para(84, 2)?
     mbalekake Kasil(n + 1)
 
@@ -114,7 +114,7 @@ gagal: jaringan pedhot
   "bila `Kasil`, ambil isinya; bila `Kliru`, langsung
   kembalikan `Kliru` itu ke pemanggil `etung`". Jadi `n`
   bernilai 42 dan `etung` mengembalikan `Kasil(43)`. Operator
-  `?` hanya boleh di dalam upomo yang mengembalikan tipe
+  `?` hanya boleh di dalam fungsi yang mengembalikan tipe
   yang sama (`asil` dengan tipe galat yang persis sama, atau
   `mbokmenawa`), dan tidak ada pengubahan galat otomatis.
 - `jupuk(rega, "kopi")` mengembalikan `mbokmenawa<utuh>`:
@@ -138,16 +138,16 @@ varian membawa dua isi `Etungan(utuh, tulisan)`.
 2. Buat peta stok `{"kopi": 10}` lalu periksa kunci `"teh"`
    dengan `jupuk`; cetak `teh ora ana` bila tidak ada.
 3. Tambahkan varian `Etungan(utuh)` ke `pamilih Kahanan`,
-   buat nilainya, dan tangani di `cocogake`. Perhatikan Hansip
-   memaksamu menambah cabangnya.
+   buat nilainya, dan tangani di `cocogake`. Hansip akan menolak
+   sampai cabangnya kamu tambah.
 
 ## Kesalahan umum
 
 - **Lupa menangani satu varian** — `cocogake` atas `asil`
   tanpa cabang `Kliru` ditolak Hansip dengan menyebut varian
   yang hilang. Tambahkan cabangnya (atau `_`).
-- **Memakai `?` di luar upomo yang cocok** — `?` di program
-  utama atau di upomo yang tidak mengembalikan `asil`/
+- **Memakai `?` di luar fungsi yang cocok** — `?` di program
+  utama atau di fungsi yang tidak mengembalikan `asil`/
   `mbokmenawa` yang sama ditolak. Tangani dengan `cocogake`
   di sana.
 - **Membuat pamilih tanpa nama lengkap** — `Gagal("x")` saja

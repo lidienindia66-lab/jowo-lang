@@ -4,7 +4,7 @@ protokol socket loopback terauth token saben slot).
 
 Sing dibuktekake nyata ing loopback VM: proses halaman dienggo
 maneh (pid padha), isolasi keadaan (jembar, sirah, titipan,
-sesi+data sesi, unggahan), upomo/wangun/tetep ing kaca,
+sesi+data sesi, unggahan), fungsi/wangun/tetep ing kaca,
 echo, crash diganti, timeout 504 banjur pulih, daur ulang
 sawise N panjaluk, wates RSS Linux, antrean kebak bali 503
 mawa Retry-After, reload dev (versi anyar pid anyar, panjaluk
@@ -201,7 +201,7 @@ nganggo sistem
 tetep WATES: utuh = 2
 wangun Titik:
     x: utuh
-upomo tambah(a: utuh) -> utuh:
+fungsi tambah(a: utuh) -> utuh:
     mbalekake a + WATES
 iki t = Titik { x: tambah(40) }
 skrip.teks(200, "bantu pid=" + dadi_tulisan(sistem.pid()) + " x=" + dadi_tulisan(t.x))
@@ -296,7 +296,7 @@ def uji_utama():
         kode, _, isi = s.jaluk("GET", "/bantu")
         pid_bantu = pid_saka(isi)
         kode2, _, isi2 = s.jaluk("GET", "/bantu")
-        priksa("upomo/wangun/tetep kaca mlaku lan dienggo maneh",
+        priksa("fungsi/wangun/tetep kaca mlaku lan dienggo maneh",
                kode == 200 and "x=42" in isi
                and pid_bantu > 0 and pid_saka(isi2) == pid_bantu,
                (isi, isi2))
@@ -615,7 +615,7 @@ skrip.teks(200, "spawn pid=" + dadi_tulisan(sistem.pid()) + " persisten=" + dadi
     finally:
         s.mandheg()
 
-    # Kaca sing ora bisa dibungkus: upomo maca iki tingkat
+    # Kaca sing ora bisa dibungkus: fungsi maca iki tingkat
     # atas. Kudu tetep mlaku cara spawn mava cathetan.
     situs = gawe_situs("fallback", {
         "layani.konfig": """mode=produksi
@@ -628,7 +628,7 @@ pool_urip=urip
         "index.jowo": """nganggo skrip
 nganggo sistem
 iki dhasar = 40
-upomo jupuk() -> utuh:
+fungsi jupuk() -> utuh:
     mbalekake dhasar + 2
 skrip.teks(200, "fallback pid=" + dadi_tulisan(sistem.pid()) + " nilai=" + dadi_tulisan(jupuk()))
 """,

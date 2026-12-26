@@ -78,18 +78,18 @@ SUMBER_SERVER = """
 nganggo web
 nganggo layanan
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"pesen\\":\\"halo\\"}")
 
-bebarengan upomo alon100(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon100(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(100)
     web.rute_json(klien, 200, "{\\"pesen\\":\\"alon100\\"}")
 
-bebarengan upomo alon2000(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon2000(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(2000)
     web.rute_json(klien, 200, "{\\"pesen\\":\\"alon2000\\"}")
 
-bebarengan upomo upstream(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi upstream(klien: sambungan, p: panjaluk) -> kosong:
     iki asil = ngenteni layanan.http_kirim_bebarengan("GET", "http://127.0.0.1:PORT/alon100", [], "", "", 5000)
     cocogake asil:
         Kasil(w):
@@ -97,7 +97,7 @@ bebarengan upomo upstream(klien: sambungan, p: panjaluk) -> kosong:
         Kliru(_sebab):
             web.rute_json(klien, 502, "{\\"galat\\":\\"upstream\\"}")
 
-bebarengan upomo upstream_wates(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi upstream_wates(klien: sambungan, p: panjaluk) -> kosong:
     iki asil = ngenteni layanan.http_kirim_bebarengan("GET", "http://127.0.0.1:PORT/alon2000", [], "", "", 300)
     cocogake asil:
         Kasil(w):
@@ -105,7 +105,7 @@ bebarengan upomo upstream_wates(klien: sambungan, p: panjaluk) -> kosong:
         Kliru(_sebab):
             web.rute_json(klien, 502, "{\\"galat\\":\\"wates\\"}")
 
-bebarengan upomo db(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi db(klien: sambungan, p: panjaluk) -> kosong:
     cocogake layanan.gawe_kolam_sqlite("JALUR_DB", 2):
         Kasil(kolam):
             iki _gawe = ngenteni layanan.lakokake_sqlite_bebarengan(salinan(kolam), "CREATE TABLE IF NOT EXISTS cathetan (isi TEXT)", [], 5000)
@@ -138,7 +138,7 @@ nganggo web
 nganggo skrip
 nganggo data
 
-bebarengan upomo gawean() -> asil<tulisan, tulisan>:
+bebarengan fungsi gawean() -> asil<tulisan, tulisan>:
     # Kolam watesan: timeout lan balekake kakehan.
     iki kolam = layanan.gawe_kolam(1)?
     iki _g1 = (ngenteni layanan.jupuk_kolam_bebarengan(salinan(kolam), 1000))?
@@ -208,7 +208,7 @@ cocogake lakokake_bebarengan(gawean()):
 SUMBER_WS = """
 nganggo layanan
 
-bebarengan upomo gawean() -> asil<tulisan, tulisan>:
+bebarengan fungsi gawean() -> asil<tulisan, tulisan>:
     iki tandha = (ngenteni layanan.websocket_nyambung_bebarengan("ws://127.0.0.1:PORT/", 5000))?
     iki _kirim = layanan.websocket_klien_kirim_teks(tandha, "halo-ws")?
     iki wangsulan = (ngenteni layanan.websocket_klien_waca_bebarengan(tandha, 5000))?
@@ -221,14 +221,14 @@ nulis lakokake_bebarengan(gawean())
 SUMBER_PG = """
 nganggo layanan
 
-bebarengan upomo turu_pg(pool: utuh) -> asil<tulisan, tulisan>:
+bebarengan fungsi turu_pg(pool: utuh) -> asil<tulisan, tulisan>:
     iki s = (ngenteni layanan.pg_jupuk_sambungan_bebarengan(pool, 5000))?
     iki a = (ngenteni layanan.pg_takon_bebarengan(s, "SELECT pg_sleep(0.2) IS NULL", [], 5000))?
     iki _tutup = layanan.pg_tutup_asil(a)
     iki _balek = layanan.pg_balekake_sambungan(s)
     mbalekake Kasil("turu-rampung")
 
-bebarengan upomo gawean() -> asil<tulisan, tulisan>:
+bebarengan fungsi gawean() -> asil<tulisan, tulisan>:
     iki pool = layanan.pg_bukak_pool(2, 5000)?
     iki g1 = wiwit_gaweyan(turu_pg(pool))
     iki g2 = wiwit_gaweyan(turu_pg(pool))

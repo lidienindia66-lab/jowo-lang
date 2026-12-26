@@ -5,25 +5,25 @@
 # sesudah runtime inti dan sebelum overlay Windows. Urutan muat itu
 # penting: berkas ini memakai helper runtime inti, lalu overlay
 # Windows (RUNTIME_WIN) menimpa `wektu_geser_lokal` di berkas ini
-# dengan versi Win32-nya. Nama dan tanda tangan upomo di sini
+# dengan versi Win32-nya. Nama dan tanda tangan fungsi di sini
 # adalah kontrak internal kompiler, bukan API publik `sistem`/`tanggal`.
 #
 # Isinya logika tanggal yang ditulis dalam Jowo untuk backend asli:
 # kalender Gregorian proleptik tahun 1-9999 (termasuk kabisat abad,
 # tanpa detik kabisat), urai/tulis ISO 8601, geser zona tetap, tambah
 # dan selisih, serta format pola. Nilai tanggal di sini pasangan
-# wangun internal __Tanggal { epoch_milidhetik, geser_dhetik } supaya
+# wangun internal __Tanggal { epoch_milidhetik, geser_dhetik } agar
 # tampilan Debug sama backend Rust (JowoTanggal); komponen selalu
 # dibaca dalam zona
 # yang dibawa nilai itu sendiri. Kontraknya disamakan dengan backend
 # Rust, yang tetap tinggal di native/tanggal.rs — termasuk bunyi dan
-# offset pesan galatnya, supaya kedua backend tidak berbeda perilaku.
+# offset pesan galatnya, agar kedua backend tidak berbeda perilaku.
 #
 # Yang masih native/intrinsik, bukan logika di berkas ini:
 # - Jam sistem: `wektu_epoch_ms_saiki` tetap di runtime inti karena
 #   juga dipakai proses; berkas ini hanya menjepit hasilnya ke batas
 #   tahun 1-9999.
-# - Helper runtime inti: utuh_dadi_teks, aksara, dawa,
+# - Helper runtime inti: utuh_dadi_teks, aksara, panjang,
 #   potong_tulisan, lingkungan, stat_dalan, bukak_dalan,
 #   waca_fd_bita, gawe_kasil, dan intrinsik __asli_kata,
 #   __asli_incref, __asli_syscall.
@@ -46,8 +46,8 @@ wangun __Tanggal:
 # Angka utuh menjadi teks, aman juga untuk i64::MIN: utuh_dadi_teks
 # runtime inti membalik tanda lebih dulu sehingga nilai itu trap
 # overflow, padahal pesan galat harus bisa menyebut nilai pengguna
-# apa adanya (mis. geser atau cacah tambah sebesar i64::MIN).
-upomo wektu_angka_teks(n: utuh) -> tulisan:
+# apa adanya (mis. geser atau jumlah tambah sebesar i64::MIN).
+fungsi wektu_angka_teks(n: utuh) -> tulisan:
     yen n == 0:
         mbalekake "0"
     iki tandha = ""
@@ -63,17 +63,17 @@ upomo wektu_angka_teks(n: utuh) -> tulisan:
     mbalekake tandha + asil
 
 # Bungkus Kliru<tulisan> untuk semua galat tanggal di berkas ini.
-upomo wektu_galat_asil(pesen: tulisan, desk: utuh) -> utuh:
+fungsi wektu_galat_asil(pesen: tulisan, desk: utuh) -> utuh:
     mbalekake gawe_kasil(desk, 1, __asli_incref(__asli_kata(pesen)))
 
-upomo wektu_kabisat(taun: utuh) -> bolean:
+fungsi wektu_kabisat(taun: utuh) -> bolean:
     yen taun - taun / 400 * 400 == 0:
         mbalekake bener
     yen taun - taun / 100 * 100 == 0:
         mbalekake salah
     mbalekake taun - taun / 4 * 4 == 0
 
-upomo wektu_dina_sasi(taun: utuh, sasi: utuh) -> utuh:
+fungsi wektu_dina_sasi(taun: utuh, sasi: utuh) -> utuh:
     yen sasi == 2:
         yen wektu_kabisat(taun):
             mbalekake 29
@@ -84,7 +84,7 @@ upomo wektu_dina_sasi(taun: utuh, sasi: utuh) -> utuh:
 
 # Hari sejak 1970-01-01 untuk tanggal sipil (algoritma Howard
 # Hinnant, sama dengan native/tanggal.rs).
-upomo wektu_dina_saka_sipil(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
+fungsi wektu_dina_saka_sipil(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
     iki y = taun
     yen sasi <= 2:
         y = y - 1
@@ -101,8 +101,8 @@ upomo wektu_dina_saka_sipil(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
     iki dina_era = taun_era * 365 + taun_era / 4 - taun_era / 100 + dina_taun
     mbalekake era * 146097 + dina_era - 719468
 
-# Kebalikan wektu_dina_saka_sipil: (taun, sasi, dina).
-upomo wektu_sipil_saka_dina(z: utuh) -> (utuh, utuh, utuh):
+# Kebalikan wektu_dina_saka_sipil: (tahun, sasi, hari).
+fungsi wektu_sipil_saka_dina(z: utuh) -> (utuh, utuh, utuh):
     iki zz = z + 719468
     iki era = zz
     yen era >= 0:
@@ -122,12 +122,12 @@ upomo wektu_sipil_saka_dina(z: utuh) -> (utuh, utuh, utuh):
         taun = taun + 1
     mbalekake (taun, sasi, dina)
 
-# Satu komponen tanggal dalam zonanya sendiri. perangan: 0 taun,
-# 1 sasi, 2 dina, 3 jam, 4 menit, 5 dhetik, 6 milidhetik, dan
+# Satu komponen tanggal dalam zonanya sendiri. perangan: 0 tahun,
+# 1 sasi, 2 hari, 3 jam, 4 menit, 5 detik, 6 milidetik, dan
 # selebihnya (7) hari dalam minggu 1=Senen .. 7=Minggu.
 # Pemanggil menjamin t sah (wektu_gawe_asil memeriksa lebih dulu),
 # jadi epoch + geser * 1000 tidak meluap.
-upomo wektu_komponen(t: __Tanggal, perangan: utuh) -> utuh:
+fungsi wektu_komponen(t: __Tanggal, perangan: utuh) -> utuh:
     iki lokal = t.epoch_milidhetik + t.geser_dhetik * 1000
     iki dina = lokal / 86400000
     iki sisa = lokal - dina * 86400000
@@ -155,16 +155,16 @@ upomo wektu_komponen(t: __Tanggal, perangan: utuh) -> utuh:
         minggu = minggu + 7
     mbalekake minggu + 1
 
-upomo wektu_be32(d: dhaptar<utuh>, i: utuh) -> utuh:
+fungsi wektu_be32(d: dhaptar<utuh>, i: utuh) -> utuh:
     mbalekake d[i] * 16777216 + d[i + 1] * 65536 + d[i + 2] * 256 + d[i + 3]
 
-upomo wektu_be32_tandha(d: dhaptar<utuh>, i: utuh) -> utuh:
+fungsi wektu_be32_tandha(d: dhaptar<utuh>, i: utuh) -> utuh:
     iki n = wektu_be32(d, i)
     yen n >= 2147483648:
         mbalekake n - 4294967296
     mbalekake n
 
-upomo wektu_be64_tandha(d: dhaptar<utuh>, i: utuh) -> utuh:
+fungsi wektu_be64_tandha(d: dhaptar<utuh>, i: utuh) -> utuh:
     iki dhuwur = wektu_be32_tandha(d, i)
     iki ngisor = wektu_be32(d, i + 4)
     mbalekake dhuwur * 4294967296 + ngisor
@@ -172,9 +172,9 @@ upomo wektu_be64_tandha(d: dhaptar<utuh>, i: utuh) -> utuh:
 # Geser zona lokal Linux (detik) untuk epoch_dhetik itu sendiri,
 # dibaca dari berkas TZif: TZ jalur mutlak bila ada (awalan ':'
 # dibuang), selain itu /etc/localtime. Nama zona dan aturan POSIX TZ
-# tidak diurai. Bali (0, 0) bila berkas tidak bisa dibaca/kliru;
-# (1, geser) bila sah. Overlay Windows menimpa upomo ini.
-upomo wektu_geser_lokal(epoch_dhetik: utuh) -> (utuh, utuh):
+# tidak diurai. Kembali (0, 0) bila berkas tidak bisa dibaca/keliru;
+# (1, geser) bila sah. Overlay Windows menimpa fungsi ini.
+fungsi wektu_geser_lokal(epoch_dhetik: utuh) -> (utuh, utuh):
     iki dalan = lingkungan("TZ")
     yen dawa(dalan) > 0 lan aksara(dalan, 0) == 58:
         dalan = potong_tulisan(dalan, 1, dawa(dalan))
@@ -199,9 +199,9 @@ upomo wektu_geser_lokal(epoch_dhetik: utuh) -> (utuh, utuh):
     iki timecnt = wektu_be32(d, 32)
     iki typecnt = wektu_be32(d, 36)
     iki charcnt = wektu_be32(d, 40)
-    # Cacah dari berkas rusak tidak boleh membuat perkalian di bawah
+    # Jumlah dari berkas rusak tidak boleh membuat perkalian di bawah
     # trap overflow: berkasnya sendiri paling besar 1048576 bita,
-    # jadi cacah sah tidak pernah melebihi itu.
+    # jadi jumlah sah tidak pernah melebihi itu.
     yen isut > 1048576 utawa isstd > 1048576 utawa leap > 1048576 utawa timecnt > 1048576 utawa typecnt > 1048576 utawa charcnt > 1048576:
         mbalekake (0, 0)
     iki dhasar = 44
@@ -249,7 +249,7 @@ upomo wektu_geser_lokal(epoch_dhetik: utuh) -> (utuh, utuh):
 
 # Epoch detik dengan pembulatan ke bawah (div_euclid), untuk epoch
 # milidetik negatif sebelum 1970: -1 ms adalah detik -1, bukan 0.
-upomo wektu_epoch_dhetik_euclid(ms: utuh) -> utuh:
+fungsi wektu_epoch_dhetik_euclid(ms: utuh) -> utuh:
     iki dhetik = ms / 1000
     yen ms < 0 lan ms - dhetik * 1000 != 0:
         dhetik = dhetik - 1
@@ -258,7 +258,7 @@ upomo wektu_epoch_dhetik_euclid(ms: utuh) -> utuh:
 # Sekarang dalam UTC. Jam sistem yang aneh dijepit ke batas tahun
 # 1-9999 (0001-01-01T00:00:00Z .. 9999-12-31T23:59:59.999Z), bukan
 # menghasilkan tanggal di luar kalender.
-upomo wektu_saiki_utc() -> __Tanggal:
+fungsi wektu_saiki_utc() -> __Tanggal:
     iki ms = wektu_epoch_ms_saiki()
     yen ms < 0 - 62135596800000:
         ms = 0 - 62135596800000
@@ -269,7 +269,7 @@ upomo wektu_saiki_utc() -> __Tanggal:
 # Sekarang dalam zona lokal sistem; bila zona lokal tidak bisa
 # dibaca, gesernya di luar ±23:59:59, atau tahun dalam zona itu
 # keluar 1-9999, kembali UTC (sama dengan backend Rust).
-upomo wektu_saiki() -> __Tanggal:
+fungsi wektu_saiki() -> __Tanggal:
     iki utc = wektu_saiki_utc()
     iki (sah, geser) = wektu_geser_lokal(wektu_epoch_dhetik_euclid(utc.epoch_milidhetik))
     yen sah == 0 utawa geser < 0 - 86399 utawa geser > 86399:
@@ -281,8 +281,8 @@ upomo wektu_saiki() -> __Tanggal:
 
 # Gerbang semua pembuatan tanggal: geser harus ±23:59:59 dan tahun
 # dalam zona itu sendiri 1-9999. Pemeriksaan kasar epoch lebih dulu
-# supaya wektu_komponen tidak pernah menghitung nilai yang meluap.
-upomo wektu_gawe_asil(ms: utuh, geser: utuh, desk: utuh) -> utuh:
+# agar wektu_komponen tidak pernah menghitung nilai yang meluap.
+fungsi wektu_gawe_asil(ms: utuh, geser: utuh, desk: utuh) -> utuh:
     yen geser < 0 - 86399 utawa geser > 86399:
         iki pesen = "galat tanggal: geser zona " + wektu_angka_teks(geser) + " dhetik ing njaba ±23:59:59"
         mbalekake wektu_galat_asil(pesen, desk)
@@ -295,10 +295,10 @@ upomo wektu_gawe_asil(ms: utuh, geser: utuh, desk: utuh) -> utuh:
         mbalekake wektu_galat_asil(pesen2, desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(t)))
 
-# Pembuatan dari komponen lengkap (termasuk milidhetik dan geser
+# Pembuatan dari komponen lengkap (termasuk milidetik dan geser
 # detik), dipakai wektu_saka_komponen dan wektu_urai. Urutan dan
 # bunyi pemeriksaan sama dengan __tanggal_saka_komponen_njero.
-upomo wektu_saka_komponen_njero(taun: utuh, sasi: utuh, dina: utuh, jam: utuh, menit: utuh, dhetik: utuh, milidhetik: utuh, geser: utuh, desk: utuh) -> utuh:
+fungsi wektu_saka_komponen_njero(taun: utuh, sasi: utuh, dina: utuh, jam: utuh, menit: utuh, dhetik: utuh, milidhetik: utuh, geser: utuh, desk: utuh) -> utuh:
     yen taun < 1 utawa taun > 9999:
         iki pesen = "galat tanggal: taun " + wektu_angka_teks(taun) + " ing njaba 1 nganti 9999"
         mbalekake wektu_galat_asil(pesen, desk)
@@ -315,15 +315,15 @@ upomo wektu_saka_komponen_njero(taun: utuh, sasi: utuh, dina: utuh, jam: utuh, m
     iki lokal_ms = wektu_dina_saka_sipil(taun, sasi, dina) * 86400000 + ((jam * 60 + menit) * 60 + dhetik) * 1000 + milidhetik
     mbalekake wektu_gawe_asil(lokal_ms - geser * 1000, geser, desk)
 
-upomo wektu_saka_komponen(taun: utuh, sasi: utuh, dina: utuh, jam: utuh, menit: utuh, dhetik: utuh, geser_menit: utuh, desk: utuh) -> utuh:
+fungsi wektu_saka_komponen(taun: utuh, sasi: utuh, dina: utuh, jam: utuh, menit: utuh, dhetik: utuh, geser_menit: utuh, desk: utuh) -> utuh:
     yen geser_menit < 0 - 1439 utawa geser_menit > 1439:
         iki pesen = "galat tanggal: geser " + wektu_angka_teks(geser_menit) + " menit ing njaba ±23:59"
         mbalekake wektu_galat_asil(pesen, desk)
     mbalekake wektu_saka_komponen_njero(taun, sasi, dina, jam, menit, dhetik, 0, geser_menit * 60, desk)
 
-# Angka desimal tepat cacah digit di t[wiwit..], atau -1 bila kurang
+# Angka desimal tepat jumlah digit di t[sejak..], atau -1 bila kurang
 # panjang / ada yang bukan digit.
-upomo wektu_angka_ing(t: tulisan, wiwit: utuh, cacah: utuh) -> utuh:
+fungsi wektu_angka_ing(t: tulisan, wiwit: utuh, cacah: utuh) -> utuh:
     yen wiwit + cacah > dawa(t):
         mbalekake 0 - 1
     iki n = 0
@@ -336,11 +336,11 @@ upomo wektu_angka_ing(t: tulisan, wiwit: utuh, cacah: utuh) -> utuh:
 
 # Galat urai dengan format persis backend Rust: pesan, offset bita,
 # teks asal, dan contoh.
-upomo wektu_galat_urai(t: tulisan, panggon: utuh, pesen: tulisan, desk: utuh) -> utuh:
+fungsi wektu_galat_urai(t: tulisan, panggon: utuh, pesen: tulisan, desk: utuh) -> utuh:
     iki lengkap = "galat tanggal: " + pesen + " ing bita " + utuh_dadi_teks(panggon) + " saka '" + t + "' (tuladhane 2026-12-14, 2026-12-14T15:22:37+07:00, utawa 2026-12-14T15:22:37.250Z)"
     mbalekake wektu_galat_asil(lengkap, desk)
 
-upomo wektu_galat_urai_angka(t: tulisan, wiwit: utuh, cacah: utuh, apa: tulisan, desk: utuh) -> utuh:
+fungsi wektu_galat_urai_angka(t: tulisan, wiwit: utuh, cacah: utuh, apa: tulisan, desk: utuh) -> utuh:
     mbalekake wektu_galat_urai(t, wiwit, "dikarepake " + utuh_dadi_teks(cacah) + " digit " + apa, desk)
 
 # Urai ISO 8601: tanggal saja berarti tengah malam UTC; pemisah
@@ -350,7 +350,7 @@ upomo wektu_galat_urai_angka(t: tulisan, wiwit: utuh, cacah: utuh, apa: tulisan,
 # atau +07:00:30 dalam ±23:59:59. Urutan pemeriksaan dan offset
 # galat sama dengan __tanggal_urai; komponen yang tidak sah (mis.
 # 2026-02-30) dilaporkan apa adanya oleh wektu_saka_komponen_njero.
-upomo wektu_urai(t: tulisan, desk: utuh) -> utuh:
+fungsi wektu_urai(t: tulisan, desk: utuh) -> utuh:
     iki taun = wektu_angka_ing(t, 0, 4)
     yen taun < 0:
         mbalekake wektu_galat_urai_angka(t, 0, 4, "taun", desk)
@@ -438,19 +438,19 @@ upomo wektu_urai(t: tulisan, desk: utuh) -> utuh:
         mbalekake wektu_galat_urai(t, i, "ana isian turahan sawise tanggal", desk)
     mbalekake wektu_saka_komponen_njero(taun, sasi, dina, jam, menit, dhetik, ms, geser, desk)
 
-upomo wektu_saka_epoch_dhetik(dhetik: utuh, desk: utuh) -> utuh:
+fungsi wektu_saka_epoch_dhetik(dhetik: utuh, desk: utuh) -> utuh:
     # Cek sebelum * 1000: perkalian yang meluap trap, bukan Kliru.
     yen dhetik > 9223372036854775 utawa dhetik < 0 - 9223372036854775:
         mbalekake wektu_galat_asil("galat tanggal: wektu ing njaba taun 1 nganti 9999", desk)
     mbalekake wektu_gawe_asil(dhetik * 1000, 0, desk)
 
-upomo wektu_saka_epoch_ms(ms: utuh, desk: utuh) -> utuh:
+fungsi wektu_saka_epoch_ms(ms: utuh, desk: utuh) -> utuh:
     mbalekake wektu_gawe_asil(ms, 0, desk)
 
-upomo wektu_ing_utc(t: __Tanggal, desk: utuh) -> utuh:
+fungsi wektu_ing_utc(t: __Tanggal, desk: utuh) -> utuh:
     mbalekake wektu_gawe_asil(t.epoch_milidhetik, 0, desk)
 
-upomo wektu_ing_geser(t: __Tanggal, geser_menit: utuh, desk: utuh) -> utuh:
+fungsi wektu_ing_geser(t: __Tanggal, geser_menit: utuh, desk: utuh) -> utuh:
     yen geser_menit < 0 - 1439 utawa geser_menit > 1439:
         iki pesen = "galat tanggal: geser " + wektu_angka_teks(geser_menit) + " menit ing njaba ±23:59"
         mbalekake wektu_galat_asil(pesen, desk)
@@ -458,13 +458,13 @@ upomo wektu_ing_geser(t: __Tanggal, geser_menit: utuh, desk: utuh) -> utuh:
 
 # Waktu yang sama dalam zona lokal sistem, gesernya untuk waktu itu
 # sendiri (detik epoch dibulatkan ke bawah).
-upomo wektu_ing_lokal(t: __Tanggal, desk: utuh) -> utuh:
+fungsi wektu_ing_lokal(t: __Tanggal, desk: utuh) -> utuh:
     iki (sah, geser) = wektu_geser_lokal(wektu_epoch_dhetik_euclid(t.epoch_milidhetik))
     yen sah == 0:
         mbalekake wektu_galat_asil("galat tanggal: zona lokal sistem ora bisa diwaca ing target iki (butuh Unix 64-bit lan libc)", desk)
     mbalekake wektu_gawe_asil(t.epoch_milidhetik, geser, desk)
 
-upomo wektu_jeneng_dina(t: __Tanggal) -> tulisan:
+fungsi wektu_jeneng_dina(t: __Tanggal) -> tulisan:
     iki dina = wektu_komponen(t, 7)
     yen dina == 1:
         mbalekake "Senen"
@@ -480,18 +480,18 @@ upomo wektu_jeneng_dina(t: __Tanggal) -> tulisan:
         mbalekake "Setu"
     mbalekake "Minggu"
 
-upomo wektu_cacah_dina_asil(taun: utuh, sasi: utuh, desk: utuh) -> utuh:
+fungsi wektu_cacah_dina_asil(taun: utuh, sasi: utuh, desk: utuh) -> utuh:
     yen taun < 1 utawa taun > 9999 utawa sasi < 1 utawa sasi > 12:
         iki pesen = "galat tanggal: taun " + wektu_angka_teks(taun) + " utawa sasi " + wektu_angka_teks(sasi) + " kliru (taun 1-9999, sasi 1-12)"
         mbalekake wektu_galat_asil(pesen, desk)
     mbalekake gawe_kasil(desk, 0, wektu_dina_sasi(taun, sasi))
 
-# Tambah cacah satuan (saben_ms dari kompiler: 86400000 dina,
-# 3600000 jam, 60000 menit, 1000 dhetik) dengan geser tetap; hari
+# Tambah jumlah satuan (saben_ms dari kompiler: 86400000 hari,
+# 3600000 jam, 60000 menit, 1000 detik) dengan geser tetap; hari
 # berarti tepat 24 jam, bukan hari kalender berikutnya di zona DST.
-# Perkalian dan penjumlahan diperiksa sebelum dikerjakan supaya
+# Perkalian dan penjumlahan diperiksa sebelum dikerjakan agar
 # overflow menjadi Kliru yang menyebut jumlah dan satuannya.
-upomo wektu_tambah(t: __Tanggal, cacah: utuh, saben_ms: utuh, desk: utuh) -> utuh:
+fungsi wektu_tambah(t: __Tanggal, cacah: utuh, saben_ms: utuh, desk: utuh) -> utuh:
     iki satuan = "dhetik"
     yen saben_ms == 86400000:
         satuan = "dina"
@@ -514,23 +514,23 @@ upomo wektu_tambah(t: __Tanggal, cacah: utuh, saben_ms: utuh, desk: utuh) -> utu
 
 # Selisih hari kalender: tanggal a dalam zonanya dikurang tanggal b
 # dalam zonanya, jamnya tidak dihitung.
-upomo wektu_selisih_dina(a: __Tanggal, b: __Tanggal) -> utuh:
+fungsi wektu_selisih_dina(a: __Tanggal, b: __Tanggal) -> utuh:
     iki dina_a = wektu_dina_saka_sipil(wektu_komponen(a, 0), wektu_komponen(a, 1), wektu_komponen(a, 2))
     iki dina_b = wektu_dina_saka_sipil(wektu_komponen(b, 0), wektu_komponen(b, 1), wektu_komponen(b, 2))
     mbalekake dina_a - dina_b
 
-upomo wektu_padha2(n: utuh) -> tulisan:
+fungsi wektu_padha2(n: utuh) -> tulisan:
     yen n < 10:
         mbalekake "0" + utuh_dadi_teks(n)
     mbalekake utuh_dadi_teks(n)
 
-upomo wektu_padha4(n: utuh) -> tulisan:
+fungsi wektu_padha4(n: utuh) -> tulisan:
     iki s = utuh_dadi_teks(n)
     nalika dawa(s) < 4:
         s = "0" + s
     mbalekake s
 
-upomo wektu_padha3(n: utuh) -> tulisan:
+fungsi wektu_padha3(n: utuh) -> tulisan:
     yen n < 10:
         mbalekake "00" + utuh_dadi_teks(n)
     yen n < 100:
@@ -539,7 +539,7 @@ upomo wektu_padha3(n: utuh) -> tulisan:
 
 # Geser sebagai ±HH:MM, atau ±HH:MM:SS bila detiknya bukan nol
 # (geser lokal lama yang bukan menit utuh).
-upomo wektu_tulis_geser(geser: utuh) -> tulisan:
+fungsi wektu_tulis_geser(geser: utuh) -> tulisan:
     iki tandha = "+"
     iki n = geser
     yen geser < 0:
@@ -551,7 +551,7 @@ upomo wektu_tulis_geser(geser: utuh) -> tulisan:
     mbalekake asil
 
 # 2026-12-14T15:22:37+07:00; milidetik hanya bila bukan nol, UTC Z.
-upomo wektu_dadi_iso(t: __Tanggal) -> tulisan:
+fungsi wektu_dadi_iso(t: __Tanggal) -> tulisan:
     iki asil = wektu_padha4(wektu_komponen(t, 0)) + "-" + wektu_padha2(wektu_komponen(t, 1)) + "-" + wektu_padha2(wektu_komponen(t, 2)) + "T" + wektu_padha2(wektu_komponen(t, 3)) + ":" + wektu_padha2(wektu_komponen(t, 4)) + ":" + wektu_padha2(wektu_komponen(t, 5))
     yen wektu_komponen(t, 6) != 0:
         asil = asil + "." + wektu_padha3(wektu_komponen(t, 6))
@@ -562,7 +562,7 @@ upomo wektu_dadi_iso(t: __Tanggal) -> tulisan:
 # Panjang bita satu aksara UTF-8 sah di t[i..]; 1 bila ASCII atau
 # urutan bita tidak sah/terpotong (tulisan backend Rust selalu UTF-8
 # sah, jadi yang tidak sah hanya mungkin dari bita mentah).
-upomo wektu_dawa_utf8(t: tulisan, i: utuh) -> utuh:
+fungsi wektu_dawa_utf8(t: tulisan, i: utuh) -> utuh:
     iki b = aksara(t, i)
     yen b < 128:
         mbalekake 1
@@ -590,7 +590,7 @@ upomo wektu_dawa_utf8(t: tulisan, i: utuh) -> utuh:
     mbalekake dawa_aksara
 
 # Titik kode aksara UTF-8 di t[i..] (bita itu sendiri bila tidak sah).
-upomo wektu_kode_utf8(t: tulisan, i: utuh) -> utuh:
+fungsi wektu_kode_utf8(t: tulisan, i: utuh) -> utuh:
     iki d = wektu_dawa_utf8(t, i)
     iki b = aksara(t, i)
     yen d == 2:
@@ -605,7 +605,7 @@ upomo wektu_kode_utf8(t: tulisan, i: utuh) -> utuh:
 # tidak dikenal atau '%' sendirian di akhir adalah Kliru. Aksara
 # pola di luar '%' disalin utuh per titik kode Unicode, dan aksara
 # sesudah '%' yang tidak dikenal disebut utuh dalam pesan galat.
-upomo wektu_format(t: __Tanggal, pola: tulisan, desk: utuh) -> utuh:
+fungsi wektu_format(t: __Tanggal, pola: tulisan, desk: utuh) -> utuh:
     iki asil = ""
     iki i = 0
     nalika i < dawa(pola):
@@ -648,23 +648,23 @@ upomo wektu_format(t: __Tanggal, pola: tulisan, desk: utuh) -> utuh:
 # Tahap 3B v0.7.0: logika sistem/proses backend asli.
 #
 # Di bawah ini logika yang ditulis Jowo: validasi dan bunyi galat,
-# PATH/PATHEXT, jalur mutlak/kanonik/padha, lingkungan aman, isi
+# PATH/PATHEXT, jalur mutlak/kanonik/sama, lingkungan aman, isi
 # folder, proses sinkron, dan tabel proses latar (maksimum 16).
 # Yang tetap primitif OS di runtime inti (src/asli.rs) hanya:
 # cwd/exe, stat/akses, nama mentah folder, readlink/final-path,
 # mkdir/rename/unlink, nilai lingkungan mentah, jam monoton, pid,
-# dan mulai/priksa/pateni/bebas satu proses (pipe, grup proses
+# dan mulai/priksa/matikan/bebas satu proses (pipe, grup proses
 # Linux, Job Object Windows, stdin nonblocking/overlapped).
 # Kontraknya disamakan dengan backend Rust native/proses.rs.
 # ============================================================
 
-upomo sis_ngandhut_nul(t: tulisan) -> bolean:
+fungsi sis_ngandhut_nul(t: tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(t) - 1:
         yen aksara(t, i) == 0:
             mbalekake bener
     mbalekake salah
 
-upomo sis_kode_ing(t: tulisan, i: utuh) -> (utuh, utuh):
+fungsi sis_kode_ing(t: tulisan, i: utuh) -> (utuh, utuh):
     iki b0 = aksara(t, i)
     yen b0 < 128:
         mbalekake (b0, 1)
@@ -697,7 +697,7 @@ upomo sis_kode_ing(t: tulisan, i: utuh) -> (utuh, utuh):
             mbalekake ((b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + b3 - 128, 4)
     mbalekake (0 - 1, 1)
 
-upomo sis_saka_kode(kode: utuh) -> tulisan:
+fungsi sis_saka_kode(kode: utuh) -> tulisan:
     iki p: dhaptar<utuh> = []
     yen kode < 128:
         tambah(p, kode)
@@ -717,10 +717,10 @@ upomo sis_saka_kode(kode: utuh) -> tulisan:
                 tambah(p, 128 + kode - kode / 64 * 64)
     mbalekake tulisan_saka_bita(p)
 
-upomo sis_spasi_unicode(kode: utuh) -> bolean:
+fungsi sis_spasi_unicode(kode: utuh) -> bolean:
     mbalekake (kode >= 9 lan kode <= 13) utawa kode == 32 utawa kode == 133 utawa kode == 160 utawa kode == 5760 utawa (kode >= 8192 lan kode <= 8202) utawa kode == 8232 utawa kode == 8233 utawa kode == 8239 utawa kode == 8287 utawa kode == 12288
 
-upomo sis_resik_unicode(t: tulisan) -> tulisan:
+fungsi sis_resik_unicode(t: tulisan) -> tulisan:
     iki wiwit = 0
     iki rampung = salah
     nalika wiwit < dawa(t) lan ora rampung:
@@ -746,7 +746,7 @@ upomo sis_resik_unicode(t: tulisan) -> tulisan:
             rampung = bener
     mbalekake potong_tulisan(t, wiwit, pungkasan)
 
-upomo sis_ngandhut_kontrol(t: tulisan) -> bolean:
+fungsi sis_ngandhut_kontrol(t: tulisan) -> bolean:
     iki i = 0
     nalika i < dawa(t):
         iki (kode, dawa_kode) = sis_kode_ing(t, i)
@@ -755,9 +755,9 @@ upomo sis_ngandhut_kontrol(t: tulisan) -> bolean:
         i = i + dawa_kode
     mbalekake salah
 
-# String::from_utf8_lossy Rust: urutan ora sah diganti U+FFFD
-# saben subpart maksimal, dudu saben bita.
-upomo sis_lossy(t: tulisan) -> tulisan:
+# String::from_utf8_lossy Rust: urutan tidak sah diganti U+FFFD
+# setiap subpart maksimal, bukan setiap bita.
+fungsi sis_lossy(t: tulisan) -> tulisan:
     iki asil = ""
     iki i = 0
     nalika i < dawa(t):
@@ -796,10 +796,10 @@ upomo sis_lossy(t: tulisan) -> tulisan:
             i = i + konsumsi
     mbalekake asil
 
-upomo sis_galat_asil(pesen: tulisan, desk: utuh) -> utuh:
+fungsi sis_galat_asil(pesen: tulisan, desk: utuh) -> utuh:
     mbalekake gawe_kasil(desk, 1, __asli_incref(__asli_kata(pesen)))
 
-upomo sis_jeneng_sakubeng_bener(jeneng: tulisan) -> bolean:
+fungsi sis_jeneng_sakubeng_bener(jeneng: tulisan) -> bolean:
     yen dawa(jeneng) == 0 utawa dawa(jeneng) > 128:
         mbalekake salah
     iki b0 = aksara(jeneng, 0)
@@ -811,7 +811,7 @@ upomo sis_jeneng_sakubeng_bener(jeneng: tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo sis_sakubeng(jeneng: tulisan) -> (bolean, tulisan, tulisan):
+fungsi sis_sakubeng(jeneng: tulisan) -> (bolean, tulisan, tulisan):
     yen ora sis_jeneng_sakubeng_bener(jeneng):
         mbalekake (salah, "", "jeneng sakubeng '" + jeneng + "' ora sah")
     iki (ana, nilai, sah) = pros_os_sakubeng_nilai(jeneng)
@@ -819,7 +819,7 @@ upomo sis_sakubeng(jeneng: tulisan) -> (bolean, tulisan, tulisan):
         mbalekake (salah, "", "sakubeng " + jeneng + " dudu tulisan UTF-8")
     mbalekake (ana, nilai, "")
 
-upomo sis_sakubeng_utuh_aman(jeneng: tulisan, baku: utuh, paling_sithik: utuh, paling_akeh: utuh, desk: utuh) -> utuh:
+fungsi sis_sakubeng_utuh_aman(jeneng: tulisan, baku: utuh, paling_sithik: utuh, paling_akeh: utuh, desk: utuh) -> utuh:
     yen paling_sithik > paling_akeh utawa baku < paling_sithik utawa baku > paling_akeh:
         mbalekake sis_galat_asil("sakubeng " + jeneng + ": baku " + wektu_angka_teks(baku) + " ora ing njero rentang " + wektu_angka_teks(paling_sithik) + ".." + wektu_angka_teks(paling_akeh), desk)
     iki (ana, nilai_mentah, galat) = sis_sakubeng(jeneng)
@@ -861,7 +861,7 @@ upomo sis_sakubeng_utuh_aman(jeneng: tulisan, baku: utuh, paling_sithik: utuh, p
         mbalekake sis_galat_asil("sakubeng " + jeneng + " ing njaba rentang " + wektu_angka_teks(paling_sithik) + ".." + wektu_angka_teks(paling_akeh), desk)
     mbalekake gawe_kasil(desk, 0, angka)
 
-upomo sis_sakubeng_tulisan_aman(jeneng: tulisan, baku: tulisan, desk: utuh) -> utuh:
+fungsi sis_sakubeng_tulisan_aman(jeneng: tulisan, baku: tulisan, desk: utuh) -> utuh:
     iki (ana, nilai, galat) = sis_sakubeng(jeneng)
     yen dawa(galat) > 0:
         mbalekake sis_galat_asil(galat, desk)
@@ -871,7 +871,7 @@ upomo sis_sakubeng_tulisan_aman(jeneng: tulisan, baku: tulisan, desk: utuh) -> u
         mbalekake sis_galat_asil("sakubeng " + jeneng + " kosong utawa ngemot aksara kontrol", desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(nilai)))
 
-upomo sis_sakubeng_bolean_aman(jeneng: tulisan, baku: bolean, desk: utuh) -> utuh:
+fungsi sis_sakubeng_bolean_aman(jeneng: tulisan, baku: bolean, desk: utuh) -> utuh:
     iki (ana, nilai, galat) = sis_sakubeng(jeneng)
     yen dawa(galat) > 0:
         mbalekake sis_galat_asil(galat, desk)
@@ -887,12 +887,12 @@ upomo sis_sakubeng_bolean_aman(jeneng: tulisan, baku: bolean, desk: utuh) -> utu
         mbalekake gawe_kasil(desk, 0, 0)
     mbalekake sis_galat_asil("sakubeng " + jeneng + " kudu bener/salah, true/false, ya/ora, utawa 1/0", desk)
 
-upomo sis_pamisah(b: utuh) -> bolean:
+fungsi sis_pamisah(b: utuh) -> bolean:
     yen pros_os_ing_windows():
         mbalekake b == 92 utawa b == 47
     mbalekake b == 47
 
-upomo sis_pecah_dalan(t: tulisan) -> dhaptar<tulisan>:
+fungsi sis_pecah_dalan(t: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(t):
@@ -901,7 +901,7 @@ upomo sis_pecah_dalan(t: tulisan) -> dhaptar<tulisan>:
             wiwit = i + 1
     mbalekake asil
 
-upomo sis_rapikake(perangan: dhaptar<tulisan>) -> dhaptar<tulisan>:
+fungsi sis_rapikake(perangan: dhaptar<tulisan>) -> dhaptar<tulisan>:
     iki metu: dhaptar<tulisan> = []
     kanggo i ing 0 nganti dawa(perangan) - 1:
         iki siji = perangan[i]
@@ -918,7 +918,7 @@ upomo sis_rapikake(perangan: dhaptar<tulisan>) -> dhaptar<tulisan>:
                 tambah(metu, siji)
     mbalekake metu
 
-upomo sis_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
+fungsi sis_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(perangan) - 1:
         yen i > 0:
@@ -926,7 +926,7 @@ upomo sis_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
         asil = asil + perangan[i]
     mbalekake asil
 
-upomo sis_windows_tanpa_verbatim(d: tulisan) -> (bolean, tulisan):
+fungsi sis_windows_tanpa_verbatim(d: tulisan) -> (bolean, tulisan):
     yen dawa(d) >= 4 lan sis_pamisah(aksara(d, 0)) lan sis_pamisah(aksara(d, 1)) lan (aksara(d, 2) == 63 utawa aksara(d, 2) == 46) lan sis_pamisah(aksara(d, 3)):
         yen aksara(d, 2) == 46:
             mbalekake (salah, d)
@@ -938,7 +938,7 @@ upomo sis_windows_tanpa_verbatim(d: tulisan) -> (bolean, tulisan):
         mbalekake (salah, d)
     mbalekake (bener, d)
 
-upomo sis_windows_pecah_mutlak(d: tulisan) -> (bolean, tulisan, dhaptar<tulisan>):
+fungsi sis_windows_pecah_mutlak(d: tulisan) -> (bolean, tulisan, dhaptar<tulisan>):
     iki kosong: dhaptar<tulisan> = []
     yen dawa(d) >= 3 lan ((aksara(d, 0) >= 65 lan aksara(d, 0) <= 90) utawa (aksara(d, 0) >= 97 lan aksara(d, 0) <= 122)) lan aksara(d, 1) == 58 lan sis_pamisah(aksara(d, 2)):
         iki drive = aksara(d, 0)
@@ -963,13 +963,13 @@ upomo sis_windows_pecah_mutlak(d: tulisan) -> (bolean, tulisan, dhaptar<tulisan>
             mbalekake (bener, oyod, sisa)
     mbalekake (salah, "", kosong)
 
-upomo sis_windows_gabung(oyod: tulisan, perangan: dhaptar<tulisan>) -> tulisan:
+fungsi sis_windows_gabung(oyod: tulisan, perangan: dhaptar<tulisan>) -> tulisan:
     iki rapi = sis_rapikake(perangan)
     yen dawa(rapi) == 0:
         mbalekake oyod
     mbalekake oyod + sis_gabung(rapi, "\\")
 
-upomo sis_dalan_mutlak(d: tulisan) -> tulisan:
+fungsi sis_dalan_mutlak(d: tulisan) -> tulisan:
     yen sis_ngandhut_nul(d):
         mbalekake ""
     yen ora pros_os_ing_windows():
@@ -1041,7 +1041,7 @@ upomo sis_dalan_mutlak(d: tulisan) -> tulisan:
         mbalekake sis_dalan_mutlak(oyod_saiki + potong_tulisan(tanpa, wiwit2, dawa(tanpa)))
     mbalekake sis_dalan_mutlak(saiki2 + "\\" + tanpa)
 
-upomo sis_dalan_kanonik(d: tulisan) -> tulisan:
+fungsi sis_dalan_kanonik(d: tulisan) -> tulisan:
     yen dawa(d) == 0 utawa sis_ngandhut_nul(d):
         mbalekake ""
     yen pros_os_ing_windows():
@@ -1105,7 +1105,7 @@ upomo sis_dalan_kanonik(d: tulisan) -> tulisan:
         mbalekake ""
     mbalekake asil
 
-upomo sis_cilik_unicode(t: tulisan) -> tulisan:
+fungsi sis_cilik_unicode(t: tulisan) -> tulisan:
     iki asil = ""
     iki i = 0
     nalika i < dawa(t):
@@ -1132,7 +1132,7 @@ upomo sis_cilik_unicode(t: tulisan) -> tulisan:
             i = i + dawa_kode
     mbalekake asil
 
-upomo sis_dalan_padha(a: tulisan, b: tulisan) -> bolean:
+fungsi sis_dalan_padha(a: tulisan, b: tulisan) -> bolean:
     yen dawa(a) == 0 utawa dawa(b) == 0 utawa sis_ngandhut_nul(a) utawa sis_ngandhut_nul(b):
         mbalekake salah
     iki mutlak_a = sis_dalan_mutlak(a)
@@ -1143,7 +1143,7 @@ upomo sis_dalan_padha(a: tulisan, b: tulisan) -> bolean:
         mbalekake sis_cilik_unicode(mutlak_a) == sis_cilik_unicode(mutlak_b)
     mbalekake mutlak_a == mutlak_b
 
-upomo sis_ekstensi(dalan: tulisan) -> tulisan:
+fungsi sis_ekstensi(dalan: tulisan) -> tulisan:
     iki wiwit_jeneng = 0
     kanggo i ing 0 nganti dawa(dalan) - 1:
         yen sis_pamisah(aksara(dalan, i)):
@@ -1156,7 +1156,7 @@ upomo sis_ekstensi(dalan: tulisan) -> tulisan:
         mbalekake ""
     mbalekake pros_cilik_ascii(potong_tulisan(dalan, titik + 1, dawa(dalan)))
 
-upomo sis_bisa_dilakokake(dalan: tulisan) -> bolean:
+fungsi sis_bisa_dilakokake(dalan: tulisan) -> bolean:
     iki (asil_stat, mode, _ukuran) = stat_dalan(dalan, bener)
     yen asil_stat != 0 utawa __asli_lan(mode, 61440) != 32768:
         mbalekake salah
@@ -1165,14 +1165,14 @@ upomo sis_bisa_dilakokake(dalan: tulisan) -> bolean:
         mbalekake ekstensi == "exe" utawa ekstensi == "com" utawa ekstensi == "bat" utawa ekstensi == "cmd"
     mbalekake __asli_lan(mode, 73) != 0
 
-upomo sis_wangun_dalan(jeneng: tulisan) -> bolean:
+fungsi sis_wangun_dalan(jeneng: tulisan) -> bolean:
     yen pros_os_ing_windows():
         yen ngandhut(jeneng, "\\") utawa ngandhut(jeneng, "/"):
             mbalekake bener
         mbalekake dawa(jeneng) >= 2 lan ((aksara(jeneng, 0) >= 65 lan aksara(jeneng, 0) <= 90) utawa (aksara(jeneng, 0) >= 97 lan aksara(jeneng, 0) <= 122)) lan aksara(jeneng, 1) == 58
     mbalekake ngandhut(jeneng, "/")
 
-upomo sis_calon_jeneng(jeneng: tulisan) -> dhaptar<tulisan>:
+fungsi sis_calon_jeneng(jeneng: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     yen ora pros_os_ing_windows():
         tambah(asil, jeneng)
@@ -1212,7 +1212,7 @@ upomo sis_calon_jeneng(jeneng: tulisan) -> dhaptar<tulisan>:
         tambah(asil, jeneng + ekstensi_calon[i])
     mbalekake asil
 
-upomo sis_gabung_dalan(wadhah: tulisan, jeneng: tulisan) -> tulisan:
+fungsi sis_gabung_dalan(wadhah: tulisan, jeneng: tulisan) -> tulisan:
     yen dawa(wadhah) == 0:
         mbalekake jeneng
     yen sis_pamisah(aksara(wadhah, dawa(wadhah) - 1)):
@@ -1221,7 +1221,7 @@ upomo sis_gabung_dalan(wadhah: tulisan, jeneng: tulisan) -> tulisan:
         mbalekake wadhah + "\\" + jeneng
     mbalekake wadhah + "/" + jeneng
 
-upomo sis_pecah_path(nilai: tulisan) -> dhaptar<tulisan>:
+fungsi sis_pecah_path(nilai: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki pamisah = 58
     yen pros_os_ing_windows():
@@ -1236,7 +1236,7 @@ upomo sis_pecah_path(nilai: tulisan) -> dhaptar<tulisan>:
             wiwit = i + 1
     mbalekake asil
 
-upomo sis_golek_program(jeneng: tulisan) -> tulisan:
+fungsi sis_golek_program(jeneng: tulisan) -> tulisan:
     yen dawa(jeneng) == 0 utawa sis_ngandhut_nul(jeneng):
         mbalekake ""
     iki calon = sis_calon_jeneng(jeneng)
@@ -1259,7 +1259,7 @@ upomo sis_golek_program(jeneng: tulisan) -> tulisan:
                 mbalekake wutuh
     mbalekake ""
 
-upomo sis_urutake(dhaptar: dhaptar<tulisan>) -> dhaptar<tulisan>:
+fungsi sis_urutake(dhaptar: dhaptar<tulisan>) -> dhaptar<tulisan>:
     yen dawa(dhaptar) <= 1:
         mbalekake dhaptar
     iki tengah = dawa(dhaptar) / 2
@@ -1289,7 +1289,7 @@ upomo sis_urutake(dhaptar: dhaptar<tulisan>) -> dhaptar<tulisan>:
         b = b + 1
     mbalekake asil
 
-upomo sis_isi_wadhah(dalan: tulisan) -> dhaptar<tulisan>:
+fungsi sis_isi_wadhah(dalan: tulisan) -> dhaptar<tulisan>:
     iki mentah = pros_os_isi_mentah(dalan)
     iki wadhah: dhaptar<tulisan> = []
     iki berkas: dhaptar<tulisan> = []
@@ -1313,10 +1313,10 @@ upomo sis_isi_wadhah(dalan: tulisan) -> dhaptar<tulisan>:
     mbalekake asil
 
 # Anti-beku v0.19.1: potong daftar mentah SADURUNGE stat+urut,
-# supaya wadhah 5000 berkas ora di-stat/diurutake kabeh mung
-# kanggo nuduhake 500. Trade-off: urutan mentah filesystem
-# arbitrer, jeneng alfabet awal bisa ora mlebu subset.
-upomo sis_isi_wadhah_wates(dalan: tulisan, wates: utuh) -> dhaptar<tulisan>:
+# agar wadah 5000 berkas tidak di-stat/diurutkan semua hanya
+# untuk menunjukkan 500. Trade-off: urutan mentah filesystem
+# arbitrer, nama alfabet awal bisa tidak masuk subset.
+fungsi sis_isi_wadhah_wates(dalan: tulisan, wates: utuh) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     yen wates <= 0:
         mbalekake asil
@@ -1343,7 +1343,7 @@ upomo sis_isi_wadhah_wates(dalan: tulisan, wates: utuh) -> dhaptar<tulisan>:
             tambah(asil, berkas[j])
     mbalekake asil
 
-upomo sis_calon_program(program: tulisan) -> dhaptar<tulisan>:
+fungsi sis_calon_program(program: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     yen pros_os_ing_windows():
         iki ketemu = sis_golek_program(program)
@@ -1369,24 +1369,24 @@ upomo sis_calon_program(program: tulisan) -> dhaptar<tulisan>:
         tambah(asil, sis_gabung_dalan(wadhah, program))
     mbalekake asil
 
-upomo sis_mulai_proses(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, mlebu_kosong: bolean) -> (utuh, tulisan):
+fungsi sis_mulai_proses(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, mlebu_kosong: bolean) -> (utuh, tulisan):
     iki calon = sis_calon_program(program)
     yen dawa(calon) == 0:
         mbalekake (0, pros_os_galat_teks(2))
     mbalekake pros_os_mulai(program, calon, argumen, isian, wadhah, mlebu_kosong)
 
-upomo sis_iku_wadhah(dalan: tulisan) -> bolean:
+fungsi sis_iku_wadhah(dalan: tulisan) -> bolean:
     iki (asil_stat, mode, _ukuran) = stat_dalan(dalan, bener)
     mbalekake asil_stat == 0 lan __asli_lan(mode, 61440) == 16384
 
-upomo sis_nolak(sebab: tulisan) -> utuh:
+fungsi sis_nolak(sebab: tulisan) -> utuh:
     pros_os_simpen_pungkasan("", sebab, salah)
     mbalekake 0 - 1
 
-upomo sis_tambah_wates(saiki: tulisan, potongan: tulisan, wates: utuh) -> (tulisan, bolean):
-    # Potongan kosong: weton ora owah lan ora kapotong (padha
-    # karo dalan ngisor, dawa 0 ora tau ngliwati sisa), nanging
-    # tanpa nyalin saiki sing bisa nganti wates saben poll.
+fungsi sis_tambah_wates(saiki: tulisan, potongan: tulisan, wates: utuh) -> (tulisan, bolean):
+    # Potongan kosong: weton tidak berubah dan tidak terpotong (sama
+    # dengan jalur bawah, panjang 0 tidak pernah melewati sisa), tetapi
+    # tanpa menyalin sekarang yang bisa sampai batas setiap poll.
     yen dawa(potongan) == 0:
         mbalekake (saiki, salah)
     iki sisa = wates - dawa(saiki)
@@ -1398,7 +1398,7 @@ upomo sis_tambah_wates(saiki: tulisan, potongan: tulisan, wates: utuh) -> (tulis
         mbalekake (saiki + potong_tulisan(potongan, 0, sisa), bener)
     mbalekake (saiki + potongan, salah)
 
-upomo sis_lakokake(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates_detik: utuh, wates_bita: utuh) -> utuh:
+fungsi sis_lakokake(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates_detik: utuh, wates_bita: utuh) -> utuh:
     yen dawa(program) == 0 utawa sis_ngandhut_nul(program):
         mbalekake sis_nolak("jeneng programe kosong utawa ngemot NUL")
     kanggo i ing 0 nganti dawa(argumen) - 1:
@@ -1473,12 +1473,12 @@ upomo sis_lakokake(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, 
         mbalekake 0 - 2
     mbalekake kode
 
-# Tabel proses latar ing jembar 16: sirah 32 id sabanjure,
-# 40 cacah; saben mlebu 128 bita wiwit 64: 0 id, 8 pegangan,
-# 16 wiwit ms, 24 wates ms, 32 wates bita, 40 kata weton mentah,
-# 48 kata galat mentah, 56 kapotong, 64 wis rampung,
-# 72 kode pungkasan, 80 dipateni pangguna.
-upomo sis_latar_tabel() -> utuh:
+# Tabel proses latar di luas 16: header 32 id selanjutnya,
+# 40 jumlah; setiap masuk 128 bita sejak 64: 0 id, 8 pegangan,
+# 16 sejak ms, 24 batas ms, 32 batas bita, 40 kata weton mentah,
+# 48 kata galat mentah, 56 terpotong, 64 sudah selesai,
+# 72 kode akhir, 80 dimatikan pengguna.
+fungsi sis_latar_tabel() -> utuh:
     iki tabel = __asli_wadah(16)
     yen tabel == 0:
         tabel = alokasi(64 + 16 * 128, 0)
@@ -1487,10 +1487,10 @@ upomo sis_latar_tabel() -> utuh:
         __asli_simpen_wadah(16, tabel)
     mbalekake tabel
 
-upomo sis_latar_mlebu(tabel: utuh, indeks: utuh) -> utuh:
+fungsi sis_latar_mlebu(tabel: utuh, indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(tabel, 64 + indeks * 128)
 
-upomo sis_latar_golek(id: utuh) -> utuh:
+fungsi sis_latar_golek(id: utuh) -> utuh:
     iki tabel = sis_latar_tabel()
     kanggo i ing 0 nganti muat(tabel, 40) - 1:
         iki mlebu = sis_latar_mlebu(tabel, i)
@@ -1498,11 +1498,11 @@ upomo sis_latar_golek(id: utuh) -> utuh:
             mbalekake mlebu
     mbalekake 0
 
-upomo sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
+fungsi sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
     iki (wis_rampung, kode, _sinyal, potongan_weton, potongan_galat, _weton_eof, _galat_eof) = pros_os_priksa(muat(mlebu, 8), ngenteni_ms)
-    # Ora ana data anyar: penyangga weton/galat ora diganti
-    # (sis_tambah_wates potongan kosong bali saiki tanpa
-    # kapotong, dadi semantik wates/weton padha persis).
+    # Tidak ada data anyar: penyangga weton/galat tidak diganti
+    # (sis_tambah_wates potongan kosong kembali sekarang tanpa
+    # terpotong, jadi semantik wates/weton sama persis).
     yen dawa(potongan_weton) > 0:
         iki weton = __asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 40)))
         iki (weton_anyar, potong_weton) = sis_tambah_wates(weton, potongan_weton, muat(mlebu, 32))
@@ -1524,7 +1524,7 @@ upomo sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
         liyane:
             simpen(mlebu, 72, kode)
 
-upomo sis_latar_priksa_gaweyan(mlebu: utuh) -> kosong:
+fungsi sis_latar_priksa_gaweyan(mlebu: utuh) -> kosong:
     iki wis_rampung = muat(mlebu, 64) != 0
     sis_latar_kuras(mlebu, 0)
     yen muat(mlebu, 64) != 0:
@@ -1543,7 +1543,7 @@ upomo sis_latar_priksa_gaweyan(mlebu: utuh) -> kosong:
         turu(0.01)
         sis_latar_kuras(mlebu, 0)
 
-upomo sis_lakokake_latar(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates_detik: utuh, wates_bita: utuh) -> utuh:
+fungsi sis_lakokake_latar(program: tulisan, argumen: dhaptar<tulisan>, isian: tulisan, wadhah: tulisan, wates_detik: utuh, wates_bita: utuh) -> utuh:
     iki ana_nul = dawa(program) == 0 utawa sis_ngandhut_nul(program)
     kanggo i ing 0 nganti dawa(argumen) - 1:
         yen sis_ngandhut_nul(argumen[i]):
@@ -1579,7 +1579,7 @@ upomo sis_lakokake_latar(program: tulisan, argumen: dhaptar<tulisan>, isian: tul
     simpen(tabel, 40, muat(tabel, 40) + 1)
     mbalekake id
 
-upomo sis_priksa_latar(id: utuh) -> utuh:
+fungsi sis_priksa_latar(id: utuh) -> utuh:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake 0 - 1
@@ -1588,39 +1588,39 @@ upomo sis_priksa_latar(id: utuh) -> utuh:
         mbalekake 0 - 3
     mbalekake muat(mlebu, 72)
 
-upomo sis_weton_latar(id: utuh) -> tulisan:
+fungsi sis_weton_latar(id: utuh) -> tulisan:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake ""
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake sis_lossy(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 40))))
 
-upomo sis_galat_latar(id: utuh) -> tulisan:
+fungsi sis_galat_latar(id: utuh) -> tulisan:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake ""
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake sis_lossy(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 48))))
 
-# Poll hemat v0.19.1: dawa + potongan weton/galat latar.
-# Offset bita mentah; potongan lossy bisa mbelah aksara ing
-# wates, padha waca_gabung. Sing nimbali maju offset nganggo
-# dawa sing dijupuk sadurunge njaluk potongan.
-upomo sis_dawa_weton_latar(id: utuh) -> utuh:
+# Poll hemat v0.19.1: panjang + potongan weton/galat latar.
+# Offset bita mentah; potongan lossy bisa mbelah aksara di
+# batas, sama waca_gabung. Yang memanggil maju offset memakai
+# panjang yang diambil sebelum meminta potongan.
+fungsi sis_dawa_weton_latar(id: utuh) -> utuh:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake 0
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake dawa(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 40))))
 
-upomo sis_dawa_galat_latar(id: utuh) -> utuh:
+fungsi sis_dawa_galat_latar(id: utuh) -> utuh:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake 0
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake dawa(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 48))))
 
-upomo sis_potongan_latar(mentah: tulisan, offset: utuh, wates: utuh) -> tulisan:
+fungsi sis_potongan_latar(mentah: tulisan, offset: utuh, wates: utuh) -> tulisan:
     yen wates <= 0 utawa offset >= dawa(mentah):
         mbalekake ""
     iki wiwit = offset
@@ -1631,28 +1631,28 @@ upomo sis_potongan_latar(mentah: tulisan, offset: utuh, wates: utuh) -> tulisan:
         pungkasan = dawa(mentah)
     mbalekake sis_lossy(potong_tulisan(mentah, wiwit, pungkasan))
 
-upomo sis_weton_latar_potongan(id: utuh, offset: utuh, wates: utuh) -> tulisan:
+fungsi sis_weton_latar_potongan(id: utuh, offset: utuh, wates: utuh) -> tulisan:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake ""
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake sis_potongan_latar(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 40))), offset, wates)
 
-upomo sis_galat_latar_potongan(id: utuh, offset: utuh, wates: utuh) -> tulisan:
+fungsi sis_galat_latar_potongan(id: utuh, offset: utuh, wates: utuh) -> tulisan:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake ""
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake sis_potongan_latar(__asli_tulisan_saka_kata(__asli_incref(muat(mlebu, 48))), offset, wates)
 
-upomo sis_kapotong_latar(id: utuh) -> bolean:
+fungsi sis_kapotong_latar(id: utuh) -> bolean:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake salah
     sis_latar_priksa_gaweyan(mlebu)
     mbalekake muat(mlebu, 56) != 0
 
-upomo sis_pateni_latar(id: utuh) -> bolean:
+fungsi sis_pateni_latar(id: utuh) -> bolean:
     iki mlebu = sis_latar_golek(id)
     yen mlebu == 0:
         mbalekake salah
@@ -1667,7 +1667,7 @@ upomo sis_pateni_latar(id: utuh) -> bolean:
     sis_latar_kuras(mlebu, 0)
     mbalekake bener
 
-upomo sis_busak_latar(id: utuh) -> bolean:
+fungsi sis_busak_latar(id: utuh) -> bolean:
     yen sis_priksa_latar(id) == 0 - 3:
         mbalekake salah
     iki tabel = sis_latar_tabel()
@@ -1687,77 +1687,77 @@ upomo sis_busak_latar(id: utuh) -> bolean:
             mbalekake bener
     mbalekake salah
 
-upomo sis_weton_pungkasan() -> tulisan:
+fungsi sis_weton_pungkasan() -> tulisan:
     mbalekake pros_os_weton_pungkasan()
 
-upomo sis_galat_pungkasan() -> tulisan:
+fungsi sis_galat_pungkasan() -> tulisan:
     mbalekake pros_os_galat_pungkasan()
 
-upomo sis_kapotong_pungkasan() -> bolean:
+fungsi sis_kapotong_pungkasan() -> bolean:
     mbalekake pros_os_kapotong_pungkasan()
 
-upomo sis_wadhah_binari() -> tulisan:
+fungsi sis_wadhah_binari() -> tulisan:
     mbalekake pros_os_wadhah_binari()
 
-upomo sis_wadhah_saiki() -> tulisan:
+fungsi sis_wadhah_saiki() -> tulisan:
     mbalekake pros_os_wadhah_saiki()
 
-upomo sis_ing_windows() -> bolean:
+fungsi sis_ing_windows() -> bolean:
     mbalekake pros_os_ing_windows()
 
-# Primitif CLI/REPL Tahap 4D: logika ing kene, primitif OS cilik
-# ing runtime inti (pros_os_*), kontrake persis backend Rust
-# native/proses.rs (__proses_*), kalebu cithakan pesen galat.
+# Primitif CLI/REPL Tahap 4D: logika di sini, primitif OS kecil
+# di runtime inti (pros_os_*), kontrake persis backend Rust
+# native/proses.rs (__proses_*), termasuk cithakan pesan galat.
 
-upomo sis_stdin_terminal() -> bolean:
+fungsi sis_stdin_terminal() -> bolean:
     mbalekake pros_os_stdin_terminal()
 
-upomo sis_pid() -> utuh:
+fungsi sis_pid() -> utuh:
     mbalekake pros_os_pid()
 
-upomo sis_sinyal_int_pasang() -> kosong:
+fungsi sis_sinyal_int_pasang() -> kosong:
     pros_os_sinyal_int_pasang()
 
-upomo sis_sinyal_int_ana() -> bolean:
+fungsi sis_sinyal_int_ana() -> bolean:
     mbalekake pros_os_sinyal_int_ana()
 
-upomo sis_sinyal_int_copot() -> kosong:
+fungsi sis_sinyal_int_copot() -> kosong:
     pros_os_sinyal_int_copot()
 
-# Tulis persis tanpa baris anyar tambahan; nulis menyang fd iku
-# tanpa panyangga ing backend asli, dadi flush wis klebu.
-upomo sis_cithak_mentah(teks: tulisan) -> kosong:
+# Tulis persis tanpa baris baru tambahan; menulis ke fd itu
+# tanpa penyangga di backend asli, jadi flush sudah klebu.
+fungsi sis_cithak_mentah(teks: tulisan) -> kosong:
     tulis_kabeh(1, __asli_tambah_bungkus(__asli_kata(teks), 32), dawa(teks))
 
-upomo sis_cithak_galat_mentah(teks: tulisan) -> kosong:
+fungsi sis_cithak_galat_mentah(teks: tulisan) -> kosong:
     tulis_kabeh(2, __asli_tambah_bungkus(__asli_kata(teks), 32), dawa(teks))
 
-# Sisa stdin ing kahanan runtime: kata tulisan ing tembung 48,
-# gendera EOF ing 56. Kata diduweni kahanan (incref nalika
-# disimpen, decref nalika diganti).
-upomo sis_stdin_sisa() -> tulisan:
+# Sisa stdin di keadaan runtime: kata tulisan di kata 48,
+# gendera EOF di 56. Kata dimiliki keadaan (incref ketika
+# disimpan, decref ketika diganti).
+fungsi sis_stdin_sisa() -> tulisan:
     iki kahanan = pros_os_kahanan()
     yen muat(kahanan, 48) == 0:
         mbalekake ""
     mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(kahanan, 48)))
 
-upomo sis_stdin_simpen_sisa(sisa: tulisan) -> kosong:
+fungsi sis_stdin_simpen_sisa(sisa: tulisan) -> kosong:
     iki kahanan = pros_os_kahanan()
     yen muat(kahanan, 48) != 0:
         decref(muat(kahanan, 48))
     simpen(kahanan, 48, __asli_incref(__asli_kata(sisa)))
 
-upomo sis_stdin_eof() -> bolean:
+fungsi sis_stdin_eof() -> bolean:
     mbalekake muat(pros_os_kahanan(), 56) != 0
 
-upomo sis_stdin_tandhani_eof() -> kosong:
+fungsi sis_stdin_tandhani_eof() -> kosong:
     simpen(pros_os_kahanan(), 56, 1)
 
-# Waca stdin nganti EOF, UTF-8 ketat, wates 64 MiB. Ctrl-C
-# nalika sinyal_int_pasang aktif = Kliru("sinyal-int") persis
-# lan bita sing wis diwaca disimpen minangka sisa supaya wacan
-# sabanjure nerusake; cathetan sinyal ora dikonsumsi ing kene.
-upomo sis_waca_stdin_kabeh(desk: utuh) -> utuh:
+# Baca stdin sampai EOF, UTF-8 ketat, batas 64 MiB. Ctrl-C
+# ketika sinyal_int_pasang aktif = Kliru("sinyal-int") persis
+# dan bita yang sudah dibaca disimpan sebagai sisa agar bacaan
+# selanjutnya meneruskan; catatan sinyal tidak dikonsumsi di sini.
+fungsi sis_waca_stdin_kabeh(desk: utuh) -> utuh:
     iki kabeh = sis_stdin_sisa()
     sis_stdin_simpen_sisa("")
     iki rampung = sis_stdin_eof()
@@ -1782,15 +1782,15 @@ upomo sis_waca_stdin_kabeh(desk: utuh) -> utuh:
         mbalekake sis_galat_asil("stdin dudu UTF-8 sing sah", desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(kabeh)))
 
-upomo sis_baris_resik(baris: tulisan) -> tulisan:
+fungsi sis_baris_resik(baris: tulisan) -> tulisan:
     iki pungkasan = dawa(baris)
     nalika pungkasan > 0 lan (aksara(baris, pungkasan - 1) == 10 utawa aksara(baris, pungkasan - 1) == 13):
         pungkasan = pungkasan - 1
     mbalekake sis_lossy(potong_tulisan(baris, 0, pungkasan))
 
-# Gawe Ana(isi) utawa Ana(OraAna) ing njero asil: deskriptor
-# mbokmenawa ana ing tembung 32 deskriptor asil.
-upomo sis_asil_mbok_teks(desk: utuh, ana: bolean, isi: tulisan) -> utuh:
+# Buat Ana(isi) atau Ana(OraAna) di dalam hasil: deskriptor
+# mungkin ada di kata 32 deskriptor hasil.
+fungsi sis_asil_mbok_teks(desk: utuh, ana: bolean, isi: tulisan) -> utuh:
     iki desk_mbok = muat(deskriptor_tenanan(desk), 32)
     iki mbok = alokasi(64, desk_mbok)
     yen ana:
@@ -1802,14 +1802,14 @@ upomo sis_asil_mbok_teks(desk: utuh, ana: bolean, isi: tulisan) -> utuh:
         simpen(mbok, 24, 0)
     mbalekake gawe_kasil(desk, 0, mbok)
 
-# Prompt ditulis persis tanpa baris anyar, banjur siji baris
-# diwaca. EOF sadurunge bita apa wae = Ana(OraAna); baris
-# pungkasan tanpa \n tetep dibalekake; pungkasan \n lan \r\n
-# dibuwang; UTF-8 rusak lossy. Ctrl-C nalika sinyal_int_pasang
-# aktif = Kliru("sinyal-int") persis lan sisa baris sing durung
-# rampung dibuwang (Ctrl-C mbatalake baris, persis REPL);
-# cathetan sinyal tetep kanggo sinyal_int_ana.
-upomo sis_waca_baris_stdin(prompt: tulisan, desk: utuh) -> utuh:
+# Prompt ditulis persis tanpa baris baru, lalu satu baris
+# dibaca. EOF sebelum bita apa saja = Ana(OraAna); baris
+# akhir tanpa \n tetap dikembalikan; akhir \n dan \r\n
+# dibuang; UTF-8 rusak lossy. Ctrl-C ketika sinyal_int_pasang
+# aktif = Kliru("sinyal-int") persis dan sisa baris yang belum
+# selesai dibuang (Ctrl-C mbatalake baris, persis REPL);
+# catatan sinyal tetap untuk sinyal_int_ana.
+fungsi sis_waca_baris_stdin(prompt: tulisan, desk: utuh) -> utuh:
     sis_cithak_mentah(prompt)
     iki rampung = salah
     nalika ora rampung:
@@ -1840,15 +1840,15 @@ upomo sis_waca_baris_stdin(prompt: tulisan, desk: utuh) -> utuh:
                 mbalekake sis_galat_asil("waca stdin gagal: " + pros_os_galat_teks(0 - kode), desk)
     mbalekake sis_galat_asil("sinyal-int", desk)
 
-# Waca siji potongan stdin kanggo protokol berbingkai dawa
-# (LSP): sisa buffer waca_baris_stdin dibalekake dhisik yen
-# ana, liyane siji wacan platform apa anane sing kasedhiya
-# tanpa ngenteni baris anyar utawa EOF. EOF = Ana(OraAna).
-# UTF-8 rusak lossy saben potongan kaya waca_baris_stdin.
-# Ctrl-C nalika sinyal kepasang = Kliru("sinyal-int") lan
-# cathetan sinyal ora dikonsumsi ing kene; data sing teka
-# bareng kode sinyal ing Windows disimpen minangka sisa.
-upomo sis_waca_stdin_potongan(desk: utuh) -> utuh:
+# Baca satu potongan stdin untuk protokol berbingkai panjang
+# (LSP): sisa buffer waca_baris_stdin dikembalikan dulu jika
+# ada, lainnya satu bacaan platform apa adanya yang tersedia
+# tanpa menunggu baris baru atau EOF. EOF = Ana(OraAna).
+# UTF-8 rusak lossy setiap potongan seperti waca_baris_stdin.
+# Ctrl-C ketika sinyal terpasang = Kliru("sinyal-int") dan
+# catatan sinyal tidak dikonsumsi di sini; data yang datang
+# bersama kode sinyal di Windows disimpan sebagai sisa.
+fungsi sis_waca_stdin_potongan(desk: utuh) -> utuh:
     iki sisa = sis_stdin_sisa()
     yen dawa(sisa) > 0:
         sis_stdin_simpen_sisa("")
@@ -1869,7 +1869,7 @@ upomo sis_waca_stdin_potongan(desk: utuh) -> utuh:
         mbalekake sis_galat_asil("sinyal-int", desk)
     mbalekake sis_galat_asil("waca stdin gagal: " + pros_os_galat_teks(0 - kode), desk)
 
-upomo sis_priksa_program(program: tulisan, argumen: dhaptar<tulisan>) -> tulisan:
+fungsi sis_priksa_program(program: tulisan, argumen: dhaptar<tulisan>) -> tulisan:
     yen dawa(program) == 0 utawa sis_ngandhut_nul(program):
         mbalekake "jeneng programe kosong utawa ngemot NUL"
     kanggo i ing 0 nganti dawa(argumen) - 1:
@@ -1877,7 +1877,7 @@ upomo sis_priksa_program(program: tulisan, argumen: dhaptar<tulisan>) -> tulisan
             mbalekake "ana argumen sing ngemot NUL"
     mbalekake ""
 
-upomo sis_lakokake_warisan(program: tulisan, argumen: dhaptar<tulisan>, desk: utuh) -> utuh:
+fungsi sis_lakokake_warisan(program: tulisan, argumen: dhaptar<tulisan>, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_program(program, argumen)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
@@ -1889,13 +1889,13 @@ upomo sis_lakokake_warisan(program: tulisan, argumen: dhaptar<tulisan>, desk: ut
         mbalekake sis_galat_asil("'" + program + "' ora bisa dilakokake: " + sebab, desk)
     mbalekake gawe_kasil(desk, 0, kode)
 
-# Tabel gabung ing kahanan runtime wiwit tembung 128, saben
-# mlebu 64 bita (id, pegangan, wis rampung, kode, kata panyangga
-# weton), paling akeh 16 persis gaweyan latar. Panyangga wajib:
-# pros_os_priksa ngonsumsi potongan weton saben ditimbali, dadi
-# rampung_gabung sing mriksa dhisik ora oleh mbuwang wetone —
-# potongane disimpen ing panyangga nganti waca_gabung njupuk.
-upomo sis_gabung_golek(id: utuh) -> utuh:
+# Tabel gabung di keadaan runtime sejak kata 128, setiap
+# masuk 64 bita (id, pegangan, sudah selesai, kode, kata penyangga
+# weton), paling banyak 16 persis pekerjaan latar. Penyangga wajib:
+# pros_os_priksa ngonsumsi potongan weton setiap dipanggil, jadi
+# rampung_gabung yang memeriksa dulu tidak boleh membuang wetone —
+# potongane disimpan di penyangga sampai waca_gabung mengambil.
+fungsi sis_gabung_golek(id: utuh) -> utuh:
     iki kahanan = pros_os_kahanan()
     iki cacah = muat(kahanan, 72)
     kanggo i ing 0 nganti cacah - 1:
@@ -1903,7 +1903,7 @@ upomo sis_gabung_golek(id: utuh) -> utuh:
             mbalekake i
     mbalekake -1
 
-upomo sis_miwiti_gabung(program: tulisan, argumen: dhaptar<tulisan>, desk: utuh) -> utuh:
+fungsi sis_miwiti_gabung(program: tulisan, argumen: dhaptar<tulisan>, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_program(program, argumen)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
@@ -1927,7 +1927,7 @@ upomo sis_miwiti_gabung(program: tulisan, argumen: dhaptar<tulisan>, desk: utuh)
     simpen(kahanan, 72, panggonan + 1)
     mbalekake gawe_kasil(desk, 0, id)
 
-upomo sis_gabung_tambah_panyangga(panggonan: utuh, potongan: tulisan) -> kosong:
+fungsi sis_gabung_tambah_panyangga(panggonan: utuh, potongan: tulisan) -> kosong:
     yen dawa(potongan) == 0:
         mbalekake
     iki kahanan = pros_os_kahanan()
@@ -1938,7 +1938,7 @@ upomo sis_gabung_tambah_panyangga(panggonan: utuh, potongan: tulisan) -> kosong:
         decref(lawas)
     simpen(kahanan, 128 + panggonan * 64 + 32, __asli_incref(__asli_kata(isi)))
 
-upomo sis_priksa_gabung(panggonan: utuh) -> kosong:
+fungsi sis_priksa_gabung(panggonan: utuh) -> kosong:
     iki kahanan = pros_os_kahanan()
     iki pegangan = muat(kahanan, 128 + panggonan * 64 + 8)
     iki (rampung, kode, sinyal, weton, _galat, _weton_eof, _galat_eof) = pros_os_priksa(pegangan, 0)
@@ -1952,10 +1952,10 @@ upomo sis_priksa_gabung(panggonan: utuh) -> kosong:
         liyane:
             simpen(kahanan, 128 + panggonan * 64 + 24, kode)
 
-# Potongan weton anyar tanpa ngalangi; "" yen durung ana, wis
-# EOF, utawa id ora dikenal. UTF-8 lossy saben potongan:
-# potongan bisa mbelah aksara multi-bita dadi U+FFFD.
-upomo sis_waca_gabung(id: utuh) -> tulisan:
+# Potongan weton baru tanpa menghalangi; "" jika belum ada, sudah
+# EOF, atau id tidak dikenal. UTF-8 lossy setiap potongan:
+# potongan bisa mbelah aksara multi-bita jadi U+FFFD.
+fungsi sis_waca_gabung(id: utuh) -> tulisan:
     iki panggonan = sis_gabung_golek(id)
     yen panggonan < 0:
         mbalekake ""
@@ -1969,7 +1969,7 @@ upomo sis_waca_gabung(id: utuh) -> tulisan:
     decref(kata)
     mbalekake sis_lossy(isi)
 
-upomo sis_rampung_gabung(id: utuh) -> mbokmenawa<utuh>:
+fungsi sis_rampung_gabung(id: utuh) -> mbokmenawa<utuh>:
     iki panggonan = sis_gabung_golek(id)
     yen panggonan < 0:
         mbalekake OraAna
@@ -1979,7 +1979,7 @@ upomo sis_rampung_gabung(id: utuh) -> mbokmenawa<utuh>:
         mbalekake OraAna
     mbalekake Ana(muat(kahanan, 128 + panggonan * 64 + 24))
 
-upomo sis_pateni_gabung(id: utuh) -> bolean:
+fungsi sis_pateni_gabung(id: utuh) -> bolean:
     iki panggonan = sis_gabung_golek(id)
     yen panggonan < 0:
         mbalekake salah
@@ -1995,7 +1995,7 @@ upomo sis_pateni_gabung(id: utuh) -> bolean:
             enteni = enteni + 1
     mbalekake bener
 
-upomo sis_mandheg_gabung(id: utuh) -> bolean:
+fungsi sis_mandheg_gabung(id: utuh) -> bolean:
     iki panggonan = sis_gabung_golek(id)
     yen panggonan < 0:
         mbalekake salah
@@ -2006,7 +2006,7 @@ upomo sis_mandheg_gabung(id: utuh) -> bolean:
         yen pros_os_ing_windows():
             pros_os_pateni(pegangan)
         liyane:
-            # SIGTERM (15) sak grombolane: pid ana ing pegangan+32
+            # SIGTERM (15) satu grombolane: pid ada di pegangan+32
             # (tata letak pros_os_mulai Linux), syscall 27 = kill.
             iki pid = muat(pegangan, 32)
             yen pid > 1:
@@ -2014,7 +2014,7 @@ upomo sis_mandheg_gabung(id: utuh) -> bolean:
                 __asli_syscall(27, pid, 15)
     mbalekake bener
 
-upomo sis_busak_gabung(id: utuh) -> bolean:
+fungsi sis_busak_gabung(id: utuh) -> bolean:
     iki panggonan = sis_gabung_golek(id)
     yen panggonan < 0:
         mbalekake salah
@@ -2033,18 +2033,18 @@ upomo sis_busak_gabung(id: utuh) -> bolean:
     simpen(kahanan, 72, cacah - 1)
     mbalekake bener
 
-# Berkas/wadhah/tautan/mode Tahap 4D. Galat primitif Linux
-# -errno lan Windows kode positif; pros_os_galat_teks ngurus
-# kalorone, cithakan pesene persis backend Rust.
-upomo sis_priksa_dalan(cara: tulisan, dalan: tulisan) -> tulisan:
+# Berkas/wadah/tautan/mode Tahap 4D. Galat primitif Linux
+# -errno dan Windows kode positif; pros_os_galat_teks ngurus
+# keduanya, cithakan pesannya persis backend Rust.
+fungsi sis_priksa_dalan(cara: tulisan, dalan: tulisan) -> tulisan:
     yen dawa(dalan) == 0 utawa sis_ngandhut_nul(dalan):
         mbalekake cara + ": dalan kosong utawa ngemot NUL"
     mbalekake ""
 
-upomo sis_galat_berkas(cara: tulisan, dalan: tulisan, kode: utuh) -> tulisan:
+fungsi sis_galat_berkas(cara: tulisan, dalan: tulisan, kode: utuh) -> tulisan:
     mbalekake cara + " '" + dalan + "': " + pros_os_galat_teks(kode)
 
-upomo sis_jinising_dalan(dalan: tulisan) -> tulisan:
+fungsi sis_jinising_dalan(dalan: tulisan) -> tulisan:
     yen dawa(dalan) == 0 utawa sis_ngandhut_nul(dalan):
         mbalekake ""
     iki jinis = pros_os_jinising(dalan)
@@ -2058,10 +2058,10 @@ upomo sis_jinising_dalan(dalan: tulisan) -> tulisan:
         mbalekake "liya"
     mbalekake ""
 
-upomo sis_ana_dalan(dalan: tulisan) -> bolean:
+fungsi sis_ana_dalan(dalan: tulisan) -> bolean:
     mbalekake dawa(sis_jinising_dalan(dalan)) > 0
 
-upomo sis_busak_berkas_dhasar(cara: tulisan, dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_busak_berkas_dhasar(cara: tulisan, dalan: tulisan, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan(cara, dalan)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
@@ -2074,9 +2074,9 @@ upomo sis_busak_berkas_dhasar(cara: tulisan, dalan: tulisan, desk: utuh) -> utuh
         mbalekake sis_galat_asil(sis_galat_berkas(cara, dalan, 0 - jinis), desk)
     iki asil = pros_os_busak_berkas(dalan)
     yen asil != 0 lan jinis == 3:
-        # Tautan menyang wadhah ing Windows dibusak nganggo
-        # RemoveDirectory; ing Linux dalan iki mung kanggo
-        # balapan, asil kapindho sing dienggo yen kasil.
+        # Tautan ke wadah di Windows dihapus memakai
+        # RemoveDirectory; di Linux jalur ini hanya untuk
+        # balapan, hasil kedua yang dipakai jika berhasil.
         iki asil2 = pros_os_busak_wadhah(dalan)
         yen asil2 == 0:
             asil = 0
@@ -2084,10 +2084,10 @@ upomo sis_busak_berkas_dhasar(cara: tulisan, dalan: tulisan, desk: utuh) -> utuh
         mbalekake sis_galat_asil(sis_galat_berkas(cara, dalan, asil), desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-upomo sis_busak_berkas(dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_busak_berkas(dalan: tulisan, desk: utuh) -> utuh:
     mbalekake sis_busak_berkas_dhasar("busak_berkas", dalan, desk)
 
-upomo sis_dalan_ditolak_busak(dalan: tulisan) -> bolean:
+fungsi sis_dalan_ditolak_busak(dalan: tulisan) -> bolean:
     yen dawa(dalan) == 0:
         mbalekake bener
     iki pungkasan = dawa(dalan)
@@ -2122,11 +2122,11 @@ upomo sis_dalan_ditolak_busak(dalan: tulisan) -> bolean:
                 mbalekake bener
     mbalekake salah
 
-# Busak rekursif tanpa nututi tautan: tautan dibusak minangka
-# tautan. Jeneng isi sing dudu UTF-8 ora katon ing
-# pros_os_isi_mentah, dadi wadhah mawa jeneng kaya ngono gagal
-# dibusak kanthi Kliru (dudu meneng-meneng ditinggal).
-upomo sis_busak_rekursif(dalan: tulisan) -> tulisan:
+# Hapus rekursif tanpa nututi tautan: tautan dihapus sebagai
+# tautan. Nama isi yang bukan UTF-8 tidak terlihat di
+# pros_os_isi_mentah, jadi wadah dengan nama seperti ngono gagal
+# dihapus dengan Kliru (bukan diam-diam ditinggal).
+fungsi sis_busak_rekursif(dalan: tulisan) -> tulisan:
     iki jinis = pros_os_jinising(dalan)
     yen jinis == 3 utawa jinis == 1 utawa jinis == 4:
         iki asil = pros_os_busak_berkas(dalan)
@@ -2135,8 +2135,8 @@ upomo sis_busak_rekursif(dalan: tulisan) -> tulisan:
             yen asil2 == 0:
                 asil = 0
         yen asil != 0 lan pros_os_ing_windows():
-            # Berkas mung-waca Windows: resiki bit mung-waca
-            # dhisik, persis remove_dir_all std.
+            # Berkas hanya-baca Windows: bersihkan bit hanya-baca
+            # dulu, persis remove_dir_all std.
             pros_os_setel_mode(dalan, 438)
             asil = pros_os_busak_berkas(dalan)
             yen asil != 0 lan jinis == 3:
@@ -2159,7 +2159,7 @@ upomo sis_busak_rekursif(dalan: tulisan) -> tulisan:
         mbalekake sis_galat_berkas("busak_wadhah_kabeh", dalan, asil_wadhah)
     mbalekake ""
 
-upomo sis_busak_wadhah_kabeh(dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_busak_wadhah_kabeh(dalan: tulisan, desk: utuh) -> utuh:
     yen sis_dalan_ditolak_busak(dalan) utawa sis_ngandhut_nul(dalan):
         mbalekake sis_galat_asil("busak_wadhah_kabeh '" + dalan + "': dalan iki ditolak kanggo keamanan (oyod, '.', utawa '..')", desk)
     iki jinis = pros_os_jinising(dalan)
@@ -2174,7 +2174,7 @@ upomo sis_busak_wadhah_kabeh(dalan: tulisan, desk: utuh) -> utuh:
         mbalekake sis_galat_asil(sebab, desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-upomo sis_ganti_jeneng(saka: tulisan, menyang: tulisan, desk: utuh) -> utuh:
+fungsi sis_ganti_jeneng(saka: tulisan, menyang: tulisan, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("ganti_jeneng", saka)
     yen dawa(sebab_priksa) == 0:
         sebab_priksa = sis_priksa_dalan("ganti_jeneng", menyang)
@@ -2185,15 +2185,15 @@ upomo sis_ganti_jeneng(saka: tulisan, menyang: tulisan, desk: utuh) -> utuh:
         mbalekake sis_galat_asil("ganti_jeneng '" + saka + "' menyang '" + menyang + "': " + pros_os_galat_teks(asil), desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-upomo sis_gawe_wadhah(dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_gawe_wadhah(dalan: tulisan, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("gawe_wadhah", dalan)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
     yen sis_iku_wadhah(dalan):
         mbalekake gawe_kasil(desk, 0, 1)
-    # Gawe saben perangan dalan; oyod lan awalan drive/UNC
-    # dilewati. Perangan sing wis ana nanging dudu wadhah
-    # (nututi tautan) iku Kliru sing cetha.
+    # Buat setiap bagian jalur; akar dan awalan drive/UNC
+    # dilewati. Bagian yang sudah ada tetapi bukan wadah
+    # (nututi tautan) itu Kliru yang jelas.
     iki wiwit = 0
     yen pros_os_ing_windows() lan dawa(dalan) >= 2 lan sis_pamisah(aksara(dalan, 0)) lan sis_pamisah(aksara(dalan, 1)):
         iki ketemu = 0
@@ -2234,7 +2234,7 @@ upomo sis_gawe_wadhah(dalan: tulisan, desk: utuh) -> utuh:
         mbalekake gawe_kasil(desk, 0, 1)
     mbalekake sis_galat_asil(sis_galat_berkas("gawe_wadhah", dalan, 2), desk)
 
-upomo sis_gawe_wadhah_anyar(dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_gawe_wadhah_anyar(dalan: tulisan, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("gawe_wadhah_anyar", dalan)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
@@ -2243,12 +2243,12 @@ upomo sis_gawe_wadhah_anyar(dalan: tulisan, desk: utuh) -> utuh:
         mbalekake sis_galat_asil(sis_galat_berkas("gawe_wadhah_anyar", dalan, asil), desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-upomo sis_priksa_mode(mode: utuh) -> tulisan:
+fungsi sis_priksa_mode(mode: utuh) -> tulisan:
     yen mode < 0 utawa mode > 4095:
         mbalekake "mode " + utuh_dadi_teks(mode) + " ing njaba 0..0o7777"
     mbalekake ""
 
-upomo sis_mode_berkas(dalan: tulisan, desk: utuh) -> utuh:
+fungsi sis_mode_berkas(dalan: tulisan, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("mode_berkas", dalan)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
@@ -2261,7 +2261,7 @@ upomo sis_mode_berkas(dalan: tulisan, desk: utuh) -> utuh:
         mbalekake gawe_kasil(desk, 0, 292)
     mbalekake gawe_kasil(desk, 0, __asli_lan(mode, 4095))
 
-upomo sis_setel_mode_berkas(dalan: tulisan, mode: utuh, desk: utuh) -> utuh:
+fungsi sis_setel_mode_berkas(dalan: tulisan, mode: utuh, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("setel_mode_berkas", dalan)
     yen dawa(sebab_priksa) == 0:
         sebab_priksa = sis_priksa_mode(mode)
@@ -2272,17 +2272,17 @@ upomo sis_setel_mode_berkas(dalan: tulisan, mode: utuh, desk: utuh) -> utuh:
         mbalekake sis_galat_asil(sis_galat_berkas("setel_mode_berkas", dalan, asil), desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-upomo sis_gawe_berkas_anyar(dalan: tulisan, isi: tulisan, mode: utuh, desk: utuh) -> utuh:
+fungsi sis_gawe_berkas_anyar(dalan: tulisan, isi: tulisan, mode: utuh, desk: utuh) -> utuh:
     iki sebab_priksa = sis_priksa_dalan("gawe_berkas_anyar", dalan)
     yen dawa(sebab_priksa) == 0:
         sebab_priksa = sis_priksa_mode(mode)
     yen dawa(sebab_priksa) > 0:
         mbalekake sis_galat_asil(sebab_priksa, desk)
-    # 193 = O_WRONLY|O_CREAT|O_EXCL; Windows dadi CREATE_NEW.
+    # 193 = O_WRONLY|O_CREAT|O_EXCL; Windows jadi CREATE_NEW.
     iki fd = bukak_dalan(dalan, 193, mode)
     yen fd < 0:
-        # Windows: errno 17 ing kene asale ERROR_FILE_EXISTS
-        # (80), dudu kode Windows 17.
+        # Windows: errno 17 di sini asalnya ERROR_FILE_EXISTS
+        # (80), bukan kode Windows 17.
         yen pros_os_ing_windows() lan fd == 0 - 17:
             mbalekake sis_galat_asil(sis_galat_berkas("gawe_berkas_anyar", dalan, 80), desk)
         mbalekake sis_galat_asil(sis_galat_berkas("gawe_berkas_anyar", dalan, 0 - fd), desk)
@@ -2301,35 +2301,35 @@ upomo sis_gawe_berkas_anyar(dalan: tulisan, isi: tulisan, mode: utuh, desk: utuh
         mbalekake sis_galat_asil(sebab, desk)
     mbalekake gawe_kasil(desk, 0, 1)
 
-# Operasi bit 64-bit: pola bit utuh apa anane, geser tengen
-# logis, n dijepit 0..63 (n<0 dadi 0, n>63 dadi 63).
-upomo sis_jepit_geser(n: utuh) -> utuh:
+# Operasi bit 64-bit: pola bit utuh apa adanya, geser kanan
+# logis, n dijepit 0..63 (n<0 jadi 0, n>63 jadi 63).
+fungsi sis_jepit_geser(n: utuh) -> utuh:
     yen n < 0:
         mbalekake 0
     yen n > 63:
         mbalekake 63
     mbalekake n
 
-upomo sis_bit_lan(a: utuh, b: utuh) -> utuh:
+fungsi sis_bit_lan(a: utuh, b: utuh) -> utuh:
     mbalekake __asli_lan(a, b)
 
-upomo sis_bit_utawa(a: utuh, b: utuh) -> utuh:
+fungsi sis_bit_utawa(a: utuh, b: utuh) -> utuh:
     mbalekake __asli_utawa(a, b)
 
-upomo sis_bit_xor(a: utuh, b: utuh) -> utuh:
+fungsi sis_bit_xor(a: utuh, b: utuh) -> utuh:
     mbalekake __asli_xor(a, b)
 
-upomo sis_bit_geser_kiwa(a: utuh, n: utuh) -> utuh:
+fungsi sis_bit_geser_kiwa(a: utuh, n: utuh) -> utuh:
     mbalekake __asli_geser_kiwa(a, sis_jepit_geser(n))
 
-upomo sis_bit_geser_tengen(a: utuh, n: utuh) -> utuh:
+fungsi sis_bit_geser_tengen(a: utuh, n: utuh) -> utuh:
     mbalekake __asli_geser_tengen_logis(a, sis_jepit_geser(n))
 
-# Rahasia saka sakubeng: kudu ana, ora kosong, tanpa aksara
-# kontrol, paling dawa 8192 bita. Nilai ora tau mlebu pesen
-# galat. Kanggo rahasia sing luwih aman nganggo berkas 0600
-# (rahasia_saka_berkas) amarga sakubeng katon ing /proc anak.
-upomo sis_rahasia_saka_sakubeng(jeneng: tulisan, desk: utuh) -> utuh:
+# Rahasia dari sekitar: harus ada, tidak kosong, tanpa aksara
+# kontrol, paling panjang 8192 bita. Nilai tidak pernah masuk pesan
+# galat. Untuk rahasia yang lebih aman memakai berkas 0600
+# (rahasia_saka_berkas) karena sekitar terlihat di /proc anak.
+fungsi sis_rahasia_saka_sakubeng(jeneng: tulisan, desk: utuh) -> utuh:
     yen ora sis_jeneng_sakubeng_bener(jeneng):
         mbalekake sis_galat_asil("jeneng sakubeng rahasia ora sah", desk)
     iki (ana, nilai, sah) = pros_os_sakubeng_nilai(jeneng)
@@ -2339,9 +2339,9 @@ upomo sis_rahasia_saka_sakubeng(jeneng: tulisan, desk: utuh) -> utuh:
         mbalekake sis_galat_asil("rahasia sakubeng " + jeneng + " kosong, kegedhen, utawa ngemot aksara kontrol", desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(nilai)))
 
-# Waca berkas teks cilik kanthi wates; (isi, galat). Berkas
-# kudu biasa (dudu tautan/wadhah), paling gedhe wates bita.
-upomo sis_waca_berkas_wates(jalur: tulisan, wates: utuh) -> (tulisan, tulisan):
+# Baca berkas teks kecil dengan batas; (isi, galat). Berkas
+# harus biasa (bukan tautan/wadah), paling besar batas bita.
+fungsi sis_waca_berkas_wates(jalur: tulisan, wates: utuh) -> (tulisan, tulisan):
     yen dawa(jalur) == 0 utawa sis_ngandhut_nul(jalur):
         mbalekake ("", "dalan kosong utawa ngemot NUL")
     iki jinis = pros_os_jinising(jalur)
@@ -2372,10 +2372,10 @@ upomo sis_waca_berkas_wates(jalur: tulisan, wates: utuh) -> (tulisan, tulisan):
     __asli_syscall(4, fd)
     mbalekake (isi, "")
 
-# Rahasia saka berkas: izin Unix kudu 0600 utawa luwih ketat
-# (ora oleh diwaca grup/wong liya), isi 1..65536 bita, baris
-# anyar pungkasan siji dibuwang, tanpa aksara kontrol.
-upomo sis_rahasia_saka_berkas(jalur: tulisan, desk: utuh) -> utuh:
+# Rahasia dari berkas: izin Unix harus 0600 atau lebih ketat
+# (tidak boleh dibaca grup/orang lain), isi 1..65536 bita, baris
+# baru akhir satu dibuang, tanpa aksara kontrol.
+fungsi sis_rahasia_saka_berkas(jalur: tulisan, desk: utuh) -> utuh:
     iki (isi, galat) = sis_waca_berkas_wates(jalur, 65536)
     yen dawa(galat) > 0:
         mbalekake sis_galat_asil(galat, desk)
@@ -2394,12 +2394,12 @@ upomo sis_rahasia_saka_berkas(jalur: tulisan, desk: utuh) -> utuh:
         mbalekake sis_galat_asil("berkas rahasia '" + jalur + "' kosong utawa ngemot aksara kontrol/baris anyar ing tengah", desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(nilai)))
 
-# Konfigurasi kunci=nilai: komentar # lan baris kosong
-# diliwati, kunci [A-Za-z0-9_.-]+, nilai di-trim lan tandha
-# kutip ganda ing pinggir dibuwang, kunci ganda ditolak.
-# Balene dhaptar "kunci=nilai" urut berkas. Pesen galat mung
-# nyebut nomer baris/kunci, ora tau nilai.
-upomo sis_konfigurasi_waca(jalur: tulisan, desk: utuh) -> utuh:
+# Konfigurasi kunci=nilai: komentar # dan baris kosong
+# dilewati, kunci [A-Za-z0-9_.-]+, nilai di-trim dan tanda
+# kutip ganda di pinggir dibuang, kunci ganda ditolak.
+# Kembaliannya daftar "kunci=nilai" urut berkas. Pesan galat hanya
+# menyebut nomor baris/kunci, tidak pernah nilai.
+fungsi sis_konfigurasi_waca(jalur: tulisan, desk: utuh) -> utuh:
     iki (isi, galat) = sis_waca_berkas_wates(jalur, 1048576)
     yen dawa(galat) > 0:
         mbalekake sis_galat_asil(galat, desk)

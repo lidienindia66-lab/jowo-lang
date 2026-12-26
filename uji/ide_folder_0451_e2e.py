@@ -76,16 +76,16 @@ def uji_sumber():
            and 'id="dialog-cari"' in indeks
            and 'data-pencet="ctrl+n,ctrl+f,ctrl+w,ctrl+shift+s"' in indeks
            and 'id="sisih-judhul"' in indeks)
-    priksa("versi IDE 0.46.1 ing aset raster lan html",
-           "v0.46.1" in indeks
-           and "v0.46.1" in (OYOD / "ide-jowo/aset/index.html").read_text())
+    priksa("versi IDE 0.47.0 ing aset raster lan html",
+           "v0.47.0" in indeks
+           and "v0.47.0" in (OYOD / "ide-jowo/aset/index.html").read_text())
     gaya = (OYOD / "ide-jowo/aset-raster/gaya.css").read_text()
     priksa("gaya ana daftar folder/recent/cari",
            "#daftar-folder" in gaya and "#daftar-recent" in gaya
            and "#daftar-cari" in gaya)
     tandur = (OYOD / "ide-jowo/src/aset_tandur.jowo").read_text()
-    priksa("aset tertanam wis dianyari (dialog-folder, v0.46.1)",
-           "dialog-folder" in tandur and "v0.46.1" in tandur)
+    priksa("aset tertanam wis dianyari (dialog-folder, v0.47.0)",
+           "dialog-folder" in tandur and "v0.47.0" in tandur)
 
 
 def uji_recent_data(w):
@@ -121,7 +121,7 @@ def uji_recent_data(w):
     priksa("harness recent data mlaku", asil.returncode == 0,
            asil.stderr[-400:] + asil.stdout[-400:])
     metu = asil.stdout
-    priksa("versi data 0.46.1", "versi 0.46.1" in metu, metu)
+    priksa("versi data 0.47.0", "versi 0.47.0" in metu, metu)
     priksa("recent diwatesi lima, paling anyar ing ngarep",
            "cacah 5 kapisan /folder/f pungkasan /folder/b" in metu, metu)
     priksa("recent duplikat pindhah ngarep tanpa dobel",
@@ -139,12 +139,12 @@ def uji_harness_ide(w):
     proyek = w / "proyekku"
     sub = proyek / "sub"
     sub.mkdir(parents=True)
-    isi_cilik = 'upomo sapa():\n    mbalekake "halo"\n\nnulis sapa()\n'
+    isi_cilik = 'fungsi sapa():\n    mbalekake "halo"\n\nnulis sapa()\n'
     (proyek / "inti.jowo").write_text(isi_cilik)
     (sub / "berkas-jero.jowo").write_text('nulis "jero"\n')
     baris_gedhe = []
     for i in range(600):
-        baris_gedhe.append(f"upomo fungsi_{i}(x: utuh) -> utuh:")
+        baris_gedhe.append(f"fungsi fungsi_{i}(x: utuh) -> utuh:")
         baris_gedhe.append(f"    mbalekake x + {i}")
     isi_gedhe = "\n".join(baris_gedhe) + "\n"
     assert len(isi_gedhe) > 16000

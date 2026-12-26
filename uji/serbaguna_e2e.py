@@ -58,21 +58,21 @@ wangun Titik:
     x: utuh
     y: utuh
 
-upomo gunggung(t: &Titik) -> utuh:
+fungsi gunggung(t: &Titik) -> utuh:
     mbalekake t.x + t.y
 
-upomo jupuk(s: tulisan) -> tulisan:
+fungsi jupuk(s: tulisan) -> tulisan:
     mbalekake s
 ''')
     (p / "modul/a.jowo").write_text('''nganggo "inti.jowo" dadi inti
 
-upomo isine() -> utuh:
+fungsi isine() -> utuh:
     iki t = inti.Titik { x: 2, y: 3 }
     mbalekake inti.gunggung(t)
 ''')
     (p / "modul/b.jowo").write_text('''nganggo "inti.jowo" dadi inti
 
-upomo isine() -> utuh:
+fungsi isine() -> utuh:
     mbalekake 10 + inti.PITU
 ''')
     (p / "utama.jowo").write_text('''nganggo "modul/a.jowo" dadi a
@@ -85,14 +85,14 @@ nulis a.isine(), b.isine(), inti.SALAM, inti.gunggung(t)
     keluar = jalan(kompile(p / "utama.jowo", td / "modul_bin"))
     cek("impor transitif+diamond+wangun+ajegan", keluar.strip() == "5 17 halo 42", keluar)
 
-    (p / "siklus1.jowo").write_text('nganggo "siklus2.jowo" dadi loro\n\nupomo siji() -> utuh:\n    mbalekake 1\n')
-    (p / "siklus2.jowo").write_text('nganggo "siklus1.jowo" dadi siji\n\nupomo loro() -> utuh:\n    mbalekake 2\n')
+    (p / "siklus1.jowo").write_text('nganggo "siklus2.jowo" dadi loro\n\nfungsi siji() -> utuh:\n    mbalekake 1\n')
+    (p / "siklus2.jowo").write_text('nganggo "siklus1.jowo" dadi siji\n\nfungsi loro() -> utuh:\n    mbalekake 2\n')
     kasus = {
         "siklus.jowo": ('nganggo "siklus1.jowo" dadi s\nnulis s.siji()\n', "puteran impor"),
         "hilang.jowo": ('nganggo "ora-ana.jowo" dadi x\nnulis 1\n', "ora ketemu"),
         "alias.jowo": ('nganggo "modul/a.jowo" dadi m\nnganggo "modul/b.jowo" dadi m\nnulis 1\n',
                        "dienggo kaping pindho"),
-        "upomo_ora_ana.jowo": ('nganggo "modul/a.jowo" dadi a\nnulis a.ora_ana()\n', "ora ana ing"),
+        "fungsi_ora_ana.jowo": ('nganggo "modul/a.jowo" dadi a\nnulis a.ora_ana()\n', "ora ana ing"),
         "pustaka_ora_ana.jowo": ('nganggo dhata\nnulis dhata.ora_ana()\n', "ora ana ing"),
         "borrow_modul.jowo": ('nganggo "modul/inti.jowo" dadi inti\niki jeneng = "Arin"\n'
                               'iki x = inti.jupuk(jeneng)\nnulis jeneng\n', "sawise dipindah"),

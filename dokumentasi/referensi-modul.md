@@ -14,7 +14,7 @@ v0.19.0 adalah perombakan IDE Hitam Perak (HTML/CSS `trapan`
 utama + native cadangan, mode Otomatis|HTML/CSS|Native, 5 tema
 satu button Tema bawaan Hitam Perak, target Bangun tiga target;
 bab [17-editor.md](17-editor.md)) di atas v0.18.4 — bukan modul
-baru dan upomo tidak bertambah. Perubahan perilaku modul:
+baru dan fungsi tidak bertambah. Perubahan perilaku modul:
 `gui` + `trapan` di Windows kini sah berurutan satu putaran
 pesan (sebelumnya ditolak), sedangkan `gui` + `webview2` dan
 `trapan` + `webview2` tetap ditolak; target bawaan
@@ -22,14 +22,15 @@ pesan (sebelumnya ditolak), sedangkan `gui` + `webview2` dan
 sama dengan v0.18.0. Riwayat: v0.18.2 IDE kaca teal glossy
 digantikan Hitam Perak.
 
-Referensi API penting per modul utama: kegunaan, bentuk panggilan, contoh
-singkat, dan batas platform/backend. Ini bukan salinan seluruh upomo.
+Referensi API penting per modul utama: kegunaan, bentuk
+panggilan, contoh singkat, dan batas platform/backend.
+Daftar fungsi lengkapnya tidak disalin ke sini.
 Tanda tangan persis lengkap ada di berkas pustakanya dan `SPESIFIKASI.md`
 §10b–§11; dokumen platformnya `WINDOWS.md`, kripto/WebSocket/OAuth2 di
 `LAYANAN-KRIPTO-WEBSOCKET-OAUTH2.md`, backend asli di
 `ABI-BACKEND-ASLI.md`.
 
-## Cara membaca upomo pustaka
+## Cara membaca fungsi pustaka
 
 Sembilan modul utama diimpor nama telanjang, tanpa jalur dan tanpa kutip:
 
@@ -51,30 +52,30 @@ Nama lama (`html`, `css`, `javascript`, `situs`, `http`, `socket`,
 `gambar_swara`, `pandeleng`) tetap jalan sebagai shim di
 `pustaka/lawas/`; kode baru memakai modul utama.
 
-Untuk modul API-terlihat, upomonya bisa dibaca langsung:
+Untuk modul API-terlihat, fungsinya bisa dibaca langsung:
 
-- `pustaka/gui/utama.jowo` — blok `njero _gui:` berisi 158 upomo.
+- `pustaka/gui/utama.jowo` — blok `njero _gui:` berisi 158 fungsi.
   Contoh barisnya:
 
   ```jowo
-  upomo tombol(jendela: &tulisan, id: &tulisan, label: &tulisan, aksi: upomo()) -> bolean
-  upomo tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
+  fungsi tombol(jendela: &tulisan, id: &tulisan, label: &tulisan, aksi: fungsi()) -> bolean
+  fungsi tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
   ```
 
   Artinya: panggil `gui.tombol("utama", "sapa", "Sapa", sapa_aksi)`,
-  hasilnya `bolean`, callback adalah nama upomo tanpa parameter.
+  hasilnya `bolean`, callback adalah nama fungsi tanpa parameter.
   `lawas label` berarti nama lama `gui.label` juga jalan dan itulah
   simbol runtime-nya. Komponen Jowo-nya di `pustaka/gui/komponen.jowo`.
-- `pustaka/webkit/utama.jowo` — blok `njero _webkit:`, 62 upomo.
-- `pustaka/webview2/utama.jowo` — blok `njero _webview2:`, 20 upomo.
-- `pustaka/trapan/utama.jowo` — blok `njero _trapan:`, 13 upomo
+- `pustaka/webkit/utama.jowo` — blok `njero _webkit:`, 62 fungsi.
+- `pustaka/webview2/utama.jowo` — blok `njero _webview2:`, 20 fungsi.
+- `pustaka/trapan/utama.jowo` — blok `njero _trapan:`, 13 fungsi
   (sejak v0.18.0; pustaka menjadi 42 berkas `.jowo`).
-- `pustaka/layanan/utama.jowo` — blok `njero _layanan:`, 101 upomo.
+- `pustaka/layanan/utama.jowo` — blok `njero _layanan:`, 101 fungsi.
 - `pustaka/web/html.jowo`, `css.jowo`, `javascript.jowo`, `situs.jowo` —
-  upomo Jowo nyata; di `nganggo web` namanya berawalan `html_`,
+  fungsi Jowo nyata; di `nganggo web` namanya berawalan `html_`,
   `css_`, `js_`, `rute_`. Deklarasi berawalan `_` adalah internal modul,
   bukan API.
-- Sejak v0.8.0 Tahap 3C upomo extension `web` juga terlihat:
+- Sejak v0.8.0 Tahap 3C fungsi extension `web` juga terlihat:
   `njero _web:` 7 di `pustaka/lawas/jagad_maya.jowo`, `njero _socket:`
   9 di `pustaka/lawas/socket.jowo`, `njero _http:` 49 di
   `pustaka/lawas/http.jowo`, `njero _situs:` 13 di
@@ -145,14 +146,14 @@ Contoh: `web.html_kaca("Halo", "id", web.css_gaya("otomatis"), "", [web.html_isi
 | `js_naskah` | `web.js_naskah([potongan...])` | Merakit naskah browser aman |
 | `js_saring_tabel` | `web.js_saring_tabel(id_isian, id_tabel)` | Saring tabel saat mengetik |
 | `js_nalika_klik`, `js_atur_tulisan`, `js_atur_isi`, `js_tuduhake`, `js_ndhelikake`, `js_ganti_katon` | `web.js_nalika_klik(id, [tumindak...])` | Interaksi kecil |
-| `js_muat_json`, `js_isi_tabel_json`, `js_kirim_formulir_json`, `js_kirim_json_klik` | lihat upomo `pustaka/web/javascript.jowo` | Ambil/kirim JSON dari browser |
+| `js_muat_json`, `js_isi_tabel_json`, `js_kirim_formulir_json`, `js_kirim_json_klik` | lihat fungsi `pustaka/web/javascript.jowo` | Ambil/kirim JSON dari browser |
 | `js_tulisan_js`, `js_mentah_ora_aman` | `web.js_tulisan_js(teks)` | Loloskan tulisan ke JS; mentah hanya tepercaya |
 
 `js_` bukan transpiler; logika tetap di server.
 
 ### Rute `rute_`
 
-Pangolah selalu upomo bernama `(klien: sambungan, p: panjaluk)`.
+Pangolah selalu fungsi bernama `(klien: sambungan, p: panjaluk)`.
 
 | API | Bentuk panggilan | Kegunaan |
 |---|---|---|
@@ -205,7 +206,7 @@ GTK3 dan Windows Win32; backend Rust Windows 123/158 dengan 35
 gagal jelas, backend asli sejak v0.10.0 Tahap 3E 158 API penuh
 di Linux (`pustaka/gui/asli.jowo`) dan PE Windows
 (`pustaka/gui/asli_windows.jowo`) tanpa rustc.
-Id unik global, thread utama saja, callback upomo tanpa parameter,
+Id unik global, thread utama saja, callback fungsi tanpa parameter,
 gagal `salah`/`""`/`-1`.
 
 | Kelompok | API penting dan bentuk panggilan |
@@ -305,7 +306,7 @@ Impor: `nganggo layanan`. Backend asli Linux dan Windows
 jalan sejak v0.9.0 Tahap 3D (Windows: BCrypt +
 Schannel + `sqlite3.dll` di samping `.exe`; Argon2id/PostgreSQL
 ditolak jelas). Prasyarat Linux `libssl3 libsqlite3-0
-libargon2-1`, PostgreSQL menambah `libpq5`. 101 upomo di
+libargon2-1`, PostgreSQL menambah `libpq5`. 101 fungsi di
 `pustaka/layanan/utama.jowo`, logika asli di
 `pustaka/layanan/*_asli.jowo`.
 
@@ -334,7 +335,7 @@ Contoh: `uji/fixtures/contoh-lama/tahap3d_layanan/` (deterministik Tahap 3D),
 ## `webkit` — browser/trapan Linux WebKitGTK
 
 Impor: `nganggo webkit`. Linux desktop saja, WebKitGTK 4.1, berat di
-proot. Windows menolak jelas menunjuk `webview2`. 62 upomo di
+proot. Windows menolak jelas menunjuk `webview2`. 62 fungsi di
 `pustaka/webkit/utama.jowo`; sejak v0.10.0 Tahap 3E jalan di
 backend asli Linux tanpa rustc dari logika Jowo
 `pustaka/webkit/asli.jowo` (4.281 baris) di atas WebKitGTK
@@ -365,7 +366,7 @@ WebView2 Runtime Evergreen terpasang dan `WebView2Loader.dll`
 resmi di samping `.exe` (disalin juga untuk backend asli).
 Belum didukung tanpa WebView2 Runtime, belum
 terbukti PC Windows/Runtime/situs sungguhan. Linux menolak
-menunjuk `webkit`; `gui` + `webview2` ditolak. 20 upomo di
+menunjuk `webkit`; `gui` + `webview2` ditolak. 20 fungsi di
 `pustaka/webview2/utama.jowo`; sejak v0.10.0 Tahap 3E jalan di
 backend asli PE tanpa rustc dari logika Jowo
 `pustaka/webview2/asli.jowo` (1.808 baris) di atas WebView2 COM
@@ -394,7 +395,7 @@ satu API yang sama persis di Linux (GTK3 + WebKitGTK 4.1) dan
 Windows x64 (Win32 + Microsoft Edge WebView2), model seperti
 tampilan HTML/CSS/JavaScript lokal dari folder aset,
 logika/validasi/data di Jowo, tanpa toolbar browser, tanpa
-server, tanpa CDN. 13 upomo di `pustaka/trapan/utama.jowo`
+server, tanpa CDN. 13 fungsi di `pustaka/trapan/utama.jowo`
 (blok `njero _trapan:`, satu sumber kebenaran); backend asli
 dari logika Jowo `tp_*` di `pustaka/webkit/asli.jowo` (Linux)
 dan `pustaka/webview2/asli.jowo` (Windows) di atas pustaka
@@ -417,7 +418,7 @@ bahasa Indonesia, dan contoh siap klik menampilkan
 |---|---|---|
 | `kasedhiya` | `trapan.kasedhiya() -> bolean` | Mesin WebView siap? Periksa dulu sebelum apa pun |
 | `jendela` | `trapan.jendela(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean` | Jendela dari folder aset `wadhah` (harus ada `index.html`); ukuran `utuh` |
-| `ndhaptarake_prentah` | `trapan.ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean` | Daftarkan perintah allowlist untuk `window.jowo.timbali` |
+| `ndhaptarake_prentah` | `trapan.ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: fungsi(tulisan) -> tulisan) -> bolean` | Daftarkan perintah allowlist untuk `window.jowo.timbali` |
 | `kirim_kadadeyan` | `trapan.kirim_kadadeyan(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean` | Kejadian + JSON Jowo -> `window.jowo.rungokake` |
 | `isi_tulisan` | `trapan.isi_tulisan(data: &tulisan, jeneng: &tulisan) -> tulisan` | Kolom tulisan dari JSON perintah |
 | `isi_utuh` | `trapan.isi_utuh(data: &tulisan, jeneng: &tulisan) -> utuh` | Kolom bilangan bulat |
@@ -432,7 +433,7 @@ bahasa Indonesia, dan contoh siap klik menampilkan
 Batas platform/backend: id jendela 1–63 aksara a-z, 0-9, `-`,
 `_`, diawali huruf kecil/angka; nama perintah kosong/tidak sah
 ditolak, mendaftarkan nama yang sama mengganti pangolah lama;
-pangolah `upomo(tulisan) -> tulisan` JSON masuk/keluar,
+pangolah `fungsi(tulisan) -> tulisan` JSON masuk/keluar,
 balasan `{"galat":"..."}` menolak Promise; **Windows v0.18.0
 satu jendela trapan per proses** (jendela kedua gagal jelas),
 Linux boleh banyak id. sejak v0.19.0 `gui`+`trapan` boleh di Windows hanya
@@ -461,7 +462,7 @@ Contoh singkat (pola lengkapnya `uji/fixtures/contoh-lama/absensi_desktop/`):
 ```jowo
 nganggo trapan
 
-upomo sapa(data: tulisan) -> tulisan:
+fungsi sapa(data: tulisan) -> tulisan:
     iki jeneng = trapan.isi_tulisan(data, "jeneng")
     yen jeneng == "":
         mbalekake "{\"galat\":\"Jeneng isih kosong\"}"
@@ -556,7 +557,7 @@ asil<mbokmenawa<T>, tulisan>`, dengan `tuladha` wangun
 baris kosong penentu jinising hasil yang field-nya sesuai
 kolom model termasuk `id`/`digawe`/`diowahi`/`dibusak`;
 varian `model_kabeh_bertipe_saka`/`model_golek_bertipe_saka`
-menerima upomo pemetaan sel hasil generate. Watak
+menerima fungsi pemetaan sel hasil generate. Watak
 hasil generate `laras.CithakanBertipe` dan
 `laras.ModelBertipe` bukan API yang ditulis tangan di
 aplikasi. Panduan satu per satu: [27-laras.md](27-laras.md)
@@ -638,8 +639,8 @@ tidak bertabrakan. Bentuk terbatas: skalar lama
 `dhaptar<T> = []` dan `mbokmenawa<T> = OraAna` dengan `T`
 aman rekursif (skalar; wadah `dhaptar`/`mbokmenawa`/`peta`/
 `asil`/`gandhengan` dari jinising aman; wangun/pamilih yang
-isinya aman; `upomo` tanpa tangkapan lifetime). Pinjaman/
-lifetime, `upomo_owah`/`upomo_siji`, `dinamis`,
+isinya aman; `fungsi` tanpa tangkapan lifetime). Pinjaman/
+lifetime, `fungsi_owah`/`fungsi_siji`, `dinamis`,
 interior/bebarengan, `Pungkasan`, `gabungan`, dan jinising
 umum belum tersubstitusi ditolak Hansip, langsung atau
 tersembunyi di dalam `T`. Keadaan per proses (tiap worker
@@ -656,7 +657,7 @@ ke-58; jumlah kata khusus tetap 57. Bentuknya:
 ```jowo
 wadah umom cacah: atom_utuh = gawe_atom(0)
 
-upomo nambah():
+fungsi nambah():
     tambah_atom(cacah, 1)
 
 nambah()
@@ -703,18 +704,18 @@ v0.34.0; pakai async inti. `dinamis` jalan backend asli.) FFI backend asli menam
 
 ## Latihan kecil
 
-1. Buka `pustaka/gui/utama.jowo`, temukan upomo `tabel`, lalu tulis
-   panggilan lengkapnya dari upomo itu.
+1. Buka `pustaka/gui/utama.jowo`, temukan fungsi `tabel`, lalu tulis
+   panggilan lengkapnya dari fungsi itu.
 2. Buka `pustaka/layanan/utama.jowo`, temukan `kripto_enkripsi`, dan
    cocokkan dengan contoh kriptografi.
-3. Pilih satu API yang belum ada di referensi ini, baca upomonya di
+3. Pilih satu API yang belum ada di referensi ini, baca fungsinya di
    pustaka, dan periksa contohnya dengan Hansip sebelum memakai.
 
 ## Kesalahan umum
 
 - **Memanggil API internal berawalan `_`.** Itu lapisan kompiler; tulis
   nama baku tanpa `_`.
-- **Mengira upomo `njero _alias:` boleh ditulis pengguna.** Tidak;
+- **Mengira fungsi `njero _alias:` boleh ditulis pengguna.** Tidak;
   FFI pengguna adalah `njero "nama.so":` atau `njero "nama.dll":`.
 - **Mengira Hansip aman berarti API jalan di target.** Hansip tidak
   memeriksa target/pustaka sistem.

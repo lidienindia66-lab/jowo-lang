@@ -18,12 +18,12 @@ browser kecil, rute GET/POST, formulir, berkas statis, dan server HTTP.
 
 ## Konsep
 
-Modul `web` adalah **satu framework** dengan awalan yang jelas:
+Modul `web` adalah satu framework dengan awalan yang jelas:
 
 - `web.html_...` — halaman dan komponen HTML; tulisan pengguna selalu
   diloloskan (anti-XSS).
 - `web.css_...` — gaya responsif `padhang`/`peteng`/`otomatis`, tanpa CDN.
-- `web.js_...` — naskah browser yang dibuat dengan aman. Ini **bukan**
+- `web.js_...` — naskah browser yang dibuat dengan aman. Ini bukan
   transpiler Jowo ke JavaScript.
 - `web.rute_...` — rute situs/API: pola `:jeneng`, JSON, formulir, berkas
   statis anti-traversal, header keamanan, galat 404/405/403/413/500 rapi.
@@ -36,7 +36,7 @@ Modul `web` adalah **satu framework** dengan awalan yang jelas:
 HTTPS, SQLite, sesi, CSRF, dan WebSocket ada di `layanan` (bab 12, Linux).
 Browser desktop ada di `webkit` (Linux) dan `webview2` (Windows).
 
-**Batas jujur:** sejak v0.21.0 backend asli Linux memakai epoll +
+**Batasnya:** sejak v0.21.0 backend asli Linux memakai epoll +
 soket nonblocking, worker proses banyak inti, batas sambungan
 1..10000 per worker (bawaan tetap 64), DNS/IPv6 nyata, antrean
 tulis terbatas, berkas statis sendfile, dan wangsulan mili
@@ -59,10 +59,10 @@ Simpan sebagai `web.jowo`:
 ```jowo
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, web.html_kaca("Halo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo " + web.rute_isi_pitakon(p, "jeneng"))])]))
 
-upomo siji(klien: sambungan, p: panjaluk):
+fungsi siji(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\"}")
 
 iki a = web.rute_jupuk("/", omah)
@@ -103,7 +103,7 @@ GET /api/wong/7 200 0ms
 
 ### Penjelasan baris penting
 
-- Pangolah rute adalah upomo bernama `(klien: sambungan, p: panjaluk)`,
+- Pangolah rute adalah fungsi bernama `(klien: sambungan, p: panjaluk)`,
   bukan cekelan.
 - `web.rute_jupuk(pola, pangolah) -> bolean` mendaftarkan GET;
   `web.rute_kirim` untuk POST; `web.rute_dalan(cara, pola, pangolah)` untuk
@@ -150,7 +150,7 @@ GET /api/wong/7 200 0ms
   relatif, http, https, mailto, tel, dan data gambar tertentu;
   `javascript:` dan sejenisnya menjadi `#`.
 
-## Server yang lebih kuat (v0.23.0)
+## Pengaturan server (v0.23.0)
 
 Pengaturan proses lewat `web.http_...`; nilai di luar rentang
 mengembalikan `salah` dan tidak mengubah apa pun:
@@ -201,8 +201,8 @@ TCP mentah: `web.socket_ngrungokake_lokal(port)`,
 `socket_tutup`, `socket_bener`. Contoh lama tanpa modul:
 `uji/fixtures/contoh-lama/server.jowo` dan `uji/fixtures/contoh-lama/klien.jowo`.
 
-Backend asli: sejak **v0.8.0 Tahap 3C** seluruh `web` pindah —
-upomo `_web` 7, `_socket` 9, `_http` 49, `_situs` 13, dan
+Backend asli: sejak v0.8.0 Tahap 3C seluruh `web` pindah —
+fungsi `_web` 7, `_socket` 9, `_http` 49, `_situs` 13, dan
 `_css` 2 satu sumber di berkas `.jowo` pustaka, logika backend
 aslinya ditulis Jowo di `pustaka/web/asli.jowo` (parser HTTP, rute,
 statis, unggahan, log, metrik, batas per-IP, putaran server, situs,

@@ -123,7 +123,7 @@ CLI = '''nganggo hitung
 nganggo data
 nganggo sistem
 
-upomo gawe_bita() -> dhaptar<utuh>:
+fungsi gawe_bita() -> dhaptar<utuh>:
     iki d: dhaptar<utuh> = []
     iki i = 0
     nalika i < 1024:
@@ -131,7 +131,7 @@ upomo gawe_bita() -> dhaptar<utuh>:
         i = i + 1
     mbalekake d
 
-upomo bita_mlaku() -> asil<utuh, tulisan>:
+fungsi bita_mlaku() -> asil<utuh, tulisan>:
     iki n = simpen_bita("bita.bin", gawe_bita())?
     iki wali = waca_bita("bita.bin")?
     iki g = 0
@@ -142,7 +142,7 @@ upomo bita_mlaku() -> asil<utuh, tulisan>:
     nulis "bita", n, dawa(wali), g, wali[0], wali[255], wali[256]
     mbalekake Kasil(n)
 
-upomo lokal() -> tulisan:
+fungsi lokal() -> tulisan:
     cocogake sistem.wektu_urai("2026-07-01T12:00:00Z"):
         Kasil(t):
             cocogake sistem.wektu_ing_lokal(t):
@@ -163,10 +163,10 @@ nulis "lokal", lokal()
 
 SERVER = '''nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, "<h1>Jowo Windows</h1>")
 
-upomo api(klien: sambungan, p: panjaluk):
+fungsi api(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"basa\\":\\"jowo\\",\\"angka\\":42}")
 
 iki a = web.rute_jupuk("/", omah)
@@ -178,7 +178,7 @@ web.rute_mlaku("127.0.0.1", sakubeng_utuh("PORT_UJI", 18777))
 
 GUI = '''nganggo gui
 
-upomo tambah_barang():
+fungsi tambah_barang():
     iki jeneng = gui.isine("jeneng")
     yen gui.dicenthang("penting"):
         jeneng = jeneng + " *"
@@ -186,7 +186,7 @@ upomo tambah_barang():
     gui.atur_maju("maju", 0.65)
     gui.atur_isi("kahanan", "Katambah: " + jeneng)
 
-upomo uji():
+fungsi uji():
     gui.atur_isi("jeneng", "Kopi tubruk")
     gui.nutul("tambah")
     iki bukti = "katon=" + dadi_tulisan(gui.katon("utama"))
@@ -206,7 +206,7 @@ upomo uji():
     nulis_berkas("bukti-gui.txt", bukti + "\\n")
     nulis "bukti", bukti
 
-upomo rampung():
+fungsi rampung():
     gui.tutup()
 
 gui.gaya("peteng")
@@ -322,7 +322,7 @@ def main():
 
     # ---- CLI/data/bita/modul lokal ----
     (w / "hitung.jowo").write_text(
-        "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 3\n")
+        "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 3\n")
     (w / "utama.jowo").write_text(CLI)
     r = kompile_windows(w, "utama.jowo", "program")
     priksa("CLI cross-compile, -o tanpa ekstensi dadi .exe",
@@ -389,7 +389,7 @@ def main():
            and "nganggo webview2" in r.stderr,
            r.stdout + r.stderr)
     (w / "db.jowo").write_text(
-        'nganggo layanan\nupomo bukak() -> asil<utuh, tulisan>:\n'
+        'nganggo layanan\nfungsi bukak() -> asil<utuh, tulisan>:\n'
         '    iki db = layanan.bukak_panyimpen("x.db")?\n    mbalekake Kasil(1)\n'
         'nulis "db"\n')
     r = kompile_windows(w, "db.jowo", "db")

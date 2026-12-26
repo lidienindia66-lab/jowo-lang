@@ -53,32 +53,32 @@ nganggo web
 wadah g_s: tulisan = "G"
 wadah g_log: dhaptar<tulisan> = []
 
-upomo tandha(jeneng: tulisan) -> tulisan:
+fungsi tandha(jeneng: tulisan) -> tulisan:
     tambah(g_log, jeneng)
     mbalekake jeneng
 
-upomo owahi_s(x: &owah tulisan) -> tulisan:
+fungsi owahi_s(x: &owah tulisan) -> tulisan:
     *x = *x + "!"
     mbalekake "?"
 
-upomo owahi_g() -> tulisan:
+fungsi owahi_g() -> tulisan:
     g_s = g_s + "!"
     mbalekake "?"
 
-upomo priksa(jeneng: tulisan, asil: bolean):
+fungsi priksa(jeneng: tulisan, asil: bolean):
     yen asil:
         nulis "OK " + jeneng
     liyane:
         nulis "GAGAL " + jeneng
 
-bebarengan upomo langsung(nilai: utuh) -> utuh:
+bebarengan fungsi langsung(nilai: utuh) -> utuh:
     mbalekake nilai
 
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo gelombang(cacah: utuh, putaran: utuh, suwene: utuh) -> utuh:
+bebarengan fungsi gelombang(cacah: utuh, putaran: utuh, suwene: utuh) -> utuh:
     iki total = 0
     kanggo r ing 0 nganti putaran - 1:
         iki gaweyan_kabeh: dhaptar<gaweyan<utuh>> = []

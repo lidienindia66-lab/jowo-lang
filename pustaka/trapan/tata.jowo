@@ -1,8 +1,8 @@
 # tata.jowo — layout block/flex/inline untuk trapan murni Jowo (v0.35).
 #
 # Membaca DOM (dom.jowo) dan gaya terhitung (gaya.jowo), lalu mengisi
-# kotak border, kotak isi, clip, ukuran scroll total, z, dan katon
-# pada tiap node, ditambah daftar datar bageyan (fragmen baris teks/
+# kotak border, kotak isi, clip, ukuran scroll total, z, dan terlihat
+# pada tiap node, ditambah daftar datar bagian (fragmen baris teks/
 # inline) dan urutan gambar untuk renderer. Input memakai
 # tr_tata_titik untuk uji titik.
 #
@@ -18,9 +18,9 @@
 # block/inline-block), margin collapsing, baseline sejati (item
 # inline diratakan bawah baris), dan sticky diperlakukan fixed.
 #
-# Ukuran teks: bawaan rata-rata faktor lebar aksara (gawan 0.5 em,
+# Ukuran teks: bawaan rata-rata faktor lebar aksara (bawaan 0.5 em,
 # atur lewat tr_tata_atur_aksara_rata). Renderer berfont sungguhan
-# memasang kait tr_tata_atur_ukur(upomo(tulisan, pecahan) ->
+# memasang kait tr_tata_atur_ukur(fungsi(tulisan, pecahan) ->
 # pecahan): menerima teks dan ukuran aksara px, mengembalikan lebar
 # px. Kait yang sama dipakai layout dan pengukuran intrinsik.
 nganggo "dom.jowo" dadi dom_
@@ -28,8 +28,8 @@ nganggo "gaya.jowo" dadi gaya_
 
 wadah _layar_ambane: dhaptar<pecahan> = []
 wadah _layar_dhuwur: dhaptar<pecahan> = []
-wadah _ukur_kait: mbokmenawa<upomo(tulisan, pecahan) -> pecahan> = OraAna
-wadah _ukur_kait_kulawarga: mbokmenawa<upomo(tulisan, pecahan, tulisan) -> pecahan> = OraAna
+wadah _ukur_kait: mbokmenawa<fungsi(tulisan, pecahan) -> pecahan> = OraAna
+wadah _ukur_kait_kulawarga: mbokmenawa<fungsi(tulisan, pecahan, tulisan) -> pecahan> = OraAna
 wadah _aksara_rata: dhaptar<pecahan> = []
 # Fragmen baris: potongan teks satu baris untuk renderer.
 wadah _bageyan_node: dhaptar<utuh> = []
@@ -40,7 +40,7 @@ wadah _bageyan_dhuwur: dhaptar<pecahan> = []
 wadah _bageyan_wiwit: dhaptar<utuh> = []
 wadah _bageyan_dawa: dhaptar<utuh> = []
 wadah _urutan: dhaptar<utuh> = []
-# Indeks fragmen per node (counting sort sesudah layout) supaya
+# Indeks fragmen per node (counting sort sesudah layout) agar
 # renderer tidak memindai semua fragmen untuk tiap node teks.
 wadah _bageyan_wiwit_node: dhaptar<utuh> = []
 wadah _bageyan_cacah_node: dhaptar<utuh> = []
@@ -50,26 +50,26 @@ wadah _tunggu_node: dhaptar<utuh> = []
 wadah _tunggu_x: dhaptar<pecahan> = []
 wadah _tunggu_y: dhaptar<pecahan> = []
 
-upomo tr_tata_atur_ukur(kait: upomo(tulisan, pecahan) -> pecahan):
+fungsi tr_tata_atur_ukur(kait: fungsi(tulisan, pecahan) -> pecahan):
     _ukur_kait = Ana(kait)
 
 # Kait ukur yang tahu kulawarga aksara node: teks monospace
-# wajib diukur font mono, bukan sans, supaya lebar kata dan
+# wajib diukur font mono, bukan sans, agar lebar kata dan
 # spasi pre-wrap/panel keluaran tidak saling menimpa.
-upomo tr_tata_atur_ukur_kulawarga(kait: upomo(tulisan, pecahan, tulisan) -> pecahan):
+fungsi tr_tata_atur_ukur_kulawarga(kait: fungsi(tulisan, pecahan, tulisan) -> pecahan):
     _ukur_kait_kulawarga = Ana(kait)
 
-upomo tr_tata_atur_aksara_rata(faktor: pecahan):
+fungsi tr_tata_atur_aksara_rata(faktor: pecahan):
     _aksara_rata = [faktor]
 
-upomo _faktor_rata() -> pecahan:
+fungsi _faktor_rata() -> pecahan:
     yen dawa(_aksara_rata) == 0:
         mbalekake 0.5
     mbalekake _aksara_rata[0]
 
 # Lebar teks px pada ukuran aksara tertentu (kait font bila ada,
-# selain itu cacah titik kode * faktor rata * ukuran).
-upomo tr_tata_ukur_teks(teks: &tulisan, ukuran_aksara: pecahan) -> pecahan:
+# selain itu jumlah titik kode * faktor rata * ukuran).
+fungsi tr_tata_ukur_teks(teks: &tulisan, ukuran_aksara: pecahan) -> pecahan:
     iki asil = 0.0 - 1.0
     iki kait = _ukur_kait
     cocogake kait:
@@ -80,7 +80,7 @@ upomo tr_tata_ukur_teks(teks: &tulisan, ukuran_aksara: pecahan) -> pecahan:
     mbalekake dadi_pecahan(_cacah_titik_kode(teks)) * _faktor_rata() * ukuran_aksara
 
 # Lebar teks menurut kulawarga aksara node pemiliknya.
-upomo _ukur_teks_node(node: utuh, teks: &tulisan, ukuran_aksara: pecahan) -> pecahan:
+fungsi _ukur_teks_node(node: utuh, teks: &tulisan, ukuran_aksara: pecahan) -> pecahan:
     iki asil = 0.0 - 1.0
     iki kait = _ukur_kait_kulawarga
     cocogake kait:
@@ -90,7 +90,7 @@ upomo _ukur_teks_node(node: utuh, teks: &tulisan, ukuran_aksara: pecahan) -> pec
         mbalekake asil
     mbalekake tr_tata_ukur_teks(teks, ukuran_aksara)
 
-upomo _cacah_titik_kode(teks: &tulisan) -> utuh:
+fungsi _cacah_titik_kode(teks: &tulisan) -> utuh:
     iki cacah = 0
     iki i = 0
     nalika i < dawa(*teks):
@@ -100,51 +100,51 @@ upomo _cacah_titik_kode(teks: &tulisan) -> utuh:
         i = i + 1
     mbalekake cacah
 
-upomo tr_tata_bageyan_cacah() -> utuh:
+fungsi tr_tata_bageyan_cacah() -> utuh:
     mbalekake dawa(_bageyan_node)
 
-upomo tr_tata_bageyan_node(i: utuh) -> utuh:
+fungsi tr_tata_bageyan_node(i: utuh) -> utuh:
     yen i < 0 utawa i >= dawa(_bageyan_node):
         mbalekake 0 - 1
     mbalekake _bageyan_node[i]
 
-upomo tr_tata_bageyan_x(i: utuh) -> pecahan:
+fungsi tr_tata_bageyan_x(i: utuh) -> pecahan:
     yen i < 0 utawa i >= dawa(_bageyan_x):
         mbalekake 0.0
     mbalekake _bageyan_x[i]
 
-upomo tr_tata_bageyan_y(i: utuh) -> pecahan:
+fungsi tr_tata_bageyan_y(i: utuh) -> pecahan:
     yen i < 0 utawa i >= dawa(_bageyan_y):
         mbalekake 0.0
     mbalekake _bageyan_y[i]
 
-upomo tr_tata_bageyan_ambane(i: utuh) -> pecahan:
+fungsi tr_tata_bageyan_ambane(i: utuh) -> pecahan:
     yen i < 0 utawa i >= dawa(_bageyan_ambane):
         mbalekake 0.0
     mbalekake _bageyan_ambane[i]
 
-upomo tr_tata_bageyan_dhuwur(i: utuh) -> pecahan:
+fungsi tr_tata_bageyan_dhuwur(i: utuh) -> pecahan:
     yen i < 0 utawa i >= dawa(_bageyan_dhuwur):
         mbalekake 0.0
     mbalekake _bageyan_dhuwur[i]
 
-upomo tr_tata_bageyan_wiwit(i: utuh) -> utuh:
+fungsi tr_tata_bageyan_wiwit(i: utuh) -> utuh:
     yen i < 0 utawa i >= dawa(_bageyan_wiwit):
         mbalekake 0
     mbalekake _bageyan_wiwit[i]
 
-upomo tr_tata_bageyan_dawa(i: utuh) -> utuh:
+fungsi tr_tata_bageyan_dawa(i: utuh) -> utuh:
     yen i < 0 utawa i >= dawa(_bageyan_dawa):
         mbalekake 0
     mbalekake _bageyan_dawa[i]
 
 # Fragmen milik satu node teks: indeks ke-k lewat urutan ini.
-upomo tr_tata_bageyan_cacah_node(node: utuh) -> utuh:
+fungsi tr_tata_bageyan_cacah_node(node: utuh) -> utuh:
     yen node < 0 utawa node >= dawa(_bageyan_cacah_node):
         mbalekake 0
     mbalekake _bageyan_cacah_node[node]
 
-upomo tr_tata_bageyan_indeks_node(node: utuh, k: utuh) -> utuh:
+fungsi tr_tata_bageyan_indeks_node(node: utuh, k: utuh) -> utuh:
     yen node < 0 utawa node >= dawa(_bageyan_wiwit_node):
         mbalekake 0 - 1
     yen k < 0 utawa k >= _bageyan_cacah_node[node]:
@@ -152,7 +152,7 @@ upomo tr_tata_bageyan_indeks_node(node: utuh, k: utuh) -> utuh:
     mbalekake _bageyan_urut[_bageyan_wiwit_node[node] + k]
 
 # Bangun indeks fragmen per node dalam waktu linear.
-upomo _bageyan_indeks_gawe():
+fungsi _bageyan_indeks_gawe():
     _bageyan_wiwit_node = []
     _bageyan_cacah_node = []
     _bageyan_urut = []
@@ -192,12 +192,12 @@ upomo _bageyan_indeks_gawe():
         i = i + 1
 
 # Urutan gambar node (belakang ke depan) hasil layout terakhir.
-upomo tr_tata_urutan_gambar() -> dhaptar<utuh>:
+fungsi tr_tata_urutan_gambar() -> dhaptar<utuh>:
     mbalekake _urutan
 
 # Menggeser scroll node (dijepit ke isi); panggil tr_tata_etung lagi
-# sesudahnya supaya posisi anak mengikuti.
-upomo tr_tata_gulung(node: utuh, x: pecahan, y: pecahan):
+# sesudahnya agar posisi anak mengikuti.
+fungsi tr_tata_gulung(node: utuh, x: pecahan, y: pecahan):
     iki maks_x = dom_.tr_dom_total_ambane(node) - dom_.tr_dom_isi_ambane(node)
     iki maks_y = dom_.tr_dom_total_dhuwur(node) - dom_.tr_dom_isi_dhuwur(node)
     yen maks_x < 0.0:
@@ -206,25 +206,25 @@ upomo tr_tata_gulung(node: utuh, x: pecahan, y: pecahan):
         maks_y = 0.0
     dom_.tr_dom_atur_gulung(node, _jepit(x, 0.0, maks_x), _jepit(y, 0.0, maks_y))
 
-upomo _jepit(v: pecahan, ngisor: pecahan, ndhuwur: pecahan) -> pecahan:
+fungsi _jepit(v: pecahan, ngisor: pecahan, ndhuwur: pecahan) -> pecahan:
     yen v < ngisor:
         mbalekake ngisor
     yen v > ndhuwur:
         mbalekake ndhuwur
     mbalekake v
 
-upomo _maks(a: pecahan, b: pecahan) -> pecahan:
+fungsi _maks(a: pecahan, b: pecahan) -> pecahan:
     yen a > b:
         mbalekake a
     mbalekake b
 
-upomo _min(a: pecahan, b: pecahan) -> pecahan:
+fungsi _min(a: pecahan, b: pecahan) -> pecahan:
     yen a < b:
         mbalekake a
     mbalekake b
 
 # Node unsur teratas pada titik (x, y); -1 bila tidak ada.
-upomo tr_tata_titik(x: pecahan, y: pecahan) -> utuh:
+fungsi tr_tata_titik(x: pecahan, y: pecahan) -> utuh:
     iki i = dawa(_urutan) - 1
     nalika i >= 0:
         iki node = _urutan[i]
@@ -252,15 +252,15 @@ wadah _s_w_tengen: dhaptar<pecahan> = []
 wadah _s_w_ngisor: dhaptar<pecahan> = []
 wadah _s_w_kiwa: dhaptar<pecahan> = []
 
-# Panjang gaya -> px; persen terhadap dhasar, otomatis menjadi 0.
-upomo _px(jinis: utuh, isi: pecahan, dhasar: pecahan) -> pecahan:
+# Panjang gaya -> px; persen terhadap dasar, otomatis menjadi 0.
+fungsi _px(jinis: utuh, isi: pecahan, dhasar: pecahan) -> pecahan:
     yen jinis == gaya_.TR_UKURAN_PX:
         mbalekake isi
     yen jinis == gaya_.TR_UKURAN_PERSEN:
         mbalekake dhasar * isi * 0.01
     mbalekake 0.0
 
-upomo _etung_sisi(node: utuh, cb_ambane: pecahan):
+fungsi _etung_sisi(node: utuh, cb_ambane: pecahan):
     _s_m_ndhuwur = [_px(gaya_.tr_gaya_margin_ndhuwur_jinis(node), gaya_.tr_gaya_margin_ndhuwur_isi(node), cb_ambane)]
     _s_m_tengen = [_px(gaya_.tr_gaya_margin_tengen_jinis(node), gaya_.tr_gaya_margin_tengen_isi(node), cb_ambane)]
     _s_m_ngisor = [_px(gaya_.tr_gaya_margin_ngisor_jinis(node), gaya_.tr_gaya_margin_ngisor_isi(node), cb_ambane)]
@@ -280,7 +280,7 @@ upomo _etung_sisi(node: utuh, cb_ambane: pecahan):
     _s_w_ngisor = [_maks(0.0, gaya_.tr_gaya_wates_ngisor(node))]
     _s_w_kiwa = [_maks(0.0, gaya_.tr_gaya_wates_kiwa(node))]
 
-upomo _pengganti(node: utuh) -> bolean:
+fungsi _pengganti(node: utuh) -> bolean:
     iki tag = dom_.tr_dom_tag(node)
     mbalekake tag == "img" utawa tag == "input" utawa tag == "textarea" utawa tag == "select" utawa tag == "hr"
 
@@ -288,7 +288,7 @@ upomo _pengganti(node: utuh) -> bolean:
 wadah _ganti_ambane: dhaptar<pecahan> = []
 wadah _ganti_dhuwur: dhaptar<pecahan> = []
 
-upomo _ukuran_pengganti(node: utuh):
+fungsi _ukuran_pengganti(node: utuh):
     iki tag = dom_.tr_dom_tag(node)
     iki ukuran = gaya_.tr_gaya_ukuran_aksara(node)
     _ganti_ambane = [0.0]
@@ -327,7 +327,7 @@ upomo _ukuran_pengganti(node: utuh):
         _ganti_ambane = [140.0]
         _ganti_dhuwur = [gaya_.tr_gaya_dhuwur_baris(node) + 6.0]
 
-upomo _attr_angka(node: utuh, jeneng: &tulisan) -> pecahan:
+fungsi _attr_angka(node: utuh, jeneng: &tulisan) -> pecahan:
     iki isi = dom_.tr_dom_attr(node, jeneng)
     iki i = 0
     iki asil = 0.0
@@ -340,7 +340,7 @@ upomo _attr_angka(node: utuh, jeneng: &tulisan) -> pecahan:
         mbalekake 0.0
     mbalekake asil
 
-upomo _cilik_teks(s: &tulisan) -> tulisan:
+fungsi _cilik_teks(s: &tulisan) -> tulisan:
     iki asil = ""
     iki wiwit = 0
     iki i = 0
@@ -354,7 +354,7 @@ upomo _cilik_teks(s: &tulisan) -> tulisan:
 
 # --- Pengukuran intrinsik (max-content) --------------------------------
 
-upomo _ukur_intrinsik(node: utuh, jerone: utuh) -> pecahan:
+fungsi _ukur_intrinsik(node: utuh, jerone: utuh) -> pecahan:
     yen jerone > 128:
         mbalekake 0.0
     yen gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_ORA_ANA:
@@ -415,7 +415,7 @@ upomo _ukur_intrinsik(node: utuh, jerone: utuh) -> pecahan:
 
 # --- Layout utama -------------------------------------------------------
 
-upomo tr_tata_etung(ambane: pecahan, dhuwur: pecahan):
+fungsi tr_tata_etung(ambane: pecahan, dhuwur: pecahan):
     _layar_ambane = [ambane]
     _layar_dhuwur = [dhuwur]
     gaya_.tr_gaya_atur_layar(ambane, dhuwur)
@@ -444,7 +444,7 @@ upomo tr_tata_etung(ambane: pecahan, dhuwur: pecahan):
             _gawe_urutan(i, 0)
         i = i + 1
 
-upomo _dhelikake_subpohon(node: utuh, jerone: utuh):
+fungsi _dhelikake_subpohon(node: utuh, jerone: utuh):
     dom_.tr_dom_atur_katon(node, salah)
     dom_.tr_dom_atur_kothak(node, 0.0, 0.0, 0.0, 0.0)
     dom_.tr_dom_atur_isi_kothak(node, 0.0, 0.0, 0.0, 0.0)
@@ -460,7 +460,7 @@ upomo _dhelikake_subpohon(node: utuh, jerone: utuh):
 # Layout satu node; (cb_x, cb_y) awal kotak margin, cb_ambane lebar
 # containing block. paksa_* >= 0 memaksa ukuran kotak border.
 # Mengembalikan tinggi kotak border.
-upomo _tata_node(node: utuh, cb_x: pecahan, cb_y: pecahan, cb_ambane: pecahan, cb_dhuwur_ana: bolean, cb_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, paksa_ambane: pecahan, paksa_dhuwur: pecahan, jerone: utuh) -> pecahan:
+fungsi _tata_node(node: utuh, cb_x: pecahan, cb_y: pecahan, cb_ambane: pecahan, cb_dhuwur_ana: bolean, cb_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, paksa_ambane: pecahan, paksa_dhuwur: pecahan, jerone: utuh) -> pecahan:
     yen jerone > 512:
         mbalekake 0.0
     yen gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_ORA_ANA:
@@ -618,7 +618,7 @@ upomo _tata_node(node: utuh, cb_x: pecahan, cb_y: pecahan, cb_ambane: pecahan, c
 wadah _total_ambane: dhaptar<pecahan> = []
 wadah _total_dhuwur: dhaptar<pecahan> = []
 
-upomo _jepit_min_maks_ambane(node: utuh, ambane_border: pecahan, tambahan: pecahan, cb_ambane: pecahan) -> pecahan:
+fungsi _jepit_min_maks_ambane(node: utuh, ambane_border: pecahan, tambahan: pecahan, cb_ambane: pecahan) -> pecahan:
     iki asil = ambane_border
     yen gaya_.tr_gaya_min_ambane_jinis(node) != gaya_.TR_UKURAN_OTOMATIS:
         iki rega = _px(gaya_.tr_gaya_min_ambane_jinis(node), gaya_.tr_gaya_min_ambane_isi(node), cb_ambane)
@@ -632,7 +632,7 @@ upomo _jepit_min_maks_ambane(node: utuh, ambane_border: pecahan, tambahan: pecah
         asil = _min(asil, rega)
     mbalekake asil
 
-upomo _jepit_min_maks_dhuwur(node: utuh, dhuwur_border: pecahan, tambahan: pecahan, cb_ana: bolean, cb_dhuwur: pecahan) -> pecahan:
+fungsi _jepit_min_maks_dhuwur(node: utuh, dhuwur_border: pecahan, tambahan: pecahan, cb_ana: bolean, cb_dhuwur: pecahan) -> pecahan:
     iki asil = dhuwur_border
     yen gaya_.tr_gaya_min_dhuwur_jinis(node) == gaya_.TR_UKURAN_PX utawa (gaya_.tr_gaya_min_dhuwur_jinis(node) == gaya_.TR_UKURAN_PERSEN lan cb_ana):
         iki rega = _px(gaya_.tr_gaya_min_dhuwur_jinis(node), gaya_.tr_gaya_min_dhuwur_isi(node), cb_dhuwur)
@@ -646,7 +646,7 @@ upomo _jepit_min_maks_dhuwur(node: utuh, dhuwur_border: pecahan, tambahan: pecah
         asil = _min(asil, rega)
     mbalekake _maks(0.0, asil)
 
-upomo _geser_subpohon(node: utuh, geser_x: pecahan, geser_y: pecahan, bageyan_wiwit: utuh, bageyan_cacah: utuh, jerone: utuh):
+fungsi _geser_subpohon(node: utuh, geser_x: pecahan, geser_y: pecahan, bageyan_wiwit: utuh, bageyan_cacah: utuh, jerone: utuh):
     dom_.tr_dom_atur_kothak(node, dom_.tr_dom_x(node) + geser_x, dom_.tr_dom_y(node) + geser_y, dom_.tr_dom_ambane(node), dom_.tr_dom_dhuwur(node))
     dom_.tr_dom_atur_isi_kothak(node, dom_.tr_dom_isi_x(node) + geser_x, dom_.tr_dom_isi_y(node) + geser_y, dom_.tr_dom_isi_ambane(node), dom_.tr_dom_isi_dhuwur(node))
     yen jerone <= 512:
@@ -663,7 +663,7 @@ upomo _geser_subpohon(node: utuh, geser_x: pecahan, geser_y: pecahan, bageyan_wi
         _bageyan_y[i] = _bageyan_y[i] + geser_y
         i = i + 1
 
-upomo _geser_node_anak(node: utuh, geser_x: pecahan, geser_y: pecahan, jerone: utuh):
+fungsi _geser_node_anak(node: utuh, geser_x: pecahan, geser_y: pecahan, jerone: utuh):
     dom_.tr_dom_atur_kothak(node, dom_.tr_dom_x(node) + geser_x, dom_.tr_dom_y(node) + geser_y, dom_.tr_dom_ambane(node), dom_.tr_dom_dhuwur(node))
     dom_.tr_dom_atur_isi_kothak(node, dom_.tr_dom_isi_x(node) + geser_x, dom_.tr_dom_isi_y(node) + geser_y, dom_.tr_dom_isi_ambane(node), dom_.tr_dom_isi_dhuwur(node))
     yen jerone > 512:
@@ -674,7 +674,7 @@ upomo _geser_node_anak(node: utuh, geser_x: pecahan, geser_y: pecahan, jerone: u
         anak = dom_.tr_dom_sadulur_sabanjure(anak)
 
 # Anak tingkat inline murni (tanpa keturunan block).
-upomo _inline_murni(node: utuh, jerone: utuh) -> bolean:
+fungsi _inline_murni(node: utuh, jerone: utuh) -> bolean:
     yen jerone > 128:
         mbalekake salah
     yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_TULISAN:
@@ -691,7 +691,7 @@ upomo _inline_murni(node: utuh, jerone: utuh) -> bolean:
         anak = dom_.tr_dom_sadulur_sabanjure(anak)
     mbalekake bener
 
-upomo _tingkat_inline(node: utuh) -> bolean:
+fungsi _tingkat_inline(node: utuh) -> bolean:
     yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_TULISAN:
         mbalekake bener
     iki tampilan = gaya_.tr_gaya_tampilan(node)
@@ -701,7 +701,7 @@ upomo _tingkat_inline(node: utuh) -> bolean:
 
 # Anak wadah block: tumpuk block, kelompokkan inline jadi baris.
 # Mengembalikan tinggi isi terpakai; total scroll di _total_*.
-upomo _tata_anak_blok(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
+fungsi _tata_anak_blok(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
     iki gulung_x = 0.0
     iki gulung_y = 0.0
     yen gaya_.tr_gaya_luber_x(node) != gaya_.TR_LUBER_KATON utawa gaya_.tr_gaya_luber_y(node) != gaya_.TR_LUBER_KATON:
@@ -755,7 +755,7 @@ wadah _tok_ambane: dhaptar<pecahan> = []
 wadah _tok_dhuwur: dhaptar<pecahan> = []
 wadah _tok_spasi: dhaptar<pecahan> = []
 
-upomo _tok_tambah(node: utuh, jinis: utuh, wiwit: utuh, dawa_token: utuh, ambane: pecahan, dhuwur: pecahan, spasi: pecahan):
+fungsi _tok_tambah(node: utuh, jinis: utuh, wiwit: utuh, dawa_token: utuh, ambane: pecahan, dhuwur: pecahan, spasi: pecahan):
     tambah(_tok_node, node)
     tambah(_tok_jinis, jinis)
     tambah(_tok_wiwit, wiwit)
@@ -766,13 +766,13 @@ upomo _tok_tambah(node: utuh, jinis: utuh, wiwit: utuh, dawa_token: utuh, ambane
 
 # Tokenisasi kelompok inline: kata (0), atom (1), br (2), paksa
 # ganti baris (3, akhir segmen pre).
-upomo _token_kelompok(kelompok: &dhaptar<utuh>, ambane_maks: pecahan, jerone: utuh):
+fungsi _token_kelompok(kelompok: &dhaptar<utuh>, ambane_maks: pecahan, jerone: utuh):
     iki i = 0
     nalika i < dawa(*kelompok):
         _token_node((*kelompok)[i], ambane_maks, jerone)
         i = i + 1
 
-upomo _token_node(node: utuh, ambane_maks: pecahan, jerone: utuh):
+fungsi _token_node(node: utuh, ambane_maks: pecahan, jerone: utuh):
     yen jerone > 128 utawa gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_ORA_ANA:
         mbalekake
     dom_.tr_dom_atur_katon(node, gaya_.tr_gaya_katon_gaya(node))
@@ -801,7 +801,7 @@ upomo _token_node(node: utuh, ambane_maks: pecahan, jerone: utuh):
     iki dhuwur_atom = _tata_node(node, 0.0 - m_kiwa, 0.0 - m_ndhuwur, ambane_maks, salah, 0.0, 0.0 - 100000.0, 0.0 - 100000.0, 200000.0, 200000.0, 0.0 - 1.0, 0.0 - 1.0, jerone + 1)
     _tok_tambah(node, 1, bageyan_wiwit, dawa(_bageyan_node) - bageyan_wiwit, dom_.tr_dom_ambane(node) + m_kiwa + m_tengen, dhuwur_atom + m_ndhuwur + m_ngisor, 0.0)
 
-upomo _token_teks(node: utuh, ambane_maks: pecahan):
+fungsi _token_teks(node: utuh, ambane_maks: pecahan):
     iki teks = dom_.tr_dom_teks(node)
     iki ukuran = gaya_.tr_gaya_ukuran_aksara(node)
     iki dhuwur_baris = gaya_.tr_gaya_dhuwur_baris(node)
@@ -859,9 +859,9 @@ upomo _token_teks(node: utuh, ambane_maks: pecahan):
 # menjadi token; lebar spasi sesudah kata dicatat utuh pada
 # pre-wrap (spasi ganda dipertahankan) dan satu spasi pada
 # pre-line. Spasi awal segmen pre-wrap ikut token pertama
-# supaya indentasi keluaran program tidak hilang. Baris baru
-# menjadi token paksa ganti baris (jinis 3) seperti pre.
-upomo _token_segmen_bungkus(node: utuh, ambane_maks: pecahan, tetep_spasi: bolean):
+# agar indentasi keluaran program tidak hilang. Baris baru
+# menjadi token paksa ganti baris (jenis 3) seperti pre.
+fungsi _token_segmen_bungkus(node: utuh, ambane_maks: pecahan, tetep_spasi: bolean):
     iki teks = dom_.tr_dom_teks(node)
     iki ukuran = gaya_.tr_gaya_ukuran_aksara(node)
     iki dhuwur_baris = gaya_.tr_gaya_dhuwur_baris(node)
@@ -904,7 +904,7 @@ upomo _token_segmen_bungkus(node: utuh, ambane_maks: pecahan, tetep_spasi: bolea
         i = i + 1
 
 # Kata lebih lebar dari baris: potong per titik kode.
-upomo _token_tembung_dawa(node: utuh, wiwit: utuh, dawa_tembung: utuh, ambane_maks: pecahan, spasi_pungkasan: pecahan):
+fungsi _token_tembung_dawa(node: utuh, wiwit: utuh, dawa_tembung: utuh, ambane_maks: pecahan, spasi_pungkasan: pecahan):
     iki teks = dom_.tr_dom_teks(node)
     iki ukuran = gaya_.tr_gaya_ukuran_aksara(node)
     iki dhuwur_baris = gaya_.tr_gaya_dhuwur_baris(node)
@@ -927,7 +927,7 @@ upomo _token_tembung_dawa(node: utuh, wiwit: utuh, dawa_tembung: utuh, ambane_ma
         _tok_tambah(node, 0, i, j - i, ambane, dhuwur_baris, spasi)
         i = j
 
-upomo _langkah_utf8(teks: &tulisan, i: utuh) -> utuh:
+fungsi _langkah_utf8(teks: &tulisan, i: utuh) -> utuh:
     iki b = aksara(*teks, i)
     yen b < 192:
         mbalekake 1
@@ -937,7 +937,7 @@ upomo _langkah_utf8(teks: &tulisan, i: utuh) -> utuh:
         mbalekake 3
     mbalekake 4
 
-upomo _rapikake_teks(teks: &tulisan) -> tulisan:
+fungsi _rapikake_teks(teks: &tulisan) -> tulisan:
     iki wiwit = 0
     iki pungkasan = dawa(*teks)
     nalika wiwit < pungkasan lan aksara(*teks, wiwit) == 32:
@@ -946,15 +946,15 @@ upomo _rapikake_teks(teks: &tulisan) -> tulisan:
         pungkasan = pungkasan - 1
     mbalekake potong_tulisan(*teks, wiwit, pungkasan)
 
-upomo _spasi_wiwit(teks: &tulisan) -> utuh:
+fungsi _spasi_wiwit(teks: &tulisan) -> utuh:
     iki i = 0
     nalika i < dawa(*teks) lan aksara(*teks, i) == 32:
         i = i + 1
     mbalekake i
 
 # Menyusun token kelompok inline menjadi baris-baris; mengembalikan
-# tinggi total. Fragmen teks ditambahkan ke daftar bageyan.
-upomo _tata_baris(wadah: utuh, kelompok: &dhaptar<utuh>, x: pecahan, y: pecahan, ambane: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
+# tinggi total. Fragmen teks ditambahkan ke daftar bagian.
+fungsi _tata_baris(wadah: utuh, kelompok: &dhaptar<utuh>, x: pecahan, y: pecahan, ambane: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
     _tok_node = []
     _tok_jinis = []
     _tok_wiwit = []
@@ -972,7 +972,7 @@ upomo _tata_baris(wadah: utuh, kelompok: &dhaptar<utuh>, x: pecahan, y: pecahan,
     iki total_w = 0.0
     iki t = 0
     nalika t < dawa(_tok_node):
-        # Satu baris: token [t, pungkasan).
+        # Satu baris: token [t, akhir).
         iki pungkasan = t
         iki ambane_baris = 0.0
         iki dhuwur_baris = 0.0
@@ -989,7 +989,7 @@ upomo _tata_baris(wadah: utuh, kelompok: &dhaptar<utuh>, x: pecahan, y: pecahan,
                 butuh = butuh + _tok_spasi[pungkasan - 1]
             # Membungkus kecuali nowrap (1) dan pre (2);
             # pre-wrap (3) dan pre-line (4) wajib membungkus
-            # supaya teks tidak terpotong di pinggir wadah.
+            # agar teks tidak terpotong di pinggir wadah.
             yen pungkasan > t lan ambane_baris + butuh > ambane lan gaya_.tr_gaya_spasi_teks(wadah) != 1 lan gaya_.tr_gaya_spasi_teks(wadah) != 2:
                 mandheg
             ambane_baris = ambane_baris + butuh
@@ -1041,7 +1041,7 @@ upomo _tata_baris(wadah: utuh, kelompok: &dhaptar<utuh>, x: pecahan, y: pecahan,
     _baris_total_w = [total_w]
     mbalekake cursor_y - y
 
-upomo _reset_kothak_inline(node: utuh, jerone: utuh):
+fungsi _reset_kothak_inline(node: utuh, jerone: utuh):
     yen jerone > 128:
         mbalekake
     yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_TULISAN utawa gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_INLINE:
@@ -1051,7 +1051,7 @@ upomo _reset_kothak_inline(node: utuh, jerone: utuh):
         _reset_kothak_inline(anak, jerone + 1)
         anak = dom_.tr_dom_sadulur_sabanjure(anak)
 
-upomo _gabung_kothak(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur: pecahan):
+fungsi _gabung_kothak(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur: pecahan):
     yen dom_.tr_dom_ambane(node) < 0.0:
         dom_.tr_dom_atur_kothak(node, x, y, ambane, dhuwur)
         dom_.tr_dom_atur_isi_kothak(node, x, y, ambane, dhuwur)
@@ -1064,7 +1064,7 @@ upomo _gabung_kothak(node: utuh, x: pecahan, y: pecahan, ambane: pecahan, dhuwur
     dom_.tr_dom_atur_isi_kothak(node, x1, y1, x2 - x1, y2 - y1)
 
 # Kotak unsur inline = gabungan kotak anaknya.
-upomo _kothak_inline_pungkasan(node: utuh, jerone: utuh):
+fungsi _kothak_inline_pungkasan(node: utuh, jerone: utuh):
     yen jerone > 128:
         mbalekake
     iki anak = dom_.tr_dom_anak_kapisan(node)
@@ -1092,7 +1092,7 @@ wadah _item_dhasar: dhaptar<pecahan> = []
 wadah _item_ukuran: dhaptar<pecahan> = []
 wadah _item_silang: dhaptar<pecahan> = []
 
-upomo _potong_bageyan(cacah: utuh):
+fungsi _potong_bageyan(cacah: utuh):
     _bageyan_node = _potong_utuh(_bageyan_node, cacah)
     _bageyan_x = _potong_pecahan(_bageyan_x, cacah)
     _bageyan_y = _potong_pecahan(_bageyan_y, cacah)
@@ -1101,10 +1101,10 @@ upomo _potong_bageyan(cacah: utuh):
     _bageyan_wiwit = _potong_utuh(_bageyan_wiwit, cacah)
     _bageyan_dawa = _potong_utuh(_bageyan_dawa, cacah)
 
-# Hapus fragmen [wiwit, wiwit+cacah) supaya item flex yang
+# Hapus fragmen [sejak, sejak+jumlah) agar item flex yang
 # di-layout ulang dengan tinggi final tidak meninggalkan
 # fragmen lama yang tergambar dobel.
-upomo _busak_bageyan(wiwit: utuh, cacah: utuh):
+fungsi _busak_bageyan(wiwit: utuh, cacah: utuh):
     yen cacah <= 0:
         mbalekake
     iki node_anyar: dhaptar<utuh> = []
@@ -1133,10 +1133,10 @@ upomo _busak_bageyan(wiwit: utuh, cacah: utuh):
     _bageyan_wiwit = wiwit_anyar
     _bageyan_dawa = dawa_anyar
 
-# Hapus antrean absolute [wiwit, wiwit+cacah) milik item
-# yang di-layout ulang supaya anak absolute tidak
+# Hapus antrean absolute [sejak, sejak+jumlah) milik item
+# yang di-layout ulang agar anak absolute tidak
 # di-layout dua kali.
-upomo _busak_tunggu(wiwit: utuh, cacah: utuh):
+fungsi _busak_tunggu(wiwit: utuh, cacah: utuh):
     yen cacah <= 0:
         mbalekake
     iki node_anyar: dhaptar<utuh> = []
@@ -1153,7 +1153,7 @@ upomo _busak_tunggu(wiwit: utuh, cacah: utuh):
     _tunggu_x = x_anyar
     _tunggu_y = y_anyar
 
-upomo _potong_utuh(d: dhaptar<utuh>, cacah: utuh) -> dhaptar<utuh>:
+fungsi _potong_utuh(d: dhaptar<utuh>, cacah: utuh) -> dhaptar<utuh>:
     iki anyar: dhaptar<utuh> = []
     iki i = 0
     nalika i < cacah lan i < dawa(d):
@@ -1161,7 +1161,7 @@ upomo _potong_utuh(d: dhaptar<utuh>, cacah: utuh) -> dhaptar<utuh>:
         i = i + 1
     mbalekake anyar
 
-upomo _potong_pecahan(d: dhaptar<pecahan>, cacah: utuh) -> dhaptar<pecahan>:
+fungsi _potong_pecahan(d: dhaptar<pecahan>, cacah: utuh) -> dhaptar<pecahan>:
     iki anyar: dhaptar<pecahan> = []
     iki i = 0
     nalika i < cacah lan i < dawa(d):
@@ -1170,7 +1170,7 @@ upomo _potong_pecahan(d: dhaptar<pecahan>, cacah: utuh) -> dhaptar<pecahan>:
     mbalekake anyar
 
 # Mengumpulkan item flex; absolute/none dikeluarkan dari aliran.
-upomo _kumpul_item(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, jerone: utuh):
+fungsi _kumpul_item(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, jerone: utuh):
     _item_node = []
     _item_m_kiwa = []
     _item_m_tengen = []
@@ -1214,7 +1214,7 @@ upomo _kumpul_item(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecah
                     tambah(_item_silang, 0.0)
         anak = dom_.tr_dom_sadulur_sabanjure(anak)
 
-upomo _tata_flex(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
+fungsi _tata_flex(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
     iki gulung_x = 0.0
     iki gulung_y = 0.0
     yen gaya_.tr_gaya_luber_x(node) != gaya_.TR_LUBER_KATON utawa gaya_.tr_gaya_luber_y(node) != gaya_.TR_LUBER_KATON:
@@ -1250,7 +1250,7 @@ upomo _tata_flex(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan
     mbalekake asil
 
 # Ukuran utama awal item baris (kotak border) dari basis/width/intrinsik.
-upomo _dhasar_baris(item: utuh, isi_ambane: pecahan, jerone: utuh) -> pecahan:
+fungsi _dhasar_baris(item: utuh, isi_ambane: pecahan, jerone: utuh) -> pecahan:
     iki node = _item_node[item]
     yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_TULISAN:
         mbalekake _min(_item_dhasar[item], isi_ambane)
@@ -1271,7 +1271,7 @@ upomo _dhasar_baris(item: utuh, isi_ambane: pecahan, jerone: utuh) -> pecahan:
     asil = _jepit_min_maks_ambane(node, asil, tambahan, isi_ambane)
     mbalekake _maks(0.0, asil)
 
-upomo _tata_flex_baris(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
+fungsi _tata_flex_baris(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
     iki cacah = dawa(_item_node)
     iki i = 0
     nalika i < cacah:
@@ -1404,13 +1404,13 @@ upomo _tata_flex_baris(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: p
     _total_dhuwur = [cursor_y - isi_y]
     mbalekake cursor_y - isi_y
 
-upomo _maks_utuh(a: utuh, b: utuh) -> utuh:
+fungsi _maks_utuh(a: utuh, b: utuh) -> utuh:
     yen a > b:
         mbalekake a
     mbalekake b
 
 # Grow/shrink satu baris flex dengan jepitan min/max (3 putaran).
-upomo _distribusi_baris(wadah: utuh, wiwit: utuh, pungkasan: utuh, isi_ambane: pecahan, sela_kolom: pecahan, jerone: utuh):
+fungsi _distribusi_baris(wadah: utuh, wiwit: utuh, pungkasan: utuh, isi_ambane: pecahan, sela_kolom: pecahan, jerone: utuh):
     iki putaran = 0
     nalika putaran < 3:
         iki total = sela_kolom * dadi_pecahan(_maks_utuh(0, pungkasan - wiwit - 1))
@@ -1444,7 +1444,7 @@ upomo _distribusi_baris(wadah: utuh, wiwit: utuh, pungkasan: utuh, isi_ambane: p
                 mandheg
         putaran = putaran + 1
 
-upomo _jepit_item_ambane(item: utuh, isi_ambane: pecahan) -> pecahan:
+fungsi _jepit_item_ambane(item: utuh, isi_ambane: pecahan) -> pecahan:
     iki node = _item_node[item]
     yen dom_.tr_dom_jinis(node) == dom_.TR_NODE_TULISAN:
         mbalekake _maks(0.0, _item_ukuran[item])
@@ -1453,7 +1453,7 @@ upomo _jepit_item_ambane(item: utuh, isi_ambane: pecahan) -> pecahan:
     mbalekake _jepit_min_maks_ambane(node, _item_ukuran[item], tambahan, isi_ambane)
 
 # Flex kolom: sumbu utama vertikal.
-upomo _tata_flex_kolom(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
+fungsi _tata_flex_kolom(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: pecahan, isi_dhuwur_ana: bolean, isi_dhuwur: pecahan, clip_x: pecahan, clip_y: pecahan, clip_ambane: pecahan, clip_dhuwur: pecahan, jerone: utuh) -> pecahan:
     iki cacah = dawa(_item_node)
     iki sela_baris = gaya_.tr_gaya_sela_baris(node)
     iki sela_kolom = gaya_.tr_gaya_sela_kolom(node)
@@ -1655,7 +1655,7 @@ upomo _tata_flex_kolom(node: utuh, isi_x: pecahan, isi_y: pecahan, isi_ambane: p
 
 # --- Absolute / fixed ----------------------------------------------------
 
-upomo _tata_tunggu():
+fungsi _tata_tunggu():
     iki i = 0
     nalika i < dawa(_tunggu_node):
         _tata_mutlak(_tunggu_node[i], _tunggu_x[i], _tunggu_y[i])
@@ -1664,7 +1664,7 @@ upomo _tata_tunggu():
     _tunggu_x = []
     _tunggu_y = []
 
-upomo _tata_mutlak(node: utuh, statis_x: pecahan, statis_y: pecahan):
+fungsi _tata_mutlak(node: utuh, statis_x: pecahan, statis_y: pecahan):
     yen gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_ORA_ANA:
         _dhelikake_subpohon(node, 0)
         mbalekake
@@ -1735,7 +1735,7 @@ upomo _tata_mutlak(node: utuh, statis_x: pecahan, statis_y: pecahan):
 # --- Urutan gambar ---------------------------------------------------------
 # Belakang ke depan: node, anak positioned z<0, anak biasa urut pohon,
 # anak positioned z>=0 urut z (stabil).
-upomo _gawe_urutan(node: utuh, jerone: utuh):
+fungsi _gawe_urutan(node: utuh, jerone: utuh):
     yen jerone > 512:
         mbalekake
     yen gaya_.tr_gaya_tampilan(node) == gaya_.TR_TAMPILAN_ORA_ANA:
@@ -1770,7 +1770,7 @@ upomo _gawe_urutan(node: utuh, jerone: utuh):
         _gawe_urutan(positif[i], jerone + 1)
         i = i + 1
 
-upomo _urut_z(d: &owah dhaptar<utuh>):
+fungsi _urut_z(d: &owah dhaptar<utuh>):
     iki i = 1
     nalika i < dawa(*d):
         iki j = i

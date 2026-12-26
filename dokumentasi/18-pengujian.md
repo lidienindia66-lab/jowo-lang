@@ -13,12 +13,11 @@
 ## Tujuan
 
 Setelah bab ini kamu bisa memeriksa kode sebelum jadi binari, merapikan
-dan melint kode, membuat proyek dengan uji, dan membaca hasil uji dengan
-jujur: mana bukti VM/Wine/qemu, mana yang menunggu HP.
+dan melint kode, membuat proyek dengan uji, dan membedakan bukti VM/Wine/qemu dari yang masih menunggu HP.
 
 ## Konsep: Hansip
 
-**Hansip** adalah penjaga sebelum kode menjadi binari, istilah pengguna
+**Hansip** adalah penjaga sebelum kode menjadi binari.
 Hansip memeriksa sintaks, modul/impor, nama,
 tipe, dan memori (kepemilikan, silihan, silihan menggantung), ditambah
 peling bocor untuk wadah yang terus tumbuh dalam `nalika bener` tanpa
@@ -33,8 +32,8 @@ Bosok! Kode mu bosok!
 
 lalu kategori, tempat, cuplikan, `Sebabe:` (sebabnya), dan `Ndandani:`
 (cara memperbaikinya) dalam bahasa Jawa. Galat lingkungan — berkas
-hilang, target tidak didukung, pustaka sistem hilang —
-**bukan** Bosok dan pesannya menyebut sebab lingkungannya.
+hilang, target tidak didukung, pustaka sistem hilang — bukan Bosok, dan
+pesannya menyebut sebab lingkungannya.
 
 Semua jalan masuk melewati gerbang Hansip yang sama: kompile, jalankan
 langsung, `-c`, stdin, proyek, REPL, dan editor.
@@ -171,8 +170,8 @@ python3 uji/layanan_portabel_e2e.py
 
 `uji/kabeh.py` membangun `jowo` sekali lalu menjalankan rangkaian E2E.
 Rangkaian yang prasyaratnya hilang (WebKitGTK, Xvfb, ffmpeg, Node/Bun,
-pustaka layanan, PostgreSQL, Wine/mingw) **dilewati dengan sebab jelas**,
-bukan dianggap lulus atau gagal. Keluar `0` hanya bila tidak ada yang
+pustaka layanan, PostgreSQL, Wine/mingw) dilewati dengan sebab jelas, bukan
+dianggap lulus atau gagal. Keluar `0` hanya bila tidak ada yang
 gagal; bacalah sebab lewatinya, karena di mesin tanpa prasyarat yang
 diuji memang lebih sedikit.
 
@@ -183,7 +182,7 @@ Zip uji Windows v0.6.0 berisi `UJI-JOWO.bat` satu klik yang mengompile
 contoh termasuk FFI `sqlite3.dll` di samping `.exe`, menjalankannya, dan
 menulis hasil `HASIL: LULUS` atau kegagalannya.
 
-## Membaca bukti dengan jujur
+## Membaca bukti uji
 
 Bedakan selalu:
 

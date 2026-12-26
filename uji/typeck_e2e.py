@@ -2,8 +2,8 @@
 """E2E pemeriksa jinising (type checker) jawascript v0.12.0.
 
 Matriks positif/negatif kanggo literal, variabel, operator, kontrol,
-upomo, silihan, wangun, pamilih/cocogake, dhaptar/peta, asil/
-mbokmenawa/'?', tetepan/jembar, upomo bawaan, lan kabeh pustaka.
+fungsi, silihan, wangun, pamilih/cocogake, dhaptar/peta, asil/
+mbokmenawa/'?', tetepan/jembar, fungsi bawaan, lan kabeh pustaka.
 Kabeh kasus negatif dilakokake nganggo $RUSTC palsu sing nulis tandha
 yen ditimbali: galat jinising kudu mandheg ing jowo, ora tau tekan rustc.
 
@@ -112,19 +112,19 @@ turu(0)
 nulis aksara("halo", 1), potong_tulisan("halo", 1, 3), dawa("halo")
 ''', "asil 42 true 2 true\n1\n2\n1\n97 al 4\n")
 
-    u.mlaku("positif_upomo_silihan", '''\
+    u.mlaku("positif_fungsi_silihan", '''\
 wangun Titik:
     x: utuh
     jeneng: tulisan
-upomo sapa(jeneng: &tulisan) -> tulisan:
+fungsi sapa(jeneng: &tulisan) -> tulisan:
     mbalekake "Halo " + *jeneng
-upomo saka_titik(t: &Titik) -> utuh:
+fungsi saka_titik(t: &Titik) -> utuh:
     mbalekake t.x
-upomo dawa_silihan(d: &dhaptar<utuh>, m: &peta<tulisan, utuh>) -> utuh:
+fungsi dawa_silihan(d: &dhaptar<utuh>, m: &peta<tulisan, utuh>) -> utuh:
     cocogake jupuk(m, "a"):
         Ana(v): mbalekake dawa(d) + d[0] + m["a"] + v + dawa(m)
         OraAna: mbalekake 0
-upomo owahi(m: &owah peta<tulisan, utuh>):
+fungsi owahi(m: &owah peta<tulisan, utuh>):
     m["b"] = 2
 iki jeneng = "Arin"
 iki t = Titik { x: 40, jeneng: jeneng }
@@ -143,14 +143,14 @@ pamilih Kahanan:
     Siap
     Gagal(tulisan)
     Etungan(utuh, tulisan)
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
-upomo etung() -> asil<utuh, tulisan>:
+fungsi etung() -> asil<utuh, tulisan>:
     iki n = para(84, 2)?
     mbalekake Kasil(n)
-upomo kosong() -> mbokmenawa<dhaptar<utuh>>:
+fungsi kosong() -> mbokmenawa<dhaptar<utuh>>:
     mbalekake Ana([])
 iki sarang: dhaptar<dhaptar<utuh>> = [[], [42]]
 iki peta_kosong: peta<tulisan, dhaptar<utuh>> = {}
@@ -174,9 +174,9 @@ cocogake bener:
     u.mlaku("positif_jembar_tambah_lokal", '''\
 wadah angka: dhaptar<utuh> = []
 wadah jeneng: tulisan = "Arin"
-upomo tambah(data: tulisan) -> tulisan:
+fungsi tambah(data: tulisan) -> tulisan:
     mbalekake data + "!"
-upomo isi():
+fungsi isi():
     tambah(angka, dawa(angka) + 42)
 isi()
 angka = []
@@ -216,7 +216,7 @@ nulis g, suwe, jembar_gambar
 ''')
     u.kompile_saja("positif_pandeleng", '''\
 nganggo pandeleng
-upomo nalika_diklik():
+fungsi nalika_diklik():
     nulis "klik"
 pandeleng.jendela("utama", "Judhul", 640, 480)
 pandeleng.tombol("utama", "tombol", "Klik", nalika_diklik)
@@ -230,7 +230,7 @@ nulis g, weton
 ''')
     u.kompile_saja("positif_webkit", '''\
 nganggo webkit
-upomo prentah(data: tulisan) -> tulisan:
+fungsi prentah(data: tulisan) -> tulisan:
     mbalekake data
 webkit.jendela_trapan("utama", "Judhul", "aset", 800, 600)
 webkit.ndhaptarake_prentah("utama", "echo", prentah)
@@ -240,7 +240,7 @@ webkit.mlaku()
 ''')
     u.kompile_saja("positif_layanan", '''\
 nganggo layanan
-upomo bukak() -> asil<utuh, tulisan>:
+fungsi bukak() -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(":memory:")?
     iki n = layanan.lakokake(db, "CREATE TABLE t (x TEXT)", [])?
     mbalekake Kasil(n)
@@ -253,7 +253,7 @@ cocogake bukak():
     kasus = [
         # Bug nyata Sunting Tontonan v1.0: parameter tulisan diwenehi &jalur.
         ("regresi_jalur",
-         'upomo priksa(jalur: tulisan) -> tulisan:\n    mbalekake jalur\n'
+         'fungsi priksa(jalur: tulisan) -> tulisan:\n    mbalekake jalur\n'
          'iki jalur = "video.mp4"\nnulis priksa(&jalur)\n',
          4, "mbutuhake tulisan, diwenehi &tulisan"),
         ("anotasi", 'iki n: utuh = "siji"\n', 1, "mbutuhake utuh, diwenehi tulisan"),
@@ -271,36 +271,36 @@ cocogake bukak():
         ("kahanan_yen", 'yen 1:\n    nulis 1\n', 1, "kahanan yen mbutuhake bolean"),
         ("kahanan_nalika", 'nalika "x":\n    nulis 1\n', 1, "kahanan nalika mbutuhake bolean"),
         ("wates_kanggo", 'kanggo i ing 0 nganti 2.5:\n    nulis i\n', 1, "ora dicampur dhewe"),
-        ("isian_upomo",
-         'upomo f(x: pecahan) -> pecahan:\n    mbalekake x\nnulis f(1)\n',
+        ("isian_fungsi",
+         'fungsi f(x: pecahan) -> pecahan:\n    mbalekake x\nnulis f(1)\n',
          3, "ora dicampur dhewe"),
         ("cacah_isian",
-         'upomo f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1, 2)\n',
+         'fungsi f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1, 2)\n',
          3, "butuh 1 isian, diwenehi 2"),
         ("balen_kliru",
-         'upomo f() -> utuh:\n    mbalekake "x"\nnulis f()\n',
+         'fungsi f() -> utuh:\n    mbalekake "x"\nnulis f()\n',
          2, "mbalekake mbutuhake utuh, diwenehi tulisan"),
         ("balen_kosong",
-         'upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake\n    mbalekake n\n',
+         'fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake\n    mbalekake n\n',
          3, "mbalekake mbutuhake utuh, diwenehi ()"),
         ("dalan_tanpa_balen",
-         'upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n',
+         'fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n',
          1, "ana dalan sing rampung tanpa mbalekake"),
-        ("balen_njaba_upomo", 'mbalekake 1\n', 1, "mung oleh ing njero upomo"),
+        ("balen_njaba_fungsi", 'mbalekake 1\n', 1, "mung oleh ing njero fungsi"),
         ("parameter_ganda",
-         'upomo f(x: utuh, x: tulisan):\n    nulis x\n',
+         'fungsi f(x: utuh, x: tulisan):\n    nulis x\n',
          1, "ditulis kaping pindho"),
         ("silihan_owah_saka_biasa",
-         'upomo f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(&n)\n',
+         'fungsi f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(&n)\n',
          4, "mbutuhake &owah utuh, diwenehi &utuh"),
         ("deref_ora_silihan", 'iki n = 1\nnulis *n\n', 2, "mbutuhake silihan, diwenehi utuh"),
         ("tetepan_silihan_biasa",
-         'upomo f(x: &utuh):\n    *x = 1\n', 2, "mbutuhake &owah utuh"),
+         'fungsi f(x: &utuh):\n    *x = 1\n', 2, "mbutuhake &owah utuh"),
         ("balen_silihan_ora_cetha",
-         'upomo f(a: &tulisan, b: &tulisan) -> &tulisan:\n    mbalekake a\n',
+         'fungsi f(a: &tulisan, b: &tulisan) -> &tulisan:\n    mbalekake a\n',
          1, "durung duwe jeneng lifetime"),
         ("silihan_njero_dhaptar",
-         'upomo f(d: dhaptar<&tulisan>):\n    nulis 1\n', 1, "durung duwe jeneng lifetime"),
+         'fungsi f(d: dhaptar<&tulisan>):\n    nulis 1\n', 1, "durung duwe jeneng lifetime"),
         ("wangun_perangan_kliru",
          'wangun Titik:\n    x: utuh\niki t = Titik { x: "siji" }\n',
          3, "mbutuhake utuh, diwenehi tulisan"),
@@ -357,10 +357,10 @@ cocogake bukak():
         ("asil_kliru",
          'iki a: asil<utuh, tulisan> = Kasil("siji")\n', 1, "mbutuhake utuh"),
         ("tandha_pitakon_njaba",
-         'upomo f() -> utuh:\n    iki a: asil<utuh, tulisan> = Kasil(1)\n    mbalekake a?\n',
+         'fungsi f() -> utuh:\n    iki a: asil<utuh, tulisan> = Kasil(1)\n    mbalekake a?\n',
          3, "'?' ing asil<utuh, tulisan>"),
         ("tandha_pitakon_galat_beda",
-         'upomo f() -> asil<utuh, utuh>:\n    iki a: asil<utuh, tulisan> = Kasil(1)\n'
+         'fungsi f() -> asil<utuh, utuh>:\n    iki a: asil<utuh, tulisan> = Kasil(1)\n'
          '    iki n = a?\n    mbalekake Kasil(n)\n',
          3, "mbutuhake utuh, diwenehi tulisan"),
         ("jembar_silihan",
@@ -385,7 +385,7 @@ cocogake bukak():
          'nganggo pandeleng\npandeleng.jendela("utama", "Judhul", "amba", 480)\n',
          2, "mbutuhake pecahan, diwenehi tulisan"),
         ("pandeleng_callback",
-         'nganggo pandeleng\nupomo klik(x: utuh):\n    nulis x\n'
+         'nganggo pandeleng\nfungsi klik(x: utuh):\n    nulis x\n'
          'pandeleng.tombol("utama", "t", "Klik", klik)\n',
          4, "tanpa parameter"),
         ("jagad_maya_kliru",
@@ -395,18 +395,18 @@ cocogake bukak():
          'nganggo webkit\nwebkit.bukak("utama", 42)\n',
          2, "mbutuhake tulisan, diwenehi utuh"),
         ("webkit_prentah_tanpa_balen",
-         'nganggo webkit\nupomo prentah(data: tulisan) -> tulisan:\n    nulis data\n'
+         'nganggo webkit\nfungsi prentah(data: tulisan) -> tulisan:\n    nulis data\n'
          'webkit.ndhaptarake_prentah("utama", "x", prentah)\n',
          4, "(data: tulisan) -> tulisan"),
         ("layanan_ketat",
-         'nganggo layanan\nupomo nangani(klien: sambungan, p: panjaluk):\n    nulis 1\n'
+         'nganggo layanan\nfungsi nangani(klien: sambungan, p: panjaluk):\n    nulis 1\n'
          'layanan.layani_https(8443.0, "a.crt", "a.key", nangani)\n',
          4, "ora dicampur dhewe"),
         ("layanan_kliru",
          'nganggo layanan\nnulis layanan.cacah_bageyan("dudu panjaluk")\n',
          2, "mbutuhake panjaluk, diwenehi tulisan"),
         ("layanan_dhaptar_kliru",
-         'nganggo layanan\nupomo f() -> asil<utuh, tulisan>:\n'
+         'nganggo layanan\nfungsi f() -> asil<utuh, tulisan>:\n'
          '    iki db = layanan.bukak_panyimpen(":memory:")?\n'
          '    mbalekake layanan.lakokake(db, "SELECT ?", [1])\n',
          4, "isi dhaptar mbutuhake tulisan"),
@@ -424,7 +424,7 @@ cocogake bukak():
     d = w / "modul_isian"; d.mkdir()
     (d / "alat.jowo").write_text(
         'iki WATES: utuh = 42\nwangun Titik:\n    x: utuh\n'
-        'upomo pindho(n: utuh) -> utuh:\n    mbalekake n * 2\n')
+        'fungsi pindho(n: utuh) -> utuh:\n    mbalekake n * 2\n')
     u.galat("modul_isian_kliru",
             'nganggo "alat.jowo" dadi alat\nnulis alat.pindho("siji")\n',
             2, "mbutuhake utuh, diwenehi tulisan", wadhah=d)
@@ -437,7 +437,7 @@ cocogake bukak():
 
     d = w / "modul_njero"; d.mkdir()
     alat = d / "alat.jowo"
-    alat.write_text('upomo f() -> utuh:\n    mbalekake "saka modul"\n')
+    alat.write_text('fungsi f() -> utuh:\n    mbalekake "saka modul"\n')
     u.galat("modul_galat_njero",
             'nganggo "alat.jowo" dadi alat\nnulis alat.f()\n',
             2, "mbalekake mbutuhake utuh, diwenehi tulisan",

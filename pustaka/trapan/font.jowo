@@ -26,7 +26,7 @@
 # 4 sub-baris per piksel dengan cakupan mendatar eksak dan aturan
 # lilitan bukan-nol (nonzero winding).
 #
-# Batas yang jujur: TIDAK ada shaping (GSUB/GPOS), ligatur,
+# Keterbatasannya: TIDAK ada shaping (GSUB/GPOS), ligatur,
 # bidi/RTL, emoji berwarna, hinting (fpgm/prep diabaikan), atau
 # titik gabung yang diposisikan khusus — teks digambar titik kode
 # demi titik kode dari kiri ke kanan. Font CFF/OTTO, TTC, dan
@@ -35,89 +35,89 @@
 #
 # Keamanan: semua bacaan tabel diperiksa batasnya; ukuran berkas
 # paling besar 16 MiB, glyph paling banyak 65535, titik outline
-# per glyph paling banyak 4096, kontur 256, komponen 64, jeru
+# per glyph paling banyak 4096, kontur 256, komponen 64, dalam
 # composite 4, bitmap glyph paling besar 512x512. Font rusak
 # menghasilkan [] dari tr_font_muat atau glyph kosong, bukan
 # crash dan bukan bacaan di luar batas.
 
 # --- Tetapan susunan keadaan font (dhaptar<utuh>) -----------------
-# [0] tandha, [1] unitsPerEm, [2] cacah glyph, [3] munggah,
-# [4] mudhun, [5] celah baris, [6] cacah hmtx, [7] format loca,
-# [8] format cmap, [9] offset cmap, [10] dawa cmap,
-# [11] offset glyf, [12] dawa glyf, [13] offset loca,
-# [14] offset hmtx, [15] offset sub-tabel kern (0 = ora ana),
-# [16] cacah pasangan kern, [17] dawa bita font, [18..19] kosong,
+# [0] tanda, [1] unitsPerEm, [2] jumlah glyph, [3] naik,
+# [4] turun, [5] celah baris, [6] jumlah hmtx, [7] format loca,
+# [8] format cmap, [9] offset cmap, [10] panjang cmap,
+# [11] offset glyf, [12] panjang glyf, [13] offset loca,
+# [14] offset hmtx, [15] offset sub-tabel kern (0 = tidak ada),
+# [16] jumlah pasangan kern, [17] panjang bita font, [18..19] kosong,
 # [20..] bita font apa adanya.
-# Atlas: [0] tandha, [1] cacah entri, lalu entri berurutan:
-# gid, ukuran, x0, y0, ambane, dhuwur, dawa data, alfa...
+# Atlas: [0] tanda, [1] jumlah entri, lalu entri berurutan:
+# gid, ukuran, x0, y0, lebarnya, tinggi, panjang data, alfa...
 
-upomo trf_ana(d: &dhaptar<utuh>, wiwit: utuh, off: utuh, n: utuh) -> bolean:
+fungsi trf_ana(d: &dhaptar<utuh>, wiwit: utuh, off: utuh, n: utuh) -> bolean:
     yen off < 0 utawa n < 0:
         mbalekake salah
     mbalekake wiwit + off + n <= dawa(d)
 
-upomo trf_u8(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
+fungsi trf_u8(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
     yen ora trf_ana(d, wiwit, off, 1):
         mbalekake 0
     mbalekake d[wiwit + off] % 256
 
-upomo trf_u16(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
+fungsi trf_u16(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
     mbalekake trf_u8(d, wiwit, off) * 256 + trf_u8(d, wiwit, off + 1)
 
-upomo trf_s16(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
+fungsi trf_s16(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
     iki v = trf_u16(d, wiwit, off)
     yen v >= 32768:
         mbalekake v - 65536
     mbalekake v
 
-upomo trf_u32(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
+fungsi trf_u32(d: &dhaptar<utuh>, wiwit: utuh, off: utuh) -> utuh:
     mbalekake trf_u16(d, wiwit, off) * 65536 + trf_u16(d, wiwit, off + 2)
 
-upomo tr_font_sah(font: &dhaptar<utuh>) -> bolean:
+fungsi tr_font_sah(font: &dhaptar<utuh>) -> bolean:
     yen dawa(font) < 20:
         mbalekake salah
     yen font[0] != 1246318415:
         mbalekake salah
     mbalekake dawa(font) == 20 + font[17]
 
-upomo tr_font_units(font: &dhaptar<utuh>) -> utuh:
+fungsi tr_font_units(font: &dhaptar<utuh>) -> utuh:
     yen ora tr_font_sah(font):
         mbalekake 0
     mbalekake font[1]
 
-upomo tr_font_cacah_glyph(font: &dhaptar<utuh>) -> utuh:
+fungsi tr_font_cacah_glyph(font: &dhaptar<utuh>) -> utuh:
     yen ora tr_font_sah(font):
         mbalekake 0
     mbalekake font[2]
 
-upomo trf_skala(font: &dhaptar<utuh>, ukuran: utuh) -> pecahan:
+fungsi trf_skala(font: &dhaptar<utuh>, ukuran: utuh) -> pecahan:
     yen ora tr_font_sah(font) utawa ukuran < 1 utawa ukuran > 1024:
         mbalekake 0.0
     mbalekake utuh_dadi_pecahan(ukuran) / utuh_dadi_pecahan(font[1])
 
-# Munggah/mudhun/dhuwur baris dalam piksel untuk ukuran tertentu.
-upomo tr_font_munggah(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
+# Naik/turun/dhuwur baris dalam piksel untuk ukuran tertentu.
+fungsi tr_font_munggah(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
     mbalekake pecahan_dadi_utuh(utuh_dadi_pecahan(font[3]) * trf_skala(font, ukuran) + 0.5)
 
-upomo tr_font_mudhun(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
+fungsi tr_font_mudhun(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
     iki v = utuh_dadi_pecahan(0 - font[4]) * trf_skala(font, ukuran)
     mbalekake pecahan_dadi_utuh(v + 0.5)
 
-upomo tr_font_dhuwur_baris(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
+fungsi tr_font_dhuwur_baris(font: &dhaptar<utuh>, ukuran: utuh) -> utuh:
     iki v = utuh_dadi_pecahan(font[3] - font[4] + font[5]) * trf_skala(font, ukuran)
     iki h = pecahan_dadi_utuh(v + 0.5)
     yen h < 1:
         mbalekake 1
     mbalekake h
 
-upomo tr_font_info(font: &dhaptar<utuh>) -> tulisan:
+fungsi tr_font_info(font: &dhaptar<utuh>) -> tulisan:
     yen ora tr_font_sah(font):
         mbalekake "font ora sah"
     mbalekake "unitsPerEm=" + dadi_tulisan(font[1]) + " glyph=" + dadi_tulisan(font[2]) + " munggah=" + dadi_tulisan(font[3]) + " mudhun=" + dadi_tulisan(font[4]) + " cmap=" + dadi_tulisan(font[8]) + " kern=" + dadi_tulisan(font[16])
 
 # --- Muat dan validasi font ---------------------------------------
 # Mengembalikan keadaan font, atau [] bila berkas tidak sah.
-upomo tr_font_muat(bita: &dhaptar<utuh>) -> dhaptar<utuh>:
+fungsi tr_font_muat(bita: &dhaptar<utuh>) -> dhaptar<utuh>:
     iki kosong: dhaptar<utuh> = []
     iki n = dawa(bita)
     yen n < 12 utawa n > 16777216:
@@ -332,9 +332,9 @@ upomo tr_font_muat(bita: &dhaptar<utuh>) -> dhaptar<utuh>:
         i = i + 1
     mbalekake font
 
-# --- Titik kode -> glyph, ambane, kern ---------------------------
+# --- Titik kode -> glyph, lebarnya, kern ---------------------------
 # Gid 0 (.notdef) untuk titik kode yang tidak ada di font.
-upomo tr_font_glyph(font: &dhaptar<utuh>, kode: utuh) -> utuh:
+fungsi tr_font_glyph(font: &dhaptar<utuh>, kode: utuh) -> utuh:
     yen ora tr_font_sah(font) utawa kode < 0 utawa kode > 1114111:
         mbalekake 0
     iki cmap = font[9]
@@ -366,7 +366,7 @@ upomo tr_font_glyph(font: &dhaptar<utuh>, kode: utuh) -> utuh:
     iki start_off = end_off + seg * 2 + 2
     iki delta_off = start_off + seg * 2
     iki range_off = delta_off + seg * 2
-    # Golek segmen kapisan sing endCode-e >= kode (lower bound).
+    # Cari segmen pertama yang endCode-e >= kode (lower bound).
     iki ngisor = 0
     iki ndhuwur = seg
     nalika ngisor < ndhuwur:
@@ -404,8 +404,8 @@ upomo tr_font_glyph(font: &dhaptar<utuh>, kode: utuh) -> utuh:
         mbalekake 0
     mbalekake gid2
 
-# Ambane maju glyph dalam satuan font.
-upomo trf_ambane_units(font: &dhaptar<utuh>, gid: utuh) -> utuh:
+# Lebarnya maju glyph dalam satuan font.
+fungsi trf_ambane_units(font: &dhaptar<utuh>, gid: utuh) -> utuh:
     yen ora tr_font_sah(font) utawa gid < 0 utawa gid >= font[2]:
         mbalekake 0
     iki idx = gid
@@ -413,8 +413,8 @@ upomo trf_ambane_units(font: &dhaptar<utuh>, gid: utuh) -> utuh:
         idx = font[6] - 1
     mbalekake trf_u16(font, 20, font[14] + idx * 4)
 
-# Penyesuaian kern antar dua glyph dalam satuan font (0 bila ora ana).
-upomo trf_kern_units(font: &dhaptar<utuh>, kiwa: utuh, tengen: utuh) -> utuh:
+# Penyesuaian kern antar dua glyph dalam satuan font (0 bila tidak ada).
+fungsi trf_kern_units(font: &dhaptar<utuh>, kiwa: utuh, tengen: utuh) -> utuh:
     yen ora tr_font_sah(font) utawa font[15] == 0:
         mbalekake 0
     iki kunci = kiwa * 65536 + tengen
@@ -433,15 +433,15 @@ upomo trf_kern_units(font: &dhaptar<utuh>, kiwa: utuh, tengen: utuh) -> utuh:
                 mbalekake trf_s16(font, 20, rec + 4)
     mbalekake 0
 
-upomo tr_font_ambane_glyph(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> pecahan:
+fungsi tr_font_ambane_glyph(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> pecahan:
     mbalekake utuh_dadi_pecahan(trf_ambane_units(font, gid)) * trf_skala(font, ukuran)
 
-upomo tr_font_ambane_kode(font: &dhaptar<utuh>, kode: utuh, ukuran: utuh) -> pecahan:
+fungsi tr_font_ambane_kode(font: &dhaptar<utuh>, kode: utuh, ukuran: utuh) -> pecahan:
     mbalekake tr_font_ambane_glyph(font, tr_font_glyph(font, kode), ukuran)
 
 # --- Dekode UTF-8 tulisan -> titik kode ---------------------------
 # Bita tidak sah menjadi U+FFFD dan maju satu bita.
-upomo trf_kode_teks(teks: &tulisan) -> dhaptar<utuh>:
+fungsi trf_kode_teks(teks: &tulisan) -> dhaptar<utuh>:
     iki asil: dhaptar<utuh> = []
     iki n = dawa(teks)
     iki i = 0
@@ -473,11 +473,11 @@ upomo trf_kode_teks(teks: &tulisan) -> dhaptar<utuh>:
                         i = i + 1
     mbalekake asil
 
-upomo tr_font_cacah_kode(teks: &tulisan) -> utuh:
+fungsi tr_font_cacah_kode(teks: &tulisan) -> utuh:
     mbalekake dawa(trf_kode_teks(teks))
 
-# Potong tulisan menurut indeks titik kode [wiwit, pungkasan).
-upomo trf_potong_kode(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
+# Potong tulisan menurut indeks titik kode [sejak, akhir).
+fungsi trf_potong_kode(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
     iki kode = trf_kode_teks(teks)
     iki cacah = dawa(kode)
     yen wiwit < 0:
@@ -516,9 +516,9 @@ upomo trf_potong_kode(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
     mbalekake potong_tulisan(teks, bita_wiwit, bita_pungkasan)
 
 # --- Ukur teks dan caret ------------------------------------------
-# Ambane sak baris titik kode [wiwit, pungkasan), kalebu kern.
-# Tab dihitung 4 spasi; baris anyar ambane nol ing kene.
-upomo trf_ukur_kode(font: &dhaptar<utuh>, kode: &dhaptar<utuh>, wiwit: utuh, pungkasan: utuh, ukuran: utuh) -> pecahan:
+# Lebarnya satu baris titik kode [sejak, akhir), termasuk kern.
+# Tab dihitung 4 spasi; baris baru lebarnya nol di sini.
+fungsi trf_ukur_kode(font: &dhaptar<utuh>, kode: &dhaptar<utuh>, wiwit: utuh, pungkasan: utuh, ukuran: utuh) -> pecahan:
     iki skala = trf_skala(font, ukuran)
     yen skala == 0.0:
         mbalekake 0.0
@@ -542,8 +542,8 @@ upomo trf_ukur_kode(font: &dhaptar<utuh>, kode: &dhaptar<utuh>, wiwit: utuh, pun
         i = i + 1
     mbalekake utuh_dadi_pecahan(gunggung) * skala
 
-# Ambane teks; yen ana baris anyar, sing dibalekake baris paling amba.
-upomo tr_font_ukur(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh) -> pecahan:
+# Lebarnya teks; jika ada baris baru, yang dikembalikan baris paling lebar.
+fungsi tr_font_ukur(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh) -> pecahan:
     iki kode = trf_kode_teks(teks)
     iki paling = 0.0
     iki wiwit = 0
@@ -557,10 +557,10 @@ upomo tr_font_ukur(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh) -> pecaha
         i = i + 1
     mbalekake paling
 
-# Posisi x caret sadurunge titik kode indeks (0 = wiwitan baris).
-# Indeks di luar jangkauan dijepit; baris anyar sadurunge indeks
-# miwiti maneh etungan x saka nol.
-upomo tr_font_caret_x(font: &dhaptar<utuh>, teks: &tulisan, indeks: utuh, ukuran: utuh) -> pecahan:
+# Posisi x caret sebelum titik kode indeks (0 = awal baris).
+# Indeks di luar jangkauan dijepit; baris baru sebelum indeks
+# memulai lagi hitungan x dari nol.
+fungsi tr_font_caret_x(font: &dhaptar<utuh>, teks: &tulisan, indeks: utuh, ukuran: utuh) -> pecahan:
     iki kode = trf_kode_teks(teks)
     yen indeks < 0:
         indeks = 0
@@ -574,8 +574,8 @@ upomo tr_font_caret_x(font: &dhaptar<utuh>, teks: &tulisan, indeks: utuh, ukuran
         i = i + 1
     mbalekake trf_ukur_kode(font, kode, wiwit, indeks, ukuran)
 
-# Indeks caret paling cedhak karo posisi x ing baris kapisan.
-upomo tr_font_indeks_saka_x(font: &dhaptar<utuh>, teks: &tulisan, x: pecahan, ukuran: utuh) -> utuh:
+# Indeks caret paling dekat dengan posisi x di baris pertama.
+fungsi tr_font_indeks_saka_x(font: &dhaptar<utuh>, teks: &tulisan, x: pecahan, ukuran: utuh) -> utuh:
     iki kode = trf_kode_teks(teks)
     iki pungkasan = dawa(kode)
     iki i = 0
@@ -595,19 +595,19 @@ upomo tr_font_indeks_saka_x(font: &dhaptar<utuh>, teks: &tulisan, x: pecahan, uk
         i = i + 1
     mbalekake pungkasan
 
-# --- Bungkus baris lan ellipsis -----------------------------------
-# Bungkus tembung menyang baris sing ambane ora ngluwihi
-# ambane_maks piksel. Spasi bola-bali dadi siji, spasi pinggir
-# dibuwang, tembung kedawan dipecah miturut titik kode (paling
-# sithik siji titik kode saben baris), baris anyar tetep dihormati.
-upomo tr_font_bungkus(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane_maks: pecahan) -> dhaptar<tulisan>:
+# --- Bungkus baris dan ellipsis -----------------------------------
+# Bungkus kata ke baris yang lebarnya tidak melebihi
+# ambane_maks piksel. Spasi berulang kali jadi satu, spasi pinggir
+# dibuang, kata kedawan dipecah menurut titik kode (paling
+# sedikit satu titik kode setiap baris), baris baru tetap dihormati.
+fungsi tr_font_bungkus(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane_maks: pecahan) -> dhaptar<tulisan>:
     iki baris: dhaptar<tulisan> = []
     iki kode = trf_kode_teks(teks)
     iki wiwit_para = 0
     iki p = 0
     nalika p <= dawa(kode):
         yen p == dawa(kode) utawa kode[p] == 10:
-            # Siji paragraf [wiwit_para, p): pecah dadi tembung.
+            # Satu paragraf [wiwit_para, p): pecah jadi kata.
             iki tembung_wiwit: dhaptar<utuh> = []
             iki tembung_pungkasan: dhaptar<utuh> = []
             iki i = wiwit_para
@@ -629,7 +629,7 @@ upomo tr_font_bungkus(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane
                 nalika t < dawa(tembung_wiwit):
                     iki tw = tembung_wiwit[t]
                     iki tp = tembung_pungkasan[t]
-                    # Tembung dhewe kedawan: pecah miturut titik kode.
+                    # Kata sendiri kedawan: pecah menurut titik kode.
                     nalika trf_ukur_kode(font, kode, tw, tp, ukuran) > ambane_maks lan tp - tw > 1:
                         yen baris_wiwit < tw:
                             tambah(baris, trf_potong_kode(teks, baris_wiwit, baris_pungkasan))
@@ -656,9 +656,9 @@ upomo tr_font_bungkus(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane
         p = p + 1
     mbalekake baris
 
-# Cendhakake teks nganggo … (U+2026) supaya muat ambane_maks.
-# Yen … dhewe ora muat, baline tulisan kosong.
-upomo tr_font_ellipsis(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane_maks: pecahan) -> tulisan:
+# Cendhakake teks memakai … (U+2026) agar muat ambane_maks.
+# Jika … sendiri tidak muat, kembalinya tulisan kosong.
+fungsi tr_font_ellipsis(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, ambane_maks: pecahan) -> tulisan:
     yen tr_font_ukur(font, teks, ukuran) <= ambane_maks:
         mbalekake *teks
     iki kode = trf_kode_teks(teks)
@@ -673,22 +673,22 @@ upomo tr_font_ellipsis(font: &dhaptar<utuh>, teks: &tulisan, ukuran: utuh, amban
     mbalekake trf_potong_kode(teks, 0, cacah) + "…"
 
 # --- Outline glyph -------------------------------------------------
-# Asil: [cacah_kontur, (cacah_titik, x, y, ing_kurva, ...), ...]
-# Koordinat tetep x64 (satuan font * 64) supaya skala composite
-# ora ilang. [] tegese glyph kosong utawa ora sah.
-upomo trf_loca(font: &dhaptar<utuh>, gid: utuh) -> utuh:
+# Hasil: [cacah_kontur, (cacah_titik, x, y, ing_kurva, ...), ...]
+# Koordinat tetap x64 (satuan font * 64) agar skala composite
+# tidak hilang. [] artinya glyph kosong atau tidak sah.
+fungsi trf_loca(font: &dhaptar<utuh>, gid: utuh) -> utuh:
     yen font[7] == 1:
         mbalekake trf_u32(font, 20, font[13] + gid * 4)
     mbalekake trf_u16(font, 20, font[13] + gid * 2) * 2
 
-upomo trf_bunder_pecahan(v: pecahan) -> utuh:
+fungsi trf_bunder_pecahan(v: pecahan) -> utuh:
     yen v >= 0.0:
         mbalekake pecahan_dadi_utuh(v + 0.5)
     mbalekake pecahan_dadi_utuh(v - 0.5)
 
-# Outline glyph kanthi transformasi (dx, dy ing satuan font;
-# matriks skala pecahan). Jeru composite paling akeh 4.
-upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecahan, s01: pecahan, s10: pecahan, sy: pecahan, jeru: utuh) -> dhaptar<utuh>:
+# Outline glyph dengan transformasi (dx, dy di satuan font;
+# matriks skala pecahan). Dalam composite paling banyak 4.
+fungsi trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecahan, s01: pecahan, s10: pecahan, sy: pecahan, jeru: utuh) -> dhaptar<utuh>:
     iki kosong: dhaptar<utuh> = []
     yen ora tr_font_sah(font) utawa gid < 0 utawa gid >= font[2] utawa jeru > 4:
         mbalekake kosong
@@ -723,7 +723,7 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
         pos = pos + 2 + dawa_instruksi
         yen pos > g_pungkasan:
             mbalekake kosong
-        # Bendera titik, karo pengulangan.
+        # Bendera titik, dengan pengulangan.
         iki bendera: dhaptar<utuh> = []
         nalika dawa(bendera) < cacah_titik:
             yen pos >= g_pungkasan:
@@ -742,7 +742,7 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
                     j = j + 1
         yen dawa(bendera) != cacah_titik:
             mbalekake kosong
-        # Koordinat x banjur y, delta miturut bendera.
+        # Koordinat x lalu y, delta menurut bendera.
         iki xs: dhaptar<utuh> = []
         iki x = 0
         i = 0
@@ -787,7 +787,7 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
                     pos = pos + 2
             tambah(ys, y)
             i = i + 1
-        # Rakit kanthi transformasi.
+        # Rakit dengan transformasi.
         iki asil: dhaptar<utuh> = [cacah_kontur]
         iki wiwit_titik = 0
         iki k = 0
@@ -806,7 +806,7 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
             wiwit_titik = titik_pungkasan[k] + 1
             k = k + 1
         mbalekake asil
-    # Glyph composite: komponen nganti bendera MORE entek.
+    # Glyph composite: komponen sampai bendera MORE habis.
     iki kabeh: dhaptar<utuh> = [0]
     iki pos = g + 10
     iki komponen = 0
@@ -862,11 +862,11 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
                     cs10 = utuh_dadi_pecahan(trf_s16(font, 20, pos + 4)) / 16384.0
                     csy = utuh_dadi_pecahan(trf_s16(font, 20, pos + 6)) / 16384.0
                     pos = pos + 8
-        # Mung geser XY sing didukung; pencocokan titik dilewati.
+        # Hanya geser XY yang didukung; pencocokan titik dilewati.
         yen (f / 2) % 2 == 1:
             iki bagean = trf_outline(font, gid_komponen, 0, 0, csx, cs01, cs10, csy, jeru + 1)
             yen dawa(bagean) > 0:
-                # Terapake transformasi njaba + geser komponen.
+                # Terapake transformasi luar + geser komponen.
                 iki kontur_bagean = bagean[0]
                 yen kabeh[0] + kontur_bagean > 256:
                     mbalekake kosong
@@ -897,21 +897,21 @@ upomo trf_outline(font: &dhaptar<utuh>, gid: utuh, dx: utuh, dy: utuh, sx: pecah
     mbalekake kabeh
 
 # --- Raster glyph --------------------------------------------------
-upomo trf_lantai(v: pecahan) -> utuh:
+fungsi trf_lantai(v: pecahan) -> utuh:
     iki t = pecahan_dadi_utuh(v)
     yen v < 0.0 lan utuh_dadi_pecahan(t) != v:
         mbalekake t - 1
     mbalekake t
 
-upomo trf_langit(v: pecahan) -> utuh:
+fungsi trf_langit(v: pecahan) -> utuh:
     iki t = pecahan_dadi_utuh(v)
     yen v > 0.0 lan utuh_dadi_pecahan(t) != v:
         mbalekake t + 1
     mbalekake t
 
-# Bitmap glyph: [x0, y0, ambane, dhuwur, alfa...]; x0/y0 relatif
-# marang titik asal (kiwa, garis dasar), y0 negatif ing ndhuwur.
-upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>:
+# Bitmap glyph: [x0, y0, lebarnya, tinggi, alfa...]; x0/y0 relatif
+# kepada titik asal (kiri, garis dasar), y0 negatif di atas.
+fungsi trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>:
     iki kosong: dhaptar<utuh> = [0, 0, 0, 0]
     yen ukuran < 1 utawa ukuran > 256:
         mbalekake kosong
@@ -925,7 +925,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
     liyane:
         yen ukuran > 32:
             segmen = 8
-    # Rataake kurva kuadrat dadi pinggiran poligon (x0,y0,x1,y1).
+    # Rataake kurva kuadrat jadi pinggiran poligon (x0,y0,x1,y1).
     iki pinggir: dhaptar<pecahan> = []
     iki q = 1
     iki kontur = 0
@@ -943,7 +943,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
             q = q + 3
             i = i + 1
         yen cacah >= 2:
-            # Titik wiwit ing kurva (utawa tengah sing disiratake).
+            # Titik sejak di kurva (atau tengah yang disiratake).
             iki wiwit_x = 0.0
             iki wiwit_y = 0.0
             iki idx_wiwit = 0
@@ -1004,7 +1004,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
                         saiki_y = py
                 liyane:
                     yen ana_kontrol:
-                        # Titik ing kurva sing disiratake ing tengah.
+                        # Titik di kurva yang disiratake di tengah.
                         iki tengah_x = (kontrol_x + px) / 2.0
                         iki tengah_y = (kontrol_y + py) / 2.0
                         iki s = 1
@@ -1027,7 +1027,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
         kontur = kontur + 1
     yen dawa(pinggir) == 0:
         mbalekake kosong
-    # Kothak wates.
+    # Kotak batas.
     iki min_x = pinggir[0]
     iki maks_x = pinggir[0]
     iki min_y = pinggir[1]
@@ -1049,7 +1049,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
     iki dhuwur = trf_langit(maks_y) - y0
     yen ambane < 1 utawa dhuwur < 1 utawa ambane > 512 utawa dhuwur > 512 utawa ambane * dhuwur > 262144:
         mbalekake kosong
-    # Scanline: 4 sub-baris saben piksel, cakupan mendatar eksak,
+    # Scanline: 4 sub-baris setiap piksel, cakupan mendatar eksak,
     # aturan lilitan bukan-nol.
     iki cakupan: dhaptar<pecahan> = []
     i = 0
@@ -1075,7 +1075,7 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
                 liyane:
                     tambah(silang_arah, 0 - 1)
             i = i + 4
-        # Urutake sisipan miturut x.
+        # Urutkan sisipan menurut x.
         iki a = 1
         nalika a < dawa(silang_x):
             iki vx = silang_x[a]
@@ -1124,17 +1124,17 @@ upomo trf_raster(font: &dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>
     mbalekake asil
 
 # --- Atlas cache ----------------------------------------------------
-upomo tr_font_atlas_anyar() -> dhaptar<utuh>:
+fungsi tr_font_atlas_anyar() -> dhaptar<utuh>:
     mbalekake [1246318416, 0]
 
-upomo tr_font_atlas_cacah(atlas: &dhaptar<utuh>) -> utuh:
+fungsi tr_font_atlas_cacah(atlas: &dhaptar<utuh>) -> utuh:
     yen dawa(atlas) < 2 utawa atlas[0] != 1246318416:
         mbalekake 0
     mbalekake atlas[1]
 
-# Bitmap glyph saka atlas; diraster lan disimpen yen durung ana.
-# Atlas kebak (1024 entri) dikosongake maneh.
-upomo trf_bitmap(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>:
+# Bitmap glyph dari atlas; diraster dan disimpan jika belum ada.
+# Atlas penuh (1024 entri) dikosongake lagi.
+fungsi trf_bitmap(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, gid: utuh, ukuran: utuh) -> dhaptar<utuh>:
     yen dawa(*atlas) < 2 utawa (*atlas)[0] != 1246318416:
         *atlas = tr_font_atlas_anyar()
     iki pos = 2
@@ -1167,17 +1167,17 @@ upomo trf_bitmap(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, gid: utuh, uk
     (*atlas)[1] = (*atlas)[1] + 1
     mbalekake bitmap
 
-# Bitmap siji titik kode (kanggo uji lan panganggo lanjut):
-# [x0, y0, ambane, dhuwur, alfa...]
-upomo tr_font_bitmap_kode(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, kode: utuh, ukuran: utuh) -> dhaptar<utuh>:
+# Bitmap satu titik kode (untuk uji dan pengguna lanjut):
+# [x0, y0, lebarnya, tinggi, alfa...]
+fungsi tr_font_bitmap_kode(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, kode: utuh, ukuran: utuh) -> dhaptar<utuh>:
     mbalekake trf_bitmap(font, atlas, tr_font_glyph(font, kode), ukuran)
 
-# --- Gambar teks menyang framebuffer --------------------------------
-# fb: dhaptar<utuh> piksel 0xAARRGGBB, dawa paling sithik
-# fb_ambane*fb_dhuwur. x/y_garis_dasar posisi wiwit teks.
-# werna: 0xRRGGBB. Baline ambane teks sing digambar (piksel).
-# Baris anyar ora digambar (siji baris wae); tab maju 4 spasi.
-upomo tr_font_gambar(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, fb: &owah dhaptar<utuh>, fb_ambane: utuh, fb_dhuwur: utuh, x: utuh, y_garis_dasar: utuh, teks: &tulisan, ukuran: utuh, werna: utuh) -> pecahan:
+# --- Gambar teks ke framebuffer --------------------------------
+# fb: dhaptar<utuh> piksel 0xAARRGGBB, panjang paling sedikit
+# fb_ambane*fb_dhuwur. x/y_garis_dasar posisi sejak teks.
+# warna: 0xRRGGBB. Kembalinya lebarnya teks yang digambar (piksel).
+# Baris baru tidak digambar (satu baris saja); tab maju 4 spasi.
+fungsi tr_font_gambar(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, fb: &owah dhaptar<utuh>, fb_ambane: utuh, fb_dhuwur: utuh, x: utuh, y_garis_dasar: utuh, teks: &tulisan, ukuran: utuh, werna: utuh) -> pecahan:
     yen ora tr_font_sah(font) utawa fb_ambane < 1 utawa fb_dhuwur < 1:
         mbalekake 0.0
     yen dawa(*fb) < fb_ambane * fb_dhuwur:
@@ -1232,14 +1232,14 @@ upomo tr_font_gambar(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, fb: &owah
         i = i + 1
     mbalekake pena - utuh_dadi_pecahan(x)
 
-# Gambar teks pirang-pirang baris (dipisah baris anyar utawa
-# dibungkus yen ambane_maks > 0). Baline dhuwur total piksel.
-upomo tr_font_gambar_baris(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, fb: &owah dhaptar<utuh>, fb_ambane: utuh, fb_dhuwur: utuh, x: utuh, y_ndhuwur: utuh, teks: &tulisan, ukuran: utuh, werna: utuh, ambane_maks: pecahan) -> utuh:
+# Gambar teks pirang-pirang baris (dipisah baris baru atau
+# dibungkus jika ambane_maks > 0). Kembalinya tinggi total piksel.
+fungsi tr_font_gambar_baris(font: &dhaptar<utuh>, atlas: &owah dhaptar<utuh>, fb: &owah dhaptar<utuh>, fb_ambane: utuh, fb_dhuwur: utuh, x: utuh, y_ndhuwur: utuh, teks: &tulisan, ukuran: utuh, werna: utuh, ambane_maks: pecahan) -> utuh:
     iki baris: dhaptar<tulisan> = []
     yen ambane_maks > 0.0:
         baris = tr_font_bungkus(font, teks, ukuran, ambane_maks)
     liyane:
-        # Pecah mung miturut baris anyar.
+        # Pecah hanya menurut baris baru.
         iki kode = trf_kode_teks(teks)
         iki wiwit = 0
         iki i = 0

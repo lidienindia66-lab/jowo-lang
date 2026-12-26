@@ -115,7 +115,7 @@ INTI = r'''
 nganggo layanan
 nganggo sistem
 
-upomo utama():
+fungsi utama():
     iki dalan_db = argumen(0)
     cocogake layanan.bersama_sqlite(dalan_db):
         Kasil(n):
@@ -250,38 +250,38 @@ SERVER = r'''
 nganggo web
 nganggo layanan
 
-upomo sehat(klien: sambungan, p: panjaluk):
+fungsi sehat(klien: sambungan, p: panjaluk):
     web.rute_wangsulan(klien, 200, "text/plain", "sehat")
 
-upomo mlebu(klien: sambungan, p: panjaluk):
+fungsi mlebu(klien: sambungan, p: panjaluk):
     iki tandha = layanan.gawe_sesi("budi")
     layanan.kirim_karo_sesi(klien, 200, "mlebu", tandha, salah)
 
-upomo sapa(klien: sambungan, p: panjaluk):
+fungsi sapa(klien: sambungan, p: panjaluk):
     cocogake layanan.sesi_sapa(p):
         Ana(jeneng):
             web.rute_wangsulan(klien, 200, "text/plain", "sapa=" + jeneng)
         OraAna:
             web.rute_wangsulan(klien, 401, "text/plain", "sapa=kosong")
 
-upomo csrf(klien: sambungan, p: panjaluk):
+fungsi csrf(klien: sambungan, p: panjaluk):
     web.rute_wangsulan(klien, 200, "text/plain", "csrf=" + layanan.tandha_csrf(p))
 
-upomo csrf_priksa(klien: sambungan, p: panjaluk):
+fungsi csrf_priksa(klien: sambungan, p: panjaluk):
     web.rute_wangsulan(klien, 200, "text/plain", "csrf_bener=" + dadi_tulisan(layanan.csrf_bener(p)))
 
-upomo rotasi(klien: sambungan, p: panjaluk):
+fungsi rotasi(klien: sambungan, p: panjaluk):
     iki tandha = layanan.gawe_sesi_saka(p, "budi")
     layanan.kirim_karo_sesi(klien, 200, "rotasi", tandha, salah)
 
-upomo cabut(klien: sambungan, p: panjaluk):
+fungsi cabut(klien: sambungan, p: panjaluk):
     cocogake layanan.cabut_sesi_sapa("budi"):
         Kasil(n):
             web.rute_wangsulan(klien, 200, "text/plain", "cabut=" + dadi_tulisan(n))
         Kliru(galat):
             web.rute_wangsulan(klien, 500, "text/plain", "cabut=galat:" + galat)
 
-upomo cache(klien: sambungan, p: panjaluk):
+fungsi cache(klien: sambungan, p: panjaluk):
     iki _s = layanan.simpen_cache("saka-server", "nilai-server", 60)
     cocogake layanan.jupuk_cache("saka-server"):
         Ana(nilai):
@@ -289,7 +289,7 @@ upomo cache(klien: sambungan, p: panjaluk):
         OraAna:
             web.rute_wangsulan(klien, 200, "text/plain", "cache=kosong")
 
-upomo unggah(klien: sambungan, p: panjaluk):
+fungsi unggah(klien: sambungan, p: panjaluk):
     iki cacah = layanan.cacah_bageyan(p)
     yen cacah < 1:
         web.rute_wangsulan(klien, 400, "text/plain", "unggah=kosong")
@@ -303,17 +303,17 @@ upomo unggah(klien: sambungan, p: panjaluk):
         Kliru(galat):
             web.rute_wangsulan(klien, 500, "text/plain", "unggah=galat:" + galat)
 
-upomo nalika_pesen(klien: sambungan, pesen: tulisan):
+fungsi nalika_pesen(klien: sambungan, pesen: tulisan):
     iki _kirim = layanan.kirim_pesen(klien, "echo:" + pesen)
 
-upomo nalika_tutup(klien: sambungan, kode: tulisan):
+fungsi nalika_tutup(klien: sambungan, kode: tulisan):
     nulis_galat("ws_tutup=" + kode)
 
-upomo ws(klien: sambungan, p: panjaluk):
+fungsi ws(klien: sambungan, p: panjaluk):
     yen ora layanan.websocket_miwiti(klien, p, nalika_pesen, nalika_tutup):
         web.rute_wangsulan(klien, 400, "text/plain", "ws=gagal")
 
-upomo ws_sinkron(klien: sambungan, p: panjaluk):
+fungsi ws_sinkron(klien: sambungan, p: panjaluk):
     yen layanan.tampani_websocket(klien, p):
         cocogake layanan.waca_pesen(klien):
             Ana(pesen):
@@ -321,7 +321,7 @@ upomo ws_sinkron(klien: sambungan, p: panjaluk):
             OraAna:
                 iki _tutup = layanan.nutup_websocket(klien)
 
-upomo utama():
+fungsi utama():
     iki port = tulisan_dadi_utuh(argumen(0))
     iki worker = tulisan_dadi_utuh(argumen(2))
     iki _worker = web.http_atur_worker(worker)
@@ -355,7 +355,7 @@ BERKAS_SESI = r'''
 nganggo web
 nganggo layanan
 
-upomo utama():
+fungsi utama():
     iki _worker = web.http_atur_worker(2)
     cocogake layanan.atur_berkas_sesi(argumen(0)):
         Kasil(n):
@@ -667,14 +667,14 @@ def main():
 PG = r'''
 nganggo layanan
 
-upomo gawean_idempoten(sambungan: utuh) -> bolean:
+fungsi gawean_idempoten(sambungan: utuh) -> bolean:
     cocogake layanan.pg_lakokake(sambungan, "INSERT INTO uji_idempoten (id) VALUES (1) ON CONFLICT (id) DO NOTHING", []):
         Kasil(n):
             mbalekake bener
         Kliru(galat):
             mbalekake salah
 
-upomo utama():
+fungsi utama():
     iki dsn = argumen(0)
     cocogake layanan.pg_bukak_pool(4, 0):
         Kasil(pool):

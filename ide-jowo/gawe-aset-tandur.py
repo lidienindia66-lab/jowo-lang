@@ -61,7 +61,7 @@ def utama():
     for relatif, jeneng in BERKAS:
         isi = (OYOD / relatif).read_text(encoding="utf-8")
         baris.append(f"# Isi persis {relatif} ({len(isi.encode())} bita).")
-        baris.append(f"upomo {jeneng}() -> tulisan:")
+        baris.append(f"fungsi {jeneng}() -> tulisan:")
         potong = potongan(isi)
         for i, siji in enumerate(potong):
             awalan = "    iki isi = " if i == 0 else "    isi = isi + "
@@ -72,7 +72,7 @@ def utama():
         isi = (OYOD / relatif).read_bytes()
         kode = base64.urlsafe_b64encode(isi).decode("ascii")
         baris.append(f"# Base64url persis {relatif} ({len(isi)} bita).")
-        baris.append(f"upomo {jeneng}() -> tulisan:")
+        baris.append(f"fungsi {jeneng}() -> tulisan:")
         potong = potongan(kode)
         for i, siji in enumerate(potong):
             awalan = "    iki isi = " if i == 0 else "    isi = isi + "
@@ -81,7 +81,7 @@ def utama():
         baris.append("")
     baris += [
         "# Nilai satu aksara base64url; -1 bila bukan aksara sah.",
-        "upomo nilai_b64(b: utuh) -> utuh:",
+        "fungsi nilai_b64(b: utuh) -> utuh:",
         "    yen b >= 65 lan b <= 90:",
         "        mbalekake b - 65",
         "    yen b >= 97 lan b <= 122:",
@@ -95,7 +95,7 @@ def utama():
         "    mbalekake -1",
         "",
         "# Uraikan base64url tertanam menjadi byte persis.",
-        "upomo bita_b64(s: tulisan) -> dhaptar<utuh>:",
+        "fungsi bita_b64(s: tulisan) -> dhaptar<utuh>:",
         "    iki asil: dhaptar<utuh> = []",
         "    iki dawa_s = dawa(s)",
         "    nalika dawa_s > 0 lan aksara(s, dawa_s - 1) == 61:",
@@ -129,7 +129,7 @@ def utama():
         "    mbalekake asil",
         "",
         "# Byte berkas biner tertanam menurut nama berkasnya.",
-        "upomo bita_aset(jeneng: tulisan) -> dhaptar<utuh>:",
+        "fungsi bita_aset(jeneng: tulisan) -> dhaptar<utuh>:",
         '    yen jeneng == "DejaVuSans-Jowo.ttf":',
         "        mbalekake bita_b64(font_sans_b64())",
         '    yen jeneng == "DejaVuSansMono-Jowo.ttf":',
@@ -141,7 +141,7 @@ def utama():
         "    mbalekake []",
         "",
         "# Ukuran byte berkas biner tertanam; 0 bila tidak ada.",
-        "upomo ukuran_bita_aset(jeneng: tulisan) -> utuh:",
+        "fungsi ukuran_bita_aset(jeneng: tulisan) -> utuh:",
         '    yen jeneng == "DejaVuSans-Jowo.ttf":',
         f"        mbalekake {(OYOD / '../pustaka/trapan/font/DejaVuSans-Jowo.ttf').stat().st_size}",
         '    yen jeneng == "DejaVuSansMono-Jowo.ttf":',
@@ -154,7 +154,7 @@ def utama():
         "",
         "# Isi aset tertanam menurut jalur relatifnya; \"\" bila",
         "# jalur itu bukan aset teks IDE yang ditanam.",
-        "upomo isi_aset(relatif: tulisan) -> tulisan:",
+        "fungsi isi_aset(relatif: tulisan) -> tulisan:",
     ]
     for relatif, jeneng in BERKAS:
         baris.append(f'    yen relatif == "{relatif}":')
@@ -164,7 +164,7 @@ def utama():
         "",
         "# Daftar berkas wajib satu mode tampilan, relatif",
         "# terhadap folder asetnya.",
-        "upomo berkas_wajib(jinising: tulisan) -> dhaptar<tulisan>:",
+        "fungsi berkas_wajib(jinising: tulisan) -> dhaptar<tulisan>:",
         '    yen jinising == "raster":',
         '        iki raster: dhaptar<tulisan> = ["index.html", "gaya.css"]',
         "        mbalekake raster",
@@ -172,7 +172,7 @@ def utama():
         "    mbalekake html",
         "",
         "# Nama folder aset satu mode tampilan.",
-        "upomo wadhah_aset(jinising: tulisan) -> tulisan:",
+        "fungsi wadhah_aset(jinising: tulisan) -> tulisan:",
         '    yen jinising == "raster":',
         '        mbalekake "aset-raster"',
         '    mbalekake "aset"',

@@ -92,18 +92,18 @@ pamilih Kahanan:
     Siap
     Gagal(tulisan)
     Etungan(utuh, tulisan)
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
-upomo etung(b: utuh) -> asil<utuh, tulisan>:
+fungsi etung(b: utuh) -> asil<utuh, tulisan>:
     iki n = para(84, b)?
     mbalekake Kasil(n + 1)
-upomo golek(n: utuh) -> mbokmenawa<utuh>:
+fungsi golek(n: utuh) -> mbokmenawa<utuh>:
     yen n > 0:
         mbalekake Ana(n * 2)
     mbalekake OraAna
-upomo pindho(n: utuh) -> mbokmenawa<utuh>:
+fungsi pindho(n: utuh) -> mbokmenawa<utuh>:
     iki x = golek(n)?
     mbalekake Ana(x + 1)
 cocogake etung(2):
@@ -128,20 +128,20 @@ iki m: peta<tulisan, utuh> = {}
 m["a"] = 1
 lebokake(m, "b", 2)
 nulis m["a"] + m["b"], ana_kunci(m, "b"), busak(m, "b"), dawa(m), dawa(kunci_kabeh(m))
-upomo gunggung(d: dhaptar<utuh>) -> utuh:
+fungsi gunggung(d: dhaptar<utuh>) -> utuh:
     mbalekake d[0] + d[1]
 nulis gunggung([20, 22])
 ''', "kasil 43\nkliru nol\nora ana\n5 lima\n42 1\n3 true true 1 1\n42\n")
 
     # Alias lawas (deprecated) lan jeneng baku pustaka/builtin.
     # `fungsi` ora ing kene maneh: wiwit v0.15.0 iku galat migrasi
-    # menyang `upomo` (uji/tembung_kunci_e2e.py), kaya kriya/ayo.
+    # menyang `fungsi` (uji/tembung_kunci_e2e.py), kaya kriya/ayo.
     kudu(w, "alias", '''
 nganggo data
 struktur Panganggo:
     jeneng: teks
     umur: angka
-upomo sapa(nama: teks, bener_ta: bool) -> teks:
+fungsi sapa(nama: teks, bener_ta: bool) -> teks:
     balekake "Halo " + nama
 iki u = Panganggo { jeneng: "Arin", umur: 20.0 }
 tulis sapa(u.jeneng, bener), u.umur
@@ -167,9 +167,9 @@ iki WATES = 9007199254740993
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
-upomo gawe() -> Kahanan:
+fungsi gawe() -> Kahanan:
     mbalekake Kahanan.Gagal("saka alat")
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
@@ -193,17 +193,17 @@ cocogake alat.para(84, 2):
     galat(w, "g_parser", 'iki a = 1\nyen a > 0\n    nulis a\n', 2, "dikarepake")
     galat(w, "g_silihan", 'iki r: asil<utuh, tulisan> = Kasil(1)\niki s = r\nnulis r\n',
           3, "sawise dipindah")
-    galat(w, "g_silihan_fungsi", 'upomo f() -> utuh:\n    iki t = "a"\n    iki u = t\n    nulis t\n    mbalekake 1\nnulis f()\n',
+    galat(w, "g_silihan_fungsi", 'fungsi f() -> utuh:\n    iki t = "a"\n    iki u = t\n    nulis t\n    mbalekake 1\nnulis f()\n',
           4, "sawise dipindah")
     galat(w, "g_campur", 'iki a = 1\nnulis a + 2.5\n', 2, "ora dicampur")
-    galat(w, "g_campur_upomo",
-          'upomo f(x: pecahan) -> pecahan:\n    mbalekake x\nnulis f(1)\n', 3, "ora dicampur")
+    galat(w, "g_campur_fungsi",
+          'fungsi f(x: pecahan) -> pecahan:\n    mbalekake x\nnulis f(1)\n', 3, "ora dicampur")
     galat(w, "g_kosong", 'iki x = []\n', 1, "anotasi")
     galat(w, "g_cocogake",
-          'upomo f() -> asil<utuh, tulisan>:\n    mbalekake Kasil(1)\ncocogake f():\n    Kasil(n): nulis n\n',
+          'fungsi f() -> asil<utuh, tulisan>:\n    mbalekake Kasil(1)\ncocogake f():\n    Kasil(n): nulis n\n',
           3, "Kliru")
     galat(w, "g_pitakon",
-          'upomo f() -> asil<utuh, tulisan>:\n    mbalekake Kasil(1)\niki x = f()?\n', 3, "'?'")
+          'fungsi f() -> asil<utuh, tulisan>:\n    mbalekake Kasil(1)\niki x = f()?\n', 3, "'?'")
     galat(w, "g_varian", 'pamilih K:\n    Siap\niki k = K.OraAnaVarian\n', 3, "ora ana")
     galat(w, "g_jinising", 'iki x: ora_ana_jinising = 1\n', 1, "ora dikenal")
 
@@ -215,7 +215,7 @@ cocogake alat.para(84, 2):
     db = w / "uji.db"
     kudu(w, "layanan", f'''
 nganggo layanan
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen("{db}")?
     iki a = layanan.lakokake(db, "CREATE TABLE t (jeneng TEXT)", [])?
     iki b = layanan.lakokake(db, "INSERT INTO t VALUES (?)", ["Arin"])?
@@ -235,7 +235,7 @@ nulis layanan.lolos_html("<b>")
     # Kabeh API layanan liwat codegen (kompile+taut; server ora dilakokake).
     kudu(w, "layanan_api", '''
 nganggo layanan
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     yen layanan.websocket_ana(p):
         iki ditampa = layanan.tampani_websocket(klien, p)
         cocogake layanan.waca_pesen(klien):
@@ -251,7 +251,7 @@ upomo nangani(klien: sambungan, p: panjaluk):
         Ana(sapa): nulis sapa, layanan.metu_sesi(p)
         OraAna: nulis "tamu"
     layanan.kirim_karo_sesi(klien, 200, "ok", layanan.gawe_sesi("Arin"), bener)
-upomo wiwit():
+fungsi wiwit():
     layanan.layani_https(8443, "s.pem", "k.pem", nangani)
 cocogake layanan.sandi_digawe("sandi-uji"):
     Kasil(c): nulis layanan.sandi_cocog("sandi-uji", c)

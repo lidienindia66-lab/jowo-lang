@@ -335,7 +335,7 @@ gulung kejepit 200 40
 isi sawise gulung -200 -40
 """),
     ("kait-ukur", r'''
-upomo ukur_saka_font(teks: tulisan, ukuran: pecahan) -> pecahan:
+fungsi ukur_saka_font(teks: tulisan, ukuran: pecahan) -> pecahan:
     mbalekake dadi_pecahan(dawa(teks)) * ukuran
 tata_.tr_tata_atur_ukur(ukur_saka_font)
 iki oyod = dom_.tr_dom_parse("<body style='margin:0'><p style='margin:0;width:100px'>halo donya</p></body>")

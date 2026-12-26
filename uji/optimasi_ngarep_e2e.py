@@ -6,7 +6,7 @@ modul/jinising/priksa/hansip):
 - Urutan galat nested ing modul tetep urutan kategori lawas
   (jembar dhisik, banjur nganggo), sanajan nganggo nested katon
   luwih dhisik ing sumber.
-- Pesen Bosok kanggo nganggo nested, upomo nested, jeneng
+- Pesen Bosok kanggo nganggo nested, fungsi nested, jeneng
   ganda, spasi Unicode ing wiwitan baris, lan jinising ora cocog
   tetep persis.
 - Berkas UTF-8 rusak tetep ditolak kanthi pesen lawas (dudu Bosok).
@@ -85,9 +85,9 @@ def main():
         # Urutan kategori lawas: jembar nested dilaporake dhisik
         # sanajan nganggo nested ana ing baris luwih dhisik.
         r = hansip(layang("urutan.jowo",
-                          "upomo b():\n"
+                          "fungsi b():\n"
                           "    nganggo gui\n"
-                          "upomo a():\n"
+                          "fungsi a():\n"
                           "    wadah x: utuh = 1\n"), env)
         priksa("urutan galat jembar sadurunge nganggo",
                r.returncode == 1
@@ -97,7 +97,7 @@ def main():
                r.stderr[:400])
 
         r = hansip(layang("nganggo_nested.jowo",
-                          "upomo a():\n    nganggo gui\n"), env)
+                          "fungsi a():\n    nganggo gui\n"), env)
         priksa("nganggo nested ditolak persis",
                r.returncode == 1
                and ":2:5: galat import: 'nganggo' mung oleh ing "
@@ -105,21 +105,21 @@ def main():
                r.stderr[:400])
 
         r = hansip(layang("dek_nested.jowo",
-                          "upomo a():\n"
-                          "    upomo b():\n"
+                          "fungsi a():\n"
+                          "    fungsi b():\n"
                           "        nulis 1\n"), env)
-        priksa("upomo nested ditolak persis",
+        priksa("fungsi nested ditolak persis",
                r.returncode == 1
-               and ":2:5: galat: upomo 'b' mung oleh ing "
+               and ":2:5: galat: fungsi 'b' mung oleh ing "
                    "tataran ndhuwur" in r.stderr,
                r.stderr[:400])
 
         r = hansip(layang("ganda.jowo",
-                          "upomo a():\n    nulis 1\n"
-                          "upomo a():\n    nulis 2\n"), env)
+                          "fungsi a():\n    nulis 1\n"
+                          "fungsi a():\n    nulis 2\n"), env)
         priksa("jeneng ganda ditolak persis",
                r.returncode == 1
-               and ":3:1: galat: nama 'a' (upomo) ditegesi "
+               and ":3:1: galat: nama 'a' (fungsi) ditegesi "
                    "kaping pindho" in r.stderr,
                r.stderr[:400])
 

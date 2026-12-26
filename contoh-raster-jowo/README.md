@@ -1,12 +1,12 @@
 # Contoh Raster Jowo — Absensi Lembur
 
-Contoh aplikasi nyata untuk renderer raster Jowo sejak
-**v0.35.0**: tampilan HTML/CSS lokal dirender
+Contoh aplikasi untuk renderer raster Jowo sejak
+v0.35.0: tampilan HTML/CSS lokal dirender
 oleh Jowo sendiri ke framebuffer piksel, tanpa JavaScript,
 tanpa WebKitGTK, dan tanpa WebView2. Logika, validasi, dan
 penyimpanan tetap di Jowo.
 
-> **Status: jalan di VM Linux/Xvfb sejak v0.35.0** (kompile,
+> Status: jalan di VM Linux/Xvfb sejak v0.35.0 (kompile,
 > tampil, klik, ketik, simpan JSON terbukti di
 > `uji/renderer_raster_e2e.py`); kompile silang PE Windows
 > mengimpor user32/gdi32 tanpa WebView2Loader. Belum terbukti

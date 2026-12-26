@@ -186,10 +186,10 @@ def main():
         m = re.search(pola, teks)
         return m.group(1) if m else ""
     v_kompiler = _versi(
-        r'upomo versi_kompiler\(\) -> tulisan:\s*\n\s*mbalekake '
+        r'fungsi versi_kompiler\(\) -> tulisan:\s*\n\s*mbalekake '
         r'"(\d+\.\d+\.\d+)"',
         (OYOD / "kompiler/modul.jowo").read_text(encoding="utf-8"))
-    v_data = _versi(r'upomo versi\(\) -> tulisan:\s*\n\s*'
+    v_data = _versi(r'fungsi versi\(\) -> tulisan:\s*\n\s*'
                     r'mbalekake "(\d+\.\d+\.\d+)"', data)
     v_js = _versi(r'versi:\s*"(\d+\.\d+\.\d+)"', js)
     v_html = _versi(r'id="pill-versi">v(\d+\.\d+\.\d+)<', html)
@@ -222,7 +222,7 @@ def main():
     cek("native debounce 230ms + breadcrumb struktur tersimpan",
         "gui.saben(\"priksa_semua\", 230" in inti
         and "anyarake_warna_struktur" in aksi
-        and "upomo_ing_baris(isi" not in aksi)
+        and "fungsi_ing_baris(isi" not in aksi)
     cek("JS hemat: masalah hanya berubah, simpan tak kotor dilewati",
         "masalah_owah" in js and "if (!tab.kotor && tab.dalan && !minangka)" in js
         and "tandhaniAsilAktif" in js)

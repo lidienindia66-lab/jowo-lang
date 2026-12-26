@@ -88,10 +88,10 @@ wadah cacah_timer: utuh = 0
 wadah cacah_kait: utuh = 0
 wadah ambane_sisih: utuh = 200
 
-upomo cathet(teks: tulisan):
+fungsi cathet(teks: tulisan):
     iki _a = nambah_berkas("/tmp/jowo-renderer-036-uji/cathetan.txt", teks + "\n")
 
-upomo pangolah(data: tulisan) -> tulisan:
+fungsi pangolah(data: tulisan) -> tulisan:
     iki prentah = trapan.isi_tulisan(data, "_prentah")
     iki kejadian = trapan.isi_tulisan(data, "_kejadian")
     cathet(prentah + " " + kejadian + " " + trapan.isi_tulisan(data, "_pencet") + " " + trapan.isi_tulisan(data, "_sumber") + " " + trapan.isi_tulisan(data, "_data"))
@@ -106,19 +106,19 @@ upomo pangolah(data: tulisan) -> tulisan:
         iki _t = trapan.tutup_raster()
     mbalekake "{}"
 
-upomo pangolah_timer(data: tulisan) -> tulisan:
+fungsi pangolah_timer(data: tulisan) -> tulisan:
     cacah_timer = cacah_timer + 1
     cathet("timer " + trapan.isi_tulisan(data, "_prentah") + " " + dadi_tulisan(cacah_timer))
     mbalekake "{\"teks\":{\"kahanan\":\"timer " + dadi_tulisan(cacah_timer) + "\"}}"
 
-upomo pangolah_kait(data: tulisan) -> tulisan:
+fungsi pangolah_kait(data: tulisan) -> tulisan:
     cacah_kait = cacah_kait + 1
     cathet("kait " + trapan.isi_tulisan(data, "_kejadian") + " " + dadi_tulisan(cacah_kait))
     yen cacah_kait == 1:
         mbalekake "{\"tutup\":\"ora\",\"teks\":{\"kahanan\":\"tutup dibatalake\"}}"
     mbalekake "{}"
 
-upomo utama():
+fungsi utama():
     yen ora trapan.jendela_raster("uji036", "Renderer 036 Uji", "/tmp/jowo-renderer-036-uji/aset", 900, 560):
         nulis_galat("GAGAL: " + trapan.galat_raster())
         metu(3)

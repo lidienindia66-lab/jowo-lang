@@ -9,7 +9,7 @@ mbuktekake dalan backend asli sing padha kanggo pangguna HP.
 Kasus: timer paralel, spawn/join, panik/batal/timeout kanthi
 urutan drop, saluran, bareng/atom, TCP loopback nganggo
 sambung_bebarengan, rekursi async, generik, cekelan async,
-upomo async dadi nilai, tembe ing dhaptar/wangun,
+fungsi async dadi nilai, tembe ing dhaptar/wangun,
 gabung_kabeh/balapan/jadwal_saben, deadlock cetha, lan
 1000 gaweyan timer, lan regresi wates tumpukan
 per fiber A-09 (akeh fiber parkir + trap jero fiber).
@@ -96,11 +96,11 @@ def main():
         w = Path(td)
 
         suwene = kasus_binari(w, "timer-paralel", """
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki g1 = wiwit_gaweyan(turu_banjur(250, 1))
     iki g2 = wiwit_gaweyan(turu_banjur(250, 2))
     iki g3 = wiwit_gaweyan(turu_banjur(250, 3))
@@ -126,12 +126,12 @@ nulis lakokake_bebarengan(utama_async())
                f"suwene={suwene:.3f}s (serial bakal 1.0s)")
 
         kasus(w, "ngalah-gantian", """
-bebarengan upomo tandha(bareng_tandha: bareng<tulisan>, aksara: tulisan) -> kosong:
+bebarengan fungsi tandha(bareng_tandha: bareng<tulisan>, aksara: tulisan) -> kosong:
     kanggo i ing 0 nganti 2:
         pasang_bareng(bareng_tandha, waca_bareng(bareng_tandha) + aksara)
         ngenteni ngalah_sedhela()
 
-bebarengan upomo utama_async() -> tulisan:
+bebarengan fungsi utama_async() -> tulisan:
     iki b = gawe_bareng("")
     iki g1 = wiwit_gaweyan(tandha(salinan(b), "a"))
     iki g2 = wiwit_gaweyan(tandha(salinan(b), "b"))
@@ -147,23 +147,23 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
-bebarengan upomo suwe() -> utuh:
+bebarengan fungsi suwe() -> utuh:
     iki a = Berkas { jeneng: "a" }
     iki b = Berkas { jeneng: "b" }
     ngenteni turu_milidhetik(5000)
     nulis a.jeneng, b.jeneng
     mbalekake 1
 
-bebarengan upomo panik() -> utuh:
+bebarengan fungsi panik() -> utuh:
     iki c = Berkas { jeneng: "c" }
     ngenteni turu_milidhetik(1)
     iki nol = 0
     mbalekake 1 / nol
 
-bebarengan upomo utama_async() -> kosong:
+bebarengan fungsi utama_async() -> kosong:
     iki g = wiwit_gaweyan(suwe())
     ngenteni turu_milidhetik(10)
     batalake_gaweyan(g)
@@ -186,7 +186,7 @@ nulis "rampung"
      "rampung\n")
 
         kasus(w, "saluran", """
-bebarengan upomo pangirim(p: pangirim<utuh>) -> kosong:
+bebarengan fungsi pangirim(p: pangirim<utuh>) -> kosong:
     kanggo i ing 1 nganti 3:
         ngenteni turu_milidhetik(5)
         iki ok = kirim_saluran(p, i * 10)
@@ -194,7 +194,7 @@ bebarengan upomo pangirim(p: pangirim<utuh>) -> kosong:
             nulis "kirim gagal"
     tutup_pangirim(p)
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki (p, t) = gawe_saluran<utuh>()
     iki p2 = salinan(p)
     iki g = wiwit_gaweyan(pangirim(p2))
@@ -212,9 +212,9 @@ nulis lakokake_bebarengan(utama_async())
 """, "60\n")
 
         kasus(w, "bareng-atom", """
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki b = gawe_bareng([1, 2])
-    iki owahi_f = upomo (x: dhaptar<utuh>) -> dhaptar<utuh>:
+    iki owahi_f = fungsi (x: dhaptar<utuh>) -> dhaptar<utuh>:
         tambah(x, 3)
         mbalekake x
     iki anyar = owahi_bareng(b, owahi_f)
@@ -228,14 +228,14 @@ nulis lakokake_bebarengan(utama_async())
 """, "350\n")
 
         kasus(w, "tcp-loopback", """
-bebarengan upomo server(pangrungu: pangrungu_bebarengan) -> asil<tulisan, tulisan>:
+bebarengan fungsi server(pangrungu: pangrungu_bebarengan) -> asil<tulisan, tulisan>:
     iki sambungan = ngenteni nampa_bebarengan(pangrungu)?
     iki data = ngenteni waca_bebarengan(sambungan, 64)?
     iki _n = ngenteni kirim_bebarengan(sambungan, "wangsulan:" + data)?
     tutup_bebarengan(sambungan)
     mbalekake Kasil(data)
 
-bebarengan upomo utama_async() -> asil<tulisan, tulisan>:
+bebarengan fungsi utama_async() -> asil<tulisan, tulisan>:
     iki pangrungu = ngrungokake_bebarengan("127.0.0.1", 0)?
     iki port = port_pangrungu(pangrungu)
     iki g = wiwit_gaweyan(server(pangrungu))
@@ -257,23 +257,23 @@ cocogake lakokake_bebarengan(utama_async()):
 """, "server tampa: halo\nwangsulan:halo\n")
 
         kasus(w, "rekursi-generik-cekelan-nilai", """
-bebarengan upomo etung_mudhun(n: utuh) -> utuh:
+bebarengan fungsi etung_mudhun(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     ngenteni ngalah_sedhela()
     mbalekake n + ngenteni etung_mudhun(n - 1)
 
-bebarengan upomo identitas<T>(x: T) -> T:
+bebarengan fungsi identitas<T>(x: T) -> T:
     ngenteni turu_milidhetik(1)
     mbalekake x
 
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki f = turu_banjur
-    iki cekel = bebarengan upomo (x: utuh) -> utuh:
+    iki cekel = bebarengan fungsi (x: utuh) -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake x * 2
     iki a = ngenteni etung_mudhun(5)
@@ -290,11 +290,11 @@ nulis lakokake_bebarengan(utama_async())
 wangun Wadhah:
     gaweyan: gaweyan<utuh>
 
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki dhaptar_tembe: dhaptar<tembe<utuh>> = [turu_banjur(30, 1), turu_banjur(10, 2), turu_banjur(20, 3)]
     iki asil = ngenteni gabung_kabeh(dhaptar_tembe)
     iki menang = ngenteni balapan([turu_banjur(50, 9), turu_banjur(5, 7)])
@@ -309,8 +309,8 @@ nulis lakokake_bebarengan(utama_async())
 """, "53\n")
 
         kasus(w, "jadwal", """
-bebarengan upomo utama_async() -> utuh:
-    iki tugas = bebarengan upomo () -> kosong:
+bebarengan fungsi utama_async() -> utuh:
+    iki tugas = bebarengan fungsi () -> kosong:
         nulis "tik"
     iki g = jadwal_saben(10, tugas)
     ngenteni turu_milidhetik(35)
@@ -324,7 +324,7 @@ nulis lakokake_bebarengan(utama_async())
 """, "tik\ntik\ntik\ngaweyan dibatalake\n3\n")
 
         kode, metu, galat, _ = jalan(w, "deadlock", """
-bebarengan upomo utama_async() -> kosong:
+bebarengan fungsi utama_async() -> kosong:
     iki (p, t) = gawe_saluran<utuh>()
     iki asil = ngenteni tampa_bebarengan(t)
     nulis asil
@@ -342,13 +342,13 @@ lakokake_bebarengan(utama_async())
         # jauh melewati batas lama 32768 dan dulu worker
         # mati trap, sekarang harus selesai semua.
         kasus(w, "fiber-parkir-akeh-wates-per-fiber", """
-bebarengan upomo rantai(n: utuh) -> utuh:
+bebarengan fungsi rantai(n: utuh) -> utuh:
     yen n == 0:
         ngenteni turu_milidhetik(50)
         mbalekake 0
     mbalekake 1 + ngenteni rantai(n - 1)
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki gaweyan: dhaptar<gaweyan<utuh>> = []
     kanggo i ing 0 nganti 249:
         tambah(gaweyan, wiwit_gaweyan(rantai(32)))
@@ -367,16 +367,16 @@ nulis lakokake_bebarengan(utama_async())
         # gaweyan), bukan segfault dan bukan tak terbatas,
         # dan scheduler tetap hidup sesudahnya.
         kasus(w, "jero-fiber-trap-terkendali", """
-upomo jero(n: utuh) -> utuh:
+fungsi jero(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     mbalekake 1 + jero(n - 1)
 
-bebarengan upomo tugas_jero() -> utuh:
+bebarengan fungsi tugas_jero() -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake jero(100000)
 
-bebarengan upomo utama_async() -> kosong:
+bebarengan fungsi utama_async() -> kosong:
     iki g = wiwit_gaweyan(tugas_jero())
     cocogake ngenteni g:
         Kasil(n): nulis "kasil", n
@@ -384,16 +384,16 @@ bebarengan upomo utama_async() -> kosong:
 
 lakokake_bebarengan(utama_async())
 nulis "rampung"
-""", "kliru gaweyan panik: galat: panggilan upomo jero "
+""", "kliru gaweyan panik: galat: panggilan fungsi jero "
      "banget, ngliwati wates tumpukan; rekursi utawa drop "
      "bersarang kudu dikurangi\nrampung\n")
 
         kasus(w, "sewu-gaweyan-timer", """
-bebarengan upomo turu_banjur(nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(50)
     mbalekake nilai
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki kabeh: dhaptar<gaweyan<utuh>> = []
     kanggo i ing 0 nganti 999:
         tambah(kabeh, wiwit_gaweyan(turu_banjur(i)))

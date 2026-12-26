@@ -82,7 +82,7 @@ def kasus(id_, nama, jenis, klaster, sumber, dikarepake=None,
 
 STRLEN = '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 '''
 
 # ---- B-01: urutan tandha bebarengan aman/bebaya ----
@@ -93,39 +93,39 @@ njaba "libc.so.6":
 # diubah koordinator secara eksplisit.
 kasus("B-01", "bebarengan-aman-tandha-ilang", "tolak-hansip",
       "klaster-tandha", STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-bebarengan aman upomo utama() -> utuh:
+bebarengan aman fungsi utama() -> utuh:
     mbalekake ngenteni kerja()
 nulis lakokake_bebarengan(utama())
 ''', bocor="9")
 kasus("B-01", "bebarengan-bebaya-tandha-ilang", "tolak-hansip",
       "klaster-tandha", STRLEN + '''\
-bebarengan bebaya upomo kerja() -> utuh:
+bebarengan bebaya fungsi kerja() -> utuh:
     mbalekake strlen_c("halo Jowo")
 nulis lakokake_bebarengan(kerja())
 ''', bocor="9")
 for _tandha in ["publik bebarengan aman", "bebarengan publik aman"]:
     kasus("B-01", "tandha-ilang-" + _tandha.replace(" ", "-"),
           "tolak-hansip", "klaster-tandha", STRLEN + f"""\
-{_tandha} upomo utama() -> utuh:
+{_tandha} fungsi utama() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis lakokake_bebarengan(utama())
 """, bocor="9")
 kasus("B-01", "aman-bebarengan-kontrol-ditolak", "tolak-hansip",
       "sudah-tertutup", STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-aman bebarengan upomo utama() -> utuh:
+aman bebarengan fungsi utama() -> utuh:
     mbalekake ngenteni kerja()
 nulis lakokake_bebarengan(utama())
 ''', bocor="9")
 kasus("B-01", "positif-aman-bebarengan-murni", "positif",
       "sudah-tertutup", '''\
-aman bebarengan upomo utama() -> utuh:
+aman bebarengan fungsi utama() -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake 40 + 2
 nulis lakokake_bebarengan(utama())
@@ -140,39 +140,39 @@ nulis lakokake_bebarengan(utama())
 # program yang jalan tidak memanggil simbol berbahaya itu.
 _SIMBOL_B02 = [
     ("syscall", "libc.so.6",
-     'upomo sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"'),
+     'fungsi sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"'),
     ("g_print", "libglib-2.0.so.0",
-     'upomo gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"'),
+     'fungsi gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"'),
     ("g_printerr", "libglib-2.0.so.0",
-     'upomo gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_printerr"'),
+     'fungsi gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_printerr"'),
     ("mmap64", "libc.so.6",
-     'upomo mm(a: penunjuk, n: utuh, p: utuh32, f: utuh32, fd: utuh32, o: utuh) -> penunjuk simbol "mmap64"'),
+     'fungsi mm(a: penunjuk, n: utuh, p: utuh32, f: utuh32, fd: utuh32, o: utuh) -> penunjuk simbol "mmap64"'),
     ("dlvsym", "libc.so.6",
-     'upomo dv(h: penunjuk, s: &tulisan, v: &tulisan) -> penunjuk simbol "dlvsym"'),
+     'fungsi dv(h: penunjuk, s: &tulisan, v: &tulisan) -> penunjuk simbol "dlvsym"'),
     ("pthread_create", "libc.so.6",
-     'upomo pc(t: &owah penunjuk, a: penunjuk, f: penunjuk, arg: penunjuk) -> utuh32 simbol "pthread_create"'),
+     'fungsi pc(t: &owah penunjuk, a: penunjuk, f: penunjuk, arg: penunjuk) -> utuh32 simbol "pthread_create"'),
     ("kill", "libc.so.6",
-     'upomo kl(pid: utuh32, sig: utuh32) -> utuh32 simbol "kill"'),
+     'fungsi kl(pid: utuh32, sig: utuh32) -> utuh32 simbol "kill"'),
     ("raise", "libc.so.6",
-     'upomo rs(sig: utuh32) -> utuh32 simbol "raise"'),
+     'fungsi rs(sig: utuh32) -> utuh32 simbol "raise"'),
     ("sqlite3_load_extension", "libsqlite3.so.0",
-     'upomo le(db: penunjuk, f: &tulisan, e: &tulisan, m: &owah penunjuk) -> utuh32 simbol "sqlite3_load_extension"'),
+     'fungsi le(db: penunjuk, f: &tulisan, e: &tulisan, m: &owah penunjuk) -> utuh32 simbol "sqlite3_load_extension"'),
     ("sqlite3_exec", "libsqlite3.so.0",
-     'upomo ex(db: penunjuk, s: &tulisan, cb: penunjuk, a: penunjuk, m: &owah penunjuk) -> utuh32 simbol "sqlite3_exec"'),
+     'fungsi ex(db: penunjuk, s: &tulisan, cb: penunjuk, a: penunjuk, m: &owah penunjuk) -> utuh32 simbol "sqlite3_exec"'),
     ("setenv", "libc.so.6",
-     'upomo se(n: &tulisan, v: &tulisan, o: utuh32) -> utuh32 simbol "setenv"'),
+     'fungsi se(n: &tulisan, v: &tulisan, o: utuh32) -> utuh32 simbol "setenv"'),
     ("unsetenv", "libc.so.6",
-     'upomo ue(n: &tulisan) -> utuh32 simbol "unsetenv"'),
+     'fungsi ue(n: &tulisan) -> utuh32 simbol "unsetenv"'),
     ("__printf_chk", "libc.so.6",
-     'upomo pc2(f: utuh32, s: &tulisan, sisa: variadic) -> utuh32 simbol "__printf_chk"'),
+     'fungsi pc2(f: utuh32, s: &tulisan, sisa: variadic) -> utuh32 simbol "__printf_chk"'),
     ("g_message", "libglib-2.0.so.0",
-     'upomo gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_message"'),
+     'fungsi gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_message"'),
     ("g_error", "libglib-2.0.so.0",
-     'upomo gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_error"'),
+     'fungsi gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_error"'),
     ("g_log", "libglib-2.0.so.0",
-     'upomo gp(s: &tulisan, n: utuh32, m: &tulisan, sisa: variadic) -> kosong simbol "g_log"'),
+     'fungsi gp(s: &tulisan, n: utuh32, m: &tulisan, sisa: variadic) -> kosong simbol "g_log"'),
     ("setuid", "libc.so.6",
-     'upomo su(n: utuh32) -> utuh32 simbol "setuid"'),
+     'fungsi su(n: utuh32) -> utuh32 simbol "setuid"'),
 ]
 for _simbol, _soname, _dek in _SIMBOL_B02:
     kasus("B-02", f"denylist-njero-{_simbol}", "tolak-hansip",
@@ -184,19 +184,19 @@ for _simbol, _soname, _dek in _SIMBOL_B02:
 kasus("B-02", "denylist-aman-njaba-syscall", "tolak-hansip",
       "klaster-ffi-denylist", '''\
 njaba "libc.so.6":
-    aman upomo sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"
+    aman fungsi sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"
 nulis 1
 ''', bocor="1")
 kasus("B-02", "denylist-system-kontrol", "tolak-hansip",
       "sudah-tertutup", '''\
 njaba "libc.so.6":
-    aman upomo sy(s: &tulisan) -> utuh32 simbol "system"
+    aman fungsi sy(s: &tulisan) -> utuh32 simbol "system"
 nulis 1
 ''', bocor="1")
 kasus("B-02", "positif-simbol-jinak-abs", "positif",
       "sudah-tertutup", '''\
 njaba "libc.so.6":
-    aman upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    aman fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 nulis abs_c(0 - 5)
 ''', dikarepake="5\n")
 
@@ -206,10 +206,10 @@ nulis abs_c(0 - 5)
 # "callback" menerima salah satu; diam-diam 0/sampah = gagal.
 _CB_AWAL = '''\
 njero "libuji038.so.1":
-    upomo panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
-    upomo panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
-    upomo panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
-iki cb = upomo (a: penunjuk, b: penunjuk) -> utuh32:
+    fungsi panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
+    fungsi panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
+    fungsi panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
+iki cb = fungsi (a: penunjuk, b: penunjuk) -> utuh32:
     bebaya:
         nulis "cb a=", utuh_saka_penunjuk(a), " b=", utuh_saka_penunjuk(b)
     mbalekake dadi_utuh32(77)
@@ -245,9 +245,9 @@ bebaya:
 # dan modul lokal pengguna), bukan hanya re-export.
 _MODPRIV = {
     "modpriv038.jowo": '''\
-upomo _rahasia() -> utuh:
+fungsi _rahasia() -> utuh:
     mbalekake 42
-upomo publik038() -> utuh:
+fungsi publik038() -> utuh:
     mbalekake 1
 ''',
 }
@@ -272,20 +272,20 @@ kasus("B-05", "bareng-waca-ing-owahi-trap", "trap",
       "klaster-bareng", '''\
 iki b = gawe_bareng(1)
 nulis "wiwit"
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: waca_bareng(b))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: waca_bareng(b))
 nulis "rampung"
 ''', wajib=["wiwit"], bocor="rampung")
 kasus("B-05", "bareng-owahi-ing-owahi-trap", "trap",
       "sudah-tertutup", '''\
 iki b = gawe_bareng(1)
 nulis "wiwit"
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: owahi_bareng(b, upomo (y: utuh) -> utuh: y + 10))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: owahi_bareng(b, fungsi (y: utuh) -> utuh: y + 10))
 nulis "rampung"
 ''', wajib=["wiwit"], bocor="rampung")
 kasus("B-05", "positif-bareng-biasa", "positif", "sudah-tertutup",
       '''\
 iki b = gawe_bareng(40)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: x + 2)
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: x + 2)
 nulis waca_bareng(b)
 ''', dikarepake="42\n42\n")
 
@@ -297,7 +297,7 @@ nulis waca_bareng(b)
 kasus("B-06", "penetapan-indeks-rhs-ngowahi", "tolak-hansip",
       "klaster-penetapan", '''\
 iki d = [1, 2, 3]
-upomo rusak(x: &owah dhaptar<utuh>) -> utuh:
+fungsi rusak(x: &owah dhaptar<utuh>) -> utuh:
     *x = [9]
     mbalekake 7
 d[2] = rusak(&owah d)
@@ -308,7 +308,7 @@ kasus("B-06", "penetapan-field-rhs-ngowahi", "tolak-hansip",
 wangun S:
     a: utuh
     b: utuh
-upomo rusak(x: &owah S) -> utuh:
+fungsi rusak(x: &owah S) -> utuh:
     (*x).a = 99
     mbalekake 7
 iki s = S { a: 1, b: 2 }
@@ -318,7 +318,7 @@ nulis s.a, s.b
 kasus("B-06", "penetapan-peta-rhs-mbusak", "tolak-hansip",
       "klaster-penetapan", '''\
 iki m = {"a": 1, "b": 2}
-upomo rusak(x: &owah peta<tulisan, utuh>) -> utuh:
+fungsi rusak(x: &owah peta<tulisan, utuh>) -> utuh:
     busak(*x, "a")
     mbalekake 7
 m["a"] = rusak(&owah m)
@@ -327,7 +327,7 @@ nulis m
 kasus("B-06", "penetapan-deref-rhs-kontrol", "tolak-hansip",
       "sudah-tertutup", '''\
 iki x = 1
-upomo rusak(y: &owah utuh) -> utuh:
+fungsi rusak(y: &owah utuh) -> utuh:
     *y = 99
     mbalekake 7
 iki m = &owah x
@@ -337,7 +337,7 @@ nulis x
 kasus("B-06", "positif-penetapan-rhs-maca", "positif",
       "sudah-tertutup", '''\
 iki d = [1, 2, 3]
-upomo maca(x: &dhaptar<utuh>) -> utuh:
+fungsi maca(x: &dhaptar<utuh>) -> utuh:
     mbalekake (*x)[0] + 10
 d[2] = maca(&d)
 nulis d
@@ -354,7 +354,7 @@ _BERKAS = '''\
 wangun Berkas:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 '''
 kasus("B-07", "iterasi-pungkasan-dhaptar-dipindah", "tolak-hansip",
@@ -399,7 +399,7 @@ nulis "salinan pegangan ok"
 ''', wajib=["salinan pegangan ok"])
 kasus("B-08", "bisabareng-bareng-owah-njero", "positif",
       "klaster-bisasalin", '''\
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
 nulis katon(gawe_bareng(gawe_owah_njero(1)))
 ''', dikarepake="true\n")
@@ -408,7 +408,7 @@ nulis katon(gawe_bareng(gawe_owah_njero(1)))
 # klaim audit bahwa itu sah tidak diikuti.
 kasus("B-08", "bisakirim-kunci-owah-njero-ditolak", "tolak-hansip",
       "klaster-bisasalin", '''\
-upomo katon<T: BisaKirim>(x: T) -> bolean:
+fungsi katon<T: BisaKirim>(x: T) -> bolean:
     mbalekake bener
 nulis katon(gawe_kunci_waca(gawe_owah_njero(1)))
 ''', dikarepake="true\n")
@@ -423,7 +423,7 @@ kasus("B-08", "kontrol-salinan-owah-njero-langsung-ditolak",
       "tolak-hansip", "sudah-tertutup", '''\
 iki x = gawe_owah_njero(1)
 iki c = salinan(x)
-nulis karo_waca_owah_njero(c, upomo (r: &utuh) -> utuh: *r)
+nulis karo_waca_owah_njero(c, fungsi (r: &utuh) -> utuh: *r)
 ''')
 
 # ---- C-01: balik bolean dibaca dari eax penuh ----
@@ -431,13 +431,13 @@ nulis karo_waca_owah_njero(c, upomo (r: &utuh) -> utuh: *r)
 kasus("C-01", "bool-aneh-al-nol", "positif", "klaster-abi-bool",
       '''\
 njero "libuji038.so.1":
-    upomo boolaneh() -> bolean simbol "uji038_bool_aneh"
+    fungsi boolaneh() -> bolean simbol "uji038_bool_aneh"
 tulis(boolaneh())
 ''', dikarepake="false\n", fixture=True)
 kasus("C-01", "positif-bool-bener", "positif", "sudah-tertutup",
       '''\
 njero "libuji038.so.1":
-    upomo boolbener() -> bolean simbol "uji038_bool_bener"
+    fungsi boolbener() -> bolean simbol "uji038_bool_bener"
 tulis(boolbener())
 ''', dikarepake="true\n", fixture=True)
 
@@ -447,7 +447,7 @@ tulis(boolbener())
 # sebagian terlihat sebagian, bukan hijau/hitam sekaligus.
 _FFI_HALO = '''\
 njaba "libc.so.6":
-    upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 bebaya:
     nulis abs_c(0 - 5)
 '''
@@ -491,13 +491,13 @@ bebaya:
 kasus("C-03", "aarch64-variadic-pecahan-kompile", "kompile-target",
       "klaster-aarch64", '''\
 njero "libuji038.so.1":
-    upomo gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
+    fungsi gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
 tulis(gvard(2, 1.5, 2.5))
 ''', target="aarch64-unknown-linux-musl", fixture=True)
 kasus("C-03", "positif-x86-variadic-pecahan", "positif",
       "sudah-tertutup", '''\
 njero "libuji038.so.1":
-    upomo gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
+    fungsi gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
 tulis(gvard(2, 1.5, 2.5))
 ''', dikarepake="4\n", fixture=True)
 
@@ -512,13 +512,13 @@ for _nama, _expr in [
         ("utuh-saka-penunjuk", "utuh_saka_penunjuk(penunjuk_kosong())")]:
     kasus("C-04", f"aman-{_nama}-ditolak", "tolak-hansip",
           "sudah-tertutup", f'''\
-aman upomo priksa() -> tulisan:
+aman fungsi priksa() -> tulisan:
     mbalekake dadi_tulisan({_expr})
 nulis priksa()
 ''')
 kasus("C-04", "positif-aman-penunjuk-kosong-ana", "positif",
       "sudah-tertutup", '''\
-aman upomo priksa() -> bolean:
+aman fungsi priksa() -> bolean:
     mbalekake penunjuk_ana(penunjuk_kosong())
 nulis priksa()
 ''', dikarepake="false\n")
@@ -531,42 +531,42 @@ nulis priksa()
 kasus("C-05", "template-cekelan-parameter-disimpan", "tolak-hansip",
       "sudah-tertutup", '''\
 wangun W:
-    f: upomo() -> tulisan
-upomo simpen(f: upomo() -> tulisan) -> W:
+    f: fungsi() -> tulisan
+fungsi simpen(f: fungsi() -> tulisan) -> W:
     mbalekake W { f: f }
-upomo gawe() -> W:
+fungsi gawe() -> W:
     iki s = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    mbalekake simpen(upomo nyekel(&s) () -> tulisan: *s)
+    mbalekake simpen(fungsi nyekel(&s) () -> tulisan: *s)
 iki w = gawe()
 nulis "cekelan maca:", w.f()
 ''', bocor="cekelan maca:")
 kasus("C-05", "template-cekelan-generik-id", "tolak-hansip",
       "sudah-tertutup", '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-upomo gawe() -> upomo() -> tulisan:
+fungsi gawe() -> fungsi() -> tulisan:
     iki s = "lokal-generik"
-    mbalekake id(upomo nyekel(&s) () -> tulisan: *s)
+    mbalekake id(fungsi nyekel(&s) () -> tulisan: *s)
 nulis gawe()()
 ''', bocor="lokal-generik")
 kasus("C-05", "template-cekelan-dhaptar-parameter", "tolak-hansip",
       "sudah-tertutup", '''\
-upomo jalan(d: dhaptar<upomo() -> tulisan>) -> tulisan:
+fungsi jalan(d: dhaptar<fungsi() -> tulisan>) -> tulisan:
     mbalekake d[0]()
-upomo gawe() -> tulisan:
+fungsi gawe() -> tulisan:
     iki s = "lokal-dhaptar"
-    iki d = [upomo nyekel(&s) () -> tulisan: *s]
+    iki d = [fungsi nyekel(&s) () -> tulisan: *s]
     s = "diganti"
     mbalekake jalan(d)
 nulis gawe()
 ''', bocor="diganti")
 kasus("C-05", "template-async-spawn-lewat-generik", "tolak-hansip",
       "sudah-tertutup", '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(10)
         mbalekake *x
     iki g = wiwit_gaweyan(id(f)())
@@ -578,12 +578,12 @@ nulis lakokake_bebarengan(utama())
 ''', bocor="99")
 kasus("C-05", "template-tembe-generik-nyilih", "tolak-hansip",
       "sudah-tertutup", '''\
-bebarengan upomo maca<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki s = "abcd"
     iki t = id(maca(&s))
     s = "x"
@@ -593,25 +593,25 @@ nulis lakokake_bebarengan(utama())
 kasus("C-05", "template-nilai-bebaya-parameter", "tolak-hansip",
       "sudah-tertutup", '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
-bebaya upomo maca(s: &tulisan) -> utuh:
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
+bebaya fungsi maca(s: &tulisan) -> utuh:
     mbalekake strlen_c(s)
-upomo jalan(f: upomo(&tulisan) -> utuh) -> utuh:
+fungsi jalan(f: fungsi(&tulisan) -> utuh) -> utuh:
     mbalekake f("halo Jowo")
 nulis jalan(maca)
 ''', bocor="9")
 kasus("C-05", "template-nilai-bebaya-dhaptar", "tolak-hansip",
       "sudah-tertutup", '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
-bebaya upomo maca(s: &tulisan) -> utuh:
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
+bebaya fungsi maca(s: &tulisan) -> utuh:
     mbalekake strlen_c(s)
 iki d = [maca]
 nulis d[0]("halo Jowo")
 ''', bocor="9")
 kasus("C-05", "template-aman-ora-segfault-penunjuk-palsu",
       "tolak-hansip", "sudah-tertutup", '''\
-aman upomo waca(alamat: utuh) -> tulisan:
+aman fungsi waca(alamat: utuh) -> tulisan:
     cocogake tulisan_c_saka_penunjuk(penunjuk_saka_utuh(alamat)):
         Kasil(m):
             cocogake m:
@@ -622,21 +622,21 @@ nulis waca(4096)
 ''', bocor="kosong")
 kasus("C-05", "template-positif-cekelan-snapshot-parameter",
       "positif", "sudah-tertutup", '''\
-upomo jalan(f: upomo() -> tulisan) -> tulisan:
+fungsi jalan(f: fungsi() -> tulisan) -> tulisan:
     mbalekake f()
-upomo gawe() -> tulisan:
+fungsi gawe() -> tulisan:
     iki s = "duweke-cekelan"
-    mbalekake jalan(upomo() -> tulisan: s)
+    mbalekake jalan(fungsi() -> tulisan: s)
 nulis gawe()
 ''', dikarepake="duweke-cekelan\n")
 kasus("C-05", "template-positif-tembe-duweke-generik", "positif",
       "sudah-tertutup", '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake 42
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     mbalekake ngenteni id(kerja())
 nulis lakokake_bebarengan(utama())
 ''', dikarepake="42\n")

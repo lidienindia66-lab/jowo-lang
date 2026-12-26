@@ -40,27 +40,27 @@ def priksa(jeneng, kahanan, katerangan=""):
 SUMBER = """
 nganggo web
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"pesen\\":\\"halo\\"}")
 
-bebarengan upomo alon200(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon200(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(200)
     web.rute_json(klien, 200, "{\\"pesen\\":\\"alon200\\"}")
 
-bebarengan upomo alon50(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon50(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(50)
     web.rute_json(klien, 200, "{\\"pesen\\":\\"alon50\\"}")
 
-bebarengan upomo alon2000(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon2000(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(2000)
     web.rute_json(klien, 200, "{\\"pesen\\":\\"alon2000\\"}")
 
-bebarengan upomo barang(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi barang(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(30)
     iki id = web.rute_isi_dalan(p, "id")
     web.rute_json(klien, 200, "{\\"id\\":\\"" + id + "\\"}")
 
-bebarengan upomo rusak(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi rusak(klien: sambungan, p: panjaluk) -> kosong:
     ngenteni turu_milidhetik(10)
     iki nol = 0
     iki asil = 1 / nol
@@ -291,7 +291,7 @@ nulis dadi_tulisan(web.rute_atur_wates(0, 10))
         p = w / "salah.jowo"
         p.write_text("""
 nganggo web
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{}")
 iki a = web.rute_jupuk_bebarengan("/halo", halo)
 web.rute_mlaku("127.0.0.1", 18773)

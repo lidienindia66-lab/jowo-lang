@@ -13,21 +13,21 @@
 ## Tujuan
 
 Setelah bab ini kamu bisa memanggil fungsi pustaka C dari Jowo dengan
-upomo `njero`: libc dan SQLite di Linux, DLL sistem dan
-`sqlite3.dll` di Windows, termasuk callback C ke Jowo. kamu juga
-paham batas keamanannya: FFI adalah janjimu kepada kompiler, bukan
+fungsi `njero`: libc dan SQLite di Linux, DLL sistem dan
+`sqlite3.dll` di Windows, termasuk callback C ke Jowo. Kamu juga paham batas
+keamanannya: FFI adalah janjimu kepada kompiler, bukan
 sandbox.
 
 ## Konsep
 
-- FFI ada di **backend asli** (satu-satunya backend;
+- FFI ada di backend asli (satu-satunya backend;
   `--backend=asli` tetap diterima) dan wajib di dalam
   `bebaya:`.
-- Bentuknya upomo di berkas program sendiri:
+- Bentuknya fungsi di berkas program sendiri:
 
   ```jowo
   njero "libc.so.6":
-      upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
+      fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
   ```
 
   Nama Jowo di kiri (`abs_c`), simbol C aslinya sesudah `simbol`. Bila
@@ -36,10 +36,10 @@ sandbox.
   import table di PE). `njero dinamis "soname":` dimuat saat panggilan
   pertama (dlopen di Linux, `LoadLibraryExW` di Windows); gagal muat
   adalah galat Jawa yang jelas dengan kode keluar 101, bukan segfault.
-- Nama pustaka hanya **basename aman**: di Linux mengandung `.so`, di
+- Nama pustaka hanya basename aman: di Linux mengandung `.so`, di
   Windows berakhiran `.dll`, maks 128 aksara, tanpa `/` atau `..`.
   Pustaka dari jalur tidak tepercaya ditolak.
-- Hansip memeriksa upomo FFI dan menolak daftar berbahaya
+- Hansip memeriksa fungsi FFI dan menolak daftar berbahaya
   (denylist kanonis satu daftar di `kompiler/modul.jowo`, berlaku
   untuk `njero`, `njaba`, dan `aman njaba`): keluarga format-string
   printf/scanf termasuk `g_print`/`g_printerr`/`g_message`/
@@ -62,10 +62,10 @@ sandbox.
   `open`/`fopen`/`read`/`write`, `ioctl` pada fd yang sudah
   dimiliki, `prctl`/`seccomp` untuk proses sendiri, dan alokasi
   GLib (`g_malloc`/`g_free`/`g_strdup`) yang kepemilikannya jelas.
-  Daftar ini pagar kecelakaan, **bukan sandbox**: `njero` lama tetap
+  Daftar ini pagar kecelakaan, bukan sandbox: `njero` lama tetap
   tepercaya, `bebaya` tetap bisa memakai penunjuk mentah dan
   `ffi_bukak_pustaka`, pustaka C yang dipanggil berjalan dengan hak
-  proses yang sama, dan tanda tangan yang salah upomo tetap
+  proses yang sama, dan tanda tangan yang salah fungsi tetap
   janji penulis.
 - Deklarasi `aman njaba` hanya diterima untuk keluarga pustaka yang
   dikenal (allowlist: GTK/GLib `g_`/`gtk_`/`gdk_`/`cairo_`/`pango_`,
@@ -96,7 +96,7 @@ sandbox.
 - Memeriksa pustaka tanpa memanggil fungsinya:
   `ffi_bukak_pustaka(nama) -> asil<penunjuk, tulisan>`,
   `ffi_simbol_ana(tandha, simbol)`, `ffi_tutup_pustaka(tandha)`,
-  `ffi_galat_pungkasan()`. Jangan menutup pustaka yang upomo
+  `ffi_galat_pungkasan()`. Jangan menutup pustaka yang fungsi
   dinamisnya sudah ter-cache atau callback-nya aktif.
 
 Blok `njero _alias:` di pustaka baku adalah hal lain (tanda tangan modul
@@ -110,9 +110,9 @@ pengguna. FFI pengguna selalu `njero "nama.so":` atau
 
 ```jowo
 njero "libc.so.6":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
-    upomo getpid_c() -> utuh32 simbol "getpid"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi getpid_c() -> utuh32 simbol "getpid"
 
 tulis(abs_c(0 - 42))
 tulis(strlen_c("halo Jowo"))
@@ -144,16 +144,16 @@ binari backend asli tanpa FFI statis dan tidak butuh pustaka apa pun.
 
 ```jowo
 njero dinamis "libsqlite3.so.0":
-    upomo sqlite3_libversion() -> tulisan_c
-    upomo sqlite3_open(nama: &tulisan, db: &owah penunjuk) -> utuh32
-    upomo sqlite3_prepare_v2(db: penunjuk, sql: &tulisan, n: utuh32, stmt: &owah penunjuk, buntut: penunjuk) -> utuh32
-    upomo sqlite3_bind_text(stmt: penunjuk, i: utuh32, teks: &tulisan, n: utuh32, rusak: penunjuk) -> utuh32
-    upomo sqlite3_bind_int64(stmt: penunjuk, i: utuh32, nilai: utuh) -> utuh32
-    upomo sqlite3_step(stmt: penunjuk) -> utuh32
-    upomo sqlite3_column_text(stmt: penunjuk, i: utuh32) -> mbokmenawa<tulisan>
-    upomo sqlite3_column_int64(stmt: penunjuk, i: utuh32) -> utuh
-    upomo sqlite3_finalize(stmt: penunjuk) -> utuh32
-    upomo sqlite3_close(db: penunjuk) -> utuh32
+    fungsi sqlite3_libversion() -> tulisan_c
+    fungsi sqlite3_open(nama: &tulisan, db: &owah penunjuk) -> utuh32
+    fungsi sqlite3_prepare_v2(db: penunjuk, sql: &tulisan, n: utuh32, stmt: &owah penunjuk, buntut: penunjuk) -> utuh32
+    fungsi sqlite3_bind_text(stmt: penunjuk, i: utuh32, teks: &tulisan, n: utuh32, rusak: penunjuk) -> utuh32
+    fungsi sqlite3_bind_int64(stmt: penunjuk, i: utuh32, nilai: utuh) -> utuh32
+    fungsi sqlite3_step(stmt: penunjuk) -> utuh32
+    fungsi sqlite3_column_text(stmt: penunjuk, i: utuh32) -> mbokmenawa<tulisan>
+    fungsi sqlite3_column_int64(stmt: penunjuk, i: utuh32) -> utuh
+    fungsi sqlite3_finalize(stmt: penunjuk) -> utuh32
+    fungsi sqlite3_close(db: penunjuk) -> utuh32
 ```
 
 Program lengkapnya membuka `:memory:`, membuat tabel, memasukkan
@@ -197,7 +197,7 @@ Bind selalu berparameter `?`, bukan format string — sama seperti
 `libgtk-3.so.0` (bukan `nganggo gui` penuh) dan mendaftarkan callback:
 
 ```jowo
-iki bali = upomo (a: penunjuk, b: penunjuk) -> kosong:
+iki bali = fungsi (a: penunjuk, b: penunjuk) -> kosong:
     tulis("callback-mlaku")
 iki (trampolin, konteks) = ffi_daftar_bali(bali)
 ```
@@ -234,7 +234,7 @@ qemu/HP.
 
 ## Pemuatan pustaka dan hardening binari
 
-- `ffi_bukak_pustaka` dan upomo `dinamis` memakai
+- `ffi_bukak_pustaka` dan fungsi `dinamis` memakai
   `dlopen(..., RTLD_NOW|RTLD_LOCAL)`: simbol pustaka yang dibuka
   tidak menginterposisi namespace global dan tidak memenuhi
   dependensi pustaka berikutnya yang tidak menyatakannya di
@@ -250,15 +250,18 @@ qemu/HP.
   Windows. `RUNPATH` kalah dari `LD_LIBRARY_PATH` (perilaku ELF
   standar) dan hanya untuk dependensi langsung; folder exe yang
   bisa ditulis orang lain tetap tanggung jawab penyebaran. ELF
-  statis (tanpa FFI) tetap `ET_EXEC` non-PIE karena tanpa
-  interpreter tidak ada loader yang menerapkan relokasi penunjuk
-  rodata.
-- PE Windows tetap ASLR + NX + high-entropy VA. CFG
-  (`IMAGE_DLLCHARACTERISTICS_GUARD_CF`) **tidak** diklaim: bit itu
-  tanpa load-config directory, tabel target sah, dan instrumentasi
-  pemeriksaan sebelum setiap panggilan tidak langsung hanyalah
-  klaim palsu, dan panggilan tidak langsung Jowo (cekelan, FFI
-  dinamis, vtable COM) belum diinstrumentasi.
+  statis (tanpa FFI) juga PIE (`ET_DYN` tanpa interpreter):
+  stub relokasi mandiri di entry menerapkan relokasi
+  RELATIVE penunjuk rodata lalu membuat segmen rodata
+  hanya-baca, jadi alamat muatnya bisa diacak sistem.
+- PE Windows memakai ASLR + NX + high-entropy VA + CFG
+  (`IMAGE_DLLCHARACTERISTICS_GUARD_CF`) dengan load-config
+  directory, tabel target sah (entry, semua fungsi,
+  trampolin, varian, wndproc), tabel IAT, dan pemeriksaan
+  sebelum setiap panggilan tidak langsung (cekelan, FFI,
+  vtable COM). Lompatan internal cekelan trap tidak
+  diperiksa karena tujuannya di tengah fungsi, bukan awal
+  fungsi.
 
 ## Windows: DLL, termasuk `sqlite3.dll`
 
@@ -266,11 +269,11 @@ qemu/HP.
 
 ```jowo
 njero "msvcrt.dll":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 
 njero dinamis "kernel32.dll":
-    upomo pid_c() -> utuh32 simbol "GetCurrentProcessId"
+    fungsi pid_c() -> utuh32 simbol "GetCurrentProcessId"
 
 nulis abs_c(0 - 42), strlen_c("halo Jowo"), utuh32_dadi_utuh(pid_c()) > 0
 
@@ -288,7 +291,7 @@ Cross dari Linux:
 
 1. `jowo hansip uji/fixtures/contoh-lama/ffi_windows/utama.jowo`
 2. `jowo uji/fixtures/contoh-lama/ffi_windows/utama.jowo -o ffi_windows --backend=asli --target x86_64-pc-windows-gnu`
-3. Salin `ffi_windows.exe` ke  lalu klik atau jalankan dari
+3. Salin `ffi_windows.exe` ke Windows lalu klik atau jalankan dari
    terminal Windows.
 
 Di Windows sendiri (dengan `jowo.exe` + `pustaka/` v0.6.0):
@@ -301,11 +304,11 @@ ffi_windows.exe
 ### Aturan pencarian DLL (penting)
 
 - Nama DLL hanya basename aman, misalnya `sqlite3.dll`.
-- DLL sistem yang dikenal hanya dicari di **System32**.
-- DLL pengguna dicari di **folder aplikasi (di samping `.exe`)** lalu
-  System32. Folder kerja saat ini **tidak** dicari diam-diam.
+- DLL sistem yang dikenal hanya dicari di System32.
+- DLL pengguna dicari di folder aplikasi (di samping `.exe`) lalu System32.
+  Folder kerja saat ini tidak dicari diam-diam.
 - Jadi `sqlite3.dll` harus ditaruh **di samping `.exe`** hasil kompile,
-  dan harus **x64** (64-bit) resmi, misalnya dari sqlite.org. DLL 32-bit
+  dan harus x64 (64-bit) resmi, misalnya dari sqlite.org. DLL 32-bit
   tidak akan termuat ke `.exe` 64-bit. `sqlite3.dll` tidak dibundel Jowo.
 - Bila DLL tidak ada, contoh di atas gagal jelas dengan pesan, bukan
   crash.
@@ -328,7 +331,7 @@ PC Windows sungguhan belum dilaporkan untuk versi ini.
 
 ## Latihan kecil
 
-1. Tambahkan upomo `labs` atau fungsi libc lain yang aman dan panggil.
+1. Tambahkan fungsi `labs` atau fungsi libc lain yang aman dan panggil.
 2. Ubah contoh SQLite Linux menjadi berkas `toko.db` (bukan `:memory:`)
    dan jalankan dua kali.
 3. Di Windows, jalankan `ffi_windows.exe` tanpa `sqlite3.dll`, baca
@@ -341,15 +344,15 @@ PC Windows sungguhan belum dilaporkan untuk versi ini.
   panggilan FFI/penunjuk di dalam `bebaya:`.
 - **Menulis jalur pustaka.** Hanya basename aman; `/usr/lib/...` atau
   `C:\...` ditolak Hansip.
-- **Tanda tangan tidak cocok dengan C.** Kompiler percaya upomomu;
+- **Tanda tangan tidak cocok dengan C.** Kompiler percaya fungsimu;
   salah tipe bisa merusak memori. Cocokkan dengan dokumentasi pustakanya.
 - **`sqlite3.dll` 32-bit atau di folder kerja lain.** Harus x64 dan di
   samping `.exe` (atau System32).
 - **Masih memakai paket v0.5.0 untuk DLL pengguna.** Bug galat 87 di
   atas; ganti v0.6.0.
-- **Menutup pustaka yang masih dipakai upomo dinamis/callback.**
+- **Menutup pustaka yang masih dipakai fungsi dinamis/callback.**
   Penunjuknya bisa basi; biarkan terbuka selama program hidup.
 
 ## FFI pengguna v0.20.0: `njaba`, `bebaya`, `aman`
 
-Sejak v0.20.0 FFI pengguna ditulis `njaba "soname":`. Deklarasi tanpa `aman` hanya boleh dipanggil di dalam `bebaya:` atau lewat pembungkus biasa yang diaudit; `aman` pada upomo `njaba` adalah janji penulis atas tanda tangan C, sedangkan `aman upomo` biasa dibuktikan Hansip transitif. `njero` lama tetap tepercaya/aman demi kompatibilitas. Rincian dan contoh di [23 — Tujuh belas kata v0.20.0](23-tujuh-belas-kata-v0200.md).
+Sejak v0.20.0 FFI pengguna ditulis `njaba "soname":`. Deklarasi tanpa `aman` hanya boleh dipanggil di dalam `bebaya:` atau lewat pembungkus biasa yang diaudit; `aman` pada fungsi `njaba` adalah janji penulis atas tanda tangan C, sedangkan `aman fungsi` biasa dibuktikan Hansip transitif. `njero` lama tetap tepercaya/aman demi kompatibilitas. Rincian dan contoh di [23 — Tujuh belas kata v0.20.0](23-tujuh-belas-kata-v0200.md).

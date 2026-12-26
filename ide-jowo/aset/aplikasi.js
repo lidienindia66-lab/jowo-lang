@@ -25,7 +25,7 @@ const WATES_UNGGAH = 30000;      /* aksara saben potongan unggah */
 const WATES_STRUKTUR = 120000;   /* aksara sing dikirim menyang aksi struktur */
 
 const KATA_KUNCI = new Set([
-  "nganggo", "upomo", "iki", "yen", "liyane", "kanggo", "ing",
+  "nganggo", "fungsi", "iki", "yen", "liyane", "kanggo", "ing",
   "nganti", "nalika", "mbalekake", "bener", "salah", "lan", "utawa",
   "ora", "wangun", "cocogake", "pamilih", "dadi", "watak", "nglakoni",
   "awake", "Awake", "kosong", "jembar", "bebarengan", "ngenteni",
@@ -43,7 +43,7 @@ const JINISING = new Set([
 ]);
 
 const kahanan = {
-  versi: "0.46.1",
+  versi: "0.47.0",
   modeAktif: "",
   alasanMode: "",
   tema: "hitam-perak",
@@ -657,7 +657,7 @@ function sisipTeks(teks) {
   if (editor.value !== sadurunge && tab.isi !== editor.value) sawiseEditorOwah();
 }
 
-/* ---------- Struktur upomo / wangun ---------- */
+/* ---------- Struktur fungsi / wangun ---------- */
 let wektuStruktur = null;
 let tandhaStruktur = 0;
 function jadwalStruktur() {
@@ -678,7 +678,7 @@ async function anyariStruktur() {
   const tandha = ++tandhaStruktur;
   if (tab && tab.dalan && ekstensiTab(tab) !== ".jowo") {
     /* .cithakan/.css/.html/.txt/.konfig: ora ana struktur
-       upomo, ora dikirim menyang Jowo. */
+       fungsi, ora dikirim menyang Jowo. */
     kahanan.struktur = [];
     gambarStruktur();
     anyariBreadcrumb();
@@ -714,8 +714,8 @@ function gambarStruktur() {
     cathetan.textContent = !tabSaiki
       ? "Bukak berkas kanggo ndeleng struktur."
       : (tabSaiki.dalan && ekstensiTab(tabSaiki) === ".cithakan"
-        ? "Template .cithakan: ora ana struktur upomo."
-        : "Ora ana upomo utawa wangun.");
+        ? "Template .cithakan: ora ana struktur fungsi."
+        : "Ora ana fungsi utawa wangun.");
     wadhah.append(cathetan);
     return;
   }

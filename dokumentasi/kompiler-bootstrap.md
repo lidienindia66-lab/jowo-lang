@@ -17,7 +17,7 @@ v0.11.0 Tahap 4A, v0.12.0 Tahap 4B, v0.13.0 Tahap 4C, dan
 v0.14.0 Tahap 4D, cara memakai binari utama `jowo` dan
 pendamping `jowo-ngarep`, cara membangunnya sendiri dari
 source, bukti bootstrap titik tetapnya, dan peta Tahap 4A–4D.
-Ini juga bab yang mencegah klaim berlebihan: jalur utama kini
+Batas klaimnya juga perlu jelas: jalur utama kini
 ditulis dan dibangun Jowo tanpa rustc, dan sejak v0.34.0 mode
 Rust dihapus dari paket/source (flag lama galat migrasi);
 bootstrap platform lain tetap belum terbukti sampai ada
@@ -94,7 +94,7 @@ terbukti sampai ada laporan uji nyata.
 | **Total** | **22 berkas** (baru Tahap 4D: 6.250 baris) | **33.347** |
 
 Cakupan pemeriksa Tahap 4B: scope/modul/alias/terusan,
-upomo/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
+fungsi/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
 generik/trait/batas/jinising gandheng/dinamis,
 `asil`/`mbokmenawa`/`?`, `cekelan`, `dhaptar`/`peta`/
 `gandhengan`, literal/operator tanpa promosi liar,
@@ -382,9 +382,9 @@ riwayat/diferensial, bukan prasyarat. Peta lengkap beserta
 gerbang tiap tahap ada di
 [RENCANA-LEPAS-RUST.md](../RENCANA-LEPAS-RUST.md); catatan rilis
 tahap ini di
-[CATATAN-JOWO-0.14.0.md](../CATATAN-JOWO-0.14.0.md), riwayat
+catatan rilis versi itu, riwayat
 Tahap 4C di
-[CATATAN-JOWO-0.13.0.md](../CATATAN-JOWO-0.13.0.md).
+catatan rilis versi itu.
 
 ## Latihan kecil
 

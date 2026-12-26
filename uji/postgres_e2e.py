@@ -67,7 +67,7 @@ def cek(jeneng, bener, rinci=""):
 SQLITE_LAWAS = '''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(":memory:")?
     iki a = layanan.lakokake(db, "CREATE TABLE wong (jeneng TEXT)", [])?
     iki b = layanan.lakokake(db, "INSERT INTO wong (jeneng) VALUES (?)", ["Arin"])?
@@ -83,28 +83,28 @@ cocogake mlaku():
 UTAMA = '''
 nganggo layanan
 
-upomo kothak(a: utuh, b: utuh, k: utuh) -> tulisan:
+fungsi kothak(a: utuh, b: utuh, k: utuh) -> tulisan:
     cocogake layanan.pg_kothak(a, b, k):
         Ana(t): mbalekake t
         OraAna: mbalekake "<NULL>"
 
-upomo ditolak(a: asil<utuh, tulisan>) -> tulisan:
+fungsi ditolak(a: asil<utuh, tulisan>) -> tulisan:
     cocogake a:
         Kasil(n): mbalekake "ditampa:" + dadi_tulisan(n)
         Kliru(e): mbalekake "ditolak"
 
-upomo galate(a: asil<utuh, tulisan>) -> tulisan:
+fungsi galate(a: asil<utuh, tulisan>) -> tulisan:
     cocogake a:
         Kasil(n): mbalekake "ditampa:" + dadi_tulisan(n)
         Kliru(e): mbalekake e
 
-upomo etung(s: utuh, sql: &tulisan, isian: &dhaptar<tulisan>) -> asil<tulisan, tulisan>:
+fungsi etung(s: utuh, sql: &tulisan, isian: &dhaptar<tulisan>) -> asil<tulisan, tulisan>:
     iki a = layanan.pg_takon(s, sql, isian)?
     iki t = kothak(a, 0, 0)
     iki x = layanan.pg_tutup_asil(a)?
     mbalekake Kasil(t)
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pool = layanan.pg_bukak_pool(2, 2000)?
     iki s = layanan.pg_jupuk_sambungan(pool)?
     nulis "versi=" + layanan.pg_versi_server(s)
@@ -184,23 +184,23 @@ _CITHAKAN_LAWAS = hashlib.sha256(
 LAWAS_MIGRASI = f'''
 nganggo layanan
 
-upomo kothak(a: utuh, b: utuh, k: utuh) -> tulisan:
+fungsi kothak(a: utuh, b: utuh, k: utuh) -> tulisan:
     cocogake layanan.pg_kothak(a, b, k):
         Ana(t): mbalekake t
         OraAna: mbalekake "<NULL>"
 
-upomo ditolak(a: asil<utuh, tulisan>) -> tulisan:
+fungsi ditolak(a: asil<utuh, tulisan>) -> tulisan:
     cocogake a:
         Kasil(n): mbalekake "ditampa:" + dadi_tulisan(n)
         Kliru(e): mbalekake "ditolak"
 
-upomo etung(s: utuh, sql: &tulisan, isian: &dhaptar<tulisan>) -> asil<tulisan, tulisan>:
+fungsi etung(s: utuh, sql: &tulisan, isian: &dhaptar<tulisan>) -> asil<tulisan, tulisan>:
     iki a = layanan.pg_takon(s, sql, isian)?
     iki t = kothak(a, 0, 0)
     iki x = layanan.pg_tutup_asil(a)?
     mbalekake Kasil(t)
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pool = layanan.pg_bukak_pool(1, 2000)?
     iki s = layanan.pg_jupuk_sambungan(pool)?
     iki a = layanan.pg_lakokake(s, "DROP SCHEMA IF EXISTS lawas_uji CASCADE", [])?
@@ -228,7 +228,7 @@ wangun Paket:
     pool: utuh
     nomer: utuh
 
-upomo siji(p: Paket) -> asil<utuh, tulisan>:
+fungsi siji(p: Paket) -> asil<utuh, tulisan>:
     iki s = layanan.pg_jupuk_sambungan(p.pool)?
     iki turu = layanan.pg_takon(s, "SELECT pg_sleep(0.05)", [])?
     iki tutup = layanan.pg_tutup_asil(turu)?
@@ -236,14 +236,14 @@ upomo siji(p: Paket) -> asil<utuh, tulisan>:
     iki bali = layanan.pg_balekake_sambungan(s)?
     mbalekake Kasil(n)
 
-upomo gaweyan(p: Paket) -> utuh:
+fungsi gaweyan(p: Paket) -> utuh:
     cocogake siji(p):
         Kasil(n): mbalekake n
         Kliru(e):
             nulis "KLIRU_ULIR " + e
             mbalekake 0
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pool = layanan.pg_bukak_pool(2, 5000)?
     iki s = layanan.pg_jupuk_sambungan(pool)?
     iki gawe = layanan.pg_lakokake(s, "CREATE TABLE IF NOT EXISTS ulir_uji (jeneng text NOT NULL UNIQUE)", [])?
@@ -275,7 +275,7 @@ cocogake mlaku():
 WATES = '''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pool = layanan.pg_bukak_pool(1, 400)?
     iki s = layanan.pg_jupuk_sambungan(pool)?
     cocogake layanan.pg_jupuk_sambungan(pool):

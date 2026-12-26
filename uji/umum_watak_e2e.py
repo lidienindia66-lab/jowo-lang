@@ -78,13 +78,13 @@ def main():
 wangun Wadhah<T> turunan BisaSalin, BisaPadha, BisaUrut, BisaKaton:
     isi: T
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
-    upomo ganti<U>(awake, x: U) -> Wadhah<U>:
+    fungsi ganti<U>(awake, x: U) -> Wadhah<U>:
         mbalekake Wadhah { isi: x }
-    upomo lebokake(&owah awake, x: T):
+    fungsi lebokake(&owah awake, x: T):
         awake.isi = x
-upomo kosongku<T>() -> dhaptar<T>:
+fungsi kosongku<T>() -> dhaptar<T>:
     iki d: dhaptar<T> = []
     mbalekake d
 iki w = Wadhah { isi: 2 }
@@ -115,7 +115,7 @@ pamilih Pilihan<T, E> turunan BisaPadha:
 pamilih Tikel<T> turunan BisaUrut:
     Siji(T)
     Loro(T, T)
-upomo bagi(a: utuh, b: utuh) -> Pilihan<utuh, tulisan>:
+fungsi bagi(a: utuh, b: utuh) -> Pilihan<utuh, tulisan>:
     yen b == 0:
         mbalekake Pilihan.Kliruku("nol")
     mbalekake Pilihan.Kasilku(a / b)
@@ -138,7 +138,7 @@ cocogake r:
     Kosong: nulis "k"
 nulis Tikel.Siji(1) < Tikel.Loro(1, 2), Tikel.Siji(1) == Tikel.Siji(1)
 iki sarang: Pilihan<Pilihan<utuh, tulisan>, utuh> = Pilihan.Kasilku(Pilihan.Kasilku(3))
-upomo tuduh_njero(p: Pilihan<utuh, tulisan>):
+fungsi tuduh_njero(p: Pilihan<utuh, tulisan>):
     cocogake p:
         Kasilku(x): nulis x
         Kliruku(e): nulis e
@@ -152,28 +152,28 @@ cocogake sarang:
         u.mlaku("watak-gandheng-gawan", '''
 watak Sumber:
     jinising Asil: BisaKaton lan BisaUrut
-    upomo jupuk(awake) -> Awake.Asil
-    upomo katrangan(awake) -> tulisan:
+    fungsi jupuk(awake) -> Awake.Asil
+    fungsi katrangan(awake) -> tulisan:
         mbalekake rakit_tulisan("sumber {}", awake.jupuk())
 wangun Etungan:
     n: utuh
 nglakoni Sumber kanggo Etungan:
     jinising Asil = utuh
-    upomo jupuk(awake) -> utuh:
+    fungsi jupuk(awake) -> utuh:
         mbalekake awake.n
 wangun Pesen:
     s: tulisan
 nglakoni Sumber kanggo Pesen:
     jinising Asil = tulisan
-    upomo jupuk(awake) -> tulisan:
+    fungsi jupuk(awake) -> tulisan:
         mbalekake awake.s
-    upomo katrangan(awake) -> tulisan:
+    fungsi katrangan(awake) -> tulisan:
         mbalekake "dhewe"
-upomo asile<T: Sumber>(x: T) -> T.Asil:
+fungsi asile<T: Sumber>(x: T) -> T.Asil:
     mbalekake x.jupuk()
-upomo asil_utuh<T: Sumber<Asil=utuh>>(x: T) -> utuh:
+fungsi asil_utuh<T: Sumber<Asil=utuh>>(x: T) -> utuh:
     mbalekake x.jupuk() + 1
-upomo tuduh<T: Sumber lan BisaKaton lan BisaSalin lan BisaPadha>(x: T, y: T) -> bolean:
+fungsi tuduh<T: Sumber lan BisaKaton lan BisaSalin lan BisaPadha>(x: T, y: T) -> bolean:
     mbalekake x == y
 wangun Bisa:
     n: utuh
@@ -188,20 +188,20 @@ nulis d[0].jupuk(), d[0].katrangan()
 wangun Wadhah<T: BisaUrut> turunan BisaUrut:
     isi: T
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
+    fungsi ringkesan(awake) -> tulisan
 nglakoni<T: BisaUrut lan BisaKaton> Ringkes kanggo Wadhah<T>:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake rakit_tulisan("w{}", awake.isi)
 watak Owahi<T>:
-    upomo owahi(awake, x: T) -> T
+    fungsi owahi(awake, x: T) -> T
 wangun Tikel:
     n: utuh
 nglakoni Owahi<utuh> kanggo Tikel:
-    upomo owahi(awake, x: utuh) -> utuh:
+    fungsi owahi(awake, x: utuh) -> utuh:
         mbalekake x * awake.n
-upomo lakokake<T, U: Owahi<T>>(u: U, x: T) -> T:
+fungsi lakokake<T, U: Owahi<T>>(u: U, x: T) -> T:
     mbalekake u.owahi(x)
-upomo urut_ringkes<T: Ringkes lan BisaUrut lan BisaKaton>(a: T, b: T) -> tulisan:
+fungsi urut_ringkes<T: Ringkes lan BisaUrut lan BisaKaton>(a: T, b: T) -> tulisan:
     yen a < b:
         mbalekake a.ringkesan()
     mbalekake b.ringkesan()
@@ -209,7 +209,7 @@ watak Tandha
 wangun A:
     n: utuh
 nglakoni Tandha kanggo A
-upomo butuh<T: Tandha>(x: T) -> utuh:
+fungsi butuh<T: Tandha>(x: T) -> utuh:
     mbalekake 1
 iki w = Wadhah { isi: 2 }
 nulis w.ringkesan(), urut_ringkes(salinan(w), Wadhah { isi: 3 }), lakokake(Tikel { n: 3 }, 4), butuh(A { n: 1 })
@@ -219,23 +219,23 @@ nulis o.owahi(10)
 
         u.mlaku("dhaptar-dinamis", '''
 watak Etung:
-    upomo cacah(awake) -> utuh
-    upomo nambah(&owah awake)
-    upomo katrangan(awake) -> tulisan:
+    fungsi cacah(awake) -> utuh
+    fungsi nambah(&owah awake)
+    fungsi katrangan(awake) -> tulisan:
         mbalekake rakit_tulisan("cacah {}", awake.cacah())
 wangun E:
     n: utuh
 nglakoni Etung kanggo E:
-    upomo cacah(awake) -> utuh:
+    fungsi cacah(awake) -> utuh:
         mbalekake awake.n
-    upomo nambah(&owah awake):
+    fungsi nambah(&owah awake):
         awake.n = awake.n + 1
 wangun F:
     n: utuh
 nglakoni Etung kanggo F:
-    upomo cacah(awake) -> utuh:
+    fungsi cacah(awake) -> utuh:
         mbalekake awake.n * 10
-    upomo nambah(&owah awake):
+    fungsi nambah(&owah awake):
         awake.n = awake.n + 1
 iki d: dhaptar<dinamis<Etung>> = [dinamis<Etung>(E { n: 1 }), dinamis<Etung>(F { n: 2 })]
 d[0].nambah()
@@ -251,20 +251,20 @@ nulis o.cacah(), q.cacah()
 wangun Wadhah<T> turunan BisaPadha, BisaUrut:
     isi: T
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
 pamilih Pilihan<T, E>:
     Kasilku(T)
     Kliruku(E)
     Kosong
 watak Owahi<T>:
-    upomo owahi(awake, x: T) -> T
+    fungsi owahi(awake, x: T) -> T
 watak Sumber:
     jinising Asil
-    upomo jupuk(awake) -> Awake.Asil
-    upomo katrangan(awake) -> tulisan:
+    fungsi jupuk(awake) -> Awake.Asil
+    fungsi katrangan(awake) -> tulisan:
         mbalekake "gawan"
-upomo kosongku<T>() -> dhaptar<T>:
+fungsi kosongku<T>() -> dhaptar<T>:
     iki d: dhaptar<T> = []
     mbalekake d
 '''
@@ -273,11 +273,11 @@ nganggo "alat.jowo" dadi alat
 wangun Tikel:
     n: utuh
 nglakoni alat.Owahi<utuh> kanggo Tikel:
-    upomo owahi(awake, x: utuh) -> utuh:
+    fungsi owahi(awake, x: utuh) -> utuh:
         mbalekake x * awake.n
 nglakoni alat.Sumber kanggo Tikel:
     jinising Asil = utuh
-    upomo jupuk(awake) -> utuh:
+    fungsi jupuk(awake) -> utuh:
         mbalekake awake.n
 iki w = alat.Wadhah { isi: alat.Wadhah { isi: [1, 2] } }
 iki v = alat.Wadhah<utuh> { isi: 3 }
@@ -295,7 +295,7 @@ nulis n
 wangun Wadhah<T>:
     isi: T
 nglakoni<T> Wadhah<T>:
-    upomo nambah(&owah awake, x: T):
+    fungsi nambah(&owah awake, x: T):
         awake.isi = x
 iki u: Wadhah<tulisan> = Wadhah { isi: "hai" }
 iki s = pindhah(u.isi)
@@ -319,27 +319,27 @@ cocogake p:
 wangun Wadhah<T>:
     isi: T
 watak Owahi<T>:
-    upomo owahi(awake, x: T) -> T
-    upomo kaping(awake, x: T) -> T:
+    fungsi owahi(awake, x: T) -> T
+    fungsi kaping(awake, x: T) -> T:
         mbalekake awake.owahi(awake.owahi(x))
 wangun Tikel:
     n: utuh
 nglakoni Owahi<utuh> kanggo Tikel:
-    upomo owahi(awake, x: utuh) -> utuh:
+    fungsi owahi(awake, x: utuh) -> utuh:
         mbalekake x * awake.n
 watak Sumber:
     jinising Asil
-    upomo jupuk(awake) -> Awake.Asil
+    fungsi jupuk(awake) -> Awake.Asil
 nglakoni<T> Sumber kanggo Wadhah<T>:
     jinising Asil = T
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
-upomo dadi_dinamis<T: Owahi<utuh>>(x: T) -> dinamis<Owahi<utuh>>:
+fungsi dadi_dinamis<T: Owahi<utuh>>(x: T) -> dinamis<Owahi<utuh>>:
     mbalekake dinamis<Owahi<utuh>>(x)
 iki n: Wadhah<utuh>.Asil = 8
 nulis Tikel { n: 2 }.kaping(3), n, Wadhah { isi: "a" }.jupuk()
 nulis dadi_dinamis(Tikel { n: 3 }).owahi(4)
-iki f = upomo (w: Wadhah<utuh>) -> utuh: w.isi + 1
+iki f = fungsi (w: Wadhah<utuh>) -> utuh: w.isi + 1
 nulis f(Wadhah { isi: 1 })
 iki a = 1
 iki b = 2
@@ -348,7 +348,7 @@ nulis a < b, b < c
 wangun E:
     n: utuh
 nglakoni<T> Owahi<T> kanggo E:
-    upomo owahi(awake, x: T) -> T:
+    fungsi owahi(awake, x: T) -> T:
         mbalekake x
 nulis E { n: 1 }.owahi(5), E { n: 1 }.owahi<utuh>(6), E { n: 1 }.owahi("s")
 ''', "12 8 a\n12\n2\ntrue true\n5 6 s\n")
@@ -368,7 +368,7 @@ nulis E { n: 1 }.owahi(5), E { n: 1 }.owahi<utuh>(6), E { n: 1 }.owahi("s")
         W = "wangun Wadhah<T>:\n    isi: T\n"
         P = "pamilih Pilihan<T, E>:\n    Kasilku(T)\n    Kliruku(E)\n    Kosong\n"
         S = ("watak Sumber:\n    jinising Asil: BisaKaton\n"
-             "    upomo jupuk(awake) -> Awake.Asil\n"
+             "    fungsi jupuk(awake) -> Awake.Asil\n"
              "wangun E:\n    n: utuh\n")
         galat = [
             ("umum-wuda", W + "iki w: Wadhah = Wadhah { isi: 1 }\n", "butuh 1 isian jinising"),
@@ -382,35 +382,35 @@ nulis E { n: 1 }.owahi(5), E { n: 1 }.owahi<utuh>(6), E { n: 1 }.owahi("s")
             ("pamilih-muatan-kliru", P + "iki p: Pilihan<utuh, tulisan> = Pilihan.Kasilku(\"a\")\n", "mbutuhake Pilihan<utuh, tulisan>"),
             ("pamilih-varian-ora-ana", P + "iki p = Pilihan<utuh, tulisan>.OraAna(1)\n", "ora ana"),
             ("cetha-cacah-kliru", W + "iki w = Wadhah<utuh, tulisan> { isi: 1 }\n", "butuh 1 isian jinising"),
-            ("cetha-upomo-cacah", "upomo k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\nnulis dawa(k<utuh, tulisan>())\n", "butuh 1 isian jinising"),
+            ("cetha-fungsi-cacah", "fungsi k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\nnulis dawa(k<utuh, tulisan>())\n", "butuh 1 isian jinising"),
             ("cetha-bawaan", "nulis dawa<utuh>([1])\n", "ora duwe jinising umum"),
-            ("cetha-cekelan", "iki f = upomo (x: utuh) -> utuh: x\nnulis f<utuh>(1)\n", "ora duwe jinising umum"),
-            ("umum-ora-disimpulake", "upomo k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\niki x = k()\n", "ora bisa disimpulake"),
-            ("cara-umum-ora-disimpulake", W + "nglakoni<T> Wadhah<T>:\n    upomo gawe<U>(awake) -> dhaptar<U>:\n        iki d: dhaptar<U> = []\n        mbalekake d\niki w = Wadhah { isi: 1 }\nnulis dawa(w.gawe())\n", "ora bisa disimpulake"),
+            ("cetha-cekelan", "iki f = fungsi (x: utuh) -> utuh: x\nnulis f<utuh>(1)\n", "ora duwe jinising umum"),
+            ("umum-ora-disimpulake", "fungsi k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\niki x = k()\n", "ora bisa disimpulake"),
+            ("cara-umum-ora-disimpulake", W + "nglakoni<T> Wadhah<T>:\n    fungsi gawe<U>(awake) -> dhaptar<U>:\n        iki d: dhaptar<U> = []\n        mbalekake d\niki w = Wadhah { isi: 1 }\nnulis dawa(w.gawe())\n", "ora bisa disimpulake"),
             ("padha-tanpa-turunan", W + "nulis Wadhah { isi: 1 } == Wadhah { isi: 1 }\n", "turunan BisaPadha"),
             ("urut-tanpa-turunan", "wangun W<T> turunan BisaPadha:\n    isi: T\nnulis W { isi: 1 } < W { isi: 2 }\n", "turunan BisaUrut"),
             ("turunan-ora-dikenal", "wangun W turunan BisaHash:\n    x: utuh\n", "ora dikenal utawa ditulis kaping pindho"),
-            ("turunan-cekelan", "wangun W turunan BisaPadha:\n    f: upomo(utuh) -> utuh\n", "ora bisa turunan BisaPadha"),
-            ("turunan-katon-cekelan", "wangun W turunan BisaKaton:\n    f: upomo(utuh) -> utuh\n", "ora bisa turunan BisaKaton"),
-            ("gandheng-kurang", S + "nglakoni Sumber kanggo E:\n    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n", "kurang jinising gandheng"),
-            ("gandheng-ekstra", S + "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n    jinising Liya = utuh\n    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n", "ora ana ing watak"),
-            ("gandheng-wates", S + "nglakoni Sumber kanggo E:\n    jinising Asil = upomo(utuh) -> utuh\n    upomo jupuk(awake) -> upomo(utuh) -> utuh:\n        mbalekake upomo (x: utuh) -> utuh: x\n", "ora netepi wates BisaKaton"),
+            ("turunan-cekelan", "wangun W turunan BisaPadha:\n    f: fungsi(utuh) -> utuh\n", "ora bisa turunan BisaPadha"),
+            ("turunan-katon-cekelan", "wangun W turunan BisaKaton:\n    f: fungsi(utuh) -> utuh\n", "ora bisa turunan BisaKaton"),
+            ("gandheng-kurang", S + "nglakoni Sumber kanggo E:\n    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n", "kurang jinising gandheng"),
+            ("gandheng-ekstra", S + "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n    jinising Liya = utuh\n    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n", "ora ana ing watak"),
+            ("gandheng-wates", S + "nglakoni Sumber kanggo E:\n    jinising Asil = fungsi(utuh) -> utuh\n    fungsi jupuk(awake) -> fungsi(utuh) -> utuh:\n        mbalekake fungsi (x: utuh) -> utuh: x\n", "ora netepi wates BisaKaton"),
             ("gandheng-ora-ana", "wangun E:\n    n: utuh\niki x: E.Asil = 1\n", "ora ana utawa ambigu"),
-            ("gawan-kliru", "watak A:\n    upomo a(awake) -> utuh:\n        mbalekake \"x\"\n", "mbutuhake utuh"),
-            ("gawan-perangan", "watak A:\n    upomo a(awake) -> utuh:\n        mbalekake awake.n\n", "mbutuhake wangun, diwenehi Awake"),
-            ("watak-umum-cacah", "watak Owahi<T>:\n    upomo owahi(awake, x: T) -> T\nwangun E:\n    n: utuh\nnglakoni Owahi kanggo E:\n    upomo owahi(awake, x: utuh) -> utuh:\n        mbalekake x\n", "butuh 1 isian jinising"),
-            ("blanket", "watak A:\n    upomo a(awake) -> utuh\nnglakoni<T> A kanggo T:\n    upomo a(awake) -> utuh:\n        mbalekake 1\n", "durung didhukung"),
-            ("nglakoni-dhaptar", "watak A:\n    upomo a(awake) -> utuh\nnglakoni<T> A kanggo dhaptar<T>:\n    upomo a(awake) -> utuh:\n        mbalekake 1\n", "durung didhukung"),
-            ("nglakoni-tumpang-tindih", W + "watak A:\n    upomo a(awake) -> utuh\nnglakoni<T> A kanggo Wadhah<T>:\n    upomo a(awake) -> utuh:\n        mbalekake 1\nnglakoni A kanggo Wadhah<utuh>:\n    upomo a(awake) -> utuh:\n        mbalekake 2\n", "tumpang tindih"),
-            ("nglakoni-umum-ora-katon", "wangun E:\n    n: utuh\nnglakoni<T> E:\n    upomo a(awake) -> utuh:\n        mbalekake awake.n\n", "ora katon ing sasaran"),
-            ("dinamis-tanpa-nglakoni", "watak A:\n    upomo a(awake) -> utuh\nwangun E:\n    n: utuh\niki o = dinamis<A>(E { n: 1 })\n", "ora nglakoni watak"),
-            ("dinamis-gandheng-ora-diiket", S + "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\niki o: dinamis<Sumber> = dinamis<Sumber>(E { n: 1 })\n", "kudu ngiket jinising gandheng"),
-            ("dinamis-cara-umum", "watak A:\n    upomo a<T>(awake, x: T) -> T\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    upomo a<T>(awake, x: T) -> T:\n        mbalekake x\niki o: dinamis<A> = dinamis<A>(E { n: 1 })\n", "ora bisa dadi dinamis"),
-            ("dinamis-awake-wuda", "watak A:\n    upomo a(awake) -> Awake\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    upomo a(awake) -> Awake:\n        mbalekake *awake\niki o: dinamis<A> = dinamis<A>(E { n: 1 })\n", "Awake wuda"),
-            ("dinamis-ditulis", "watak A:\n    upomo a(awake) -> utuh\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    upomo a(awake) -> utuh:\n        mbalekake awake.n\niki o = dinamis<A>(E { n: 1 })\nnulis o\n", "ora bisa ditulis"),
-            ("cara-wates-nglakoni", "wangun W<T>:\n    isi: T\nwangun Q:\n    x: utuh\nwatak A:\n    upomo a(awake) -> utuh\nnglakoni<T: BisaUrut> A kanggo W<T>:\n    upomo a(awake) -> utuh:\n        mbalekake 1\niki w = W { isi: Q { x: 1 } }\nnulis w.a()\n", "netepi wates BisaUrut"),
+            ("gawan-kliru", "watak A:\n    fungsi a(awake) -> utuh:\n        mbalekake \"x\"\n", "mbutuhake utuh"),
+            ("gawan-perangan", "watak A:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.n\n", "mbutuhake wangun, diwenehi Awake"),
+            ("watak-umum-cacah", "watak Owahi<T>:\n    fungsi owahi(awake, x: T) -> T\nwangun E:\n    n: utuh\nnglakoni Owahi kanggo E:\n    fungsi owahi(awake, x: utuh) -> utuh:\n        mbalekake x\n", "butuh 1 isian jinising"),
+            ("blanket", "watak A:\n    fungsi a(awake) -> utuh\nnglakoni<T> A kanggo T:\n    fungsi a(awake) -> utuh:\n        mbalekake 1\n", "durung didhukung"),
+            ("nglakoni-dhaptar", "watak A:\n    fungsi a(awake) -> utuh\nnglakoni<T> A kanggo dhaptar<T>:\n    fungsi a(awake) -> utuh:\n        mbalekake 1\n", "durung didhukung"),
+            ("nglakoni-tumpang-tindih", W + "watak A:\n    fungsi a(awake) -> utuh\nnglakoni<T> A kanggo Wadhah<T>:\n    fungsi a(awake) -> utuh:\n        mbalekake 1\nnglakoni A kanggo Wadhah<utuh>:\n    fungsi a(awake) -> utuh:\n        mbalekake 2\n", "tumpang tindih"),
+            ("nglakoni-umum-ora-katon", "wangun E:\n    n: utuh\nnglakoni<T> E:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.n\n", "ora katon ing sasaran"),
+            ("dinamis-tanpa-nglakoni", "watak A:\n    fungsi a(awake) -> utuh\nwangun E:\n    n: utuh\niki o = dinamis<A>(E { n: 1 })\n", "ora nglakoni watak"),
+            ("dinamis-gandheng-ora-diiket", S + "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\niki o: dinamis<Sumber> = dinamis<Sumber>(E { n: 1 })\n", "kudu ngiket jinising gandheng"),
+            ("dinamis-cara-umum", "watak A:\n    fungsi a<T>(awake, x: T) -> T\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    fungsi a<T>(awake, x: T) -> T:\n        mbalekake x\niki o: dinamis<A> = dinamis<A>(E { n: 1 })\n", "ora bisa dadi dinamis"),
+            ("dinamis-awake-wuda", "watak A:\n    fungsi a(awake) -> Awake\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    fungsi a(awake) -> Awake:\n        mbalekake *awake\niki o: dinamis<A> = dinamis<A>(E { n: 1 })\n", "Awake wuda"),
+            ("dinamis-ditulis", "watak A:\n    fungsi a(awake) -> utuh\nwangun E:\n    n: utuh\nnglakoni A kanggo E:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.n\niki o = dinamis<A>(E { n: 1 })\nnulis o\n", "ora bisa ditulis"),
+            ("cara-wates-nglakoni", "wangun W<T>:\n    isi: T\nwangun Q:\n    x: utuh\nwatak A:\n    fungsi a(awake) -> utuh\nnglakoni<T: BisaUrut> A kanggo W<T>:\n    fungsi a(awake) -> utuh:\n        mbalekake 1\niki w = W { isi: Q { x: 1 } }\nnulis w.a()\n", "netepi wates BisaUrut"),
             ("salinan-silihan", "iki n = 1\niki r = &n\nnulis salinan(r)\n", "dudu silihan"),
-            ("umum-silihan-cetha", "upomo k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\nnulis dawa(k<&utuh>())\n", "silihan ing njero"),
+            ("umum-silihan-cetha", "fungsi k<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\nnulis dawa(k<&utuh>())\n", "silihan ing njero"),
         ]
         for jeneng, sumber, bageyan in galat:
             u.galat(jeneng, sumber, bageyan)

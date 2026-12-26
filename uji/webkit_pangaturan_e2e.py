@@ -39,13 +39,13 @@ def main():
   subprocess.run(["ffmpeg","-y","-loglevel","error","-f","lavfi","-i","testsrc=duration=4:size=320x180:rate=15","-f","lavfi","-i","sine=duration=4","-c:v","libvpx","-b:v","300k","-pix_fmt","yuv420p","-c:a","libopus","-shortest",str(td/"v.webm")],check=True)
   VIDEO=(td/"v.webm").read_bytes()
   sumber=td/"uji.jowo";sumber.write_text('''nganggo webkit
-upomo tahap() -> tulisan:
+fungsi tahap() -> tulisan:
     mbalekake waca_berkas(sakubeng("TAHAP"))
-upomo atur(t: tulisan):
+fungsi atur(t: tulisan):
     nulis_berkas(sakubeng("TAHAP"), t)
-upomo priksa_video():
+fungsi priksa_video():
     webkit.lakokake_js("utama", "(()=>{let v=document.getElementById('v');return v.readyState+'|'+v.currentTime.toFixed(2)+'|'+v.videoWidth+'x'+v.videoHeight+'|'+(v.error?v.error.code:0)})()")
-upomo owah_kahanan():
+fungsi owah_kahanan():
     iki t = tahap()
     yen t == "0" lan webkit.kahanan("utama") == "rampung":
         atur("1")
@@ -68,7 +68,7 @@ upomo owah_kahanan():
         nulis "VIDEO:", webkit.asil_js("utama")
         nulis "RAMPUNG-KABEH"
         webkit.tutup()
-upomo watchdog():
+fungsi watchdog():
     nulis "TIMEOUT", tahap(), webkit.kahanan("utama"), webkit.galat("utama")
     webkit.tutup()
 atur("0")

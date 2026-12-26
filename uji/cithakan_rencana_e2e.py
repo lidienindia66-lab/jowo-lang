@@ -35,7 +35,7 @@ SUMBER = r'''
 nganggo web
 nganggo data
 
-upomo cetak(jeneng: &tulisan, asil: asil<tulisan, tulisan>):
+fungsi cetak(jeneng: &tulisan, asil: asil<tulisan, tulisan>):
     cocogake asil:
         Kasil(isi):
             nulis jeneng, "OK", isi

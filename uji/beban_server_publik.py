@@ -65,15 +65,15 @@ SERVER = r'''
 nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ok\":true}")
 
-upomo lambat_cilik(klien: sambungan, p: panjaluk):
+fungsi lambat_cilik(klien: sambungan, p: panjaluk):
     turu(0.05)
     web.rute_json(klien, 200, "{\"rampung\":true}")
 

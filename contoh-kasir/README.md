@@ -1,8 +1,8 @@
 # Contoh Kasir Jowo
 
 Ini contoh aplikasi kasir yang ditulis dengan Jowo dan
-disesuaikan untuk **Jowo v0.45.2**. Sudah tested:
-aplikasinya nyata dan bisa dipakai untuk toko kecil.
+disesuaikan untuk Jowo v0.45.2. Aplikasinya bisa dipakai
+untuk toko kecil.
 
 Isinya:
 
@@ -71,7 +71,7 @@ tanpa membuka jendela:
 ```
 
 Hasilnya ditulis ke `folder-uji/hasil-uji-diri.txt`.
-Pada Jowo v0.45.2 uji dirinya **96 lulus, 0 gagal**.
+Pada Jowo v0.45.2 uji dirinya 96 lulus, 0 gagal.
 
 ## Catatan jujur
 

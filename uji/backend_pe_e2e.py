@@ -126,10 +126,10 @@ def gawe_jebakan(wadhah):
 
 FFI = """
 njero "msvcrt.dll":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 njero dinamis "kernel32.dll":
-    upomo pid_c() -> utuh32 simbol "GetCurrentProcessId"
+    fungsi pid_c() -> utuh32 simbol "GetCurrentProcessId"
 nulis abs_c(0 - 42), strlen_c("halo Jowo"), utuh32_dadi_utuh(pid_c()) > 0
 bebaya:
     cocogake ffi_bukak_pustaka("user32.dll"):
@@ -154,7 +154,7 @@ bebaya:
 # DLL_LOAD_DIR kanggo basename ndadekake LoadLibraryExW galat 87.
 FFI_DLL_PANGGUNA = """
 njero dinamis "uji.dll":
-    upomo tambah_c(a: utuh32, b: utuh32) -> utuh32 simbol "tambah"
+    fungsi tambah_c(a: utuh32, b: utuh32) -> utuh32 simbol "tambah"
 bebaya:
     cocogake ffi_bukak_pustaka("uji.dll"):
         Kasil(h):
@@ -192,14 +192,14 @@ nulis "soket-rampung"
 GUI = """
 nganggo gui
 njero "user32.dll":
-    upomo golek_jendela(kelas: penunjuk, judhul: &tulisan) -> penunjuk simbol "FindWindowA"
-    upomo jupuk_kontrol(induk: penunjuk, id: utuh32) -> penunjuk simbol "GetDlgItem"
-    upomo kirim_pesen(hwnd: penunjuk, pesen: utuh32, w: utuh, l: penunjuk) -> utuh simbol "SendMessageW"
-upomo tutup_aksi():
+    fungsi golek_jendela(kelas: penunjuk, judhul: &tulisan) -> penunjuk simbol "FindWindowA"
+    fungsi jupuk_kontrol(induk: penunjuk, id: utuh32) -> penunjuk simbol "GetDlgItem"
+    fungsi kirim_pesen(hwnd: penunjuk, pesen: utuh32, w: utuh, l: penunjuk) -> utuh simbol "SendMessageW"
+fungsi tutup_aksi():
     nulis_berkas("klik.txt", "tombol diklik\\n")
     nulis "callback tombol", gui.nutul("tutup")
     gui.tutup()
-upomo timer_aksi():
+fungsi timer_aksi():
     iki hwnd = golek_jendela(penunjuk_kosong(), "GUI PE")
     iki tombol = jupuk_kontrol(hwnd, dadi_utuh32(1003))
     kirim_pesen(hwnd, dadi_utuh32(273), 1003, tombol)
@@ -396,10 +396,10 @@ nulis sistem.lakokake("cmd.exe", [], "", "", 1, 16777217)
             layang = wadhah / "rata.jowo"
             layang.write_text("""
 njero "msvcrt.dll":
-    upomo sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
+    fungsi sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
 njero "uji.dll":
-    upomo rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "rata10"
-    upomo ratad(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "ratad"
+    fungsi rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "rata10"
+    fungsi ratad(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "ratad"
 tulis(sqrt_c(144.0))
 tulis(rata(1,2,3,4,5,6,7,8,9,10))
 tulis(ratad(1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0))
@@ -487,7 +487,7 @@ tulis(rata(1,2,3,4,5,6,7,8,9,10))
             ("webkit", "nganggo webkit\nnulis webkit.jendela(\"u\", \"X\", 300, 200)\n"),
             ("webview2", "nganggo webview2\nnulis webview2.jendela(\"u\", \"X\", 300, 200, \"\")\n"),
             ("ffi-so-ing-windows",
-             'njero "libc.so.6":\n    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\nnulis abs_c(0 - 1)\n'),
+             'njero "libc.so.6":\n    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\nnulis abs_c(0 - 1)\n'),
             ("gui-durung-pindah",
              'nganggo gui\ngui.kanvas("utama", "k", 100, 100)\n'),
             ("hansip-bosok",

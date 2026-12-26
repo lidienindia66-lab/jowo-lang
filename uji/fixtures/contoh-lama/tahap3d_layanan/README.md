@@ -84,7 +84,7 @@ Prasyarat per platform di Windows berbeda:
   jelas** (belum ada pustaka sistemnya); bagian Argon2id contoh
   ini dilewati berlabel di Windows, bukan lulus diam-diam.
 
-## Batas jujur contoh ini
+## Keterbatasan contoh ini
 
 - Contoh ini tidak memakai internet dan tidak membuktikan apa
   pun soal PostgreSQL sungguhan, HTTPS ke server sungguhan, atau
