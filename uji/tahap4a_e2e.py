@@ -384,7 +384,7 @@ def kasus_sintetis():
 
     # ---- Sah ------------------------------------------------------
     tambah("sintetis sah dhasar", """\
-upomo tambah(a: utuh, b: utuh) -> utuh:
+fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b
 
 iki gunggung = 0
@@ -420,7 +420,7 @@ wangun Wadhah<T> turunan BisaSalin, BisaPadha:
     isi: T
 
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
 
 pamilih Pilihan<T, E> turunan BisaPadha:
@@ -430,21 +430,21 @@ pamilih Pilihan<T, E> turunan BisaPadha:
 
 watak Sumber:
     jinising Asil: BisaKaton
-    upomo jupuk(awake) -> Awake.Asil
+    fungsi jupuk(awake) -> Awake.Asil
 
 wangun Etungan:
     n: utuh
 
 nglakoni Sumber kanggo Etungan:
     jinising Asil = utuh
-    upomo jupuk(awake) -> utuh:
+    fungsi jupuk(awake) -> utuh:
         mbalekake awake.n
 
-upomo asile<T: Sumber>(x: T) -> T.Asil:
+fungsi asile<T: Sumber>(x: T) -> T.Asil:
     mbalekake x.jupuk()
 
 iki bonus = 5
-iki tambah_bonus = upomo (x: utuh) -> utuh: x + bonus
+iki tambah_bonus = fungsi (x: utuh) -> utuh: x + bonus
 iki w = Wadhah { isi: 2 }
 nulis w.jupuk(), tambah_bonus(1), asile(Etungan { n: 7 })
 iki p: Pilihan<utuh, tulisan> = Pilihan.Kasilku(3)
@@ -457,24 +457,24 @@ cocogake p:
     tambah("sintetis sah modul lokal alias lan paket", {
         "utama.jowo": "nganggo hitung\nnganggo toko dadi t\n"
                       "nulis hitung.tikel(2), t.rega(), hitung.PAJAK\n",
-        "hitung.jowo": "iki PAJAK = 10\n\nupomo tikel(n: utuh) -> utuh:\n"
+        "hitung.jowo": "iki PAJAK = 10\n\nfungsi tikel(n: utuh) -> utuh:\n"
                        "    mbalekake n * 3\n",
-        "toko/utama.jowo": "upomo rega() -> utuh:\n    mbalekake 15000\n",
+        "toko/utama.jowo": "fungsi rega() -> utuh:\n    mbalekake 15000\n",
     }, 0)
     tambah("sintetis sah jembar tataran ndhuwur", """\
 wadah cacah: utuh = 0
 wadah jeneng: tulisan = "kasir"
-upomo nambah():
+fungsi nambah():
     cacah = cacah + 1
 nambah()
 nulis cacah, jeneng
 """, 0)
     tambah("sintetis sah FFI lan variadic GTK", """\
 njero "libc.so.6":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 njero "libgobject-2.0.so.0":
-    upomo g_object_set(objek: penunjuk, jeneng: &tulisan, sisa: variadic) -> kosong
+    fungsi g_object_set(objek: penunjuk, jeneng: &tulisan, sisa: variadic) -> kosong
 
 nulis abs_c(0 - 42), strlen_c("halo")
 """, 0)
@@ -514,13 +514,13 @@ yen bener:
            "wangun Wadhah<T: >:\n    isi: T\nnulis 1\n", 1)
     tambah("sintetis galat watak tanpa isi", "watak Kosong:\nnulis 1\n", 1)
     tambah("sintetis galat cekelan parameter tanpa jinising",
-           "iki f = upomo (x) -> utuh: x + 1\nnulis f(1)\n", 1)
+           "iki f = fungsi (x) -> utuh: x + 1\nnulis f(1)\n", 1)
     tambah("sintetis galat cocogake tanpa cabang",
            "iki x = 1\ncocogake x:\nnulis x\n", 1)
-    tambah("sintetis galat upomo ganda", """\
-upomo f() -> utuh:
+    tambah("sintetis galat fungsi ganda", """\
+fungsi f() -> utuh:
     mbalekake 1
-upomo f() -> utuh:
+fungsi f() -> utuh:
     mbalekake 2
 nulis f()
 """, 1)
@@ -532,7 +532,7 @@ nulis f()
     tambah("sintetis beda tahap jinising ora cocog",
            'iki x: utuh = "halo"\nnulis x\n', None)
     tambah("sintetis beda tahap memori sawise dipindah", """\
-upomo jupuk(s: tulisan) -> tulisan:
+fungsi jupuk(s: tulisan) -> tulisan:
     mbalekake s
 
 iki jeneng = "Arin"
@@ -546,15 +546,15 @@ nulis jeneng
            'nganggo "ora-ana.jowo" dadi x\nnulis 1\n', 1)
     tambah("sintetis galat puteran impor", {
         "utama.jowo": "nganggo a\nnulis a.f()\n",
-        "a.jowo": "nganggo b\n\nupomo f() -> utuh:\n    mbalekake b.g()\n",
-        "b.jowo": "nganggo a\n\nupomo g() -> utuh:\n    mbalekake 1\n",
+        "a.jowo": "nganggo b\n\nfungsi f() -> utuh:\n    mbalekake b.g()\n",
+        "b.jowo": "nganggo a\n\nfungsi g() -> utuh:\n    mbalekake 1\n",
     }, 1)
     tambah("sintetis galat impor awake dhewe",
            'nganggo "utama.jowo" dadi awake\nnulis 1\n', 1)
     tambah("sintetis galat alias ganda",
            "nganggo data dadi x\nnganggo sistem dadi x\nnulis 1\n", 1)
     tambah("sintetis galat alias tabrakan jeneng lokal", """\
-upomo data() -> utuh:
+fungsi data() -> utuh:
     mbalekake 1
 nganggo sistem dadi data
 nulis data()
@@ -567,7 +567,7 @@ nulis 1
 """, 1)
     tambah("sintetis galat isi modul pranyatan", {
         "utama.jowo": "nganggo a\nnulis a.f()\n",
-        "a.jowo": "nulis \"mlaku\"\n\nupomo f() -> utuh:\n    mbalekake 1\n",
+        "a.jowo": "nulis \"mlaku\"\n\nfungsi f() -> utuh:\n    mbalekake 1\n",
     }, 1)
     tambah("sintetis galat isi modul tetepan ora literal", {
         "utama.jowo": "nganggo a\nnulis a.X\n",
@@ -580,32 +580,32 @@ nulis 1
     # jembar_modul_029, dudu bandhingan panggonan persis ing kene.
     tambah("sintetis sah jembar ing modul impor", {
         "utama.jowo": "nganggo a\nnulis a.f(), a.f()\n",
-        "a.jowo": "wadah cacah: utuh = 0\n\nupomo f() -> utuh:\n"
+        "a.jowo": "wadah cacah: utuh = 0\n\nfungsi f() -> utuh:\n"
                   "    cacah = cacah + 1\n    mbalekake cacah\n",
     }, 0)
     tambah("sintetis galat publik wadah ing modul impor", {
         "utama.jowo": "nganggo a\nnulis a.f()\n",
-        "a.jowo": "publik wadah cacah: utuh = 0\n\nupomo f() -> utuh:\n"
+        "a.jowo": "publik wadah cacah: utuh = 0\n\nfungsi f() -> utuh:\n"
                   "    mbalekake cacah\n",
     }, 1)
-    tambah("sintetis galat jembar ing njero upomo", """\
-upomo f():
+    tambah("sintetis galat jembar ing njero fungsi", """\
+fungsi f():
     wadah x: utuh = 1
 nulis 1
 """, 1)
-    tambah("sintetis galat nganggo ing njero upomo", """\
-upomo f():
+    tambah("sintetis galat nganggo ing njero fungsi", """\
+fungsi f():
     nganggo data
 nulis 1
 """, 1)
     tambah("sintetis galat njero extension pangguna",
            "nganggo _gui\nnulis 1\n", 1)
     tambah("sintetis galat blok njero pangguna",
-           "njero gui:\n    upomo f() -> utuh\nnulis 1\n", 1)
+           "njero gui:\n    fungsi f() -> utuh\nnulis 1\n", 1)
     tambah("sintetis galat modul rancu berkas lan paket", {
         "utama.jowo": "nganggo a\nnulis 1\n",
-        "a.jowo": "upomo f() -> utuh:\n    mbalekake 1\n",
-        "a/utama.jowo": "upomo g() -> utuh:\n    mbalekake 2\n",
+        "a.jowo": "fungsi f() -> utuh:\n    mbalekake 1\n",
+        "a/utama.jowo": "fungsi g() -> utuh:\n    mbalekake 2\n",
     }, 1)
     tambah("sintetis galat impor kutip ekstensi kliru", {
         "utama.jowo": 'nganggo "data.txt" dadi d\nnulis 1\n',
@@ -617,47 +617,47 @@ nulis 1
         return f'njero "{soname}":\n{isi_blok}\nnulis 1\n'
 
     tambah("sintetis galat FFI soname dalan",
-           ffi('    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"',
+           ffi('    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"',
                "../libc.so.6"), 1)
     tambah("sintetis galat FFI soname tanpa ekstensi",
-           ffi('    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"',
+           ffi('    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"',
                "libc"), 1)
     tambah("sintetis galat FFI blok kosong", 'njero "libc.so.6":\nnulis 1\n', 1)
     tambah("sintetis galat FFI simbol dilarang printf",
-           ffi('    upomo printf_c(s: &tulisan) -> utuh32 simbol "printf"'), 1)
+           ffi('    fungsi printf_c(s: &tulisan) -> utuh32 simbol "printf"'), 1)
     tambah("sintetis galat FFI simbol dilarang system",
-           ffi('    upomo system_c(s: &tulisan) -> utuh32 simbol "system"'), 1)
+           ffi('    fungsi system_c(s: &tulisan) -> utuh32 simbol "system"'), 1)
     tambah("sintetis galat FFI simbol dilarang malloc",
-           ffi('    upomo malloc_c(n: utuh) -> penunjuk simbol "malloc"'), 1)
+           ffi('    fungsi malloc_c(n: utuh) -> penunjuk simbol "malloc"'), 1)
     tambah("sintetis galat FFI simbol ora sah",
-           ffi('    upomo abs_c(n: utuh32) -> utuh32 simbol "abs-1"'), 1)
+           ffi('    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs-1"'), 1)
     tambah("sintetis galat FFI variadic dudu GTK",
-           ffi('    upomo abs_c(n: utuh32, sisa: variadic) -> utuh32 simbol "abs"'), 1)
+           ffi('    fungsi abs_c(n: utuh32, sisa: variadic) -> utuh32 simbol "abs"'), 1)
     tambah("sintetis galat FFI variadic tanpa parameter tetep",
-           ffi('    upomo g_aneh(sisa: variadic) -> kosong',
+           ffi('    fungsi g_aneh(sisa: variadic) -> kosong',
                "libgobject-2.0.so.0"), 1)
     tambah("sintetis galat FFI variadic ora pungkasan",
-           ffi('    upomo g_aneh(sisa: variadic, n: utuh) -> kosong',
+           ffi('    fungsi g_aneh(sisa: variadic, n: utuh) -> kosong',
                "libgobject-2.0.so.0"), 1)
     tambah("sintetis galat FFI jinising parameter ora didhukung",
-           ffi('    upomo f_c(s: tulisan) -> utuh simbol "strlen"'), 1)
+           ffi('    fungsi f_c(s: tulisan) -> utuh simbol "strlen"'), 1)
     tambah("sintetis galat FFI jinising balen ora didhukung",
-           ffi('    upomo f_c() -> &tulisan simbol "getenv"'), 1)
+           ffi('    fungsi f_c() -> &tulisan simbol "getenv"'), 1)
     tambah("sintetis galat FFI parameter kakehan",
-           ffi("    upomo f_c("
+           ffi("    fungsi f_c("
                + ", ".join(f"p{i}: utuh" for i in range(13))
                + ') -> utuh simbol "abs"'), 1)
     tambah("sintetis galat FFI jeneng tabrakan builtin",
-           ffi('    upomo ffi_bukak_pustaka(s: &tulisan) -> penunjuk simbol "abs"'), 1)
+           ffi('    fungsi ffi_bukak_pustaka(s: &tulisan) -> penunjuk simbol "abs"'), 1)
     tambah("sintetis galat FFI jeneng ganda",
-           ffi('    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
-               '    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"'), 1)
+           ffi('    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
+               '    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"'), 1)
     tambah("sintetis galat FFI lawas pangguna",
-           ffi('    upomo abs_c(n: utuh32) -> utuh32 lawas'), 1)
-    tambah("sintetis galat FFI ing njero upomo", """\
-upomo f():
+           ffi('    fungsi abs_c(n: utuh32) -> utuh32 lawas'), 1)
+    tambah("sintetis galat FFI ing njero fungsi", """\
+fungsi f():
     njero "libc.so.6":
-        upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
+        fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
 nulis 1
 """, 1)
 
@@ -742,7 +742,7 @@ def bagean_sintetis(ling):
 
 
 BASIS_FUZZ = [
-    """upomo tambah(a: utuh, b: utuh) -> utuh:
+    """fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b
 
 iki café = tambah(20, 22)
@@ -758,7 +758,7 @@ kanggo i ing 1 nganti 3:
     biji: utuh
 
 iki kelas = [Siswa { jeneng: "Arin", biji: 82 }]
-iki f = upomo (x: utuh) -> utuh: x + 1
+iki f = fungsi (x: utuh) -> utuh: x + 1
 cocogake kelas[0].biji:
     82: nulis f(1)
     _: nulis "liyane"
@@ -774,7 +774,7 @@ nulis teks
 ]
 
 POTONGAN_FUZZ = [
-    "yen", "liyane:", "upomo", "iki", "nulis", "nganggo", "njero",
+    "yen", "liyane:", "fungsi", "iki", "nulis", "nganggo", "njero",
     "(", ")", "[", "]", "{", "}", '"', "'", ":", ",", "=", "==", "+",
     "-", "*", "<", ">", "&owah", "->", "# komentar\n", "\n", "    ",
     "\t", "9223372036854775808", "3.14", "bener", "salah", "café",

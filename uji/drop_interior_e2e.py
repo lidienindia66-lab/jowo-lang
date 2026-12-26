@@ -2,11 +2,11 @@
 """E2E drop Pungkasan + mutasi interior Jowo v0.17.0.
 
 Sing dibuktekake:
-- Watak bawaan Pungkasan (upomo pungkasan(&owah awake)) mung
+- Watak bawaan Pungkasan (fungsi pungkasan(&owah awake)) mung
   kanggo wangun/pamilih pangguna; pungkasi(x) mindhah lan
   nglakokake hook saiki iku. Urutan: hook dhisik, banjur
-  perangan/muatan kosok baline upomo; lokal kosok baline
-  upomo/lingkup; temporer sawise pranyatan; return/?/
+  perangan/muatan kosok baline fungsi; lokal kosok baline
+  fungsi/lingkup; temporer sawise pranyatan; return/?/
   cabang/puteran/partial-move.
 - Jinising ana Pungkasan/interior ora BisaSalin: salinan(),
   tangkapan snapshot, maca perangan/indeks sing nyalin, lan
@@ -124,7 +124,7 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
 """
@@ -143,7 +143,7 @@ wangun Wadhah:
     loro: Berkas
 
 nglakoni Pungkasan kanggo Wadhah:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "wadhah rampung"
 
 iki w = Wadhah { siji: Berkas { jeneng: "siji" }, loro: Berkas { jeneng: "loro" } }
@@ -158,10 +158,10 @@ nulis "rampung"
 """
 
 BALEN_TAKON = BERKAS + """\
-upomo gawe() -> asil<Berkas, tulisan>:
+fungsi gawe() -> asil<Berkas, tulisan>:
     mbalekake Kasil(Berkas { jeneng: "asil" })
 
-upomo nganggo_berkas() -> asil<utuh, tulisan>:
+fungsi nganggo_berkas() -> asil<utuh, tulisan>:
     iki b = gawe()?
     nulis "nganggo", b.jeneng
     mbalekake Kasil(1)
@@ -184,7 +184,7 @@ nulis "rampung"
 """
 
 TEMPORER = BERKAS + """\
-upomo gawe() -> Berkas:
+fungsi gawe() -> Berkas:
     mbalekake Berkas { jeneng: "sawetara" }
 
 pungkasi(gawe())
@@ -204,14 +204,14 @@ nulis ganti_kothak(k, 5)
 nulis jupuk_kothak(k)
 nulis waca_kothak(k)
 iki o = gawe_owah_njero(10)
-nulis karo_owah_njero(o, upomo (r: &owah utuh) -> utuh:
+nulis karo_owah_njero(o, fungsi (r: &owah utuh) -> utuh:
     *r = *r + 5
     mbalekake *r
 )
-nulis karo_waca_owah_njero(o, upomo (r: &utuh) -> utuh: *r * 2)
+nulis karo_waca_owah_njero(o, fungsi (r: &utuh) -> utuh: *r * 2)
 iki kunci = gawe_kunci_waca(5)
-nulis karo_waca_kunci(kunci, upomo (x: &utuh) -> utuh: *x)
-nulis karo_owah_kunci(kunci, upomo (x: &owah utuh) -> utuh:
+nulis karo_waca_kunci(kunci, fungsi (x: &utuh) -> utuh: *x)
+nulis karo_owah_kunci(kunci, fungsi (x: &owah utuh) -> utuh:
     *x = *x + 1
     mbalekake *x
 )
@@ -239,14 +239,14 @@ nulis "rampung"
 
 OWAH_ISI_ANA = BERKAS + """\
 iki o = gawe_owah_njero(Berkas { jeneng: "lawas" })
-karo_owah_njero(o, upomo (r: &owah Berkas) -> kosong:
+karo_owah_njero(o, fungsi (r: &owah Berkas) -> kosong:
     r.jeneng = "anyar"
 )
 nulis "mlaku"
 """
 
 GENERIK = BERKAS + """\
-upomo pungkasi_siji<T: Pungkasan>(x: T) -> kosong:
+fungsi pungkasi_siji<T: Pungkasan>(x: T) -> kosong:
     pungkasi(x)
 
 pungkasi_siji(Berkas { jeneng: "umum" })
@@ -255,7 +255,7 @@ nulis "rampung"
 
 CEKELAN = BERKAS + """\
 iki a = Berkas { jeneng: "cekelan" }
-iki f = upomo nyekel(pindhah a) () -> tulisan: a.jeneng
+iki f = fungsi nyekel(pindhah a) () -> tulisan: a.jeneng
 nulis f()
 nulis "rampung"
 """
@@ -277,8 +277,8 @@ nulis "rampung"
 
 REENTRY = """\
 iki o = gawe_owah_njero(1)
-nulis karo_owah_njero(o, upomo nyekel(&o) (r: &owah utuh) -> utuh:
-    mbalekake karo_owah_njero(o, upomo (s: &owah utuh) -> utuh: *s)
+nulis karo_owah_njero(o, fungsi nyekel(&o) (r: &owah utuh) -> utuh:
+    mbalekake karo_owah_njero(o, fungsi (s: &owah utuh) -> utuh: *s)
 )
 """
 
@@ -343,7 +343,7 @@ wangun Wadhah:
     a: Berkas
 
 nglakoni Pungkasan kanggo Wadhah:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "wadhah"
 
 iki w = Wadhah { a: Berkas { jeneng: "siji" } }
@@ -352,7 +352,7 @@ nulis b.jeneng
 """, False)
         u.hansip("snapshot-ana-ditolak", BERKAS + """\
 iki a = Berkas { jeneng: "siji" }
-iki f = upomo () -> tulisan: a.jeneng
+iki f = fungsi () -> tulisan: a.jeneng
 nulis f()
 """, False)
         u.hansip("maca-indeks-ana-ditolak", BERKAS + """\
@@ -379,29 +379,29 @@ nulis "mlaku"
 """, False)
         u.hansip("watak-pungkasan-ditolak", """\
 watak Pungkasan:
-    upomo pungkasan(&owah awake)
+    fungsi pungkasan(&owah awake)
 """, False)
         u.hansip("nglakoni-skalar-ditolak", """\
 nglakoni Pungkasan kanggo utuh:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "ora"
 """, False)
         u.hansip("kothak-ora-bisabareng", """\
-upomo katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
+fungsi katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
 
 iki k = gawe_kothak(1)
 nulis katon(k)
 """, False)
         u.hansip("owah-ora-bisabareng", """\
-upomo katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
+fungsi katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
 
 iki o = gawe_owah_njero(1)
 nulis katon(o)
 """, False)
         u.hansip("kunci-tandha-bisabareng", """\
-upomo katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
+fungsi katon<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
 
 iki kunci = gawe_kunci_waca(1)
@@ -409,7 +409,7 @@ iki tandha = gawe_tandha_atom(bener)
 nulis katon(kunci), katon(tandha)
 """, True)
         u.hansip("interior-bisakirim", """\
-upomo katon<T: BisaKirim lan Pungkasan>(x: T) -> bolean:
+fungsi katon<T: BisaKirim lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
 
 iki k = gawe_kothak(1)
@@ -421,7 +421,7 @@ wangun Holder<'a>:
     r: &'a tulisan
 
 nglakoni<'a> Pungkasan kanggo Holder<'a>:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "holder tutup"
 
 iki jeneng = "njaba"
@@ -433,7 +433,7 @@ nulis h.r
 """, False, "drop-check")
         u.hansip("kothak-silih-ulir-ditolak", """\
 iki k = gawe_kothak(41)
-iki asil = lakokake_ulir_lingkup(upomo nyekel(&k) () -> utuh: waca_kothak(k))
+iki asil = lakokake_ulir_lingkup(fungsi nyekel(&k) () -> utuh: waca_kothak(k))
 nulis "mlaku"
 """, False)
 
@@ -468,7 +468,7 @@ nulis waca_owah_njero(&w.isi)
         priksa("rapikake-idempoten",
                p.read_text() == sepisan
                and "nglakoni Pungkasan kanggo Berkas:" in sepisan
-               and "karo_owah_njero(o, upomo" in sepisan,
+               and "karo_owah_njero(o, fungsi" in sepisan,
                sepisan)
         r = subprocess.run([str(JOWO), "peling", str(p)],
                            capture_output=True, text=True, timeout=120)

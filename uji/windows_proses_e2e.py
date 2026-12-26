@@ -16,7 +16,7 @@ Wine (DUDU PC Windows, dudu Winlator):
   oyod_wiwitan kalebu System32, dalan_binari .exe, lan mlumpat
   galat kompiler kanonik/verbatim. Urutan golek binari jowo saiki
   urip ing logika.golek_jowo_dalan (dienggo bareng native lan
-  HTML), mula upomo kuwi uga diekstrak saka logika.jowo;
+  HTML), mula fungsi kuwi uga diekstrak saka logika.jowo;
   golek_jowo ing src/aksi.jowo mung bungkus Kahanan sing nelpon
   golek_jowo_dalan lan nuduhake galate, diekstrak kanthi
   transformasi mekanis tanda tangan Kahanan (probe tanpa GUI):
@@ -145,7 +145,7 @@ def kompile(berkas, weton, windows=False):
 
 
 # Deklarasi editor sing diuji, diekstrak apa anane: blok wiwit
-# `upomo jeneng(` ing kolom nol nganti baris kolom nol sabanjure.
+# `fungsi jeneng(` ing kolom nol nganti baris kolom nol sabanjure.
 DEKLARASI_LOGIKA = (
     "pamisah_dalan", "aksara_pamisah", "aksara_cilik", "gabung_dalan",
     "panggon_pamisah", "jeneng_saka_dalan", "wadhah_saka_dalan", "mutlak",
@@ -163,7 +163,7 @@ DEKLARASI_LOGIKA = (
 
 def _ekstrak(baris, jeneng):
     wiwit = next(i for i, b in enumerate(baris)
-                 if b.startswith(f"upomo {jeneng}("))
+                 if b.startswith(f"fungsi {jeneng}("))
     pungkasan = wiwit + 1
     while pungkasan < len(baris) and (
             not baris[pungkasan] or baris[pungkasan][0].isspace()):
@@ -185,8 +185,8 @@ def ekstrak_editor():
         encoding="utf-8").splitlines()
     golek = _ekstrak(aksi, "golek_jowo")
     golek = golek.replace(
-        "upomo golek_jowo(k: kahanan.Kahanan) -> (kahanan.Kahanan, tulisan):",
-        "upomo golek_jowo() -> tulisan:")
+        "fungsi golek_jowo(k: kahanan.Kahanan) -> (kahanan.Kahanan, tulisan):",
+        "fungsi golek_jowo() -> tulisan:")
     golek = golek.replace("logika.", "")
     golek = re.sub(r"k = weton_katon\(k, ", "weton_katon(", golek)
     golek = re.sub(r"mbalekake \(k, (.*)\)$", r"mbalekake \1",
@@ -203,15 +203,15 @@ wadah galat_baris: utuh = 0
 wadah galat_kolom: utuh = 0
 wadah pesen_editor: tulisan = ""
 
-upomo weton_katon(teks: tulisan):
+fungsi weton_katon(teks: tulisan):
     pesen_editor = teks
 
 __EDITOR__
 
-upomo tuduh(jeneng: tulisan, nilai: tulisan):
+fungsi tuduh(jeneng: tulisan, nilai: tulisan):
     nulis jeneng + "=" + nilai
 
-upomo mode_dalan():
+fungsi mode_dalan():
     tuduh("win", dadi_tulisan(sistem.ing_windows()))
     tuduh("saiki", sistem.wadhah_saiki())
     tuduh("drive", sistem.dalan_mutlak("C:\\Proyek\\sub\\..\\.\\A.jowo"))
@@ -261,14 +261,14 @@ upomo mode_dalan():
     tuduh("galat_verbatim_kolom", dadi_tulisan(asil.2))
     tuduh("galat_verbatim_pesen", dadi_tulisan(ngandhut(asil.0, "Kursor dipindhah menyang baris 3")))
 
-upomo mode_golek_jowo():
+fungsi mode_golek_jowo():
     iki ketemu = golek_jowo()
     tuduh("jowo", ketemu)
     nulis "pesen-wiwit"
     nulis pesen_editor
     nulis "pesen-pungkasan"
 
-upomo mode_piranti():
+fungsi mode_piranti():
     # Persis piranti editor: jowo saka golek_jowo, Hansip berkas
     # tenan, Rapikake/Peling liwat stdin, banjur galat Hansip tenan
     # diliwati logika mlumpat mawa tandha tab sing aksara-ne diganti.
@@ -296,7 +296,7 @@ upomo mode_piranti():
     tuduh("galat_kolom", dadi_tulisan(asil.2))
     tuduh("galat_mlumpat", dadi_tulisan(ngandhut(asil.0, "Kursor dipindhah")))
 
-upomo enteni_latar(id: utuh) -> utuh:
+fungsi enteni_latar(id: utuh) -> utuh:
     iki i = 0
     nalika i < 300:
         iki kode = sistem.priksa_latar(id)
@@ -306,7 +306,7 @@ upomo enteni_latar(id: utuh) -> utuh:
         i = i + 1
     mbalekake -99
 
-upomo mode_proses():
+fungsi mode_proses():
     iki jinising = argumen(1)
     iki anak = argumen(2)
     iki tandha = argumen(3)
@@ -363,7 +363,7 @@ yen argumen(0) == "proses":
 # diteruskan probe sebagai argumen terakhir mode anak-*.
 ANAK_JOWO = '''nganggo sistem
 
-upomo wiwit_putu(tandha: tulisan, exe: tulisan):
+fungsi wiwit_putu(tandha: tulisan, exe: tulisan):
     iki id = sistem.lakokake_latar(exe, ["putu", tandha], "", "", 400, 4096)
 
 yen argumen(0) == "argumen":
@@ -693,8 +693,8 @@ def main():
     sumber = w / "probe.jowo"
     sumber.write_text(PROBE.replace("__EDITOR__", ekstrak_editor()),
                       encoding="utf-8")
-    priksa("upomo editor diekstrak apa anane saka sumber editor",
-           all(f"upomo {j}(" in sumber.read_text() for j in DEKLARASI_LOGIKA))
+    priksa("fungsi editor diekstrak apa anane saka sumber editor",
+           all(f"fungsi {j}(" in sumber.read_text() for j in DEKLARASI_LOGIKA))
     r = kompile(sumber, w / "probe-linux")
     priksa("probe editor/proses kompile Linux",
            r.returncode == 0 and (w / "probe-linux").is_file(),

@@ -188,7 +188,7 @@ nulis e[Ana(5)], e[OraAna], ana_kunci(e, Ana(6)), dawa(e)
      '50 0 false 2\n')
 
         kasus(tmp, "dhaptar-tambah-indeks", '''
-upomo indeks_ku() -> utuh:
+fungsi indeks_ku() -> utuh:
     mbalekake 2
 iki d: dhaptar<utuh> = []
 kanggo i ing 0 nganti 999:
@@ -224,7 +224,7 @@ nulis d[3]
 ''')
 
         kasus(tmp, "tetep-var-lokal", '''
-upomo owahi(x: &owah utuh) -> utuh:
+fungsi owahi(x: &owah utuh) -> utuh:
     *x = *x + 1
     mbalekake *x + 10
 iki a = 5

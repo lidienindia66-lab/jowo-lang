@@ -44,11 +44,11 @@ def main():
                 potongan.append('"' + f"modul-{i:02d}-{j:02d}-" + "x" * 10000 + '"')
             gabung = " + ".join(potongan)
             (proyek / f"modul{i:02d}.jowo").write_text(
-                f"upomo isi{i}() -> tulisan:\n    mbalekake {gabung}\n"
+                f"fungsi isi{i}() -> tulisan:\n    mbalekake {gabung}\n"
             )
             impor.append(f'nganggo "modul{i:02d}.jowo" dadi m{i}')
             panggilan.append(f"    gunggung = gunggung + dawa(m{i}.isi{i}())")
-        utama = "\n".join(impor) + "\nupomo utama():\n    iki gunggung = 0\n" + "\n".join(panggilan) + '\n    nulis "gunggung", gunggung\nutama()\n'
+        utama = "\n".join(impor) + "\nfungsi utama():\n    iki gunggung = 0\n" + "\n".join(panggilan) + '\n    nulis "gunggung", gunggung\nutama()\n'
         (proyek / "utama.jowo").write_text(utama)
 
         env = dict(os.environ, HOME=str(oyod / "omah"))

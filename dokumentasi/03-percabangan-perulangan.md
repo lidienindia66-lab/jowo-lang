@@ -26,7 +26,7 @@ Sesudah bab ini kamu bisa:
 Sesudah baris kepala blok yang diakhiri titik dua (`:`), baris
 berikutnya menjorok 4 spasi. Semua baris yang menjorok sama
 dalamnya adalah isi blok itu. Ini berlaku untuk `yen`,
-`liyane`, `nalika`, `kanggo`, `upomo`, dan `cocogake`.
+`liyane`, `nalika`, `kanggo`, `fungsi`, dan `cocogake`.
 
 ## Kode lengkap
 
@@ -97,7 +97,7 @@ Rampung
   `ora` artinya "tidak": membalik benar/salah, jadi
   `ora (biji < 70)` benar karena 75 tidak kurang dari 70.
 - `kanggo i ing 1 nganti 5:` — "untuk i dalam 1 sampai 5".
-  Batasnya **inklusif**: i bernilai 1, 2, 3, 4, 5. Variabel
+  Batasnya inklusif: i bernilai 1, 2, 3, 4, 5. Variabel
   `i` dibuat oleh perulangan itu sendiri.
 - `nalika cacah > 0:` — "selama cacah > 0", ulangi bloknya.
   Di dalam blok `cacah` dikurangi 1 setiap putaran, jadi
@@ -135,7 +135,7 @@ Sejak v0.20.0 label `tandha` aktif untuk menunjuk perulangan
 luar: `tandha njaba:` membungkus satu perulangan, lalu
 `mandheg njaba`/`terusake njaba` (contoh
 `contoh/03-kontekstual/25-tandha.jowo`, bab 23). Di luar perulangan — termasuk di dalam
-upomo tanpa perulangan dan di dalam closure di dalam
+fungsi tanpa perulangan dan di dalam closure di dalam
 perulangan — `mandheg`/`terusake` ditolak Hansip dengan pesan
 Bosok dan tidak menghasilkan binari.
 
@@ -176,8 +176,8 @@ api
 
 Cabang `_` artinya "apa pun selain yang di atas" — selalu
 tulis cabang ini untuk nilai biasa, supaya tidak ada nilai
-yang lolos tanpa pengolahan. `cocogake` akan sangat berguna
-lagi di bab 06 untuk `asil` dan `mbokmenawa`, di sana semua
+yang lolos tanpa pengolahan. `cocogake` dipakai lagi di bab 06 untuk `asil`
+dan `mbokmenawa`, di sana semua
 varian wajib ditangani.
 
 ## Latihan kecil
@@ -210,5 +210,5 @@ varian wajib ditangani.
 
 ## Selanjutnya
 
-[04 — Deklarasi (fungsi)](04-upomo.md): memecah program
+[04 — Fungsi](04-fungsi.md): memecah program
 menjadi fungsi yang bisa dipakai ulang.

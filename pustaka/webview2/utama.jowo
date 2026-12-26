@@ -1,70 +1,70 @@
 # webview2 — modul utama browser Windows Microsoft Edge WebView2
-# (wiwit Wojo v0.1.4, isih eksperimental ing Jowo v0.2.0; durung PC Windows sungguhan). Windows x64 wae; Linux ditolak
-# cetha dening kompiler, lan webkit ing Windows nuduhake mrene.
+# (sejak Wojo v0.1.4, masih eksperimental di Jowo v0.2.0; belum PC Windows sungguhan). Windows x64 saja; Linux ditolak
+# jelas oleh kompiler, dan webkit di Windows menunjukkan mrene.
 #
-# Jujur bab lapisane: iki dudu mesin browser gaweane Jowo, dudu GTK,
-# dudu MSHTML/IE, lan dudu mbukak Edge njaba. Mesine Microsoft Edge
-# WebView2 Runtime Evergreen sing kapasang ing Windows pangguna;
-# sing dibundel Jowo mung WebView2Loader.dll x64 resmi Microsoft ing
-# pustaka/webview2/loader/x64/ (asal, hash, lan lisensine ing kana),
-# disalin kompiler ing jejere .exe. Awake ana ing
-# native/webview2_windows.rs: siji jendela Win32 mawa toolbar native
-# (Bali, Maju, Momot maneh, Mandheg, kolom alamat, Bukak, bilah
-# kahanan) lan siji kontrol WebView2, COM FFI tulisan tangan tanpa
-# crate. Siji jendela saben proses lan mung ulir UI sing nggawe
-# jendela-ne; ora ana tab, unduhan sing diurus dhewe, ekstensi, skala
-# DPI dhewe, callback Jowo, utawa jendela kapindho ing Jowo v0.2.0, lan
-# mlebu akun sing mbutuhake window.open kapisah bisa rusak amarga
-# popup gestur pangguna dibukak ing jendela sing padha.
+# Jujur tentang lapisannya: ini bukan mesin browser gaweane Jowo, bukan GTK,
+# bukan MSHTML/IE, dan bukan membuka Edge luar. Mesine Microsoft Edge
+# WebView2 Runtime Evergreen yang kapasang di Windows pengguna;
+# yang dibundel Jowo hanya WebView2Loader.dll x64 resmi Microsoft di
+# pustaka/webview2/loader/x64/ (asal, hash, dan lisensine di sana),
+# disalin kompiler di samping .exe. Isinya ada di
+# native/webview2_windows.rs: satu jendela Win32 dengan toolbar native
+# (Kembali, Maju, Memuat lagi, Berhenti, kolom alamat, Buka, bilah
+# keadaan) dan satu kontrol WebView2, COM FFI tulisan tangan tanpa
+# crate. Satu jendela setiap proses dan hanya ulir UI yang membuat
+# jendela-ne; tidak ada tab, unduhan yang diurus sendiri, ekstensi, skala
+# DPI sendiri, callback Jowo, atau jendela kedua di Jowo v0.2.0, dan
+# masuk akun yang membutuhkan window.open terpisah bisa rusak karena
+# popup gestur pengguna dibuka di jendela yang sama.
 #
-# Ora ana komponen .jowo ing paket iki: logika sing ana (validator
-# alamat lan profil, toolbar, kadadeyan COM) kabeh native, lan
-# validator ora diduplikasi ing kene supaya ora ana loro sumber
-# kebenaran. Impor tanpa panggilan ora nyisipake runtime-ne lan ora
-# nyalin loader.
+# Tidak ada komponen .jowo di paket iki: logika yang ada (validator
+# alamat dan profil, toolbar, kadadeyan COM) semua native, dan
+# validator tidak diduplikasi di sini agar tidak ada dua sumber
+# kebenaran. Impor tanpa panggilan tidak nyisipake runtime-ne dan tidak
+# menyalin loader.
 #
-# Profil manggon ing %LOCALAPPDATA%\jowo\webview2\<profil>; jenenge
-# mung aksara/angka/titik/garis ngisor/tandha gandheng 1-64, tanpa
-# .. utawa pamisah dalan. bukak() kudu http:// utawa https:// cetha;
-# kolom alamat toolbar sing oleh tanpa skema (https://, utawa
-# http:// kanggo localhost). file/data/javascript/about lan skema
-# liya saka masukan pangguna ditolak. bukak()/momot_html() sadurunge
-# controller siyap antri, mung sing pungkasan sing disimpen. Ukuran
-# jendela utuh asli, dudu pecahan lawas.
+# Profil manggon di %LOCALAPPDATA%\jowo\webview2\<profil>; namanya
+# hanya aksara/angka/titik/garis bawah/tanda terkait 1-64, tanpa
+# .. atau pemisah jalur. bukak() harus http:// atau https:// jelas;
+# kolom alamat toolbar yang oleh tanpa skema (https://, atau
+# http:// untuk localhost). file/data/javascript/about dan skema
+# lain dari masukan pengguna ditolak. bukak()/momot_html() sebelum
+# controller siap antri, hanya yang akhir yang disimpan. Ukuran
+# jendela utuh asli, bukan pecahan lama.
 #
-# dialog_pesen iku dialog pesen modal Win32 asli (MessageBoxW, OK,
-# ikon galat) kanggo program browser sing diklik: kegagalan loader/
-# Runtime/jendela/bukak/mlaku kudu katon, ora mung menyang stderr
-# sing ora katon yen .exe dibukak saka penjelajah berkas/Winlator.
-# API iki ana ing kene, dudu gui, amarga gui+webview2 ditolak
-# kompiler (loro putaran pesen Win32), dadi gui.dialog_pesen ora
-# bisa dienggo program browser. Induk-e jendela browser yen isih
-# urip, yen durung ana/wis ditutup tanpa induk.
+# dialog_pesen itu dialog pesan modal Win32 asli (MessageBoxW, OK,
+# ikon galat) untuk program browser yang diklik: kegagalan loader/
+# Runtime/jendela/bukak/mlaku harus terlihat, tidak hanya ke stderr
+# yang tidak terlihat jika .exe dibuka dari penjelajah berkas/Winlator.
+# API ini ada di sini, bukan gui, karena gui+webview2 ditolak
+# kompiler (dua putaran pesan Win32), jadi gui.dialog_pesen tidak
+# bisa dipakai program browser. Induk-e jendela browser jika masih
+# hidup, jika belum ada/sudah ditutup tanpa induk.
 #
-# Blok `njero _webview2:` ing ngisor iku tandha tangan 20 upomo
-# native sing katon tenan lan siji-sijine sumber kebenarane —
-# kompiler maca blok iki, ora ana tabel salinan ing Rust. Ora ana
-# jeneng lawas: modul iki anyar, jenenge melu webkit ing KAMUS.
+# Blok `njero _webview2:` di bawah itu tanda tangan 20 fungsi
+# native yang terlihat sungguh dan satu-satunya sumber kebenarane —
+# kompiler membaca blok ini, tidak ada tabel salinan di Rust. Tidak ada
+# nama lawas: modul ini baru, namanya ikut webkit di KAMUS.
 nganggo _webview2
 
 njero _webview2:
-    upomo kasedhiya() -> bolean
-    upomo nomer_undhakan() -> tulisan
-    upomo galat_pungkasan() -> tulisan
-    upomo dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean
-    upomo jendela(id: &tulisan, judhul: &tulisan, jembar: utuh, dhuwur: utuh, profil: &tulisan) -> bolean
-    upomo bukak(id: &tulisan, alamat: &tulisan) -> bolean
-    upomo momot_html(id: &tulisan, html: &tulisan) -> bolean
-    upomo bali(id: &tulisan) -> bolean
-    upomo maju(id: &tulisan) -> bolean
-    upomo momot_maneh(id: &tulisan) -> bolean
-    upomo mandheg(id: &tulisan) -> bolean
-    upomo bisa_bali(id: &tulisan) -> bolean
-    upomo bisa_maju(id: &tulisan) -> bolean
-    upomo lagi_momot(id: &tulisan) -> bolean
-    upomo alamat(id: &tulisan) -> tulisan
-    upomo judhul_kaca(id: &tulisan) -> tulisan
-    upomo kahanan(id: &tulisan) -> tulisan
-    upomo galat(id: &tulisan) -> tulisan
-    upomo mlaku() -> bolean
-    upomo tutup() -> bolean
+    fungsi kasedhiya() -> bolean
+    fungsi nomer_undhakan() -> tulisan
+    fungsi galat_pungkasan() -> tulisan
+    fungsi dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean
+    fungsi jendela(id: &tulisan, judhul: &tulisan, jembar: utuh, dhuwur: utuh, profil: &tulisan) -> bolean
+    fungsi bukak(id: &tulisan, alamat: &tulisan) -> bolean
+    fungsi momot_html(id: &tulisan, html: &tulisan) -> bolean
+    fungsi bali(id: &tulisan) -> bolean
+    fungsi maju(id: &tulisan) -> bolean
+    fungsi momot_maneh(id: &tulisan) -> bolean
+    fungsi mandheg(id: &tulisan) -> bolean
+    fungsi bisa_bali(id: &tulisan) -> bolean
+    fungsi bisa_maju(id: &tulisan) -> bolean
+    fungsi lagi_momot(id: &tulisan) -> bolean
+    fungsi alamat(id: &tulisan) -> tulisan
+    fungsi judhul_kaca(id: &tulisan) -> tulisan
+    fungsi kahanan(id: &tulisan) -> tulisan
+    fungsi galat(id: &tulisan) -> tulisan
+    fungsi mlaku() -> bolean
+    fungsi tutup() -> bolean

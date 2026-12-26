@@ -5,7 +5,7 @@ Tindak lanjut audit Hansip/FFI v0.32.0
 (~/workspace/audit-hansip-ffi-0.32.0/):
 
 - B-01: urutan tandha tak kanonis seperti
-  ``bebarengan aman upomo`` dan ``bebarengan bebaya upomo``
+  ``bebarengan aman fungsi`` dan ``bebarengan bebaya fungsi``
   dulu diterima tetapi tandha aman/bebayanya hilang diam-diam.
   Sekarang urutan kanonisnya tunggal (publik, aman/bebaya,
   warisan, bebarengan) dan urutan lain ditolak Hansip dengan
@@ -110,106 +110,106 @@ def kasus(nama, jenis, sumber, tambahan=None, wajib=None,
 
 STRLEN = '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 '''
 
 # ---------------- B-01: urutan tandha ----------------
 
 kasus("B-01 bebarengan aman ditolak urutan", "tolak", STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-bebarengan aman upomo utama() -> utuh:
+bebarengan aman fungsi utama() -> utuh:
     mbalekake ngenteni kerja()
 nulis lakokake_bebarengan(utama())
 ''', wajib=["urutan tandha", "aman bebarengan"])
 kasus("B-01 bebarengan bebaya ditolak urutan", "tolak", STRLEN + '''\
-bebarengan bebaya upomo kerja() -> utuh:
+bebarengan bebaya fungsi kerja() -> utuh:
     mbalekake strlen_c("halo Jowo")
 nulis lakokake_bebarengan(kerja())
 ''', wajib=["urutan tandha"])
 kasus("B-01 aman bebarengan awak bebaya tetap ditolak", "tolak",
       STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-aman bebarengan upomo utama() -> utuh:
+aman bebarengan fungsi utama() -> utuh:
     mbalekake ngenteni kerja()
 nulis lakokake_bebarengan(utama())
 ''', wajib=["ora kabukten aman"])
 kasus("B-01 bebaya bebarengan di luar bebaya ditolak", "tolak",
       STRLEN + '''\
-bebaya bebarengan upomo kerja() -> utuh:
+bebaya bebarengan fungsi kerja() -> utuh:
     mbalekake strlen_c("halo Jowo")
 nulis lakokake_bebarengan(kerja())
 ''', wajib=["bebaya"])
 kasus("B-01 bebaya bebarengan di dalam bebaya jalan", "jalan",
       STRLEN + '''\
-bebaya bebarengan upomo kerja() -> utuh:
+bebaya bebarengan fungsi kerja() -> utuh:
     mbalekake strlen_c("halo Jowo")
 bebaya:
     nulis lakokake_bebarengan(kerja())
 ''', dikarepake="9\n")
 kasus("B-01 aman bebarengan murni jalan", "jalan", '''\
-aman bebarengan upomo utama() -> utuh:
+aman bebarengan fungsi utama() -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake 40 + 2
 nulis lakokake_bebarengan(utama())
 ''', dikarepake="42\n")
 kasus("B-01 publik aman bebarengan jalan", "jalan", '''\
-publik aman bebarengan upomo utama() -> utuh:
+publik aman bebarengan fungsi utama() -> utuh:
     mbalekake 42
 nulis lakokake_bebarengan(utama())
 ''', dikarepake="42\n")
 kasus("B-01 publik bebaya bebarengan di luar bebaya ditolak",
       "tolak", STRLEN + '''\
-publik bebaya bebarengan upomo kerja() -> utuh:
+publik bebaya bebarengan fungsi kerja() -> utuh:
     mbalekake strlen_c("halo Jowo")
 nulis lakokake_bebarengan(kerja())
 ''', wajib=["bebaya"])
 for jeneng, sumber in [
-        ("aman publik", "aman publik upomo f() -> utuh:\n"
+        ("aman publik", "aman publik fungsi f() -> utuh:\n"
          "    mbalekake 1\nnulis f()\n"),
-        ("bebaya publik", "bebaya publik upomo f() -> utuh:\n"
+        ("bebaya publik", "bebaya publik fungsi f() -> utuh:\n"
          "    mbalekake 1\nnulis f()\n"),
         ("bebarengan publik",
-         "bebarengan publik upomo f() -> utuh:\n"
+         "bebarengan publik fungsi f() -> utuh:\n"
          "    mbalekake 1\nnulis f()\n"),
         ("warisan publik cara",
-         "watak W:\n    warisan publik upomo m(awake) -> utuh\n"),
+         "watak W:\n    warisan publik fungsi m(awake) -> utuh\n"),
         ("bebarengan warisan cara",
-         "watak W:\n    bebarengan warisan upomo m(awake) -> utuh\n"),
+         "watak W:\n    bebarengan warisan fungsi m(awake) -> utuh\n"),
         ("warisan aman cara",
-         "watak W:\n    warisan aman upomo m(awake) -> utuh\n"),
+         "watak W:\n    warisan aman fungsi m(awake) -> utuh\n"),
         ("bebarengan aman njaba",
          'njaba "libc.so.6":\n'
-         '    bebarengan aman upomo abs_c(x: utuh32) -> utuh32'
+         '    bebarengan aman fungsi abs_c(x: utuh32) -> utuh32'
          ' simbol "abs"\nnulis 1\n'),
         ("bebarengan aman generator",
-         "bebarengan aman upomo angka() -> ngasilake<utuh>:\n"
+         "bebarengan aman fungsi angka() -> ngasilake<utuh>:\n"
          "    ngasilake 1\nnulis 1\n"),
 ]:
     kasus(f"B-01 urutan {jeneng} ditolak", "tolak", sumber,
           wajib=["urutan tandha"])
 kasus("B-01 tandha ganda ditolak", "tolak", '''\
-aman aman upomo f() -> utuh:
+aman aman fungsi f() -> utuh:
     mbalekake 1
 nulis f()
 ''', wajib=["kaping pindho"])
 kasus("B-01 aman bebaya bersamaan ditolak", "tolak", '''\
-aman bebaya upomo f() -> utuh:
+aman bebaya fungsi f() -> utuh:
     mbalekake 1
 nulis f()
 ''', wajib=["ora oleh aman lan bebaya"])
 kasus("B-01 aman warisan cara jalan", "jalan", '''\
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    aman upomo sapa(awake) -> tulisan:
+    aman fungsi sapa(awake) -> tulisan:
         mbalekake "Halo, " + awake.jeneng
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
 nglakoni Kucing:
-    aman warisan upomo sapa(awake) -> tulisan:
+    aman warisan fungsi sapa(awake) -> tulisan:
         mbalekake "Meong, " + awake.jeneng
 iki milo = Kucing { jeneng: "Milo", swara_kucing: "meong" }
 nulis milo.sapa()
@@ -219,20 +219,20 @@ for jeneng, sumber in [
         ("bebarengan makro",
          "bebarengan makro gawe():\n    nulis 1\ngawe!()\n"),
         ("aman modul", "aman modul m:\n"
-         "    upomo x() -> utuh:\n        mbalekake 1\n"
+         "    fungsi x() -> utuh:\n        mbalekake 1\n"
          "nulis m.x()\n"),
         ("bebarengan modul", "bebarengan modul m:\n"
-         "    upomo x() -> utuh:\n        mbalekake 1\n"
+         "    fungsi x() -> utuh:\n        mbalekake 1\n"
          "nulis m.x()\n"),
         ("aman tetep", "aman tetep X = 1\nnulis X\n"),
         ("bebarengan cara abstrak",
          "abstrak wangun W:\n"
-         "    bebarengan upomo m(awake) -> utuh\n"),
+         "    bebarengan fungsi m(awake) -> utuh\n"),
         ("bebarengan generator",
-         "bebarengan upomo angka() -> ngasilake<utuh>:\n"
+         "bebarengan fungsi angka() -> ngasilake<utuh>:\n"
          "    ngasilake 1\nnulis 1\n"),
         ("aman generator awak bebaya",
-         "aman upomo angka() -> ngasilake<utuh>:\n"
+         "aman fungsi angka() -> ngasilake<utuh>:\n"
          "    bebaya:\n        ngasilake 1\n"
          "kanggo x ing angka():\n    nulis x\n"),
 ]:
@@ -242,7 +242,7 @@ kasus("B-01 publik makro jalan", "jalan",
       dikarepake="42\n")
 kasus("B-01 publik modul jalan", "jalan", '''\
 publik modul m:
-    publik upomo x() -> utuh:
+    publik fungsi x() -> utuh:
         mbalekake 42
 nulis m.x()
 ''', dikarepake="42\n")
@@ -250,11 +250,11 @@ kasus("B-01 publik tetep jalan", "jalan",
       "publik tetep X = 42\nnulis X\n", dikarepake="42\n")
 kasus("B-01 aman njaba jalan", "jalan", '''\
 njaba "libc.so.6":
-    aman upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    aman fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 nulis abs_c(0 - 42)
 ''', dikarepake="42\n")
 kasus("B-01 aman generator murni jalan", "jalan", '''\
-aman upomo angka() -> ngasilake<utuh>:
+aman fungsi angka() -> ngasilake<utuh>:
     ngasilake 40
     ngasilake 2
 kanggo x ing angka():
@@ -264,15 +264,15 @@ kanggo x ing angka():
 # ---------------- B-04: modul._privat ----------------
 
 ALAT = '''\
-upomo _rahasia() -> utuh:
+fungsi _rahasia() -> utuh:
     mbalekake 42
-upomo publik_umum() -> utuh:
+fungsi publik_umum() -> utuh:
     mbalekake _rahasia()
 tetep _WATES = 7
 tetep WATES_UMUM = _WATES
 wangun _Wadhah:
     isi: utuh
-upomo gawe_wadhah() -> _Wadhah:
+fungsi gawe_wadhah() -> _Wadhah:
     mbalekake _Wadhah { isi: 3 }
 pamilih _Pilihan:
     Siji
@@ -281,23 +281,23 @@ makro _gawe():
     nulis _rahasia()
 makro gawe_umum():
     nulis _rahasia()
-upomo __jowo_palsu() -> utuh:
+fungsi __jowo_palsu() -> utuh:
     mbalekake 99
-upomo angka() -> ngasilake<utuh>:
+fungsi angka() -> ngasilake<utuh>:
     ngasilake 40
     ngasilake 2
 watak Swara:
-    upomo muni(awake) -> utuh
+    fungsi muni(awake) -> utuh
 modul njero_modul:
-    publik upomo _terbuka() -> utuh:
+    publik fungsi _terbuka() -> utuh:
         mbalekake 9
 publik modul terbuka_modul:
-    publik upomo _terbuka2() -> utuh:
+    publik fungsi _terbuka2() -> utuh:
         mbalekake 10
-    publik upomo umum2() -> utuh:
+    publik fungsi umum2() -> utuh:
         mbalekake _terbuka2()
 modul _sub:
-    publik upomo umum3() -> utuh:
+    publik fungsi umum3() -> utuh:
         mbalekake 11
 '''
 BUNGKUS = 'nganggo "alat.jowo" dadi _\n'
@@ -305,7 +305,7 @@ BUNGKUS = 'nganggo "alat.jowo" dadi _\n'
 for jeneng, sumber in [
         ("panggilan langsung",
          'nganggo "alat.jowo" dadi alat\nnulis alat._rahasia()\n'),
-        ("nilai upomo",
+        ("nilai fungsi",
          'nganggo "alat.jowo" dadi alat\niki f = alat._rahasia\n'
          'nulis f()\n'),
         ("alias dadi lain",
@@ -316,11 +316,11 @@ for jeneng, sumber in [
          'iki w = alat._Wadhah { isi: 1 }\nnulis w.isi\n'),
         ("jinising wangun",
          'nganggo "alat.jowo" dadi alat\n'
-         'upomo f(w: alat._Wadhah) -> utuh:\n'
+         'fungsi f(w: alat._Wadhah) -> utuh:\n'
          '    mbalekake w.isi\nnulis 1\n'),
         ("jinising pamilih",
          'nganggo "alat.jowo" dadi alat\n'
-         'upomo f(p: alat._Pilihan) -> utuh:\n'
+         'fungsi f(p: alat._Pilihan) -> utuh:\n'
          '    mbalekake 1\nnulis 1\n'),
         ("varian pamilih",
          'nganggo "alat.jowo" dadi alat\n'
@@ -344,13 +344,13 @@ for jeneng, sumber in [
          'nganggo skrip\nnulis skrip._cilik("ABC")\n'),
         ("publik _x berkas sama luar modul", '''\
 modul m:
-    publik upomo _x() -> utuh:
+    publik fungsi _x() -> utuh:
         mbalekake 1
 nulis m._x()
 '''),
         ("publik modul publik _x berkas sama", '''\
 publik modul m:
-    publik upomo _x() -> utuh:
+    publik fungsi _x() -> utuh:
         mbalekake 1
 nulis m._x()
 '''),
@@ -363,15 +363,15 @@ nulis m._x()
           wajib=wajib)
 
 kasus("B-04 same-file jalan", "jalan", '''\
-upomo _x() -> utuh:
+fungsi _x() -> utuh:
     mbalekake 42
 nulis _x()
 ''', dikarepake="42\n")
 kasus("B-04 anggota modul yang sama jalan", "jalan", '''\
 modul m:
-    upomo _x() -> utuh:
+    fungsi _x() -> utuh:
         mbalekake 42
-    publik upomo umum() -> utuh:
+    publik fungsi umum() -> utuh:
         mbalekake _x()
 nulis m.umum()
 ''', dikarepake="42\n")
@@ -405,7 +405,7 @@ nganggo "alat.jowo" dadi alat
 wangun Kucing:
     isi: utuh
 nglakoni alat.Swara kanggo Kucing:
-    upomo muni(awake) -> utuh:
+    fungsi muni(awake) -> utuh:
         mbalekake awake.isi
 iki k = Kucing { isi: 42 }
 nulis k.muni()
@@ -415,7 +415,7 @@ nulis k.muni()
 kasus("B-04 abstrak seberkas jalan", "jalan", '''\
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo sapa(awake) -> tulisan:
+    fungsi sapa(awake) -> tulisan:
         mbalekake "Halo, " + awake.jeneng
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
@@ -426,13 +426,13 @@ nulis milo.sapa()
 # ---------------- C-04: builtin penunjuk/FFI ----------------
 
 kasus("C-04 aman penunjuk_kosong/ana jalan", "jalan", '''\
-aman upomo priksa(p: penunjuk) -> bolean:
+aman fungsi priksa(p: penunjuk) -> bolean:
     mbalekake penunjuk_ana(p)
 nulis priksa(penunjuk_kosong())
 ''', dikarepake="false\n")
 
 CB = '''\
-iki cb = upomo (a: penunjuk, b: penunjuk) -> utuh32:
+iki cb = fungsi (a: penunjuk, b: penunjuk) -> utuh32:
     mbalekake dadi_utuh32(77)
 '''
 # (nama, ekspresi, awalan) yang wajib Bebaya di aman dan di luar
@@ -455,7 +455,7 @@ BEBAYA_BUILTIN = [
 ]
 for jeneng, ekspresi, awalan in BEBAYA_BUILTIN:
     kasus(f"C-04 aman {jeneng} ditolak", "tolak", awalan + f'''\
-aman upomo priksa() -> tulisan:
+aman fungsi priksa() -> tulisan:
     mbalekake dadi_tulisan({ekspresi})
 nulis priksa()
 ''', wajib=["bebaya"])
@@ -470,7 +470,7 @@ kasus("C-04 nilai penunjuk_saka_utuh ditolak", "tolak",
       "iki f = penunjuk_saka_utuh\nnulis f(0)\n", wajib=["bebaya"])
 kasus("C-04 bayangan nama builtin bebaya tetap digerbang", "tolak",
       '''\
-upomo ffi_galat_pungkasan() -> tulisan:
+fungsi ffi_galat_pungkasan() -> tulisan:
     mbalekake "palsu"
 nulis ffi_galat_pungkasan()
 ''', wajib=["bebaya"])

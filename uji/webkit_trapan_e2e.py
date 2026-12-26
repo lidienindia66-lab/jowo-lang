@@ -82,22 +82,22 @@ def main():
             (app/"utama.js").write_text(UTAMA_JS.replace("NJABA", njaba))
             (app/"utama.jowo").write_text('''nganggo webkit
 
-upomo tambah(data: tulisan) -> tulisan:
+fungsi tambah(data: tulisan) -> tulisan:
     iki asil = webkit.isi_utuh(data, "a") + webkit.isi_utuh(data, "b")
     webkit.kirim_kadadeyan("uji", "kaitung", "{\\"asil\\":" + dadi_tulisan(asil) + "}")
     mbalekake "{\\"asil\\":" + dadi_tulisan(asil) + ",\\"jeneng\\":\\"" + json_lolos(webkit.isi_tulisan(data, "jeneng")) + "\\"}"
 
-upomo nolak(data: tulisan) -> tulisan:
+fungsi nolak(data: tulisan) -> tulisan:
     mbalekake "{\\"galat\\":\\"sengaja ditolak Jowo\\"}"
 
-upomo ambruk(data: tulisan) -> tulisan:
+fungsi ambruk(data: tulisan) -> tulisan:
     iki x = 9223372036854775807 + 1
     mbalekake dadi_tulisan(x)
 
-upomo rampung():
+fungsi rampung():
     webkit.tutup()
 
-upomo lapor(data: tulisan) -> tulisan:
+fungsi lapor(data: tulisan) -> tulisan:
     nulis "LAPOR:", data
     webkit.sawise(100, rampung)
     mbalekake "true"
@@ -143,7 +143,7 @@ webkit.mlaku()
             # ---- Browser lawas: ora ana window.jowo / pangolah pesen ----
             (td/"browser.jowo").write_text(f'''nganggo webkit
 
-upomo rampung():
+fungsi rampung():
     webkit.tutup()
 
 webkit.jendela("utama", "Browser", 700, 500)

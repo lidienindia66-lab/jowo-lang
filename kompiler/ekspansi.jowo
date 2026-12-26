@@ -1,26 +1,26 @@
 # ekspansi.jowo — pass ekspansi/validasi Jowo v0.20.0.
 #
-# Diundang pemuat modul (modul.jowo muat_program) sawise kabeh
-# berkas dimuat lan sadurunge registry/API/FFI. Ngowahi AST anyar
-# (makro, modul sebaris, publik paket, tetep, gawan, coba,
-# ngasilake, abstrak/warisan, rujukan berantai) dadi AST lawas
-# sejauh bisa. Simpul bebaya/aman/njaba-ffi/gabungan/tandha
-# diterusake apa anane kanggo priksa/Hansip/backend; tandha publik
-# sing wis diproses dibuwang kajaba ing gabungan lan perangan
-# gabungan. Galat pangguna dibalekake minangka Bosok kanthi sebab
-# lan Ndandani basa Jawa; "" yen sah.
+# Diundang pemuat modul (modul.jowo muat_program) setelah semua
+# berkas dimuat dan sebelum registry/API/FFI. Mengubah AST baru
+# (makro, modul sebaris, publik paket, tetap, bawaan, coba,
+# menghasilkan, abstrak/warisan, rujukan berantai) jadi AST lama
+# sejauh bisa. Simpul bebaya/aman/njaba-ffi/gabungan/tanda
+# diteruskan apa adanya untuk priksa/Hansip/backend; tanda publik
+# yang sudah diproses dibuang kecuali di gabungan dan bagian
+# gabungan. Galat pengguna dikembalikan sebagai Bosok dengan sebab
+# dan Ndandani basa Jawa; "" jika sah.
 #
-# Antarmuka nganggo dhaptar sejajar (dudu ModulDimuat) supaya ora
-# ana impor muter modul<->ekspansi: node/oyod diowahi ing papan,
-# liyane mung diwaca. Id modul padha karo posisine ing dhaptar.
+# Antarmuka memakai daftar sejajar (bukan ModulDimuat) agar tidak
+# ada impor muter modul<->ekspansi: node/oyod diubah di papan,
+# lainnya hanya dibaca. Id modul sama dengan posisine di daftar.
 #
-# Penanda njero: teks alias panggil-modul/wangun-modul utawa
-# rujukan jinising bisa ngemot "\x01makro"/"\x01gawan" sajrone
-# pass iki kanggo rujukan privat sing sah saka templat makro utawa
-# nilai gawan definisi sing diekspor. Penanda iku mesthi dibuwang
-# ing rewrite sadurunge registry; ora tau tekan priksa/backend.
+# Penanda njero: teks alias panggil-modul/wangun-modul atau
+# rujukan tipe bisa memuat "\x01makro"/"\x01gawan" selama
+# pass ini untuk rujukan privat yang sah dari templat makro atau
+# nilai bawaan definisi yang diekspor. Penanda itu pasti dibuang
+# di rewrite sebelum registry; tidak pernah sampai priksa/backend.
 # Panggilan helper __jowo_coba_jupuk hasil ekspansi generator/coba
-# kompiler sendiri ditandai teks "\x01jupuk" supaya tidak kena
+# kompiler sendiri ditandai teks "\x01jupuk" agar tidak kena
 # gerbang nama internal pengguna; penanda itu dibuang sebelum
 # pemeriksaan akhir. Pengguna tidak bisa memalsukannya: bita
 # \x01 di luar literal tulisan ditolak lexer, dan panggilan
@@ -52,7 +52,7 @@ wangun E:
     unik: utuh
     makro_total: utuh
     butuh_jupuk: dhaptar<bolean>
-    # Definisi sing dikumpulake (dhaptar sejajar).
+    # Definisi yang dikumpulkan (daftar sejajar).
     def_mi: dhaptar<utuh>
     def_id: dhaptar<utuh>
     def_jenis: dhaptar<tulisan>
@@ -64,13 +64,13 @@ wangun E:
     def_konst_nilai: dhaptar<tulisan>
     def_konst_tipe: dhaptar<tulisan>
     # Benar hanya untuk definisi yang dibuat ekspansi sendiri
-    # (pembungkus abstrak, wangun kahanan generator, pemeriksa
-    # gawan); definisi pengguna selalu salah. Penanda ini yang
+    # (pembungkus abstrak, wangun keadaan generator, pemeriksa
+    # bawaan); definisi pengguna selalu salah. Penanda ini yang
     # membedakan nama internal __jowo_* dari nama _privat
     # pengguna, bukan ejaan namanya, sehingga pengguna tidak
     # bisa memalsukannya dengan menamai definisinya __jowo_*.
     def_digawe: dhaptar<bolean>
-    # Tandha tangan upomo/cara kanggo gawan lan jinising.
+    # Tanda tangan fungsi/cara untuk bawaan dan tipe.
     sig_mi: dhaptar<utuh>
     sig_jenis: dhaptar<tulisan>
     sig_sasaran: dhaptar<tulisan>
@@ -84,7 +84,7 @@ wangun E:
     sig_owah: dhaptar<bolean>
     impl_sasaran: dhaptar<tulisan>
     impl_watak: dhaptar<tulisan>
-    # Perangan wangun/gabungan.
+    # Bagian wangun/gabungan.
     fld_mi: dhaptar<utuh>
     fld_wangun: dhaptar<tulisan>
     fld_nama: dhaptar<tulisan>
@@ -98,7 +98,7 @@ wangun E:
     var_pamilih: dhaptar<tulisan>
     var_nama: dhaptar<tulisan>
     var_muatan: dhaptar<dhaptar<tulisan>>
-    # Abstrak lan turunane.
+    # Abstrak dan turunane.
     abs_mi: dhaptar<utuh>
     abs_nama: dhaptar<tulisan>
     abs_mangled: dhaptar<tulisan>
@@ -111,7 +111,7 @@ wangun E:
     sub_nama: dhaptar<tulisan>
     sub_mangled: dhaptar<tulisan>
     sub_varian: dhaptar<tulisan>
-    # Generator sing wis diowahi.
+    # Generator yang sudah diubah.
     gen_mi: dhaptar<utuh>
     gen_nama: dhaptar<tulisan>
     gen_wangun: dhaptar<tulisan>
@@ -137,20 +137,20 @@ wangun Konteks:
     umum: dhaptar<tulisan>
 
 # ---------- helper tulisan ----------
-upomo wiwit(s: &tulisan, pola: &tulisan) -> bolean:
+fungsi wiwit(s: &tulisan, pola: &tulisan) -> bolean:
     yen dawa(*s) < dawa(*pola):
         mbalekake salah
     mbalekake potong_tulisan(s, 0, dawa(*pola)) == *pola
 
-upomo pungkasan(s: &tulisan, pola: &tulisan) -> bolean:
+fungsi pungkasan(s: &tulisan, pola: &tulisan) -> bolean:
     yen dawa(*s) < dawa(*pola):
         mbalekake salah
     mbalekake potong_tulisan(s, dawa(*s) - dawa(*pola), dawa(*s)) == *pola
 
-upomo ngemot(s: &tulisan, pola: &tulisan) -> bolean:
+fungsi ngemot(s: &tulisan, pola: &tulisan) -> bolean:
     mbalekake diagnostik.golek_substring(s, pola) >= 0
 
-upomo pecah_titik(s: &tulisan) -> dhaptar<tulisan>:
+fungsi pecah_titik(s: &tulisan) -> dhaptar<tulisan>:
     iki metu: dhaptar<tulisan> = []
     iki wiwit_i = 0
     kanggo i ing 0 nganti dawa(*s) - 1:
@@ -160,7 +160,7 @@ upomo pecah_titik(s: &tulisan) -> dhaptar<tulisan>:
     tambah(metu, potong_tulisan(s, wiwit_i, dawa(*s)))
     mbalekake metu
 
-upomo gabung_titik(bageyan: &dhaptar<tulisan>, wiwit_i: utuh, pungkasan_i: utuh) -> tulisan:
+fungsi gabung_titik(bageyan: &dhaptar<tulisan>, wiwit_i: utuh, pungkasan_i: utuh) -> tulisan:
     iki metu = ""
     kanggo i ing wiwit_i nganti pungkasan_i:
         yen metu != "":
@@ -168,7 +168,7 @@ upomo gabung_titik(bageyan: &dhaptar<tulisan>, wiwit_i: utuh, pungkasan_i: utuh)
         metu = metu + (*bageyan)[i]
     mbalekake metu
 
-upomo ganti_aksara(s: &tulisan, saka: utuh, menyang: tulisan) -> tulisan:
+fungsi ganti_aksara(s: &tulisan, saka: utuh, menyang: tulisan) -> tulisan:
     iki metu = ""
     kanggo i ing 0 nganti dawa(*s) - 1:
         yen aksara(s, i) == saka:
@@ -177,10 +177,10 @@ upomo ganti_aksara(s: &tulisan, saka: utuh, menyang: tulisan) -> tulisan:
             metu = metu + potong_tulisan(s, i, i + 1)
     mbalekake metu
 
-upomo ident_aksara(c: utuh) -> bolean:
+fungsi ident_aksara(c: utuh) -> bolean:
     mbalekake (c >= 65 lan c <= 90) utawa (c >= 97 lan c <= 122) utawa (c >= 48 lan c <= 57) utawa c == 95
 
-upomo spasi_busak(s: &tulisan) -> tulisan:
+fungsi spasi_busak(s: &tulisan) -> tulisan:
     iki metu = ""
     kanggo i ing 0 nganti dawa(*s) - 1:
         yen aksara(s, i) != 32 lan aksara(s, i) != 9:
@@ -188,7 +188,7 @@ upomo spasi_busak(s: &tulisan) -> tulisan:
     mbalekake metu
 
 # ---------- galat ----------
-upomo bosok_ing(e: &owah E, mi: utuh, id: utuh, pesen: tulisan, sebab: tulisan, ndandani: tulisan):
+fungsi bosok_ing(e: &owah E, mi: utuh, id: utuh, pesen: tulisan, sebab: tulisan, ndandani: tulisan):
     yen e.galat != "":
         mbalekake
     iki baris = 1
@@ -211,14 +211,14 @@ upomo bosok_ing(e: &owah E, mi: utuh, id: utuh, pesen: tulisan, sebab: tulisan, 
 # tulisan_c_*/__* hanya fail-closed bila nama tidak teresolusi ke
 # milik pengguna sendiri. Mengembalikan bener bila galat dicatat.
 # Registry dikonsultasikan langsung untuk setiap nama, tanpa
-# pra-filter awalan, supaya nama Bebaya/Internal persis yang
+# pra-filter awalan, agar nama Bebaya/Internal persis yang
 # kelak ditambahkan ke registry tidak bisa melewati gerbang ini
 # hanya karena awalannya tidak dikenal di sini. Nama jalur
 # pseudo registry dikecualikan karena bukan nama builtin yang
 # bisa disebut pengguna. Tabel registry diurai sekali dan
 # dimemo di registry_builtin.jowo, jadi biaya konsultasinya
 # tetap wajar saat bootstrap kompiler.
-upomo gerbang_registry(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, teresolusi: bolean) -> bolean:
+fungsi gerbang_registry(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, teresolusi: bolean) -> bolean:
     yen registry.jeneng_jalur_builtin(&nama):
         mbalekake salah
     iki (klasifikasi, persis, taint) = registry.catatan_builtin(&nama)
@@ -227,7 +227,7 @@ upomo gerbang_registry(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, teres
         mbalekake bener
     yen klasifikasi == "Bebaya" lan (persis utawa ora teresolusi):
         yen ora ctx.ing_bebaya:
-            bosok_ing(e, ctx.mi, id, "builtin bebaya '" + nama + "' mung oleh ing njero blok bebaya: utawa upomo bebaya", "builtin iki ndemek penunjuk/handle/callback mentah", "bungkusen ing bebaya: sawise diaudit, utawa enggonen dalan aman")
+            bosok_ing(e, ctx.mi, id, "builtin bebaya '" + nama + "' mung oleh ing njero blok bebaya: utawa fungsi bebaya", "builtin iki ndemek penunjuk/handle/callback mentah", "bungkusen ing bebaya: sawise diaudit, utawa enggonen dalan aman")
             mbalekake bener
     mbalekake salah
 
@@ -238,25 +238,25 @@ upomo gerbang_registry(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, teres
 # gawe_jupuk sesudah badan diproses, jadi tanpa penanda ini
 # gerbang registry melihatnya sebagai nama internal yang tidak
 # teresolusi lalu menolak program generator yang sah.
-upomo jupuk_njero(e: &E, mi: utuh, id: utuh) -> bolean:
+fungsi jupuk_njero(e: &E, mi: utuh, id: utuh) -> bolean:
     mbalekake e.node[mi][id].jenis == "panggil" lan e.node[mi][id].nilai == "__jowo_coba_jupuk" lan e.node[mi][id].teks == "\x01jupuk"
 
-# Gerbang nilai upomo bebaya / njaba non-aman sebagai nilai.
-upomo gerbang_nilai_bebaya(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, tandha_bebaya: bolean) -> bolean:
+# Gerbang nilai fungsi bebaya / luar non-aman sebagai nilai.
+fungsi gerbang_nilai_bebaya(e: &owah E, ctx: &Konteks, id: utuh, nama: tulisan, tandha_bebaya: bolean) -> bolean:
     yen tandha_bebaya lan ora ctx.ing_bebaya:
-        bosok_ing(e, ctx.mi, id, "nilai upomo bebaya '" + nama + "' mung oleh ing njero blok bebaya: utawa upomo bebaya", "upomo bebaya ora oleh bocor dadi nilai/callback ing njaba bebaya", "bungkusen ing bebaya: sawise diaudit, utawa enggonen dalan aman")
+        bosok_ing(e, ctx.mi, id, "nilai fungsi bebaya '" + nama + "' mung oleh ing njero blok bebaya: utawa fungsi bebaya", "fungsi bebaya ora oleh bocor dadi nilai/callback ing njaba bebaya", "bungkusen ing bebaya: sawise diaudit, utawa enggonen dalan aman")
         mbalekake bener
     mbalekake salah
 
 # ---------- helper simpul ----------
-upomo gawe(e: &owah E, mi: utuh, jenis: tulisan, nilai: tulisan, teks: tulisan, anak: dhaptar<utuh>, sumber_id: utuh) -> utuh:
+fungsi gawe(e: &owah E, mi: utuh, jenis: tulisan, nilai: tulisan, teks: tulisan, anak: dhaptar<utuh>, sumber_id: utuh) -> utuh:
     iki baris = 1
     iki kolom = 1
     yen sumber_id >= 0 lan sumber_id < dawa(e.node[mi]):
         baris = e.node[mi][sumber_id].baris
         kolom = e.node[mi][sumber_id].kolom
-    # Jero ekspresi kaya parser: godhong 1, induk max anak + 1;
-    # pranyatan/definisi 0 (yen/coba disetel dhewe sawise).
+    # Dalam ekspresi seperti parser: daun 1, induk max anak + 1;
+    # pranyatan/definisi 0 (yen/coba disetel sendiri setelah).
     iki jero = 0
     yen jenis == "var" utawa jenis == "utuh" utawa jenis == "pecahan" utawa jenis == "teks" utawa jenis == "bool" utawa jenis == "binop" utawa jenis == "unop" utawa jenis == "panggil" utawa jenis == "panggil-modul" utawa jenis == "wangun-literal" utawa jenis == "wangun-modul" utawa jenis == "akses" utawa jenis == "indeks" utawa jenis == "pinjam" utawa jenis == "deref" utawa jenis == "cekelan" utawa jenis == "dhaptar" utawa jenis == "tuple" utawa jenis == "coba" utawa jenis == "timbali":
         jero = 1
@@ -267,7 +267,7 @@ upomo gawe(e: &owah E, mi: utuh, jenis: tulisan, nilai: tulisan, teks: tulisan, 
     tambah(e.node[mi], ast.Node { jenis: jenis, nilai: nilai, teks: teks, anak: anak, baris: baris, kolom: kolom, jero: jero })
     mbalekake id
 
-upomo ganti(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nilai: tulisan, teks: tulisan, anak: dhaptar<utuh>):
+fungsi ganti(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nilai: tulisan, teks: tulisan, anak: dhaptar<utuh>):
     iki jero = -1
     yen jenis == "var" utawa jenis == "utuh" utawa jenis == "pecahan" utawa jenis == "teks" utawa jenis == "bool" utawa jenis == "binop" utawa jenis == "unop" utawa jenis == "panggil" utawa jenis == "panggil-modul" utawa jenis == "wangun-literal" utawa jenis == "wangun-modul" utawa jenis == "akses" utawa jenis == "indeks" utawa jenis == "pinjam" utawa jenis == "deref" utawa jenis == "cekelan" utawa jenis == "dhaptar" utawa jenis == "tuple" utawa jenis == "coba" utawa jenis == "timbali":
         jero = 1
@@ -281,7 +281,7 @@ upomo ganti(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nilai: tulisan, teks
     yen jero >= 0:
         e.node[mi][id].jero = jero
 
-upomo salin_sub(e: &owah E, mi_saka: utuh, id: utuh, mi_menyang: utuh) -> utuh:
+fungsi salin_sub(e: &owah E, mi_saka: utuh, id: utuh, mi_menyang: utuh) -> utuh:
     iki jenis = e.node[mi_saka][id].jenis
     iki nilai = e.node[mi_saka][id].nilai
     iki teks = e.node[mi_saka][id].teks
@@ -296,22 +296,22 @@ upomo salin_sub(e: &owah E, mi_saka: utuh, id: utuh, mi_menyang: utuh) -> utuh:
     tambah(e.node[mi_menyang], ast.Node { jenis: jenis, nilai: nilai, teks: teks, anak: anak, baris: baris, kolom: kolom, jero: jero })
     mbalekake anyar
 
-# Tandha awalan bebaya adalah simpul bebaya tanpa anak; blok
-# bebaya: di dalam badan upomo/cara mempunyai anak dan
-# bukan tandha, jadi urutannya tidak boleh digeser ke depan.
-upomo ana_tandha(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> bolean:
+# Tanda awalan bebaya adalah simpul bebaya tanpa anak; blok
+# bebaya: di dalam badan fungsi/cara mempunyai anak dan
+# bukan tanda, jadi urutannya tidak boleh digeser ke depan.
+fungsi ana_tandha(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> bolean:
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == *jenis lan ora (*jenis == "bebaya" lan dawa(e.node[mi][a].anak) > 0):
             mbalekake bener
     mbalekake salah
 
-upomo tandha_id(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> utuh:
+fungsi tandha_id(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> utuh:
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == *jenis lan ora (*jenis == "bebaya" lan dawa(e.node[mi][a].anak) > 0):
             mbalekake a
     mbalekake -1
 
-upomo tanpa_tandha(e: &E, mi: utuh, id: utuh, buwang: &dhaptar<tulisan>) -> dhaptar<utuh>:
+fungsi tanpa_tandha(e: &E, mi: utuh, id: utuh, buwang: &dhaptar<tulisan>) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo a ing e.node[mi][id].anak:
         iki jenis = e.node[mi][a].jenis
@@ -319,27 +319,27 @@ upomo tanpa_tandha(e: &E, mi: utuh, id: utuh, buwang: &dhaptar<tulisan>) -> dhap
             tambah(metu, a)
     mbalekake metu
 
-upomo anak_jenis(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> dhaptar<utuh>:
+fungsi anak_jenis(e: &E, mi: utuh, id: utuh, jenis: &tulisan) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == *jenis:
             tambah(metu, a)
     mbalekake metu
 
-upomo jeneng_unik(e: &owah E, awalan: &tulisan) -> tulisan:
+fungsi jeneng_unik(e: &owah E, awalan: &tulisan) -> tulisan:
     e.unik = e.unik + 1
     mbalekake *awalan + dadi_tulisan(e.unik)
 
-upomo literal_jenis(jenis: &tulisan) -> bolean:
+fungsi literal_jenis(jenis: &tulisan) -> bolean:
     mbalekake *jenis == "utuh" utawa *jenis == "pecahan" utawa *jenis == "teks" utawa *jenis == "bool"
 
 # ---------- definisi ----------
-upomo tambah_def(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nama: tulisan, dalan: tulisan, publik: bolean) -> utuh:
+fungsi tambah_def(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nama: tulisan, dalan: tulisan, publik: bolean) -> utuh:
     iki mangled = salinan(nama)
     yen dalan != "":
         iki dalan_garis = ganti_aksara(&dalan, 46, "_")
         mangled = "__jowo_modul_" + dadi_tulisan(mi) + "_" + dalan_garis + "__" + nama
-        # Tabrakan karo jeneng tingkat ndhuwur utawa mangled liya:
+        # Tabrakan dengan nama tingkat atas atau mangled lain:
         # tambahake panomer deterministik.
         iki tabrak = bener
         nalika tabrak:
@@ -365,7 +365,7 @@ upomo tambah_def(e: &owah E, mi: utuh, id: utuh, jenis: tulisan, nama: tulisan, 
     tambah(e.def_digawe, salah)
     mbalekake dawa(e.def_mi) - 1
 
-upomo kumpul_def_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan):
+fungsi kumpul_def_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan):
     kanggo s ing *stmts:
         iki jenis = e.node[mi][s].jenis
         iki nama = e.node[mi][s].nilai
@@ -378,7 +378,7 @@ upomo kumpul_def_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tul
             iki anggota = tanpa_tandha(e, mi, s, ["publik"])
             kumpul_def_daftar(e, mi, &anggota, &dalan_anak)
         liyane:
-            yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta" utawa jenis == "wadah":
+            yen jenis == "fungsi" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "makro" utawa jenis == "gabungan" utawa jenis == "abstrak" utawa jenis == "tetep-konstanta" utawa jenis == "wadah":
                 tambah_def(e, mi, s, jenis, nama, *dalan, publik)
             yen jenis == "iki" lan dawa(e.node[mi][s].anak) > 0:
                 iki anak0 = e.node[mi][s].anak[0]
@@ -386,17 +386,17 @@ upomo kumpul_def_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tul
                     tambah_def(e, mi, s, "iki-konst", nama, *dalan, publik)
             yen jenis == "njero-ffi" utawa jenis == "njaba-ffi":
                 kanggo a ing e.node[mi][s].anak:
-                    yen e.node[mi][a].jenis == "upomo-njero":
+                    yen e.node[mi][a].jenis == "fungsi-njero":
                         iki jeneng_njero = e.node[mi][a].nilai
-                        # Bedakan njero lama (Tepercaya, mengotori
-                        # aman) dari njaba (digaterbang bebaya
+                        # Bedakan dalam lama (Tepercaya, mengotori
+                        # aman) dari luar (digaterbang bebaya
                         # kecuali aman) untuk gerbang nilai.
                         iki jenis_def = "njaba-dek"
                         yen jenis == "njero-ffi":
                             jenis_def = "njero-dek"
                         tambah_def(e, mi, a, jenis_def, jeneng_njero, *dalan, salah)
 
-upomo kumpul_definisi(e: &owah E):
+fungsi kumpul_definisi(e: &owah E):
     e.def_mi = []
     e.def_id = []
     e.def_jenis = []
@@ -412,9 +412,9 @@ upomo kumpul_definisi(e: &owah E):
         iki stmts = salinan(e.node[mi][e.oyod[mi]].anak)
         kumpul_def_daftar(e, mi, &stmts, "")
 
-# Golek definisi jeneng ing modul mi saka konteks dalan sebaris:
-# modul dhewe, leluhure, banjur tingkat ndhuwur.
-upomo golek_def(e: &E, mi: utuh, dalan: &tulisan, nama: &tulisan) -> utuh:
+# Cari definisi nama di modul mi dari konteks jalur sebaris:
+# modul sendiri, leluhure, lalu tingkat atas.
+fungsi golek_def(e: &E, mi: utuh, dalan: &tulisan, nama: &tulisan) -> utuh:
     iki dalan_saiki = *dalan
     nalika bener:
         kanggo i ing 0 nganti dawa(e.def_mi) - 1:
@@ -429,35 +429,35 @@ upomo golek_def(e: &E, mi: utuh, dalan: &tulisan, nama: &tulisan) -> utuh:
             dalan_saiki = gabung_titik(&segmen, 0, dawa(segmen) - 2)
     mbalekake -1
 
-upomo golek_def_persis(e: &E, mi: utuh, dalan: &tulisan, nama: &tulisan) -> utuh:
+fungsi golek_def_persis(e: &E, mi: utuh, dalan: &tulisan, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.def_mi) - 1:
         yen e.def_mi[i] == mi lan e.def_dalan[i] == *dalan lan e.def_nama[i] == *nama:
             mbalekake i
     mbalekake -1
 
-upomo golek_def_mangled(e: &E, mi: utuh, mangled: &tulisan) -> utuh:
+fungsi golek_def_mangled(e: &E, mi: utuh, mangled: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.def_mi) - 1:
         yen e.def_mi[i] == mi lan e.def_mangled[i] == *mangled:
             mbalekake i
     mbalekake -1
 
-upomo alias_indeks(e: &E, mi: utuh, alias: &tulisan) -> utuh:
+fungsi alias_indeks(e: &E, mi: utuh, alias: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.alias[mi]) - 1:
         yen e.alias[mi][i] == *alias:
             mbalekake i
     mbalekake -1
 
-# Resolusi rante segmen: bali (indeks def, mi sasaran, alias oyod
-# utawa ""). Oyod bisa alias impor, modul sebaris berkas dhewe,
-# utawa modul leluhur konteks.
-upomo resolusi_rante(e: &E, mi: utuh, dalan: &tulisan, segmen: &dhaptar<tulisan>) -> (utuh, utuh, tulisan):
+# Resolusi rantai segmen: kembali (indeks def, mi sasaran, alias akar
+# atau ""). Akar bisa alias impor, modul sebaris berkas sendiri,
+# atau modul leluhur konteks.
+fungsi resolusi_rante(e: &E, mi: utuh, dalan: &tulisan, segmen: &dhaptar<tulisan>) -> (utuh, utuh, tulisan):
     yen dawa(*segmen) < 2:
         mbalekake (-1, -1, "")
     iki oyod = (*segmen)[0]
     iki ai = alias_indeks(e, mi, &oyod)
     yen ai >= 0 lan e.sasaran_jenis[mi][ai] == "berkas":
         iki sasaran = e.sasaran_id[mi][ai]
-        # Coba dalan sebaris paling dawa dhisik.
+        # Coba jalur sebaris paling panjang dulu.
         kanggo k ing 1 nganti dawa(*segmen) - 1:
             iki cacah_dalan = dawa(*segmen) - 1 - k
             iki dalan_coba = ""
@@ -469,8 +469,8 @@ upomo resolusi_rante(e: &E, mi: utuh, dalan: &tulisan, segmen: &dhaptar<tulisan>
                 yen idx >= 0:
                     mbalekake (idx, sasaran, oyod)
         mbalekake (-1, sasaran, oyod)
-    # Modul sebaris berkas dhewe: saka konteks munggah lan tingkat
-    # ndhuwur.
+    # Modul sebaris berkas sendiri: dari konteks naik dan tingkat
+    # atas.
     iki awalan_dhaptar: dhaptar<tulisan> = []
     iki dalan_saiki = *dalan
     nalika bener:
@@ -496,7 +496,7 @@ upomo resolusi_rante(e: &E, mi: utuh, dalan: &tulisan, segmen: &dhaptar<tulisan>
 # sendiri atau salah satu segmen modul sebaris pemiliknya
 # berawalan "_". Definisi hasil generate ekspansi dikecualikan
 # lewat penanda def_digawe, bukan lewat ejaan namanya.
-upomo def_privat_garis(e: &E, idx: utuh) -> bolean:
+fungsi def_privat_garis(e: &E, idx: utuh) -> bolean:
     yen e.def_digawe[idx]:
         mbalekake salah
     yen wiwit(&e.def_nama[idx], "_"):
@@ -507,20 +507,20 @@ upomo def_privat_garis(e: &E, idx: utuh) -> bolean:
                 mbalekake bener
     mbalekake salah
 
-# Apa definisi idx oleh diakses saka konteks (mi, dalan) liwat
-# alias oyod ("" yen berkas dhewe)? Penanda njero makro/gawan
-# ditangani sing nelpon. Konteks yang diteruskan pemanggil
+# Apa definisi idx oleh diakses dari konteks (mi, jalur) melalui
+# alias akar ("" jika berkas sendiri)? Penanda dalam makro/gawan
+# ditangani yang nelpon. Konteks yang diteruskan pemanggil
 # adalah konteks asal (ctx.asal_mi/asal_dalan), sehingga templat
-# makro dan nilai gawan dari berkas definisi tetap boleh memakai
-# _privat berkasnya sendiri; penanda \x01makro/\x01gawan yang
+# makro dan nilai bawaan dari berkas definisi tetap boleh memakai
+# _privat berkasnya sendiri; penanda \x01makro/\x01bawaan yang
 # menyertainya tidak bisa ditulis pengguna di sumber.
-upomo def_oleh(e: &E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan) -> bolean:
+fungsi def_oleh(e: &E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan) -> bolean:
     iki def_mi = e.def_mi[idx]
     iki def_dalan = e.def_dalan[idx]
     # _privat hanya boleh dari berkas yang sama dan, untuk
     # anggota modul sebaris, dari dalam modul pemiliknya atau
-    # anaknya. Lintas berkas selalu ditolak walau ditandhani
-    # publik, lewat alias dadi apa pun, dan walau paketnya sama;
+    # anaknya. Lintas berkas selalu ditolak walau ditandai
+    # publik, lewat alias jadi apa pun, dan walau paketnya sama;
     # re-export ater sudah menyaring nama "_" di pemuat modul.
     yen def_privat_garis(e, idx):
         yen def_mi != mi utawa *alias != "":
@@ -531,11 +531,11 @@ upomo def_oleh(e: &E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan) -> 
     yen def_mi == mi lan *alias == "":
         yen def_dalan == "":
             mbalekake bener
-        # Anggota leluhur utawa modul dhewe: privat oleh.
+        # Anggota leluhur atau modul sendiri: privat oleh.
         yen *dalan == def_dalan utawa wiwit(dalan, (def_dalan + ".")):
             mbalekake bener
-        # Liyane kudu publik lan saben modul ing dalane publik
-        # (sawise bageyan sing padha karo konteks).
+        # Lainnya harus publik dan setiap modul di jalurnya publik
+        # (setelah bagian yang sama dengan konteks).
         yen ora e.def_publik[idx]:
             mbalekake salah
         iki seg_def = pecah_titik(&def_dalan)
@@ -549,16 +549,16 @@ upomo def_oleh(e: &E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan) -> 
             iki dalan_modul = gabung_titik(&seg_def, 0, k - 1)
             iki idx_modul = golek_def_persis(e, def_mi, &dalan_modul, &seg_def[k])
             yen idx_modul < 0 utawa ora e.def_publik[idx_modul]:
-                # Modul anak langsung saka ruang konteks bisa
-                # diakses jenenge (anggota publike sing dijaga);
-                # modul luwih jero kudu publik.
+                # Modul anak langsung dari ruang konteks bisa
+                # diakses namanya (anggota publike yang dijaga);
+                # modul lebih dalam harus publik.
                 yen dalan_modul != *dalan lan ora (*dalan == gabung_titik(&seg_def, 0, k) utawa wiwit(dalan, (gabung_titik(&seg_def, 0, k) + "."))):
                     mbalekake salah
         mbalekake bener
-    # Beda berkas liwat alias.
+    # Beda berkas melalui alias.
     iki ai = alias_indeks(e, mi, alias)
     yen def_dalan != "":
-        # Anggota modul sebaris berkas liya: kudu publik kabeh.
+        # Anggota modul sebaris berkas lain: harus publik semua.
         yen ora e.def_publik[idx]:
             mbalekake salah
         iki seg_def = pecah_titik(&def_dalan)
@@ -572,7 +572,7 @@ upomo def_oleh(e: &E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan) -> 
         mbalekake e.def_publik[idx]
     mbalekake bener
 
-upomo priksa_privat(e: &owah E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan, id: utuh) -> bolean:
+fungsi priksa_privat(e: &owah E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tulisan, id: utuh) -> bolean:
     yen def_oleh(e, idx, mi, dalan, alias):
         mbalekake bener
     iki nama = e.def_nama[idx]
@@ -584,10 +584,10 @@ upomo priksa_privat(e: &owah E, idx: utuh, mi: utuh, dalan: &tulisan, alias: &tu
     bosok_ing(e, mi, id, "'" + nama + "' iku privat lan ora oleh diakses saka kene", "anggota modul sebaris lan paket dependensi privat kanthi gawan; mung sing ditandhani publik sing oleh diakses saka njaba", "tandhanana definisine nganggo publik yen pancen arep diekspor, utawa aksesen saka njero modul/paket sing padha")
     mbalekake salah
 
-# ---------- tetep konstanta ----------
-# Bali (jinising simpul literal, nilai, jinising) utawa ("","","")
-# lan e.galat diisi. ctx kanggo tetep lokal; dalan kanggo def.
-upomo eval_konst(e: &owah E, ctx: &Konteks, id: utuh, tumpukan: &owah dhaptar<utuh>) -> (tulisan, tulisan, tulisan):
+# ---------- tetap konstanta ----------
+# Kembali (tipe simpul literal, nilai, tipe) atau ("","","")
+# dan e.galat diisi. ctx untuk tetap lokal; jalur untuk def.
+fungsi eval_konst(e: &owah E, ctx: &Konteks, id: utuh, tumpukan: &owah dhaptar<utuh>) -> (tulisan, tulisan, tulisan):
     iki mi = ctx.mi
     iki jenis = e.node[mi][id].jenis
     iki nilai = e.node[mi][id].nilai
@@ -620,7 +620,7 @@ upomo eval_konst(e: &owah E, ctx: &Konteks, id: utuh, tumpukan: &owah dhaptar<ut
         bosok_ing(e, mi, id, "'" + nilai + "' dudu tetep konstanta sing dingerteni", "nilai tetep mung oleh saka literal, tetep liya, lan operator aman sing bisa diitung kompiler", "enggo literal utawa tetep liya, utawa owahana dadi iki biasa yen nilaine owah nalika program mlaku")
         mbalekake ("", "", "")
     yen jenis == "akses":
-        # Rante modul/paket menyang tetep.
+        # Rantai modul/paket ke tetap.
         iki segmen: dhaptar<tulisan> = []
         iki saiki = id
         nalika e.node[mi][saiki].jenis == "akses":
@@ -657,7 +657,7 @@ upomo eval_konst(e: &owah E, ctx: &Konteks, id: utuh, tumpukan: &owah dhaptar<ut
         bosok_ing(e, mi, id, "operator '" + nilai + "' ora cocog kanggo jinising " + t + " ing tetep", "operator tetep kudu cocog karo jinisinge", "benerake jinising utawa operatore")
         mbalekake ("", "", "")
     yen jenis == "binop":
-        # lan/utawa males: cabang mati ora dievaluasi.
+        # dan/atau males: cabang mati tidak dievaluasi.
         yen nilai == "lan" utawa nilai == "utawa":
             iki __tmp_anak_2 = e.node[mi][id].anak[0]
             iki (j1, v1, t1) = eval_konst(e, ctx, __tmp_anak_2, tumpukan)
@@ -804,10 +804,10 @@ upomo eval_konst(e: &owah E, ctx: &Konteks, id: utuh, tumpukan: &owah dhaptar<ut
                 mbalekake ("bool", "salah", "bolean")
         bosok_ing(e, mi, id, "operator '" + nilai + "' ora cocog kanggo " + t1 + " lan " + t2 + " ing tetep", "etungan tetep mung skalar lan tulisan sing jinisinge cocog", "benerake jinisinge")
         mbalekake ("", "", "")
-    bosok_ing(e, mi, id, "ekspresi iki ora oleh ing nilai tetep", "nilai tetep mung oleh saka literal, tetep liya, lan operator aman sing bisa diitung kompiler; panggilan upomo lan obyek ora oleh", "enggo literal utawa tetep liya, utawa owahana dadi iki biasa")
+    bosok_ing(e, mi, id, "ekspresi iki ora oleh ing nilai tetep", "nilai tetep mung oleh saka literal, tetep liya, lan operator aman sing bisa diitung kompiler; panggilan fungsi lan obyek ora oleh", "enggo literal utawa tetep liya, utawa owahana dadi iki biasa")
     mbalekake ("", "", "")
 
-upomo eval_def_konst(e: &owah E, idx: utuh, saka_id: utuh, tumpukan: &owah dhaptar<utuh>) -> (tulisan, tulisan, tulisan):
+fungsi eval_def_konst(e: &owah E, idx: utuh, saka_id: utuh, tumpukan: &owah dhaptar<utuh>) -> (tulisan, tulisan, tulisan):
     yen e.def_konst_jenis[idx] != "":
         mbalekake (e.def_konst_jenis[idx], e.def_konst_nilai[idx], e.def_konst_tipe[idx])
     kanggo t ing *tumpukan:
@@ -845,7 +845,7 @@ upomo eval_def_konst(e: &owah E, idx: utuh, saka_id: utuh, tumpukan: &owah dhapt
     e.def_konst_tipe[idx] = salinan(t)
     mbalekake (j, v, t)
 
-upomo eval_kabeh_tetep(e: &owah E):
+fungsi eval_kabeh_tetep(e: &owah E):
     kanggo i ing 0 nganti dawa(e.def_mi) - 1:
         yen e.galat != "":
             mbalekake
@@ -871,24 +871,24 @@ wangun Templat:
     ikatan_nama: dhaptar<tulisan>
     ikatan_anyar: dhaptar<tulisan>
 
-upomo param_makro_indeks(t: &Templat, nama: &tulisan) -> utuh:
+fungsi param_makro_indeks(t: &Templat, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(t.param_nama) - 1:
         yen t.param_nama[i] == *nama:
             mbalekake i
     mbalekake -1
 
-upomo ikatan_golek(t: &Templat, nama: &tulisan) -> tulisan:
+fungsi ikatan_golek(t: &Templat, nama: &tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(t.ikatan_nama) - 1:
         iki idx = dawa(t.ikatan_nama) - 1 - i
         yen t.ikatan_nama[idx] == *nama:
             mbalekake t.ikatan_anyar[idx]
     mbalekake ""
 
-upomo ikatan_tambah(t: &owah Templat, nama: tulisan, anyar: tulisan):
+fungsi ikatan_tambah(t: &owah Templat, nama: tulisan, anyar: tulisan):
     tambah(t.ikatan_nama, nama)
     tambah(t.ikatan_anyar, anyar)
 
-upomo ikatan_potong(t: &owah Templat, cacah: utuh):
+fungsi ikatan_potong(t: &owah Templat, cacah: utuh):
     iki nama_anyar: dhaptar<tulisan> = []
     iki anyar_anyar: dhaptar<tulisan> = []
     kanggo i ing 0 nganti cacah - 1:
@@ -897,14 +897,14 @@ upomo ikatan_potong(t: &owah Templat, cacah: utuh):
     t.ikatan_nama = nama_anyar
     t.ikatan_anyar = anyar_anyar
 
-# Jeneng bebas templat sing ngrujuk definisi modul definisi:
-# bali indeks def utawa -1.
-upomo bebas_def(e: &E, t: &Templat, nama: &tulisan) -> utuh:
+# Nama bebas templat yang ngrujuk definisi modul definisi:
+# kembali indeks def atau -1.
+fungsi bebas_def(e: &E, t: &Templat, nama: &tulisan) -> utuh:
     mbalekake golek_def(e, t.def_mi, &t.def_dalan, nama)
 
-# Jinising ing templat: substitusi jinising/nama, higiene umum,
+# Tipe di templat: substitusi tipe/nama, higiene umum,
 # rujukan definisi modul definisi.
-upomo jinising_templat(e: &owah E, t: &Templat, tipe: &tulisan, id: utuh) -> tulisan:
+fungsi jinising_templat(e: &owah E, t: &Templat, tipe: &tulisan, id: utuh) -> tulisan:
     iki metu = ""
     iki i = 0
     nalika i < dawa(*tipe):
@@ -914,7 +914,7 @@ upomo jinising_templat(e: &owah E, t: &Templat, tipe: &tulisan, id: utuh) -> tul
             nalika i < dawa(*tipe) lan ident_aksara(aksara(tipe, i)):
                 i = i + 1
             iki jeneng = potong_tulisan(tipe, wiwit_i, i)
-            # Rante titik?
+            # Rantai titik?
             iki segmen: dhaptar<tulisan> = [jeneng]
             iki j = i
             nalika j + 1 < dawa(*tipe) lan aksara(tipe, j) == 46 lan ident_aksara(aksara(tipe, j + 1)) lan ora (aksara(tipe, j + 1) >= 48 lan aksara(tipe, j + 1) <= 57):
@@ -968,15 +968,15 @@ upomo jinising_templat(e: &owah E, t: &Templat, tipe: &tulisan, id: utuh) -> tul
             i = i + 1
     mbalekake metu
 
-# Jeneng definisi ing templat (upomo/wangun/.../iki ndhuwur):
-# substitusi nama, liyane tetep.
-upomo jeneng_definisi_templat(t: &Templat, nama: &tulisan) -> tulisan:
+# Nama definisi di templat (fungsi/wangun/.../iki atas):
+# substitusi nama, lainnya tetap.
+fungsi jeneng_definisi_templat(t: &Templat, nama: &tulisan) -> tulisan:
     iki pi = param_makro_indeks(t, nama)
     yen pi >= 0 lan t.param_jinis[pi] == "nama":
         mbalekake t.arg_nama[pi]
     mbalekake *nama
 
-upomo proses_templat_daftar(e: &owah E, stmts: &dhaptar<utuh>, t: &owah Templat, ndhuwur: bolean) -> dhaptar<utuh>:
+fungsi proses_templat_daftar(e: &owah E, stmts: &dhaptar<utuh>, t: &owah Templat, ndhuwur: bolean) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     iki cacah_ikatan = dawa(t.ikatan_nama)
     kanggo s ing *stmts:
@@ -1001,8 +1001,8 @@ upomo proses_templat_daftar(e: &owah E, stmts: &dhaptar<utuh>, t: &owah Templat,
     ikatan_potong(t, cacah_ikatan)
     mbalekake metu
 
-# Proses siji simpul templat ing arena pemanggil (wis kloning).
-upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolean) -> utuh:
+# Proses satu simpul templat di arena pemanggil (sudah kloning).
+fungsi proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolean) -> utuh:
     yen e.galat != "":
         mbalekake id
     iki mi = t.mi
@@ -1025,7 +1025,7 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
             bosok_ing(e, mi, id, "parameter makro '" + nilai + "' jinisinge " + t.param_jinis[pi] + " ora oleh dienggo minangka ekspresi", "parameter blok mung oleh minangka pranyatan dhewe lan parameter jinising mung ing panggonan jinising", "enggo parameter ekspresi kanggo nilai utawa parameter nama kanggo jeneng")
             mbalekake id
         iki idx = bebas_def(e, t, &nilai)
-        yen idx >= 0 lan (e.def_jenis[idx] == "tetep-konstanta" utawa e.def_jenis[idx] == "iki-konst" utawa e.def_jenis[idx] == "upomo" utawa e.def_jenis[idx] == "wadah"):
+        yen idx >= 0 lan (e.def_jenis[idx] == "tetep-konstanta" utawa e.def_jenis[idx] == "iki-konst" utawa e.def_jenis[idx] == "fungsi" utawa e.def_jenis[idx] == "wadah"):
             yen t.def_mi == mi:
                 e.node[mi][id].nilai = e.def_mangled[idx]
             liyane:
@@ -1045,12 +1045,12 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
         liyane:
             yen ikatan == "" lan pi < 0:
                 iki idx = bebas_def(e, t, &nilai)
-                yen idx >= 0 lan (e.def_jenis[idx] == "upomo" utawa e.def_jenis[idx] == "njaba-dek" utawa e.def_jenis[idx] == "njero-dek"):
+                yen idx >= 0 lan (e.def_jenis[idx] == "fungsi" utawa e.def_jenis[idx] == "njaba-dek" utawa e.def_jenis[idx] == "njero-dek"):
                     yen t.def_mi == mi:
                         e.node[mi][id].nilai = e.def_mangled[idx]
                     liyane:
                         yen t.alias_oyod == "":
-                            bosok_ing(e, mi, id, "templat makro nelpon '" + nilai + "' saka berkas liya sing ora bisa dijenengi saka panggonan panggilan", "makro mung bisa nggawa rujukan definisi modul definisine dhewe menyang pemanggil", "eksporten upomone liwat modul makro lan rujuken nganggo alias panggilan")
+                            bosok_ing(e, mi, id, "templat makro nelpon '" + nilai + "' saka berkas liya sing ora bisa dijenengi saka panggonan panggilan", "makro mung bisa nggawa rujukan definisi modul definisine dhewe menyang pemanggil", "eksporten fungsine liwat modul makro lan rujuken nganggo alias panggilan")
                             mbalekake id
                         iki __tmp_b_1004 = e.def_mangled[idx]
                         iki __tmp_b_1003 = e.node[mi][id].anak
@@ -1130,8 +1130,8 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
                 tambah(anak_anyar, proses_templat_node(e, a, t, salah))
         e.node[mi][id].anak = anak_anyar
         mbalekake id
-    yen jenis == "upomo" utawa jenis == "cara":
-        yen jenis == "upomo":
+    yen jenis == "fungsi" utawa jenis == "cara":
+        yen jenis == "fungsi":
             e.node[mi][id].nilai = jeneng_definisi_templat(t, &nilai)
         liyane:
             yen ora ndhuwur:
@@ -1476,7 +1476,7 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
         mbalekake id
     yen jenis == "akses":
         iki anak = salinan(e.node[mi][id].anak)
-        # Rante modul definisi menyang tetep/iki-konst/upomo?
+        # Rantai modul definisi ke tetep/iki-konst/fungsi?
         iki segmen: dhaptar<tulisan> = [nilai]
         iki saiki = anak[0]
         nalika e.node[mi][saiki].jenis == "akses":
@@ -1501,7 +1501,7 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
                 mbalekake id
         e.node[mi][id].anak = [proses_templat_node(e, anak[0], t, salah)]
         mbalekake id
-    # Simpul liya: proses anak minangka ekspresi/pranyatan siji.
+    # Simpul lain: proses anak sebagai ekspresi/pranyatan satu.
     iki anak = salinan(e.node[mi][id].anak)
     iki anak_anyar: dhaptar<utuh> = []
     kanggo a ing anak:
@@ -1509,9 +1509,9 @@ upomo proses_templat_node(e: &owah E, id: utuh, t: &owah Templat, ndhuwur: bolea
     e.node[mi][id].anak = anak_anyar
     mbalekake id
 
-# Siapake panggilan makro: resolusi, validasi argumen, ekspansi
-# argumen ing lingkup pemanggil. Bali Templat utawa galat.
-upomo siapake_makro(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> (Templat, utuh):
+# Siapkan panggilan makro: resolusi, validasi argumen, ekspansi
+# argumen di lingkup pemanggil. Kembali Templat atau galat.
+fungsi siapake_makro(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> (Templat, utuh):
     iki t = Templat { param_nama: [], param_jinis: [], arg_nama: [], arg_expr: [], arg_blok: [], arg_jinising: [], def_mi: -1, def_dalan: "", alias_oyod: "", mi: mi, dalan: *dalan, jerone: jerone, ikatan_nama: [], ikatan_anyar: [] }
     iki nama = e.node[mi][id].nilai
     iki alias_teks = e.node[mi][id].teks
@@ -1597,7 +1597,7 @@ upomo siapake_makro(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utu
                 mbalekake (t, -1)
     mbalekake (t, idx)
 
-upomo makro_hasil_stmt(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> dhaptar<utuh>:
+fungsi makro_hasil_stmt(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> dhaptar<utuh>:
     iki (t, idx) = siapake_makro(e, mi, dalan, id, jerone)
     yen idx < 0:
         mbalekake []
@@ -1610,7 +1610,7 @@ upomo makro_hasil_stmt(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: 
     iki ndhuwur = *dalan == "" utawa bener
     mbalekake proses_templat_daftar(e, &awak, &owah t, ndhuwur)
 
-upomo makro_hasil_ekspresi(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> utuh:
+fungsi makro_hasil_ekspresi(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> utuh:
     iki (t, idx) = siapake_makro(e, mi, dalan, id, jerone)
     yen idx < 0:
         mbalekake id
@@ -1641,8 +1641,8 @@ upomo makro_hasil_ekspresi(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jero
     iki kloning = salin_sub(e, t.def_mi, expr, mi)
     mbalekake proses_templat_node(e, kloning, &owah t, salah)
 
-# Ekspansi makro ing daftar pranyatan/ekspresi sing wis ana.
-upomo makro_daftar(e: &owah E, mi: utuh, dalan: &tulisan, stmts: &dhaptar<utuh>, jerone: utuh) -> dhaptar<utuh>:
+# Ekspansi makro di daftar pranyatan/ekspresi yang sudah ada.
+fungsi makro_daftar(e: &owah E, mi: utuh, dalan: &tulisan, stmts: &dhaptar<utuh>, jerone: utuh) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo s ing *stmts:
         yen e.galat != "":
@@ -1656,13 +1656,13 @@ upomo makro_daftar(e: &owah E, mi: utuh, dalan: &tulisan, stmts: &dhaptar<utuh>,
             tambah(metu, s)
     mbalekake metu
 
-upomo makro_ekspresi(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> utuh:
+fungsi makro_ekspresi(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh) -> utuh:
     yen e.node[mi][id].jenis == "makro-panggil":
         mbalekake makro_hasil_ekspresi(e, mi, dalan, id, jerone)
     makro_node(e, mi, dalan, id, jerone)
     mbalekake id
 
-upomo makro_node(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh):
+fungsi makro_node(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh):
     yen e.galat != "":
         mbalekake
     iki jenis = e.node[mi][id].jenis
@@ -1686,7 +1686,7 @@ upomo makro_node(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh):
             tambah(anak_anyar, a)
         e.node[mi][id].anak = anak_anyar
         mbalekake
-    yen jenis == "upomo" utawa jenis == "cara" utawa jenis == "cekelan":
+    yen jenis == "fungsi" utawa jenis == "cara" utawa jenis == "cekelan":
         iki anak = salinan(e.node[mi][id].anak)
         iki awalan: dhaptar<utuh> = []
         iki awak: dhaptar<utuh> = []
@@ -1815,7 +1815,7 @@ upomo makro_node(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh):
                 yen ja == "cara":
                     makro_node(e, mi, dalan, a, jerone)
         mbalekake
-    # Liyane: anak ekspresi/pranyatan siji.
+    # Liyane: anak ekspresi/pranyatan satu.
     iki anak = salinan(e.node[mi][id].anak)
     iki anak_anyar: dhaptar<utuh> = []
     kanggo a ing anak:
@@ -1826,28 +1826,28 @@ upomo makro_node(e: &owah E, mi: utuh, dalan: &tulisan, id: utuh, jerone: utuh):
             tambah(anak_anyar, a)
     e.node[mi][id].anak = anak_anyar
 
-# ---------- tandha tangan, perangan, varian ----------
-upomo umum_jeneng(e: &E, mi: utuh, id: utuh) -> dhaptar<tulisan>:
+# ---------- tanda tangan, bagian, varian ----------
+fungsi umum_jeneng(e: &E, mi: utuh, id: utuh) -> dhaptar<tulisan>:
     iki metu: dhaptar<tulisan> = []
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == "umum":
             tambah(metu, e.node[mi][a].nilai)
     mbalekake metu
 
-upomo param_daftar(e: &E, mi: utuh, id: utuh) -> dhaptar<utuh>:
+fungsi param_daftar(e: &E, mi: utuh, id: utuh) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == "param":
             tambah(metu, a)
     mbalekake metu
 
-upomo gawan_expr(e: &E, mi: utuh, param_id: utuh) -> utuh:
+fungsi gawan_expr(e: &E, mi: utuh, param_id: utuh) -> utuh:
     kanggo a ing e.node[mi][param_id].anak:
         yen e.node[mi][a].jenis == "gawan" lan dawa(e.node[mi][a].anak) > 0:
             mbalekake e.node[mi][a].anak[0]
     mbalekake -1
 
-upomo tambah_sig(e: &owah E, mi: utuh, jenis: tulisan, sasaran: tulisan, nama: tulisan, balik: tulisan, umum: dhaptar<tulisan>, params: &dhaptar<utuh>, dalan: tulisan, owah_cara: bolean):
+fungsi tambah_sig(e: &owah E, mi: utuh, jenis: tulisan, sasaran: tulisan, nama: tulisan, balik: tulisan, umum: dhaptar<tulisan>, params: &dhaptar<utuh>, dalan: tulisan, owah_cara: bolean):
     iki param_nama: dhaptar<tulisan> = []
     iki param_tipe: dhaptar<tulisan> = []
     iki param_gawan: dhaptar<utuh> = []
@@ -1867,14 +1867,14 @@ upomo tambah_sig(e: &owah E, mi: utuh, jenis: tulisan, sasaran: tulisan, nama: t
     tambah(e.sig_dalan, dalan)
     tambah(e.sig_owah, owah_cara)
 
-upomo golek_sig(e: &E, mi: utuh, jenis: &tulisan, sasaran: &tulisan, nama: &tulisan) -> utuh:
+fungsi golek_sig(e: &E, mi: utuh, jenis: &tulisan, sasaran: &tulisan, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.sig_mi) - 1:
         yen e.sig_mi[i] == mi lan e.sig_jenis[i] == *jenis lan e.sig_sasaran[i] == *sasaran lan e.sig_nama[i] == *nama:
             mbalekake i
     mbalekake -1
 
-# Jeneng dhasar jinising: "alias.Nama<T>" -> "Nama", "&owah Nama" -> "Nama".
-upomo jinising_dhasar(tipe: &tulisan) -> tulisan:
+# Nama dasar tipe: "alias.Nama<T>" -> "Nama", "&owah Nama" -> "Nama".
+fungsi jinising_dhasar(tipe: &tulisan) -> tulisan:
     iki s = spasi_busak(tipe)
     nalika wiwit(&s, "&"):
         s = potong_tulisan(&s, 1, dawa(s))
@@ -1891,7 +1891,7 @@ upomo jinising_dhasar(tipe: &tulisan) -> tulisan:
     iki segmen = pecah_titik(&s)
     mbalekake segmen[dawa(segmen) - 1]
 
-upomo jinising_argumen(tipe: &tulisan) -> dhaptar<tulisan>:
+fungsi jinising_argumen(tipe: &tulisan) -> dhaptar<tulisan>:
     iki s = spasi_busak(tipe)
     iki wiwit_i = diagnostik.golek_substring(&s, "<")
     yen wiwit_i < 0:
@@ -1912,8 +1912,8 @@ upomo jinising_argumen(tipe: &tulisan) -> dhaptar<tulisan>:
             wiwit_bageyan = i + 1
     mbalekake metu
 
-# Ganti jeneng umum ing jinising nganggo argumen.
-upomo substitusi_jinising(tipe: &tulisan, saka: &dhaptar<tulisan>, menyang: &dhaptar<tulisan>) -> tulisan:
+# Ganti nama umum di tipe memakai argumen.
+fungsi substitusi_jinising(tipe: &tulisan, saka: &dhaptar<tulisan>, menyang: &dhaptar<tulisan>) -> tulisan:
     iki metu = ""
     iki i = 0
     nalika i < dawa(*tipe):
@@ -1933,7 +1933,7 @@ upomo substitusi_jinising(tipe: &tulisan, saka: &dhaptar<tulisan>, menyang: &dha
             i = i + 1
     mbalekake metu
 
-upomo kumpul_tandha_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan):
+fungsi kumpul_tandha_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan):
     kanggo s ing *stmts:
         iki jenis = e.node[mi][s].jenis
         yen jenis == "modul":
@@ -1950,7 +1950,7 @@ upomo kumpul_tandha_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &
             yen idx_sasaran >= 0:
                 sasaran_mangled = e.def_mangled[idx_sasaran]
             liyane:
-                # Sasaran bisa rante alias.Nama utawa wrapper abstrak.
+                # Sasaran bisa rantai alias.Nama atau wrapper abstrak.
                 iki segmen = pecah_titik(spasi_busak(&sasaran_tipe))
                 yen dawa(segmen) > 1:
                     iki (idx_rante, sasaran_mi, alias) = resolusi_rante(e, mi, dalan, &segmen)
@@ -1990,7 +1990,7 @@ upomo kumpul_tandha_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &
                     iki __tmp_sig_2007 = e.node[mi][a].nilai
                     tambah_sig(e, mi, "watak-cara", salinan(mangled), __tmp_sig_2007, balik, __tmp_sig_2004, &__tmp_sig_2005, *dalan, __tmp_sig_2006)
 
-upomo kumpul_tandha(e: &owah E):
+fungsi kumpul_tandha(e: &owah E):
     e.sig_mi = []
     e.sig_jenis = []
     e.sig_sasaran = []
@@ -2020,7 +2020,7 @@ upomo kumpul_tandha(e: &owah E):
         iki mi = e.def_mi[i]
         iki id = e.def_id[i]
         iki jenis = e.def_jenis[i]
-        yen jenis == "upomo":
+        yen jenis == "fungsi":
             iki __tmp_sig_2008 = umum_jeneng(e, mi, id)
             iki __tmp_sig_2009 = param_daftar(e, mi, id)
             iki __tmp_sig_2010 = e.node[mi][id].teks
@@ -2034,7 +2034,7 @@ upomo kumpul_tandha(e: &owah E):
                     iki mangled_field = nama_field
                     iki publik = ana_tandha(e, mi, a, "publik")
                     yen ngemot(&nama_field, "__jowo_privat_"):
-                        # Perangan privat abstrak sing wis dimangle.
+                        # Bagian privat abstrak yang sudah dimangle.
                         iki segmen = pecah_titik(ganti_aksara(&nama_field, 95, "."))
                         nama_field = segmen[dawa(segmen) - 1]
                         publik = salah
@@ -2064,14 +2064,14 @@ upomo kumpul_tandha(e: &owah E):
         iki stmts = salinan(e.node[mi][e.oyod[mi]].anak)
         kumpul_tandha_daftar(e, mi, &stmts, "")
 
-upomo golek_field(e: &E, mi: utuh, wangun_mangled: &tulisan, nama: &tulisan) -> utuh:
+fungsi golek_field(e: &E, mi: utuh, wangun_mangled: &tulisan, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.fld_mi) - 1:
         yen e.fld_mi[i] == mi lan e.fld_wangun[i] == *wangun_mangled lan e.fld_nama[i] == *nama:
             mbalekake i
     mbalekake -1
 
-# Apa ekspresi ngrujuk jeneng var tartamtu (kanggo gawan)?
-upomo ngrujuk_var(e: &E, mi: utuh, id: utuh, jeneng: &dhaptar<tulisan>) -> bolean:
+# Apa ekspresi ngrujuk nama var tertentu (untuk bawaan)?
+fungsi ngrujuk_var(e: &E, mi: utuh, id: utuh, jeneng: &dhaptar<tulisan>) -> bolean:
     iki jenis = e.node[mi][id].jenis
     yen jenis == "var" utawa jenis == "panggil":
         yen ast.ana_ing(jeneng, &e.node[mi][id].nilai):
@@ -2083,7 +2083,7 @@ upomo ngrujuk_var(e: &E, mi: utuh, id: utuh, jeneng: &dhaptar<tulisan>) -> bolea
             mbalekake bener
     mbalekake salah
 
-upomo priksa_gawan_urutan(e: &owah E, mi: utuh, id: utuh, jeneng: &dhaptar<tulisan>, gawan: &dhaptar<utuh>, konteks: &tulisan):
+fungsi priksa_gawan_urutan(e: &owah E, mi: utuh, id: utuh, jeneng: &dhaptar<tulisan>, gawan: &dhaptar<utuh>, konteks: &tulisan):
     iki wis_gawan = salah
     kanggo i ing 0 nganti dawa(*jeneng) - 1:
         yen (*gawan)[i] >= 0:
@@ -2091,16 +2091,16 @@ upomo priksa_gawan_urutan(e: &owah E, mi: utuh, id: utuh, jeneng: &dhaptar<tulis
             iki larangan = salinan(*jeneng)
             tambah(larangan, "awake")
             yen ngrujuk_var(e, mi, (*gawan)[i], &larangan):
-                bosok_ing(e, mi, (*gawan)[i], "nilai gawan " + *konteks + " '" + (*jeneng)[i] + "' ora oleh ngrujuk parameter/perangan utawa awake", "nilai gawan dievaluasi ing titik panggilan/konstruksi, sadurunge parameter/perangan ana", "enggo literal, tetep, utawa upomo pambantu minangka nilai gawan")
+                bosok_ing(e, mi, (*gawan)[i], "nilai gawan " + *konteks + " '" + (*jeneng)[i] + "' ora oleh ngrujuk parameter/perangan utawa awake", "nilai gawan dievaluasi ing titik panggilan/konstruksi, sadurunge parameter/perangan ana", "enggo literal, tetep, utawa fungsi pambantu minangka nilai gawan")
                 mbalekake
         liyane:
             yen wis_gawan:
                 bosok_ing(e, mi, id, *konteks + " wajib '" + (*jeneng)[i] + "' ora oleh sawise sing nduweni gawan", "sing nduweni gawan kudu ing mburi supaya panggilan bisa ngilangi sing mburi", "pindhahen '" + (*jeneng)[i] + "' menyang ngarep utawa wenehana gawan uga")
                 mbalekake
 
-# Validasi gawan + gawe upomo pemeriksa jinising + copot
-# tandha gawan (kajaba gabungan).
-upomo gawan_proses(e: &owah E):
+# Validasi bawaan + buat fungsi pemeriksa tipe + copot
+# tanda bawaan (kecuali gabungan).
+fungsi gawan_proses(e: &owah E):
     kanggo i ing 0 nganti dawa(e.sig_mi) - 1:
         yen e.galat != "":
             mbalekake
@@ -2108,7 +2108,7 @@ upomo gawan_proses(e: &owah E):
         iki __tmp_b_1002 = e.sig_param_nama[i]
         iki __tmp_b_1001 = e.sig_param_gawan[i]
         priksa_gawan_urutan(e, mi, -1, &__tmp_b_1002, &__tmp_b_1001, "parameter")
-    # Perangan miturut wangun.
+    # Bagian menurut wangun.
     kanggo i ing 0 nganti dawa(e.fld_mi) - 1:
         yen e.galat != "":
             mbalekake
@@ -2118,7 +2118,7 @@ upomo gawan_proses(e: &owah E):
             yen e.fld_mi[j] == e.fld_mi[i] lan e.fld_wangun[j] == e.fld_wangun[i]:
                 tambah(jeneng, e.fld_nama[j])
                 tambah(gawan, e.fld_gawan[j])
-        # Mung priksa sepisan saben wangun (perangan pisanan).
+        # Hanya periksa sekali setiap wangun (bagian pertama).
         iki pisanan = bener
         kanggo j ing 0 nganti i - 1:
             yen e.fld_mi[j] == e.fld_mi[i] lan e.fld_wangun[j] == e.fld_wangun[i]:
@@ -2126,7 +2126,7 @@ upomo gawan_proses(e: &owah E):
         yen pisanan:
             iki __tmp_b_1003 = e.fld_mi[i]
             priksa_gawan_urutan(e, __tmp_b_1003, -1, &jeneng, &gawan, "perangan")
-    # Cara nglakoni ora oleh nulis maneh gawan watak/abstrak.
+    # Cara nglakoni tidak boleh menulis lagi bawaan watak/abstrak.
     kanggo i ing 0 nganti dawa(e.sig_mi) - 1:
         yen e.sig_jenis[i] == "cara":
             kanggo j ing 0 nganti dawa(e.sig_mi) - 1:
@@ -2138,8 +2138,8 @@ upomo gawan_proses(e: &owah E):
                             iki __tmp_b_1004 = e.sig_nama[i]
                             bosok_ing(e, __tmp_b_1006, __tmp_b_1005, "cara '" + __tmp_b_1004 + "' ora oleh nulis maneh gawan watak", "gawan cara watak iku kanonis ing watake supaya kabeh pelaksana padha", "busaken gawan ing nglakoni lan owahana ing watake yen perlu")
                             mbalekake
-    # Deklarasi pemeriksa: jinising gawan dipriksa sanajan ora
-    # tau dienggo; ora tau ditelpon, dadi ora dievaluasi.
+    # Deklarasi pemeriksa: tipe bawaan diperiksa meskipun tidak
+    # pernah dipakai; tidak pernah ditelpon, jadi tidak dievaluasi.
     kanggo i ing 0 nganti dawa(e.sig_mi) - 1:
         kanggo k ing 0 nganti dawa(e.sig_param_gawan[i]) - 1:
             yen e.sig_param_gawan[i][k] >= 0:
@@ -2162,7 +2162,7 @@ upomo gawan_proses(e: &owah E):
             iki __tmp_b_1013 = e.fld_tipe[i]
             iki __tmp_b_1012 = e.fld_gawan[i]
             gawe_pemeriksa_gawan(e, __tmp_b_1015, __tmp_b_1014, umum, __tmp_b_1013, __tmp_b_1012)
-    # Copot tandha gawan param/perangan (kajaba gabungan).
+    # Copot tanda bawaan param/perangan (kecuali gabungan).
     kanggo mi ing 0 nganti dawa(e.node) - 1:
         kanggo id ing 0 nganti dawa(e.node[mi]) - 1:
             iki jenis = e.node[mi][id].jenis
@@ -2172,7 +2172,7 @@ upomo gawan_proses(e: &owah E):
                     yen e.node[mi][a].jenis != "gawan":
                         tambah(anak_anyar, a)
                     liyane:
-                        # Perangan gabungan tetep kanggo slice B.
+                        # Bagian gabungan tetap untuk slice B.
                         yen jenis == "field":
                             iki idx_def = -1
                             kanggo d ing 0 nganti dawa(e.def_mi) - 1:
@@ -2184,7 +2184,7 @@ upomo gawan_proses(e: &owah E):
                                 tambah(anak_anyar, a)
                 e.node[mi][id].anak = anak_anyar
 
-upomo gawe_pemeriksa_gawan(e: &owah E, mi: utuh, dalan: tulisan, umum: dhaptar<tulisan>, tipe: tulisan, expr: utuh):
+fungsi gawe_pemeriksa_gawan(e: &owah E, mi: utuh, dalan: tulisan, umum: dhaptar<tulisan>, tipe: tulisan, expr: utuh):
     iki jeneng = jeneng_unik(e, "__jowo_priksa_gawan_")
     iki kloning = salin_sub(e, mi, expr, mi)
     iki iki_id = gawe(e, mi, "iki", "__nilai", tipe, [kloning], expr)
@@ -2193,17 +2193,17 @@ upomo gawe_pemeriksa_gawan(e: &owah E, mi: utuh, dalan: tulisan, umum: dhaptar<t
         yen ora wiwit(&u, "'"):
             tambah(anak, gawe(e, mi, "umum", u, "", [], expr))
     tambah(anak, iki_id)
-    iki dek = gawe(e, mi, "upomo", salinan(jeneng), "kosong", anak, expr)
+    iki dek = gawe(e, mi, "fungsi", salinan(jeneng), "kosong", anak, expr)
     tambah(e.node[mi][e.oyod[mi]].anak, dek)
-    iki idx = tambah_def(e, mi, dek, "upomo", salinan(jeneng), dalan, salah)
+    iki idx = tambah_def(e, mi, dek, "fungsi", salinan(jeneng), dalan, salah)
     e.def_mangled[idx] = jeneng
     e.def_digawe[idx] = bener
 
 # ---------- abstrak / warisan ----------
-# Perangan efektif abstrak (kalebu warisan abstrak): bali
-# (jeneng, jinising, gawan expr id, publik, mi asal, umum asal,
-# argumen induk kanggo substitusi) minangka dhaptar sejajar.
-upomo abs_perangan(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpukan: &owah dhaptar<utuh>) -> (dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<bolean>, dhaptar<utuh>):
+# Bagian efektif abstrak (termasuk warisan abstrak): kembali
+# (nama, tipe, bawaan expr id, publik, mi asal, umum asal,
+# argumen induk untuk substitusi) sebagai daftar sejajar.
+fungsi abs_perangan(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpukan: &owah dhaptar<utuh>) -> (dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<bolean>, dhaptar<utuh>):
     iki jeneng: dhaptar<tulisan> = []
     iki tipe: dhaptar<tulisan> = []
     iki gawan: dhaptar<utuh> = []
@@ -2220,7 +2220,7 @@ upomo abs_perangan(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpuk
     iki idx_def = golek_def_mangled(e, mi, &e.abs_mangled[abs_idx])
     iki id = e.def_id[idx_def]
     iki umum = umum_jeneng(e, mi, id)
-    # Induk abstrak dhisik.
+    # Induk abstrak dulu.
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis == "warisan" lan e.node[mi][a].teks == "induk":
             iki induk_tipe = e.node[mi][a].nilai
@@ -2255,10 +2255,10 @@ upomo abs_perangan(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpuk
     *tumpukan = tumpukan_anyar
     mbalekake (jeneng, tipe, gawan, publik, asal_mi)
 
-# Cara efektif abstrak: (jeneng, simpul cara, mi asal, abstrak?,
-# umum asal, argumen substitusi) dhaptar sejajar; cara anak nimpa
-# cara induk kanthi jeneng padha.
-upomo abs_cara(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpukan: &owah dhaptar<utuh>) -> (dhaptar<tulisan>, dhaptar<utuh>, dhaptar<utuh>, dhaptar<bolean>, dhaptar<dhaptar<tulisan>>, dhaptar<dhaptar<tulisan>>):
+# Cara efektif abstrak: (nama, simpul cara, mi asal, abstrak?,
+# umum asal, argumen substitusi) daftar sejajar; cara anak menimpa
+# cara induk dengan nama sama.
+fungsi abs_cara(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpukan: &owah dhaptar<utuh>) -> (dhaptar<tulisan>, dhaptar<utuh>, dhaptar<utuh>, dhaptar<bolean>, dhaptar<dhaptar<tulisan>>, dhaptar<dhaptar<tulisan>>):
     iki jeneng: dhaptar<tulisan> = []
     iki simpul: dhaptar<utuh> = []
     iki asal_mi: dhaptar<utuh> = []
@@ -2316,14 +2316,14 @@ upomo abs_cara(e: &owah E, abs_idx: utuh, argumen: &dhaptar<tulisan>, tumpukan: 
     *tumpukan = tumpukan_anyar
     mbalekake (jeneng, simpul, asal_mi, abstrak, umum_asal, arg_asal)
 
-# Golek definisi saka jinising rante tanpa galat; -1 yen ora ana.
-upomo ana_utuh(dhaptar: &dhaptar<utuh>, nilai: utuh) -> bolean:
+# Cari definisi dari tipe rantai tanpa galat; -1 jika tidak ada.
+fungsi ana_utuh(dhaptar: &dhaptar<utuh>, nilai: utuh) -> bolean:
     kanggo x ing *dhaptar:
         yen x == nilai:
             mbalekake bener
     mbalekake salah
 
-upomo golek_def_tipe(e: &E, mi: utuh, dalan: &tulisan, tipe: &tulisan) -> utuh:
+fungsi golek_def_tipe(e: &E, mi: utuh, dalan: &tulisan, tipe: &tulisan) -> utuh:
     iki resik = spasi_busak(tipe)
     iki pungkasan = dawa(resik)
     kanggo i ing 0 nganti dawa(resik) - 1:
@@ -2336,7 +2336,7 @@ upomo golek_def_tipe(e: &E, mi: utuh, dalan: &tulisan, tipe: &tulisan) -> utuh:
     iki (idx_rante, sasaran, alias) = resolusi_rante(e, mi, dalan, &segmen)
     mbalekake idx_rante
 
-upomo golek_abstrak_tipe(e: &owah E, mi: utuh, dalan: &tulisan, tipe: &tulisan, id: utuh) -> utuh:
+fungsi golek_abstrak_tipe(e: &owah E, mi: utuh, dalan: &tulisan, tipe: &tulisan, id: utuh) -> utuh:
     iki resik = spasi_busak(tipe)
     iki pungkasan = dawa(resik)
     kanggo i ing 0 nganti dawa(resik) - 1:
@@ -2366,13 +2366,13 @@ upomo golek_abstrak_tipe(e: &owah E, mi: utuh, dalan: &tulisan, tipe: &tulisan, 
             mbalekake i
     mbalekake -1
 
-upomo golek_abstrak_mangled(e: &E, mi: utuh, mangled: &tulisan) -> utuh:
+fungsi golek_abstrak_mangled(e: &E, mi: utuh, mangled: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(e.abs_mi) - 1:
         yen e.abs_mi[i] == mi lan e.abs_mangled[i] == *mangled:
             mbalekake i
     mbalekake -1
 
-upomo tandha_cara_cocog(e: &owah E, mi_cara: utuh, cara: utuh, umum_asal: &dhaptar<tulisan>, argumen: &dhaptar<tulisan>, mi_impl: utuh, impl: utuh) -> bolean:
+fungsi tandha_cara_cocog(e: &owah E, mi_cara: utuh, cara: utuh, umum_asal: &dhaptar<tulisan>, argumen: &dhaptar<tulisan>, mi_impl: utuh, impl: utuh) -> bolean:
     iki params_cara = param_daftar(e, mi_cara, cara)
     iki params_impl = param_daftar(e, mi_impl, impl)
     yen dawa(params_cara) != dawa(params_impl):
@@ -2381,8 +2381,8 @@ upomo tandha_cara_cocog(e: &owah E, mi_cara: utuh, cara: utuh, umum_asal: &dhapt
         iki tipe_cara = e.node[mi_cara][params_cara[i]].teks
         iki tipe_impl = e.node[mi_impl][params_impl[i]].teks
         yen substitusi_jinising(&tipe_cara, umum_asal, argumen) != spasi_busak(&tipe_impl):
-            # Jinising impl bisa nganggo jeneng mangled/alias;
-            # bandhingake jeneng dhasare wae yen beda wujud.
+            # Tipe impl bisa memakai nama mangled/alias;
+            # bandhingake nama dhasare saja jika beda wujud.
             yen jinising_dhasar(substitusi_jinising(&tipe_cara, umum_asal, argumen)) != jinising_dhasar(&tipe_impl):
                 mbalekake salah
     iki balik_cara = e.node[mi_cara][cara].teks
@@ -2402,8 +2402,8 @@ upomo tandha_cara_cocog(e: &owah E, mi_cara: utuh, cara: utuh, umum_asal: &dhapt
         mbalekake salah
     mbalekake bener
 
-# Golek utawa gawe nglakoni kanggo wangun turunan ing modul mi.
-upomo nglakoni_turunan(e: &owah E, mi: utuh, dalan: &tulisan, mangled: &tulisan, nama: &tulisan, sumber_id: utuh) -> utuh:
+# Cari atau buat melakukan untuk wangun turunan di modul mi.
+fungsi nglakoni_turunan(e: &owah E, mi: utuh, dalan: &tulisan, mangled: &tulisan, nama: &tulisan, sumber_id: utuh) -> utuh:
     kanggo s ing salinan(e.node[mi][e.oyod[mi]].anak):
         yen e.node[mi][s].jenis == "nglakoni":
             iki sasaran = e.node[mi][s].nilai
@@ -2414,7 +2414,7 @@ upomo nglakoni_turunan(e: &owah E, mi: utuh, dalan: &tulisan, mangled: &tulisan,
     tambah(e.node[mi][e.oyod[mi]].anak, anyar)
     mbalekake anyar
 
-upomo abstrak_proses(e: &owah E):
+fungsi abstrak_proses(e: &owah E):
     e.abs_mi = []
     e.abs_nama = []
     e.abs_mangled = []
@@ -2443,11 +2443,11 @@ upomo abstrak_proses(e: &owah E):
                 iki ja = e.node[mi][a].jenis
                 yen ja != "publik" lan ja != "umum" lan ja != "field" lan ja != "cara" lan ja != "warisan":
                     iki __tmp_b_1001 = e.def_nama[i]
-                    bosok_ing(e, mi, a, "anggota abstrak '" + __tmp_b_1001 + "' mung perangan lan cara", "abstrak iku wangun dhasar kanthi perangan lan cara; upomo bebas ing njero ora ana tegesé", "pindhahen upomo metu saka abstrak")
+                    bosok_ing(e, mi, a, "anggota abstrak '" + __tmp_b_1001 + "' mung perangan lan cara", "abstrak iku wangun dhasar kanthi perangan lan cara; fungsi bebas ing njero ora ana tegesé", "pindhahen fungsi metu saka abstrak")
                     mbalekake
-    # Turunan wangun warisan, kalebu rantai liwat turunan liya
+    # Turunan wangun warisan, termasuk rantai melalui turunan lain
     # (wangun Anak warisan Turunan, Turunan warisan Abstrak):
-    # diproses pirang-pirang puteran nganti induk rampung dhisik.
+    # diproses pirang-pirang putaran sampai induk selesai dulu.
     iki wis_proses: dhaptar<utuh> = []
     iki ana_tunda = bener
     nalika ana_tunda lan e.galat == "":
@@ -2480,8 +2480,8 @@ upomo abstrak_proses(e: &owah E):
             iki abs_idx = -1
             yen idx_induk >= 0 lan e.def_jenis[idx_induk] == "wangun":
                 yen ora ana_utuh(&wis_proses, idx_induk):
-                    # Induk turunan durung diproses: tunda, kajaba
-                    # induk ora nduwe warisan babar blas.
+                    # Induk turunan belum diproses: tunda, kecuali
+                    # induk tidak mempunyai warisan sama sekali sama sekali.
                     iki induk_nduwe_warisan = salah
                     kanggo a ing e.node[e.def_mi[idx_induk]][e.def_id[idx_induk]].anak:
                         yen e.node[e.def_mi[idx_induk]][a].jenis == "warisan" lan e.node[e.def_mi[idx_induk]][a].teks == "induk":
@@ -2521,7 +2521,7 @@ upomo abstrak_proses(e: &owah E):
             tambah(e.sub_nama, e.def_nama[i])
             tambah(e.sub_mangled, e.def_mangled[i])
             tambah(e.sub_varian, e.def_mangled[i])
-            # Ratakan perangan induk menyang turunan (ngarep).
+            # Ratakan bagian induk ke turunan (depan).
             iki f_jeneng: dhaptar<tulisan> = []
             iki f_tipe: dhaptar<tulisan> = []
             iki f_gawan: dhaptar<utuh> = []
@@ -2575,9 +2575,9 @@ upomo abstrak_proses(e: &owah E):
                 yen ja != "publik" lan ja != "umum" lan ja != "turunan" lan ja != "warisan":
                     tambah(anak_anyar, a)
             e.node[mi][id].anak = anak_anyar
-            # Cara: validasi implementasi lan salin cara konkret.
-            # Ing rantai, cara efektif iku cara nglakoni induk
-            # (implementasi abstrak lan penimpaan konkret wis ana).
+            # Cara: validasi implementasi dan salin cara konkret.
+            # Di rantai, cara efektif itu cara nglakoni induk
+            # (implementasi abstrak dan penimpaan konkret sudah ada).
             iki c_jeneng: dhaptar<tulisan> = []
             iki c_simpul: dhaptar<utuh> = []
             iki c_mi: dhaptar<utuh> = []
@@ -2620,20 +2620,20 @@ upomo abstrak_proses(e: &owah E):
                                 mbalekake
                         liyane:
                             yen ora ana_tandha(e, mi, a, "warisan"):
-                                bosok_ing(e, mi, a, "cara '" + c_jeneng[ci] + "' nimpa cara konkret induk tanpa tandha warisan", "penimpaan kudu cetha supaya ora ana owahan diam-diam", "tulisen warisan upomo " + c_jeneng[ci] + "(...)")
+                                bosok_ing(e, mi, a, "cara '" + c_jeneng[ci] + "' nimpa cara konkret induk tanpa tandha warisan", "penimpaan kudu cetha supaya ora ana owahan diam-diam", "tulisen warisan fungsi " + c_jeneng[ci] + "(...)")
                                 mbalekake
                         yen ora tandha_cara_cocog(e, c_mi[ci], c_simpul[ci], &c_umum[ci], &c_arg[ci], mi, a):
                             iki __tmp_b_1008 = e.abs_nama[abs_idx]
                             bosok_ing(e, mi, a, "tandha tangan cara '" + c_jeneng[ci] + "' ora cocog karo abstrak '" + __tmp_b_1008 + "'", "parameter, balen, owah, lan umum cara turunan kudu persis padha karo induk", "benerake tandha tangan supaya padha karo definisi abstrak")
                             mbalekake
-                        # Aman/bebaya kudu padha karo induk.
+                        # Aman/bebaya harus sama dengan induk.
                         iki __tmp_nested_4004 = ana_tandha(e, mi, a, "bebaya")
                         iki __tmp_nested_4005 = ana_tandha(e, c_mi[ci], c_simpul[ci], "bebaya")
                         iki __tmp_nested_4006 = ana_tandha(e, mi, a, "aman")
                         yen ana_tandha(e, c_mi[ci], c_simpul[ci], "aman") != __tmp_nested_4006 utawa __tmp_nested_4005 != __tmp_nested_4004:
                             bosok_ing(e, mi, a, "tandha aman/bebaya cara '" + c_jeneng[ci] + "' ora padha karo induk", "janji keamanan cara ora oleh owah ing turunan", "padhakna tandha aman/bebaya karo definisi abstrak")
                             mbalekake
-                        # Copot warisan/publik sing wis diproses.
+                        # Copot warisan/publik yang sudah diproses.
                         iki anak_cara: dhaptar<utuh> = []
                         kanggo b ing e.node[mi][a].anak:
                             yen e.node[mi][b].jenis != "warisan" lan e.node[mi][b].jenis != "publik":
@@ -2649,7 +2649,7 @@ upomo abstrak_proses(e: &owah E):
                     iki __tmp_b_1012 = e.def_nama[i]
                     iki __tmp_b_1011 = e.abs_nama[abs_idx]
                     iki __tmp_b_1010 = e.def_nama[i]
-                    bosok_ing(e, mi, id, "turunan '" + __tmp_b_1012 + "' durung nglakoni cara abstrak '" + c_jeneng[k] + "' saka '" + __tmp_b_1011 + "'", "kabeh cara abstrak induk wajib dilengkapi turunan", "tambahana upomo " + c_jeneng[k] + "(...) ing nglakoni " + __tmp_b_1010)
+                    bosok_ing(e, mi, id, "turunan '" + __tmp_b_1012 + "' durung nglakoni cara abstrak '" + c_jeneng[k] + "' saka '" + __tmp_b_1011 + "'", "kabeh cara abstrak induk wajib dilengkapi turunan", "tambahana fungsi " + c_jeneng[k] + "(...) ing nglakoni " + __tmp_b_1010)
                     mbalekake
                 yen ora c_abstrak[k] lan ora ast.ana_ing(&cara_ana, &c_jeneng[k]):
                     # Salin cara konkret induk.
@@ -2659,13 +2659,13 @@ upomo abstrak_proses(e: &owah E):
                         yen e.node[mi][b].jenis != "publik" lan e.node[mi][b].jenis != "warisan":
                             tambah(anak_cara, b)
                     e.node[mi][kloning].anak = anak_cara
-                    # Jinising param/balen substitusi umum induk.
+                    # Tipe param/kembalian substitusi umum induk.
                     iki balik = e.node[mi][kloning].teks
                     e.node[mi][kloning].teks = substitusi_jinising(&balik, &c_umum[k], &c_arg[k])
                     kanggo p ing param_daftar(e, mi, kloning):
                         iki tipe = e.node[mi][p].teks
                         e.node[mi][p].teks = substitusi_jinising(&tipe, &c_umum[k], &c_arg[k])
-                    # Akses perangan privat induk -> jeneng mangle.
+                    # Akses bagian privat induk -> nama mangle.
                     ganti_akses_privat_abstrak(e, mi, kloning, abs_idx, &f_jeneng, &f_publik)
                     tambah(e.node[mi][nglakoni_id].anak, kloning)
     yen e.galat == "":
@@ -2677,7 +2677,7 @@ upomo abstrak_proses(e: &owah E):
                         iki jeneng_siklus = e.def_nama[i]
                         bosok_ing(e, mi_siklus, a, "warisan '" + jeneng_siklus + "' muter utawa induk ora bisa dirampungake", "siji induk lan ora ana puteran warisan", "pedhoten puterane; rantai kudu rampung ing abstrak")
                         mbalekake
-    # Gawe pembungkus + pamilih + dispatch saben abstrak.
+    # Buat pembungkus + pamilih + dispatch setiap abstrak.
     kanggo abs_idx ing 0 nganti dawa(e.abs_mi) - 1:
         yen e.galat != "":
             mbalekake
@@ -2692,7 +2692,7 @@ upomo abstrak_proses(e: &owah E):
         kanggo s ing 0 nganti dawa(e.sub_abs) - 1:
             yen e.sub_abs[s] == abs_idx:
                 iki muatan_tipe = e.sub_mangled[s]
-                # Argumen umum turunan: petakake saka induk.
+                # Argumen umum turunan: petakake dari induk.
                 iki idx_sub = golek_def_mangled(e, e.sub_mi[s], &e.sub_mangled[s])
                 iki umum_sub = umum_jeneng(e, e.sub_mi[s], e.def_id[idx_sub])
                 yen dawa(umum_sub) > 0:
@@ -2788,7 +2788,7 @@ upomo abstrak_proses(e: &owah E):
                 iki pola_id = gawe(e, mi, "pola", "liyane", "_", [], id)
                 iki stmt_cabang: dhaptar<utuh> = []
                 yen balik != "kosong":
-                    # Ora ana turunan: trap cetha liwat metu.
+                    # Tidak ada turunan: trap jelas melalui keluar.
                     iki __tmp_gawe_3001 = gawe(e, mi, "utuh", "101", "", [], id)
                     iki metu_id = gawe(e, mi, "panggil", "metu", "", [__tmp_gawe_3001], id)
                     tambah(stmt_cabang, gawe(e, mi, "ekspresi", "", "", [metu_id], id))
@@ -2807,7 +2807,7 @@ upomo abstrak_proses(e: &owah E):
         iki nglakoni_id = gawe(e, mi, "nglakoni", __tmp_b_1001, "", anak_nglakoni, id)
         tambah(e.node[mi][e.oyod[mi]].anak, nglakoni_id)
 
-upomo ganti_akses_privat_abstrak(e: &owah E, mi: utuh, id: utuh, abs_idx: utuh, f_jeneng: &dhaptar<tulisan>, f_publik: &dhaptar<bolean>):
+fungsi ganti_akses_privat_abstrak(e: &owah E, mi: utuh, id: utuh, abs_idx: utuh, f_jeneng: &dhaptar<tulisan>, f_publik: &dhaptar<bolean>):
     yen e.node[mi][id].jenis == "akses":
         iki jeneng_field = e.node[mi][id].nilai
         kanggo k ing 0 nganti dawa(*f_jeneng) - 1:
@@ -2821,7 +2821,7 @@ upomo ganti_akses_privat_abstrak(e: &owah E, mi: utuh, id: utuh, abs_idx: utuh, 
     kanggo a ing salinan(e.node[mi][id].anak):
         ganti_akses_privat_abstrak(e, mi, a, abs_idx, f_jeneng, f_publik)
 
-# ---------- ngasilake ----------
+# ---------- menghasilkan ----------
 wangun Gen:
     mi: utuh
     dalan: tulisan
@@ -2847,7 +2847,7 @@ wangun Gen:
     label_mandheg: dhaptar<utuh>
     label_terus: dhaptar<utuh>
 
-upomo gen_ctx(e: &E, g: &Gen) -> Konteks:
+fungsi gen_ctx(e: &E, g: &Gen) -> Konteks:
     iki ctx = Konteks { mi: g.mi, dalan: g.dalan, asal_mi: g.mi, asal_dalan: g.dalan, alias_oyod: "", ing_generator: bener, ing_bebaya: salah, var_nama: [], var_tipe: [], var_tetep: [], var_konst_jenis: [], var_konst_nilai: [], balik: g.hasil, umum: [] }
     kanggo i ing 0 nganti dawa(g.scope_nama) - 1:
         tambah(ctx.var_nama, g.scope_nama[i])
@@ -2857,21 +2857,21 @@ upomo gen_ctx(e: &E, g: &Gen) -> Konteks:
         tambah(ctx.var_konst_nilai, "")
     mbalekake ctx
 
-upomo gen_scope_golek(g: &Gen, nama: &tulisan) -> utuh:
+fungsi gen_scope_golek(g: &Gen, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(g.scope_nama) - 1:
         iki idx = dawa(g.scope_nama) - 1 - i
         yen g.scope_nama[idx] == *nama:
             mbalekake idx
     mbalekake -1
 
-upomo gen_scope_tambah(g: &owah Gen, nama: tulisan, field: tulisan, tipe: tulisan, tetep: bolean, param: bolean):
+fungsi gen_scope_tambah(g: &owah Gen, nama: tulisan, field: tulisan, tipe: tulisan, tetep: bolean, param: bolean):
     tambah(g.scope_nama, nama)
     tambah(g.scope_field, field)
     tambah(g.scope_tipe, tipe)
     tambah(g.scope_tetep, tetep)
     tambah(g.scope_param, param)
 
-upomo gen_scope_potong(g: &owah Gen, cacah: utuh):
+fungsi gen_scope_potong(g: &owah Gen, cacah: utuh):
     iki nama: dhaptar<tulisan> = []
     iki field: dhaptar<tulisan> = []
     iki tipe: dhaptar<tulisan> = []
@@ -2889,23 +2889,23 @@ upomo gen_scope_potong(g: &owah Gen, cacah: utuh):
     g.scope_tetep = tetep
     g.scope_param = param
 
-upomo gen_blok_baru(g: &owah Gen) -> utuh:
+fungsi gen_blok_baru(g: &owah Gen) -> utuh:
     tambah(g.blok, [])
     mbalekake dawa(g.blok) - 1
 
-upomo gen_awake_field(e: &owah E, g: &Gen, field: &tulisan, sumber_id: utuh) -> utuh:
+fungsi gen_awake_field(e: &owah E, g: &Gen, field: &tulisan, sumber_id: utuh) -> utuh:
     iki var_awake = gawe(e, g.mi, "var", "awake", "", [], sumber_id)
     mbalekake gawe(e, g.mi, "akses", *field, "", [var_awake], sumber_id)
 
-upomo gen_jupuk(e: &owah E, g: &Gen, field: &tulisan, sumber_id: utuh) -> utuh:
+fungsi gen_jupuk(e: &owah E, g: &Gen, field: &tulisan, sumber_id: utuh) -> utuh:
     e.butuh_jupuk[g.mi] = bener
     iki akses = gen_awake_field(e, g, field, sumber_id)
     mbalekake gawe(e, g.mi, "panggil", "__jowo_coba_jupuk", "\x01jupuk", [akses], sumber_id)
 
-upomo gen_tambah(e: &owah E, g: &owah Gen, kahanan: utuh, stmt: utuh):
+fungsi gen_tambah(e: &owah E, g: &owah Gen, kahanan: utuh, stmt: utuh):
     tambah(g.blok[kahanan], stmt)
 
-upomo gen_lompat(e: &owah E, g: &owah Gen, kahanan: utuh, target: utuh, sumber_id: utuh):
+fungsi gen_lompat(e: &owah E, g: &owah Gen, kahanan: utuh, target: utuh, sumber_id: utuh):
     iki akses = gen_awake_field(e, g, "__kahanan", sumber_id)
     iki nilai = gawe(e, g.mi, "utuh", dadi_tulisan(target), "", [], sumber_id)
     iki __tmp_nested_4007 = gawe(e, g.mi, "tetep", "", "", [akses, nilai], sumber_id)
@@ -2913,14 +2913,14 @@ upomo gen_lompat(e: &owah E, g: &owah Gen, kahanan: utuh, target: utuh, sumber_i
     iki __tmp_nested_4008 = gawe(e, g.mi, "terusake", "", "", [], sumber_id)
     gen_tambah(e, g, kahanan, __tmp_nested_4008)
 
-upomo gen_ndhelik(e: &owah E, g: &owah Gen, tipe: tulisan) -> tulisan:
+fungsi gen_ndhelik(e: &owah E, g: &owah Gen, tipe: tulisan) -> tulisan:
     iki field = jeneng_unik(e, "__ndhelik_")
     tambah(g.ndhelik_field, field)
     tambah(g.ndhelik_tipe, tipe)
     mbalekake field
 
-# Owah ekspresi generator: var param/lokal -> perangan awake.
-upomo gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
+# Berubah ekspresi generator: var param/lokal -> bagian isinya.
+fungsi gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
     yen e.galat != "":
         mbalekake id
     iki mi = g.mi
@@ -2963,7 +2963,7 @@ upomo gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
         e.node[mi][id].anak = [gen_expr(e, g, anak)]
         mbalekake id
     yen jenis == "cekelan":
-        # Lokal/parameter generator ing cekelan ora didukung.
+        # Lokal/parameter generator di cekelan tidak didukung.
         kanggo i ing 0 nganti dawa(g.scope_nama) - 1:
             iki jeneng: dhaptar<tulisan> = [g.scope_nama[i]]
             yen ngrujuk_var(e, mi, id, &jeneng):
@@ -2974,7 +2974,7 @@ upomo gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
         iki teks = e.node[mi][id].teks
         iki idx = gen_scope_golek(g, &teks)
         yen idx >= 0 lan ora g.scope_param[idx]:
-            # Cara ing lokal: salinan liwat jupuk; cara owah ing
+            # Cara di lokal: salinan melalui ambil; cara owah di
             # ekspresi ditolak.
             iki ctx = gen_ctx(e, g)
             iki tipe_panampa = g.scope_tipe[idx]
@@ -2993,7 +2993,7 @@ upomo gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
                     tambah(anak_anyar, a)
                 liyane:
                     tambah(anak_anyar, gen_expr(e, g, a))
-            # Jinising cetha ing teks timbali.
+            # Tipe jelas di teks panggil.
             iki teks_jinising = ""
             kanggo a ing anak:
                 yen e.node[mi][a].jenis == "jinising":
@@ -3025,9 +3025,9 @@ upomo gen_expr(e: &owah E, g: &owah Gen, id: utuh) -> utuh:
     e.node[mi][id].anak = anak_anyar
     mbalekake id
 
-# Kumpulake lokal generator (node upomo -> perangan).
-# Apa jinising ngemot jeneng Pungkasan minangka segmen wutuh?
-upomo jinising_ngemot_pungkasan(tipe: &tulisan) -> bolean:
+# Kumpulkan lokal generator (node fungsi -> bagian).
+# Apa tipe memuat nama Akhir sebagai segmen utuh?
+fungsi jinising_ngemot_pungkasan(tipe: &tulisan) -> bolean:
     iki s = spasi_busak(tipe)
     iki idx = diagnostik.golek_substring(&s, "Pungkasan")
     nalika idx >= 0:
@@ -3043,9 +3043,9 @@ upomo jinising_ngemot_pungkasan(tipe: &tulisan) -> bolean:
         idx = idx + 1 + sabanjure
     mbalekake salah
 
-# Apa jinising (utawa isine bersarang/perangane) nduweni
-# Pungkasan? impl_sasaran/impl_watak saka kumpul_tandha.
-upomo jinising_ana_pungkasan(e: &E, tipe: &tulisan, wis: &tulisan, jerone: utuh) -> bolean:
+# Apa tipe (atau isinya bersarang/bagiannya) mempunyai
+# Akhir? impl_sasaran/impl_watak dari kumpul_tandha.
+fungsi jinising_ana_pungkasan(e: &E, tipe: &tulisan, wis: &tulisan, jerone: utuh) -> bolean:
     yen jerone > 16:
         mbalekake salah
     yen jinising_ngemot_pungkasan(tipe):
@@ -3072,7 +3072,7 @@ upomo jinising_ana_pungkasan(e: &E, tipe: &tulisan, wis: &tulisan, jerone: utuh)
             i = i + 1
     mbalekake salah
 
-upomo gen_kumpul_lokal(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, env_nama: &owah dhaptar<tulisan>, env_tipe: &owah dhaptar<tulisan>):
+fungsi gen_kumpul_lokal(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, env_nama: &owah dhaptar<tulisan>, env_tipe: &owah dhaptar<tulisan>):
     kanggo s ing *stmts:
         yen e.galat != "":
             mbalekake
@@ -3225,7 +3225,7 @@ upomo gen_kumpul_lokal(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, env_nama
                     tambah(awak, e.node[g.mi][cabang].anak[j])
                 gen_kumpul_lokal(e, g, &awak, env_nama, env_tipe)
 
-upomo pecah_jinising_tuple(tipe: &tulisan) -> dhaptar<tulisan>:
+fungsi pecah_jinising_tuple(tipe: &tulisan) -> dhaptar<tulisan>:
     iki s = spasi_busak(tipe)
     yen dawa(s) < 2:
         mbalekake []
@@ -3244,21 +3244,21 @@ upomo pecah_jinising_tuple(tipe: &tulisan) -> dhaptar<tulisan>:
     tambah(metu, potong_tulisan(&s, wiwit_i, dawa(s)))
     mbalekake metu
 
-upomo gen_lokal_field(g: &Gen, node: utuh) -> (tulisan, tulisan, bolean):
+fungsi gen_lokal_field(g: &Gen, node: utuh) -> (tulisan, tulisan, bolean):
     kanggo i ing 0 nganti dawa(g.lokal_node) - 1:
         yen g.lokal_node[i] == node:
             mbalekake (g.lokal_field[i], g.lokal_tipe[i], g.lokal_tetep[i])
     mbalekake ("", "", salah)
 
-# Kompile daftar pranyatan generator; bali kahanan wiwitan.
-upomo gen_daftar(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, terus: utuh) -> utuh:
+# Kompile daftar pernyataan generator; kembali keadaan awal.
+fungsi gen_daftar(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, terus: utuh) -> utuh:
     yen dawa(*stmts) == 0:
         mbalekake terus
     iki sisa: dhaptar<utuh> = []
     kanggo i ing 1 nganti dawa(*stmts) - 1:
         tambah(sisa, (*stmts)[i])
     iki cacah_scope = dawa(g.scope_nama)
-    # Iki/tetep dibinding sadurunge sisa dikompile.
+    # Iki/tetep dibinding sebelum sisa dikompilasi.
     iki siji = (*stmts)[0]
     iki jenis = e.node[g.mi][siji].jenis
     yen jenis == "iki" utawa jenis == "tetep-konstanta":
@@ -3291,7 +3291,7 @@ upomo gen_daftar(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, terus: utuh) -
         iki kahanan = gen_blok_baru(g)
         iki nilai = gen_expr(e, g, anak[dawa(anak) - 1])
         iki tmp_field = gen_ndhelik(e, g, "mbokmenawa<utuh>")
-        # Simpen tuple ing lokal sauntara liwat iki ing blok.
+        # Simpan tuple di lokal sementara melalui ini di blok.
         iki tmp_jeneng = jeneng_unik(e, "__gen_tuple_")
         iki __tmp_nested_4010 = gawe(e, g.mi, "iki", salinan(tmp_jeneng), "", [nilai], siji)
         gen_tambah(e, g, kahanan, __tmp_nested_4010)
@@ -3309,7 +3309,7 @@ upomo gen_daftar(e: &owah E, g: &owah Gen, stmts: &dhaptar<utuh>, terus: utuh) -
     iki kahanan_sisa = gen_daftar(e, g, &sisa, terus)
     mbalekake gen_stmt(e, g, siji, kahanan_sisa, "")
 
-upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -> utuh:
+fungsi gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -> utuh:
     yen e.galat != "":
         mbalekake terus
     iki mi = g.mi
@@ -3447,7 +3447,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         g.label_mandheg = lm
         g.label_terus = lt
         gen_scope_potong(g, cacah_scope)
-        # Blok tambah: var = var + 1; lompat sirah.
+        # Blok tambah: var = var + 1; lompat header.
         iki jupuk_var = gen_jupuk(e, g, &field, s)
         iki __tmp_gawe_3010 = gawe(e, mi, "utuh", "1", "", [], s)
         iki tambah_siji = gawe(e, mi, "binop", "+", "", [jupuk_var, __tmp_gawe_3010], s)
@@ -3456,7 +3456,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         iki __tmp_nested_4018 = gawe(e, mi, "tetep", "", "", [akses_var, ana], s)
         gen_tambah(e, g, kahanan_tambah, __tmp_nested_4018)
         gen_lompat(e, g, kahanan_tambah, kahanan_sirah, s)
-        # Sirah: yen var <= akhir awak liyane terus.
+        # Sirah: jika var <= akhir isi lainnya terus.
         iki jupuk_var2 = gen_jupuk(e, g, &field, s)
         iki jupuk_akhir = gen_jupuk(e, g, &field_akhir, s)
         iki cond = gawe(e, mi, "binop", "<=", "", [jupuk_var2, jupuk_akhir], s)
@@ -3471,7 +3471,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         gen_tambah(e, g, kahanan_sirah, yen_id)
         iki __tmp_nested_4019 = gawe(e, mi, "terusake", "", "", [], s)
         gen_tambah(e, g, kahanan_sirah, __tmp_nested_4019)
-        # Wiwitan.
+        # Awal.
         iki kahanan = gen_blok_baru(g)
         iki awal = gen_expr(e, g, anak[0])
         iki akhir = gen_expr(e, g, anak[1])
@@ -3515,12 +3515,12 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         yen wiwit(spasi_busak(&tipe_sumber), "dhaptar<"):
             iki field_sumber = gen_ndhelik(e, g, "mbokmenawa<" + tipe_sumber + ">")
             iki field_indeks = gen_ndhelik(e, g, "mbokmenawa<utuh>")
-            # Sirah.
+            # Header.
             iki jupuk_indeks = gen_jupuk(e, g, &field_indeks, s)
             iki jupuk_sumber = gen_jupuk(e, g, &field_sumber, s)
             iki dawa_id = gawe(e, mi, "panggil", "dawa", "", [jupuk_sumber], s)
             iki cond = gawe(e, mi, "binop", "<", "", [jupuk_indeks, dawa_id], s)
-            # Awak cabang: var = sumber[indeks]; indeks++; lompat awak.
+            # Isi cabang: var = sumber[indeks]; indeks++; lompat isi.
             iki jupuk_sumber2 = gen_jupuk(e, g, &field_sumber, s)
             iki jupuk_indeks2 = gen_jupuk(e, g, &field_indeks, s)
             iki elemen = gawe(e, mi, "indeks", "", "", [jupuk_sumber2, jupuk_indeks2], s)
@@ -3560,7 +3560,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         iki field_sumber = gen_ndhelik(e, g, "mbokmenawa<" + tipe_sumber + ">")
         iki akses_sumber = gen_awake_field(e, g, &field_sumber, s)
         iki jupuk_sumber = gen_jupuk(e, g, &field_sumber, s)
-        # sabanjure ing salinan banjur simpen maneh (cara owah).
+        # selanjutnya di salinan lalu simpan lagi (cara owah).
         iki tmp_jeneng = jeneng_unik(e, "__gen_sumber_")
         iki __tmp_nested_4025 = gawe(e, mi, "iki", salinan(tmp_jeneng), "", [jupuk_sumber], s)
         gen_tambah(e, g, kahanan_sirah, __tmp_nested_4025)
@@ -3633,7 +3633,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
             iki __tmp_anak_14 = e.node[mi][cabang].anak[0]
             iki pola = salin_sub(e, mi, __tmp_anak_14, mi)
             iki anak_cabang: dhaptar<utuh> = [pola]
-            # Simpen ikatan menyang perangan.
+            # Simpan ikatan ke bagian.
             kanggo a ing e.node[mi][pola].anak:
                 yen e.node[mi][a].jenis == "ikatan" lan e.node[mi][a].nilai != "_":
                     iki jeneng_ikatan = e.node[mi][a].nilai
@@ -3648,7 +3648,7 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
                         tambah(anak_cabang, gawe(e, mi, "tetep", "", "", [akses_field, ana], s))
             iki wiwit_awak = 1
             yen dawa(e.node[mi][cabang].anak) > 1 lan e.node[mi][e.node[mi][cabang].anak[1]].jenis == "penjaga":
-                # Penjaga dievaluasi ing blok iki; yen salah, terus.
+                # Penjaga dievaluasi di blok ini; jika salah, terus.
                 iki penjaga = e.node[mi][cabang].anak[1]
                 iki __tmp_anak_15 = e.node[mi][penjaga].anak[0]
                 iki __tmp_nested_4030 = salin_sub(e, mi, __tmp_anak_15, mi)
@@ -3690,27 +3690,27 @@ upomo gen_stmt(e: &owah E, g: &owah Gen, s: utuh, terus: utuh, label: tulisan) -
         gen_lompat(e, g, kahanan, terus, s)
         mbalekake kahanan
     yen jenis == "coba-blok":
-        bosok_ing(e, mi, s, "coba ing generator durung bisa diowahi ing panggonan iki", "coba generator kudu diowahi sadurunge kahanan generator digawe", "pindhahen coba menyang upomo pambantu")
+        bosok_ing(e, mi, s, "coba ing generator durung bisa diowahi ing panggonan iki", "coba generator kudu diowahi sadurunge kahanan generator digawe", "pindhahen coba menyang fungsi pambantu")
         mbalekake terus
-    # Pranyatan sederhana.
+    # Pernyataan sederhana.
     iki kahanan = gen_blok_baru(g)
     iki __tmp_nested_4034 = gen_stmt_sederhana(e, g, s)
     gen_tambah(e, g, kahanan, __tmp_nested_4034)
     gen_lompat(e, g, kahanan, terus, s)
     mbalekake kahanan
 
-upomo ana_ngasilake(e: &E, mi: utuh, id: utuh) -> bolean:
+fungsi ana_ngasilake(e: &E, mi: utuh, id: utuh) -> bolean:
     yen e.node[mi][id].jenis == "ngasilake":
         mbalekake bener
-    yen e.node[mi][id].jenis == "upomo" utawa e.node[mi][id].jenis == "cara":
+    yen e.node[mi][id].jenis == "fungsi" utawa e.node[mi][id].jenis == "cara":
         mbalekake salah
     kanggo a ing e.node[mi][id].anak:
         yen ana_ngasilake(e, mi, a):
             mbalekake bener
     mbalekake salah
 
-# Pranyatan sederhana generator: tetepan/nulis/ekspresi.
-upomo gen_stmt_sederhana(e: &owah E, g: &owah Gen, s: utuh) -> utuh:
+# Pernyataan sederhana generator: konstanta/nulis/ekspresi.
+fungsi gen_stmt_sederhana(e: &owah E, g: &owah Gen, s: utuh) -> utuh:
     iki mi = g.mi
     iki jenis = e.node[mi][s].jenis
     yen jenis == "tetep":
@@ -3732,7 +3732,7 @@ upomo gen_stmt_sederhana(e: &owah E, g: &owah Gen, s: utuh) -> utuh:
                 iki ana = gawe(e, mi, "panggil", "Ana", "", [nilai], s)
                 ganti(e, mi, s, "tetep", "", "", [akses, ana])
                 mbalekake s
-        # Target perangan/indeks oyod lokal: pola sauntara.
+        # Target perangan/indeks akar lokal: pola sementara.
         iki oyod = target
         nalika e.node[mi][oyod].jenis == "akses" utawa e.node[mi][oyod].jenis == "indeks":
             oyod = e.node[mi][oyod].anak[0]
@@ -3750,8 +3750,8 @@ upomo gen_stmt_sederhana(e: &owah E, g: &owah Gen, s: utuh) -> utuh:
                 iki __tmp_gawe_3037 = gawe(e, mi, "var", tmp_jeneng, "", [], s)
                 iki ana = gawe(e, mi, "panggil", "Ana", "", [__tmp_gawe_3037], s)
                 iki tetep_bali = gawe(e, mi, "tetep", "", "", [akses, ana], s)
-                # Bungkus telung pranyatan dadi bebaya? Ora: enggo
-                # yen bener minangka blok.
+                # Bungkus tiga pernyataan jadi bebaya? Tidak: enggo
+                # jika bener sebagai blok.
                 iki cond = gawe(e, mi, "bool", "bener", "", [], s)
                 iki yen_id = gawe(e, mi, "yen", "", "", [cond, iki_tmp, tetep_tmp, tetep_bali], s)
                 e.node[mi][yen_id].jero = 3
@@ -3796,7 +3796,7 @@ upomo gen_stmt_sederhana(e: &owah E, g: &owah Gen, s: utuh) -> utuh:
     e.node[mi][s].anak = anak_anyar
     mbalekake s
 
-upomo ngasilake_proses(e: &owah E):
+fungsi ngasilake_proses(e: &owah E):
     e.gen_mi = []
     e.gen_nama = []
     e.gen_wangun = []
@@ -3806,29 +3806,29 @@ upomo ngasilake_proses(e: &owah E):
         yen (e.sig_jenis[i] == "cara" utawa e.sig_jenis[i] == "watak-cara") lan wiwit(spasi_busak(&e.sig_balik[i]), "ngasilake<"):
             iki __tmp_b_1002 = e.sig_mi[i]
             iki __tmp_b_1001 = e.sig_nama[i]
-            bosok_ing(e, __tmp_b_1002, -1, "cara '" + __tmp_b_1001 + "' ora oleh dadi generator ngasilake", "generator v0.20.0 mung upomo bebas supaya kahanane cetha", "gawea upomo generator bebas lan telponen saka cara")
+            bosok_ing(e, __tmp_b_1002, -1, "cara '" + __tmp_b_1001 + "' ora oleh dadi generator ngasilake", "generator v0.20.0 mung fungsi bebas supaya kahanane cetha", "gawea fungsi generator bebas lan telponen saka cara")
             mbalekake
     kanggo i ing 0 nganti dawa(e.def_mi) - 1:
         yen e.galat != "":
             mbalekake
-        yen e.def_jenis[i] != "upomo":
+        yen e.def_jenis[i] != "fungsi":
             terusake
         iki mi = e.def_mi[i]
         iki id = e.def_id[i]
         iki balik = spasi_busak(&e.node[mi][id].teks)
         yen ora wiwit(&balik, "ngasilake<"):
-            # Ngasilake tanpa jinising balen generator ditolak.
+            # Menghasilkan tanpa tipe kembalian generator ditolak.
             kanggo a ing e.node[mi][id].anak:
                 yen ana_ngasilake(e, mi, a):
                     iki __tmp_b_1003 = e.node[mi][id].teks
-                    bosok_ing(e, mi, a, "ngasilake mung oleh ing upomo kanthi balen ngasilake<T>", "upomo iki balene " + __tmp_b_1003, "owahana balen dadi ngasilake<jinising> utawa busaken ngasilake")
+                    bosok_ing(e, mi, a, "ngasilake mung oleh ing fungsi kanthi balen ngasilake<T>", "fungsi iki balene " + __tmp_b_1003, "owahana balen dadi ngasilake<jinising> utawa busaken ngasilake")
                     mbalekake
             terusake
         iki hasil = potong_tulisan(&balik, 10, dawa(balik) - 1)
         yen ana_tandha(e, mi, id, "bebarengan"):
-            bosok_ing(e, mi, id, "generator bebarengan/async ora oleh", "generator malas lan async bebarengan ora bisa digabung ing v0.20.0", "busaken bebarengan saka upomo generator")
+            bosok_ing(e, mi, id, "generator bebarengan/async ora oleh", "generator malas lan async bebarengan ora bisa digabung ing v0.20.0", "busaken bebarengan saka fungsi generator")
             mbalekake
-        # Awak upomo.
+        # Isi fungsi.
         iki anak = salinan(e.node[mi][id].anak)
         iki awalan: dhaptar<utuh> = []
         iki awak: dhaptar<utuh> = []
@@ -3838,12 +3838,12 @@ upomo ngasilake_proses(e: &owah E):
                 tambah(awalan, a)
             liyane:
                 tambah(awak, a)
-        # Ngasilake ing cekelan ditolak.
+        # Menghasilkan di cekelan ditolak.
         yen ana_ngasilake_cekelan(e, mi, &awak):
             bosok_ing(e, mi, id, "ngasilake ing njero cekelan ora oleh", "cekelan ora bisa digantung antarhasil generator", "pindhahen ngasilake metu saka cekelan")
             mbalekake
-        # Owah coba ing awak dhisik (proses daftar kanthi konteks
-        # generator), banjur kumpulake lokal.
+        # Berubah coba di isi dulu (proses daftar dengan konteks
+        # generator), lalu kumpulkan lokal.
         iki g = Gen { mi: mi, dalan: e.def_dalan[i], nama: e.def_mangled[i], hasil: hasil, param_nama: [], param_field: [], param_tipe: [], lokal_node: [], lokal_nama: [], lokal_field: [], lokal_tipe: [], lokal_tetep: [], ndhelik_field: [], ndhelik_tipe: [], blok: [], scope_nama: [], scope_field: [], scope_tipe: [], scope_tetep: [], scope_param: [], label_nama: [], label_mandheg: [], label_terus: [] }
         kanggo p ing param_daftar(e, mi, id):
             iki tipe = e.node[mi][p].teks
@@ -3886,7 +3886,7 @@ upomo ngasilake_proses(e: &owah E):
         tambah(e.gen_nama, e.def_mangled[i])
         tambah(e.gen_wangun, gen_wangun)
         tambah(e.gen_hasil, hasil)
-        # Wangun kahanan.
+        # Wangun keadaan.
         iki anak_wangun: dhaptar<utuh> = []
         kanggo u ing umum_jeneng(e, mi, id):
             tambah(anak_wangun, gawe(e, mi, "umum", u, "", [], id))
@@ -3903,10 +3903,10 @@ upomo ngasilake_proses(e: &owah E):
         iki idx_wangun = tambah_def(e, mi, wangun_id, "wangun", gen_wangun, __tmp_b_1004, salah)
         e.def_mangled[idx_wangun] = gen_wangun
         e.def_digawe[idx_wangun] = bener
-        # Cara sabanjure.
+        # Cara selanjutnya.
         iki anak_cara: dhaptar<utuh> = [gawe(e, mi, "owah", "", "", [], id)]
-        # Yen kahanan -1 utawa durung wiwit? Wiwitan disimpen ing
-        # konstruktor; ing kene dispatch langsung.
+        # Jika keadaan -1 atau belum sejak? Awal disimpan di
+        # konstruktor; di sini dispatch langsung.
         iki awak_cara: dhaptar<utuh> = []
         iki __tmp_gawe_3041 = gawe(e, mi, "utuh", "-1", "", [], id)
         iki __tmp_nested_4037 = gen_awake_field(e, &g, "__kahanan", id)
@@ -3940,7 +3940,7 @@ upomo ngasilake_proses(e: &owah E):
         iki cara_id = gawe(e, mi, "cara", "sabanjure", "mbokmenawa<" + hasil + ">", anak_cara, id)
         iki nglakoni_id = gawe(e, mi, "nglakoni", gen_wangun, "", [cara_id], id)
         tambah(e.node[mi][e.oyod[mi]].anak, nglakoni_id)
-        # Deklarasi asli dadi konstruktor.
+        # Deklarasi asli jadi konstruktor.
         iki field_nilai: dhaptar<utuh> = []
         iki __tmp_gawe_3045 = gawe(e, mi, "utuh", dadi_tulisan(kahanan_wiwit), "", [], id)
         iki kahanan_nilai = gawe(e, mi, "field-nilai", "__kahanan", "", [__tmp_gawe_3045], id)
@@ -3969,17 +3969,17 @@ upomo ngasilake_proses(e: &owah E):
             tipe_balik = tipe_balik + "<" + umum_teks + ">"
         e.node[mi][id].teks = tipe_balik
 
-upomo ana_ngasilake_cekelan(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
+fungsi ana_ngasilake_cekelan(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
     kanggo s ing *stmts:
         yen ana_ngasilake_cekelan_node(e, mi, s, salah):
             mbalekake bener
     mbalekake salah
 
-upomo ana_ngasilake_cekelan_node(e: &E, mi: utuh, id: utuh, ing_cekelan: bolean) -> bolean:
+fungsi ana_ngasilake_cekelan_node(e: &E, mi: utuh, id: utuh, ing_cekelan: bolean) -> bolean:
     iki jenis = e.node[mi][id].jenis
     yen jenis == "ngasilake" lan ing_cekelan:
         mbalekake bener
-    yen jenis == "upomo" utawa jenis == "cara":
+    yen jenis == "fungsi" utawa jenis == "cara":
         mbalekake salah
     iki saiki = ing_cekelan utawa jenis == "cekelan"
     kanggo a ing e.node[mi][id].anak:
@@ -3987,21 +3987,21 @@ upomo ana_ngasilake_cekelan_node(e: &E, mi: utuh, id: utuh, ing_cekelan: bolean)
             mbalekake bener
     mbalekake salah
 
-# ---------- konteks lan inferensi jinising ----------
-upomo ctx_gawe(mi: utuh, dalan: tulisan) -> Konteks:
+# ---------- konteks dan inferensi tipe ----------
+fungsi ctx_gawe(mi: utuh, dalan: tulisan) -> Konteks:
     mbalekake Konteks { mi: mi, dalan: dalan, asal_mi: mi, asal_dalan: dalan, alias_oyod: "", ing_generator: salah, ing_bebaya: salah, var_nama: [], var_tipe: [], var_tetep: [], var_konst_jenis: [], var_konst_nilai: [], balik: "", umum: [] }
 
-upomo ctx_salin(ctx: &Konteks) -> Konteks:
+fungsi ctx_salin(ctx: &Konteks) -> Konteks:
     mbalekake Konteks { mi: ctx.mi, dalan: ctx.dalan, asal_mi: ctx.asal_mi, asal_dalan: ctx.asal_dalan, alias_oyod: ctx.alias_oyod, ing_generator: ctx.ing_generator, ing_bebaya: ctx.ing_bebaya, var_nama: salinan(ctx.var_nama), var_tipe: salinan(ctx.var_tipe), var_tetep: salinan(ctx.var_tetep), var_konst_jenis: salinan(ctx.var_konst_jenis), var_konst_nilai: salinan(ctx.var_konst_nilai), balik: ctx.balik, umum: salinan(ctx.umum) }
 
-upomo ctx_bind(ctx: &owah Konteks, nama: tulisan, tipe: tulisan, tetep: bolean):
+fungsi ctx_bind(ctx: &owah Konteks, nama: tulisan, tipe: tulisan, tetep: bolean):
     tambah(ctx.var_nama, nama)
     tambah(ctx.var_tipe, tipe)
     tambah(ctx.var_tetep, tetep)
     tambah(ctx.var_konst_jenis, "")
     tambah(ctx.var_konst_nilai, "")
 
-upomo ctx_potong(ctx: &owah Konteks, cacah: utuh):
+fungsi ctx_potong(ctx: &owah Konteks, cacah: utuh):
     iki nama: dhaptar<tulisan> = []
     iki tipe: dhaptar<tulisan> = []
     iki tetep: dhaptar<bolean> = []
@@ -4019,14 +4019,14 @@ upomo ctx_potong(ctx: &owah Konteks, cacah: utuh):
     ctx.var_konst_jenis = konst_jenis
     ctx.var_konst_nilai = konst_nilai
 
-upomo var_indeks(ctx: &Konteks, nama: &tulisan) -> utuh:
+fungsi var_indeks(ctx: &Konteks, nama: &tulisan) -> utuh:
     kanggo i ing 0 nganti dawa(ctx.var_nama) - 1:
         iki idx = dawa(ctx.var_nama) - 1 - i
         yen ctx.var_nama[idx] == *nama:
             mbalekake idx
     mbalekake -1
 
-upomo jinising_elemen(e: &E, tipe: &tulisan) -> tulisan:
+fungsi jinising_elemen(e: &E, tipe: &tulisan) -> tulisan:
     iki s = spasi_busak(tipe)
     yen wiwit(&s, "dhaptar<") lan pungkasan(&s, ">"):
         mbalekake potong_tulisan(&s, 8, dawa(s) - 1)
@@ -4040,7 +4040,7 @@ upomo jinising_elemen(e: &E, tipe: &tulisan) -> tulisan:
         mbalekake "tulisan"
     mbalekake ""
 
-upomo muatan_varian(e: &E, ctx: &Konteks, tipe: &tulisan, varian: &tulisan) -> dhaptar<tulisan>:
+fungsi muatan_varian(e: &E, ctx: &Konteks, tipe: &tulisan, varian: &tulisan) -> dhaptar<tulisan>:
     iki s = spasi_busak(tipe)
     yen wiwit(&s, "asil<"):
         iki arg = jinising_argumen(&s)
@@ -4078,8 +4078,8 @@ upomo muatan_varian(e: &E, ctx: &Konteks, tipe: &tulisan, varian: &tulisan) -> d
             mbalekake muatan
     mbalekake []
 
-# Mangled jinising panampa kanggo golek cara.
-upomo sasaran_cara_mangled(e: &E, ctx: &Konteks, tipe: &tulisan) -> tulisan:
+# Mangled tipe penerima untuk cari cara.
+fungsi sasaran_cara_mangled(e: &E, ctx: &Konteks, tipe: &tulisan) -> tulisan:
     iki s = spasi_busak(tipe)
     yen wiwit(&s, "dinamis<"):
         iki arg = jinising_argumen(&s)
@@ -4096,12 +4096,12 @@ upomo sasaran_cara_mangled(e: &E, ctx: &Konteks, tipe: &tulisan) -> tulisan:
         mbalekake e.def_mangled[idx_def]
     mbalekake dhasar
 
-upomo golek_cara_sig(e: &E, ctx: &Konteks, tipe_panampa: &tulisan, cara: &tulisan) -> utuh:
+fungsi golek_cara_sig(e: &E, ctx: &Konteks, tipe_panampa: &tulisan, cara: &tulisan) -> utuh:
     iki sasaran = sasaran_cara_mangled(e, ctx, tipe_panampa)
     yen sasaran == "":
         mbalekake -1
-    # Gawan kanonis ing watak: yen pelaksana ora nulis gawan maneh,
-    # panggilan diisi saka tandha tangan watak sing dilakoni.
+    # Bawaan kanonis di watak: jika pelaksana tidak menulis bawaan lagi,
+    # panggilan diisi dari tanda tangan watak yang dilakukan.
     kanggo i ing 0 nganti dawa(e.impl_sasaran) - 1:
         yen e.impl_sasaran[i] == sasaran:
             kanggo j ing 0 nganti dawa(e.sig_mi) - 1:
@@ -4117,7 +4117,7 @@ upomo golek_cara_sig(e: &E, ctx: &Konteks, tipe_panampa: &tulisan, cara: &tulisa
             mbalekake i
     mbalekake -1
 
-upomo tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
+fungsi tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
     yen id < 0:
         mbalekake ""
     iki mi = ctx.mi
@@ -4169,7 +4169,7 @@ upomo tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
         mbalekake njero
     yen jenis == "panggil":
         iki idx_def = golek_def(e, ctx.asal_mi, &ctx.asal_dalan, &nilai)
-        yen idx_def >= 0 lan e.def_jenis[idx_def] == "upomo":
+        yen idx_def >= 0 lan e.def_jenis[idx_def] == "fungsi":
             iki sig_idx = golek_sig(e, e.def_mi[idx_def], "dek", "", &e.def_mangled[idx_def])
             yen sig_idx >= 0:
                 mbalekake e.sig_balik[sig_idx]
@@ -4226,13 +4226,13 @@ upomo tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
         iki segmen = pecah_titik(&resik_teks)
         tambah(segmen, nilai)
         iki (idx_def, sasaran, alias) = resolusi_rante(e, ctx.asal_mi, &ctx.asal_dalan, &segmen)
-        yen idx_def >= 0 lan e.def_jenis[idx_def] == "upomo":
+        yen idx_def >= 0 lan e.def_jenis[idx_def] == "fungsi":
             iki sig_idx = golek_sig(e, e.def_mi[idx_def], "dek", "", &e.def_mangled[idx_def])
             yen sig_idx >= 0:
                 mbalekake e.sig_balik[sig_idx]
         yen idx_def >= 0 lan e.def_jenis[idx_def] == "pamilih":
             mbalekake e.def_mangled[idx_def]
-        # Varian: segmen pungkasan varian, sadurunge pamilih.
+        # Varian: segmen akhir varian, sebelum pamilih.
         yen dawa(segmen) >= 2:
             iki segmen_pamilih: dhaptar<tulisan> = []
             kanggo i ing 0 nganti dawa(segmen) - 2:
@@ -4338,7 +4338,7 @@ upomo tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
         kanggo a ing e.node[mi][id].anak:
             yen e.node[mi][a].jenis == "param":
                 tambah(param_tipe, e.node[mi][a].teks)
-        iki metu = "upomo("
+        iki metu = "fungsi("
         kanggo i ing 0 nganti dawa(param_tipe) - 1:
             yen i > 0:
                 metu = metu + ","
@@ -4352,8 +4352,8 @@ upomo tipe_ekspresi(e: &E, ctx: &Konteks, id: utuh) -> tulisan:
         mbalekake ""
     mbalekake ""
 
-# ---------- rewrite jinising ----------
-upomo jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) -> tulisan:
+# ---------- rewrite tipe ----------
+fungsi jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) -> tulisan:
     iki metu = ""
     iki i = 0
     nalika i < dawa(*tipe):
@@ -4393,14 +4393,14 @@ upomo jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) 
                 metu = metu + jeneng
                 terusake
             yen wiwit_i > 0 lan aksara(tipe, wiwit_i - 1) == 39:
-                # Lifetime 'selawase lan kanca-kancane: tetep.
+                # Lifetime 'selamanya dan kanca-kancane: tetap.
                 metu = metu + jeneng
                 terusake
             yen jeneng == "ngasilake":
-                bosok_ing(e, ctx.mi, id, "jinising ngasilake<T> mung oleh minangka balen upomo generator", "generator dadi wangun kahanan; jinisinge ora bisa disimpen ing parameter/perangan", "simpenen asil panggilan generator ing variabel tanpa anotasi ngasilake")
+                bosok_ing(e, ctx.mi, id, "jinising ngasilake<T> mung oleh minangka balen fungsi generator", "generator dadi wangun kahanan; jinisinge ora bisa disimpen ing parameter/perangan", "simpenen asil panggilan generator ing variabel tanpa anotasi ngasilake")
                 mbalekake *tipe
             yen jeneng == "dinamis":
-                # dinamis<Abstrak> ditolak; liyane diterusake.
+                # dinamis<Abstrak> ditolak; lainnya diteruskan.
                 iki j = i
                 nalika j < dawa(*tipe) lan aksara(tipe, j) == 32:
                     j = j + 1
@@ -4414,12 +4414,12 @@ upomo jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) 
                             mbalekake *tipe
                 metu = metu + jeneng
                 terusake
-            # Rante titik (kalebu penanda njero).
+            # Rantai titik (termasuk penanda dalam).
             iki segmen: dhaptar<tulisan> = [jeneng]
             iki j = i
             nalika j < dawa(*tipe):
                 yen aksara(tipe, j) == 1:
-                    # Penanda \x01makro / \x01gawan: skip tembunge.
+                    # Penanda \x01makro / \x01gawan: skip katanya.
                     j = j + 1
                     nalika j < dawa(*tipe) lan ident_aksara(aksara(tipe, j)):
                         j = j + 1
@@ -4439,7 +4439,7 @@ upomo jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) 
                     terusake
                 iki (idx_def, sasaran, alias) = resolusi_rante(e, ctx.asal_mi, &ctx.asal_dalan, &segmen)
                 yen idx_def >= 0:
-                    # Jinising lewat alias juga jalur akses modul:
+                    # Tipe lewat alias juga jalur akses modul:
                     # alias._Wangun/_Pamilih/_Watak/_Abstrak privat
                     # ditolak sama seperti panggilan/nilainya.
                     yen ora priksa_privat(e, idx_def, ctx.asal_mi, &ctx.asal_dalan, &alias, id):
@@ -4494,20 +4494,20 @@ upomo jinising_tulis_maneh(e: &owah E, ctx: &Konteks, tipe: &tulisan, id: utuh) 
             i = i + 1
     mbalekake metu
 
-upomo alias_menyang(e: &E, mi: utuh, sasaran_mi: utuh) -> tulisan:
+fungsi alias_menyang(e: &E, mi: utuh, sasaran_mi: utuh) -> tulisan:
     kanggo i ing 0 nganti dawa(e.alias[mi]) - 1:
         yen e.sasaran_jenis[mi][i] == "berkas" lan e.sasaran_id[mi][i] == sasaran_mi:
             mbalekake e.alias[mi][i]
     mbalekake ""
 
-# Isi argumen gawan sing ilang saka tandha tangan.
-upomo isi_gawan(e: &owah E, ctx: &Konteks, sig_idx: utuh, argumen: dhaptar<utuh>, id: utuh) -> dhaptar<utuh>:
+# Isi argumen bawaan yang hilang dari tanda tangan.
+fungsi isi_gawan(e: &owah E, ctx: &Konteks, sig_idx: utuh, argumen: dhaptar<utuh>, id: utuh) -> dhaptar<utuh>:
     yen sig_idx < 0:
         mbalekake argumen
     iki cacah_param = dawa(e.sig_param_nama[sig_idx])
     yen dawa(argumen) >= cacah_param:
         mbalekake argumen
-    # Variadic ora diisi.
+    # Variadic tidak diisi.
     kanggo i ing 0 nganti cacah_param - 1:
         yen wiwit(spasi_busak(&e.sig_param_tipe[sig_idx][i]), "variadic"):
             mbalekake argumen
@@ -4529,8 +4529,8 @@ upomo isi_gawan(e: &owah E, ctx: &Konteks, sig_idx: utuh, argumen: dhaptar<utuh>
         tambah(metu, nilai)
     mbalekake metu
 
-# Konversi turunan -> pembungkus abstrak yen pangarep abstrak.
-upomo konversi_abstrak(e: &owah E, ctx: &Konteks, id: utuh, pangarep: &tulisan) -> utuh:
+# Konversi turunan -> pembungkus abstrak jika pangarep abstrak.
+fungsi konversi_abstrak(e: &owah E, ctx: &Konteks, id: utuh, pangarep: &tulisan) -> utuh:
     yen *pangarep == "":
         mbalekake id
     iki resik = spasi_busak(pangarep)
@@ -4570,7 +4570,7 @@ upomo konversi_abstrak(e: &owah E, ctx: &Konteks, id: utuh, pangarep: &tulisan) 
         yen arg_teks != "":
             arg_teks = arg_teks + ","
         arg_teks = arg_teks + arg
-    # Kloning ekspresi asli minangka muatan varian.
+    # Kloning ekspresi asli sebagai muatan varian.
     iki kloning = salin_sub(e, ctx.mi, id, ctx.mi)
     iki anak_varian: dhaptar<utuh> = []
     kanggo arg ing argumen:
@@ -4623,10 +4623,10 @@ upomo konversi_abstrak(e: &owah E, ctx: &Konteks, id: utuh, pangarep: &tulisan) 
     mbalekake id
 
 # ---------- rewrite ekspresi ----------
-upomo literal_saka_konst(e: &owah E, mi: utuh, jenis: tulisan, nilai: tulisan, sumber_id: utuh) -> utuh:
+fungsi literal_saka_konst(e: &owah E, mi: utuh, jenis: tulisan, nilai: tulisan, sumber_id: utuh) -> utuh:
     mbalekake gawe(e, mi, jenis, nilai, "", [], sumber_id)
 
-upomo proses_anak_ekspresi(e: &owah E, ctx: &Konteks, id: utuh):
+fungsi proses_anak_ekspresi(e: &owah E, ctx: &Konteks, id: utuh):
     iki anak = salinan(e.node[ctx.mi][id].anak)
     iki anak_anyar: dhaptar<utuh> = []
     kanggo a ing anak:
@@ -4638,7 +4638,7 @@ upomo proses_anak_ekspresi(e: &owah E, ctx: &Konteks, id: utuh):
             tambah(anak_anyar, proses_ekspresi(e, ctx, a, ""))
     e.node[ctx.mi][id].anak = anak_anyar
 
-upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
+fungsi proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
     yen e.galat != "" utawa id < 0:
         mbalekake id
     iki mi = ctx.mi
@@ -4653,10 +4653,10 @@ upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) ->
         yen var_indeks(ctx, &nilai) >= 0:
             mbalekake konversi_abstrak(e, ctx, id, &pangarep)
         yen idx_def >= 0:
-            # Nilai upomo bebaya / njaba non-aman digerbang;
-            # njero lama tidak digerbang bebaya (bukti amannya
-            # diurus priksa lewat registry jalur njero-soname).
-            iki tandha_bebaya_def = e.def_jenis[idx_def] == "upomo" lan ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "bebaya")
+            # Nilai fungsi bebaya / luar non-aman digerbang;
+            # dalam lama tidak digerbang bebaya (bukti amannya
+            # diurus periksa lewat registry jalur njero-soname).
+            iki tandha_bebaya_def = e.def_jenis[idx_def] == "fungsi" lan ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "bebaya")
             iki tandha_njaba_def = e.def_jenis[idx_def] == "njaba-dek" lan ora ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "aman")
             yen gerbang_nilai_bebaya(e, ctx, id, nilai, tandha_bebaya_def utawa tandha_njaba_def):
                 mbalekake id
@@ -4669,11 +4669,11 @@ upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) ->
                     ganti(e, mi, id, j, v, "", [])
                 mbalekake konversi_abstrak(e, ctx, id, &pangarep)
             yen e.def_jenis[idx_def] == "wadah" lan e.def_mi[idx_def] != mi:
-                # Jembar privat modul-e dhewe (v0.29.0): template
-                # makro/gawan berkas liya ora oleh ngakses.
-                bosok_ing(e, mi, id, "wadah '" + nilai + "' iku privat modul-e dhewe lan ora diekspor", "wadah mung oleh diakses saka modul sing nduweni", "aksesen liwat upomo publik modul iku")
+                # Luas privat modul-e sendiri (v0.29.0): template
+                # makro/gawan berkas lain tidak boleh ngakses.
+                bosok_ing(e, mi, id, "wadah '" + nilai + "' iku privat modul-e dhewe lan ora diekspor", "wadah mung oleh diakses saka modul sing nduweni", "aksesen liwat fungsi publik modul iku")
                 mbalekake id
-            yen e.def_jenis[idx_def] == "upomo" utawa e.def_jenis[idx_def] == "wadah":
+            yen e.def_jenis[idx_def] == "fungsi" utawa e.def_jenis[idx_def] == "wadah":
                 yen e.def_mi[idx_def] == mi:
                     e.node[mi][id].nilai = e.def_mangled[idx_def]
                 liyane:
@@ -4691,7 +4691,7 @@ upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) ->
         mbalekake konversi_abstrak(e, ctx, id, &pangarep)
     yen jenis == "pinjam":
         iki anak = e.node[mi][id].anak[0]
-        # &tetep oleh (nyilih tetepan literal), &owah tetep ora.
+        # &tetep oleh (meminjam konstanta literal), &owah tetap tidak.
         iki idx_tetep = -1
         iki alias_tetep = ""
         yen e.node[mi][anak].jenis == "var" lan var_indeks(ctx, &e.node[mi][anak].nilai) < 0:
@@ -4741,13 +4741,13 @@ upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) ->
         # dilewati shadowing; pola berisiko fail-closed bila nama
         # tidak teresolusi ke lokal/definisi pengguna sendiri.
         # Panggilan helper hasil ekspansi sendiri bertanda
-        # \x01jupuk dikecualikan; nama sama tulisan pengguna
+        # \x01ambil dikecualikan; nama sama tulisan pengguna
         # tidak bertanda dan tetap ditolak.
         iki tandha_jupuk = jupuk_njero(e, mi, id)
         yen ora tandha_jupuk lan gerbang_registry(e, ctx, id, nilai, var_indeks(ctx, &nilai) >= 0 utawa idx_def >= 0):
             mbalekake id
         iki sig_idx = -1
-        yen idx_def >= 0 lan e.def_jenis[idx_def] == "upomo" lan var_indeks(ctx, &nilai) < 0:
+        yen idx_def >= 0 lan e.def_jenis[idx_def] == "fungsi" lan var_indeks(ctx, &nilai) < 0:
             yen ora priksa_privat(e, idx_def, ctx.asal_mi, &ctx.asal_dalan, "", id):
                 mbalekake id
             sig_idx = golek_sig(e, e.def_mi[idx_def], "dek", "", &e.def_mangled[idx_def])
@@ -4885,7 +4885,7 @@ upomo proses_ekspresi(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) ->
     proses_anak_ekspresi(e, ctx, id)
     mbalekake konversi_abstrak(e, ctx, id, &pangarep)
 
-upomo proses_panggil_modul_sawise(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan, sig_idx: utuh) -> utuh:
+fungsi proses_panggil_modul_sawise(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan, sig_idx: utuh) -> utuh:
     iki mi = ctx.mi
     iki anak = salinan(e.node[mi][id].anak)
     iki jinising_anak: dhaptar<utuh> = []
@@ -4910,7 +4910,7 @@ upomo proses_panggil_modul_sawise(e: &owah E, ctx: &Konteks, id: utuh, pangarep:
     e.node[mi][id].anak = anak_anyar
     mbalekake konversi_abstrak(e, ctx, id, &pangarep)
 
-upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
+fungsi proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
     iki mi = ctx.mi
     iki nilai = e.node[mi][id].nilai
     iki teks = e.node[mi][id].teks
@@ -4919,12 +4919,12 @@ upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisa
     yen njero:
         teks = potong_tulisan(&teks, 0, penanda)
         e.node[mi][id].teks = teks
-    # Panampa variabel lokal: cara utawa perangan upomo.
+    # Penerima variabel lokal: cara atau bagian fungsi.
     yen ora ngemot(&teks, "."):
         iki idx_var = var_indeks(ctx, &teks)
         yen idx_var >= 0:
             # Nama anggota persis Bebaya/Internal tetap digerbang
-            # walau berupa cara panampa lokal.
+            # walau berupa cara penerima lokal.
             yen gerbang_registry(e, ctx, id, nilai, bener):
                 mbalekake id
             iki tipe_panampa = ctx.var_tipe[idx_var]
@@ -4937,7 +4937,7 @@ upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisa
     yen gerbang_registry(e, ctx, id, nilai, idx_def >= 0):
         mbalekake id
     yen idx_def >= 0:
-        yen e.def_jenis[idx_def] == "upomo" utawa e.def_jenis[idx_def] == "njaba-dek" utawa e.def_jenis[idx_def] == "njero-dek":
+        yen e.def_jenis[idx_def] == "fungsi" utawa e.def_jenis[idx_def] == "njaba-dek" utawa e.def_jenis[idx_def] == "njero-dek":
             yen ora njero lan ora priksa_privat(e, idx_def, ctx.asal_mi, &ctx.asal_dalan, &alias, id):
                 mbalekake id
             iki sig_idx = golek_sig(e, e.def_mi[idx_def], "dek", "", &e.def_mangled[idx_def])
@@ -4970,12 +4970,12 @@ upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisa
             e.node[mi][id].teks = alias
             mbalekake proses_panggil_modul_sawise(e, ctx, id, pangarep, sig_idx)
         yen e.def_jenis[idx_def] == "tetep-konstanta" utawa e.def_jenis[idx_def] == "iki-konst":
-            bosok_ing(e, mi, id, "'" + nilai + "' iku tetep, ora bisa ditelpon", "tetep konstanta iku nilai, dudu upomo", "busaken kurunge utawa enggo upomo")
+            bosok_ing(e, mi, id, "'" + nilai + "' iku tetep, ora bisa ditelpon", "tetep konstanta iku nilai, dudu fungsi", "busaken kurunge utawa enggo fungsi")
             mbalekake id
         yen e.def_jenis[idx_def] == "modul":
             bosok_ing(e, mi, id, "modul '" + gabung_titik(&segmen, 0, dawa(segmen) - 1) + "' ora nduweni anggota publik '" + nilai + "' sing bisa ditelpon", "anggota modul sebaris privat kanthi gawan", "priksa ejaan lan tandha publik ing anggota")
             mbalekake id
-    # Varian pamilih: segmen pungkasan varian.
+    # Varian pamilih: segmen akhir varian.
     yen dawa(segmen) >= 2:
         iki segmen_pamilih: dhaptar<tulisan> = []
         kanggo i ing 0 nganti dawa(segmen) - 2:
@@ -5020,7 +5020,7 @@ upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisa
                 yen jinising_teks != "":
                     e.node[mi][id].teks = jinising_tulis_maneh(e, ctx, &jinising_teks, id)
                 mbalekake konversi_abstrak(e, ctx, id, &pangarep)
-    # Oyod variabel lokal kanthi rante: timbali akses.
+    # Akar variabel lokal dengan rantai: panggil akses.
     yen var_indeks(ctx, &segmen[0]) >= 0:
         iki saiki = gawe(e, mi, "var", segmen[0], "", [], id)
         kanggo i ing 1 nganti dawa(segmen) - 1:
@@ -5036,10 +5036,10 @@ upomo proses_panggil_modul(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisa
                 tambah(argumen, proses_ekspresi(e, ctx, a, ""))
         ganti(e, mi, id, "timbali", "", salinan(jinising_teks), argumen)
         mbalekake konversi_abstrak(e, ctx, id, &pangarep)
-    # Ora dingerteni: pustaka/API lawas, diterusake.
+    # Tidak diketahui: pustaka/API lama, diteruskan.
     mbalekake proses_panggil_modul_sawise(e, ctx, id, pangarep, -1)
 
-upomo proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
+fungsi proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
     iki mi = ctx.mi
     iki jenis = e.node[mi][id].jenis
     iki nilai = e.node[mi][id].nilai
@@ -5070,9 +5070,9 @@ upomo proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulis
             bosok_ing(e, mi, id, "abstrak '" + __tmp_b_1002 + "' ora bisa digawe langsung", "abstrak iku wangun dhasar; mung turunan sing bisa digawe", "gawea turunan kayata " + __tmp_b_1001 + " warisan lan gawe turunan iku")
             mbalekake id
         yen e.def_jenis[idx_def] != "wangun" lan e.def_jenis[idx_def] != "gabungan":
-            # Dudu wangun: terusake menyang priksa supaya galate
-            # "wangun '...' ora dikenal" kategori jeneng ing
-            # panggonan pranyatan, padha oracle.
+            # Bukan wangun: teruskan ke periksa agar galatnya
+            # "wangun '...' ora dikenal" kategori nama di
+            # tempat pernyataan, sama oracle.
             idx_def = -1
         yen idx_def >= 0 lan ora njero lan ora priksa_privat(e, idx_def, ctx.asal_mi, &ctx.asal_dalan, &alias, id):
             mbalekake id
@@ -5101,7 +5101,7 @@ upomo proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulis
                         pangarep_field = e.fld_tipe[fld_idx]
                         yen e.fld_mangled[fld_idx] != jeneng_field:
                             yen ora njero lan ora field_oleh(e, fld_idx, ctx):
-                                bosok_ing(e, mi, a, "perangan '" + jeneng_field + "' iku privat", "perangan tanpa publik ing modul sebaris/paket mung oleh diakses saka njero", "tandhanana perangan nganggo publik utawa gawea liwat upomo publik")
+                                bosok_ing(e, mi, a, "perangan '" + jeneng_field + "' iku privat", "perangan tanpa publik ing modul sebaris/paket mung oleh diakses saka njero", "tandhanana perangan nganggo publik utawa gawea liwat fungsi publik")
                                 mbalekake id
                             e.node[mi][a].nilai = e.fld_mangled[fld_idx]
                 iki __tmp_anak_18 = e.node[mi][a].anak[0]
@@ -5110,7 +5110,7 @@ upomo proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulis
                 tambah(anak_anyar, a)
             liyane:
                 tambah(anak_anyar, proses_ekspresi(e, ctx, a, ""))
-    # Isi perangan gawan sing ilang (kajaba gabungan).
+    # Isi bagian bawaan yang hilang (kecuali gabungan).
     yen idx_def >= 0 lan e.def_jenis[idx_def] == "wangun":
         kanggo f ing 0 nganti dawa(e.fld_mi) - 1:
             yen e.fld_mi[f] == sasaran lan e.fld_wangun[f] == e.def_mangled[idx_def] lan e.fld_gawan[f] >= 0 lan ora ast.ana_ing(&field_ana, &e.fld_nama[f]):
@@ -5144,14 +5144,14 @@ upomo proses_wangun_literal(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulis
             ganti(e, mi, id, "wangun-modul", __tmp_b_1002, alias, anak_anyar)
     mbalekake konversi_abstrak(e, ctx, id, &pangarep)
 
-upomo field_oleh(e: &E, fld_idx: utuh, ctx: &Konteks) -> bolean:
+fungsi field_oleh(e: &E, fld_idx: utuh, ctx: &Konteks) -> bolean:
     yen e.fld_publik[fld_idx]:
         mbalekake bener
     yen e.fld_mangled[fld_idx] == e.fld_nama[fld_idx]:
         mbalekake bener
     yen ctx.asal_mi == e.fld_mi[fld_idx]:
         yen e.fld_dalan[fld_idx] == "":
-            # Perangan privat paket: paket sing padha oleh.
+            # Bagian privat paket: paket yang sama oleh.
             yen e.paket_oyod[ctx.mi] != "" lan e.paket_oyod[ctx.mi] == e.paket_oyod[e.fld_mi[fld_idx]]:
                 mbalekake bener
             yen ctx.mi == e.fld_mi[fld_idx]:
@@ -5164,7 +5164,7 @@ upomo field_oleh(e: &E, fld_idx: utuh, ctx: &Konteks) -> bolean:
         mbalekake bener
     mbalekake salah
 
-upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
+fungsi proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> utuh:
     iki mi = ctx.mi
     iki nilai = e.node[mi][id].nilai
     iki teks = e.node[mi][id].teks
@@ -5173,7 +5173,7 @@ upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> ut
         iki __tmp_anak_19 = e.node[mi][id].anak[0]
         e.node[mi][id].anak = [proses_ekspresi(e, ctx, __tmp_anak_19, "")]
         mbalekake konversi_abstrak(e, ctx, id, &pangarep)
-    # Rante modul/paket.
+    # Rantai modul/paket.
     iki segmen: dhaptar<tulisan> = [nilai]
     iki saiki = e.node[mi][id].anak[0]
     nalika e.node[mi][saiki].jenis == "akses":
@@ -5185,10 +5185,10 @@ upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> ut
             tambah(rante, segmen[dawa(segmen) - 1 - i])
         iki (idx_def, sasaran, alias) = resolusi_rante(e, ctx.asal_mi, &ctx.asal_dalan, &rante)
         # Nilai lewat alias modul tidak melewati gerbang registry
-        # maupun gerbang nilai upomo bebaya/njaba non-aman.
+        # maupun gerbang nilai fungsi bebaya/luar non-aman.
         yen gerbang_registry(e, ctx, id, nilai, idx_def >= 0):
             mbalekake id
-        iki tandha_bebaya_def = idx_def >= 0 lan e.def_jenis[idx_def] == "upomo" lan ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "bebaya")
+        iki tandha_bebaya_def = idx_def >= 0 lan e.def_jenis[idx_def] == "fungsi" lan ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "bebaya")
         iki tandha_njaba_def = idx_def >= 0 lan e.def_jenis[idx_def] == "njaba-dek" lan ora ana_tandha(e, e.def_mi[idx_def], e.def_id[idx_def], "aman")
         yen gerbang_nilai_bebaya(e, ctx, id, nilai, tandha_bebaya_def utawa tandha_njaba_def):
             mbalekake id
@@ -5202,9 +5202,9 @@ upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> ut
                     ganti(e, mi, id, j, v, "", [])
                 mbalekake konversi_abstrak(e, ctx, id, &pangarep)
             yen e.def_jenis[idx_def] == "wadah" lan sasaran != mi:
-                bosok_ing(e, mi, id, "wadah '" + alias + "." + nilai + "' iku privat modul-e dhewe lan ora diekspor", "wadah mung oleh diakses saka modul sing nduweni, ora liwat alias.jeneng", "aksesen liwat upomo publik modul iku")
+                bosok_ing(e, mi, id, "wadah '" + alias + "." + nilai + "' iku privat modul-e dhewe lan ora diekspor", "wadah mung oleh diakses saka modul sing nduweni, ora liwat alias.jeneng", "aksesen liwat fungsi publik modul iku")
                 mbalekake id
-            yen e.def_jenis[idx_def] == "upomo" utawa e.def_jenis[idx_def] == "wadah":
+            yen e.def_jenis[idx_def] == "fungsi" utawa e.def_jenis[idx_def] == "wadah":
                 yen sasaran == mi:
                     iki __tmp_b_1003 = e.def_mangled[idx_def]
                     ganti(e, mi, id, "var", __tmp_b_1003, "", [])
@@ -5235,7 +5235,7 @@ upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> ut
                     iki akses_pamilih = gawe(e, mi, "akses", __tmp_b_1006, "", [var_alias], id)
                     ganti(e, mi, id, "akses", nilai, "", [akses_pamilih])
                 mbalekake konversi_abstrak(e, ctx, id, &pangarep)
-    # Akses perangan biasa.
+    # Akses bagian biasa.
     iki tipe_obyek = tipe_ekspresi(e, ctx, e.node[mi][id].anak[0])
     iki dhasar = jinising_dhasar(&tipe_obyek)
     yen ora ctx.ing_bebaya:
@@ -5263,8 +5263,8 @@ upomo proses_akses(e: &owah E, ctx: &Konteks, id: utuh, pangarep: tulisan) -> ut
             mbalekake konversi_abstrak(e, ctx, id, &pangarep)
     mbalekake konversi_abstrak(e, ctx, id, &pangarep)
 
-# ---------- rewrite pranyatan ----------
-upomo proses_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>) -> dhaptar<utuh>:
+# ---------- rewrite pernyataan ----------
+fungsi proses_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo s ing *stmts:
         yen e.galat != "":
@@ -5274,11 +5274,11 @@ upomo proses_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>) -> dh
             tambah(metu, a)
     mbalekake metu
 
-upomo proses_awak_definisi(e: &owah E, ctx: &Konteks, id: utuh, sasaran_tipe: tulisan):
+fungsi proses_awak_definisi(e: &owah E, ctx: &Konteks, id: utuh, sasaran_tipe: tulisan):
     iki mi = ctx.mi
     iki jenis = e.node[mi][id].jenis
     iki ctx_anyar = ctx_salin(ctx)
-    # Badan upomo/cara bebaya adalah konteks bebaya, sama
+    # Badan fungsi/cara bebaya adalah konteks bebaya, sama
     # seperti ekspansi Rust; pemanggilnya tetap digerbang.
     ctx_anyar.ing_bebaya = ana_tandha(e, mi, id, "bebaya")
     ctx_anyar.var_nama = []
@@ -5299,7 +5299,7 @@ upomo proses_awak_definisi(e: &owah E, ctx: &Konteks, id: utuh, sasaran_tipe: tu
         e.node[mi][id].teks = salinan(balik)
     yen jenis == "cara":
         yen ana_tandha(e, mi, id, "publik"):
-            # Publik cara mung abstrak; ing kene wis dudu abstrak.
+            # Publik cara hanya abstrak; di sini sudah bukan abstrak.
             iki __tmp_b_1001 = e.node[mi][id].nilai
             bosok_ing(e, mi, id, "publik cara '" + __tmp_b_1001 + "' mung oleh ing abstrak", "cara watak/nglakoni melu visibilitas jinisinge", "busaken publik saka cara iki")
             mbalekake
@@ -5326,7 +5326,7 @@ upomo proses_awak_definisi(e: &owah E, ctx: &Konteks, id: utuh, sasaran_tipe: tu
                 yen ja == "param":
                     iki tipe = e.node[mi][a].teks
                     e.node[mi][a].teks = jinising_tulis_maneh(e, &ctx_anyar, &tipe, a)
-                    # Gawan wis dicopot; yen isih ana, proses ekspresine.
+                    # Bawaan sudah dicopot; jika masih ada, proses ekspresinya.
                     kanggo g ing salinan(e.node[mi][a].anak):
                         yen e.node[mi][g].jenis == "gawan":
                             iki __tmp_anak_21 = e.node[mi][g].anak[0]
@@ -5342,13 +5342,13 @@ upomo proses_awak_definisi(e: &owah E, ctx: &Konteks, id: utuh, sasaran_tipe: tu
         tambah(anak_anyar, a)
     e.node[mi][id].anak = anak_anyar
 
-upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
+fungsi proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     yen e.galat != "":
         mbalekake [s]
     iki mi = ctx.mi
     iki jenis = e.node[mi][s].jenis
     iki nilai = e.node[mi][s].nilai
-    yen jenis == "upomo" utawa jenis == "cara":
+    yen jenis == "fungsi" utawa jenis == "cara":
         proses_awak_definisi(e, ctx, s, "")
         mbalekake [s]
     yen jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "gabungan":
@@ -5419,9 +5419,9 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
         iki tipe_bind = salinan(anotasi)
         yen tipe_bind == "":
             tipe_bind = tipe_expr
-        # Iki asil flatten tetep ndhuwur/modul: tandhani tetep
-        # supaya ditugasi lan &owah ditolak. Iki lokal sing
-        # ndhelikake jeneng tetep ora ana ing top_id.
+        # Ini hasil flatten tetap atas/modul: tandai tetap
+        # agar ditugasi dan &owah ditolak. Ini lokal yang
+        # menyembunyikan nama tetap tidak ada di top_id.
         iki iki_tetep = salah
         kanggo ti ing 0 nganti dawa(e.top_id) - 1:
             yen e.top_mi[ti] == mi lan e.top_id[ti] == s:
@@ -5553,7 +5553,7 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
             tambah(awak, anak[i])
         iki awak_anyar = proses_daftar(e, ctx, &awak)
         ctx_potong(ctx, cacah)
-        # Sumber generator: owah dadi nalika + sabanjure.
+        # Sumber generator: berubah jadi ketika + selanjutnya.
         iki dhasar_sumber = jinising_dhasar(&tipe_sumber)
         iki generator = salah
         kanggo i ing 0 nganti dawa(e.gen_wangun) - 1:
@@ -5575,9 +5575,9 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
             iki cocog = gawe(e, mi, "cocogake", "", "", [panggilan, cabang_ana, cabang_ora], s)
             iki __tmp_gawe_3050 = gawe(e, mi, "bool", "bener", "", [], s)
             iki nalika_id = gawe(e, mi, "nalika", "", "", [__tmp_gawe_3050, cocog], s)
-            # Bungkus yen bener supaya generator didrop persis
-            # nalika kanggo rampung/mandheg, sadurunge pranyatan
-            # sawise puteran.
+            # Bungkus jika bener agar generator didrop persis
+            # ketika untuk selesai/mandheg, sebelum pernyataan
+            # setelah putaran.
             iki cond_bungkus = gawe(e, mi, "bool", "bener", "", [], s)
             iki bungkus = gawe(e, mi, "yen", "", "", [cond_bungkus, iki_gen, nalika_id], s)
             e.node[mi][bungkus].jero = 2
@@ -5595,7 +5595,7 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
         kanggo i ing 1 nganti dawa(anak) - 1:
             iki cabang = anak[i]
             iki pola = e.node[mi][cabang].anak[0]
-            # Penentu rante varian.
+            # Penentu rantai varian.
             kanggo a ing salinan(e.node[mi][pola].anak):
                 yen e.node[mi][a].jenis == "penentu":
                     iki penentu = e.node[mi][a].nilai
@@ -5668,7 +5668,7 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
         mbalekake coba_proses(e, ctx, s)
     yen jenis == "ngasilake":
         yen ora ctx.ing_generator:
-            bosok_ing(e, mi, s, "ngasilake mung oleh ing upomo generator ngasilake<T>", "ngasilake ing njaba generator ora nduweni kahanan kanggo digantung", "owahana balen upomo dadi ngasilake<jinising>")
+            bosok_ing(e, mi, s, "ngasilake mung oleh ing fungsi generator ngasilake<T>", "ngasilake ing njaba generator ora nduweni kahanan kanggo digantung", "owahana balen fungsi dadi ngasilake<jinising>")
             mbalekake [s]
         iki __tmp_anak_24 = e.node[mi][s].anak[0]
         iki expr = proses_ekspresi(e, ctx, __tmp_anak_24, ctx.balik)
@@ -5693,7 +5693,7 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
         mbalekake [s]
     yen jenis == "nganggo" utawa jenis == "njero" utawa jenis == "njero-ffi" utawa jenis == "njaba-ffi" utawa jenis == "mandheg" utawa jenis == "terusake":
         mbalekake [s]
-    # Nulis/ekspresi lan liyane.
+    # Nulis/ekspresi dan lainnya.
     iki anak = salinan(e.node[mi][s].anak)
     iki anak_anyar: dhaptar<utuh> = []
     kanggo a ing anak:
@@ -5702,10 +5702,10 @@ upomo proses_stmt(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     mbalekake [s]
 
 # ---------- coba ----------
-# Kumpulake jinising galat ? ing awak coba (ora cekelan/coba njero).
-upomo kumpul_coba_expr(e: &owah E, ctx: &Konteks, id: utuh, galat_dhaptar: &owah dhaptar<tulisan>):
+# Kumpulkan tipe galat ? di isi coba (tidak cekelan/coba dalam).
+fungsi kumpul_coba_expr(e: &owah E, ctx: &Konteks, id: utuh, galat_dhaptar: &owah dhaptar<tulisan>):
     iki jenis = e.node[ctx.mi][id].jenis
-    yen jenis == "cekelan" utawa jenis == "upomo" utawa jenis == "cara":
+    yen jenis == "cekelan" utawa jenis == "fungsi" utawa jenis == "cara":
         mbalekake
     yen jenis == "coba":
         iki tipe = tipe_ekspresi(e, ctx, e.node[ctx.mi][id].anak[0])
@@ -5718,7 +5718,7 @@ upomo kumpul_coba_expr(e: &owah E, ctx: &Konteks, id: utuh, galat_dhaptar: &owah
     kanggo a ing e.node[ctx.mi][id].anak:
         kumpul_coba_expr(e, ctx, a, galat_dhaptar)
 
-upomo kumpul_coba_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>, galat_dhaptar: &owah dhaptar<tulisan>):
+fungsi kumpul_coba_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>, galat_dhaptar: &owah dhaptar<tulisan>):
     kanggo s ing *stmts:
         iki jenis = e.node[ctx.mi][s].jenis
         yen jenis == "coba-blok":
@@ -5729,7 +5729,7 @@ upomo kumpul_coba_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>, 
             iki tipe = e.node[ctx.mi][s].teks
             yen tipe == "":
                 tipe = tipe_ekspresi(e, ctx, e.node[ctx.mi][s].anak[0])
-                # ? ngowahi asil<T,E> dadi T.
+                # ? mengubah asil<T,E> jadi T.
                 yen e.node[ctx.mi][e.node[ctx.mi][s].anak[0]].jenis == "coba":
                     iki arg = jinising_argumen(tipe_ekspresi(e, ctx, e.node[ctx.mi][e.node[ctx.mi][s].anak[0]].anak[0]))
                     yen dawa(arg) >= 1:
@@ -5820,10 +5820,10 @@ upomo kumpul_coba_daftar(e: &owah E, ctx: &owah Konteks, stmts: &dhaptar<utuh>, 
         kanggo a ing e.node[ctx.mi][s].anak:
             kumpul_coba_expr(e, ctx, a, galat_dhaptar)
 
-# Golek simpul ? ing ekspresi (ora cekelan).
-upomo golek_tandha_takon(e: &E, mi: utuh, id: utuh, metu: &owah dhaptar<utuh>):
+# Cari simpul ? di ekspresi (tidak cekelan).
+fungsi golek_tandha_takon(e: &E, mi: utuh, id: utuh, metu: &owah dhaptar<utuh>):
     iki jenis = e.node[mi][id].jenis
-    yen jenis == "cekelan" utawa jenis == "upomo" utawa jenis == "cara":
+    yen jenis == "cekelan" utawa jenis == "fungsi" utawa jenis == "cara":
         mbalekake
     yen jenis == "coba":
         golek_tandha_takon(e, mi, e.node[mi][id].anak[0], metu)
@@ -5832,8 +5832,8 @@ upomo golek_tandha_takon(e: &E, mi: utuh, id: utuh, metu: &owah dhaptar<utuh>):
     kanggo a ing e.node[mi][id].anak:
         golek_tandha_takon(e, mi, a, metu)
 
-# Angkat ? saka ekspresi: bali pranyatan hoist, ? diganti jupuk.
-upomo angkat_takon(e: &owah E, ctx: &Konteks, expr: utuh, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> dhaptar<utuh>:
+# Angkat ? dari ekspresi: kembali pernyataan hoist, ? diganti ambil.
+fungsi angkat_takon(e: &owah E, ctx: &Konteks, expr: utuh, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> dhaptar<utuh>:
     iki takon: dhaptar<utuh> = []
     golek_tandha_takon(e, ctx.mi, expr, &owah takon)
     iki hoist: dhaptar<utuh> = []
@@ -5874,12 +5874,12 @@ upomo angkat_takon(e: &owah E, ctx: &Konteks, expr: utuh, gagal: &tulisan, galat
         ganti(e, ctx.mi, q, "panggil", "__jowo_coba_jupuk", "\x01jupuk", [__tmp_nested_4039])
     mbalekake hoist
 
-# Owah daftar sing wis diproses kanggo ? coba.
-# Ganti rujukan var jeneng dadi __jowo_coba_jupuk(var) ing sisa
-# coba (variabel disimpen mbokmenawa supaya ora trap yen gagal).
-upomo ganti_var_jupuk(e: &owah E, mi: utuh, id: utuh, nama: &tulisan):
+# Berubah daftar yang sudah diproses untuk ? coba.
+# Ganti rujukan var nama jadi __jowo_coba_jupuk(var) di sisa
+# coba (variabel disimpan mungkin agar tidak trap jika gagal).
+fungsi ganti_var_jupuk(e: &owah E, mi: utuh, id: utuh, nama: &tulisan):
     iki jenis = e.node[mi][id].jenis
-    yen jenis == "upomo" utawa jenis == "cara":
+    yen jenis == "fungsi" utawa jenis == "cara":
         mbalekake
     yen jenis == "var" lan e.node[mi][id].nilai == *nama:
         iki var_id = gawe(e, mi, "var", *nama, "", [], id)
@@ -5892,7 +5892,7 @@ upomo ganti_var_jupuk(e: &owah E, mi: utuh, id: utuh, nama: &tulisan):
     kanggo a ing salinan(e.node[mi][id].anak):
         ganti_var_jupuk(e, mi, a, nama)
 
-upomo coba_owah_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> dhaptar<utuh>:
+fungsi coba_owah_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> dhaptar<utuh>:
     yen dawa(*stmts) == 0:
         mbalekake []
     iki siji = (*stmts)[0]
@@ -5902,9 +5902,9 @@ upomo coba_owah_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, gagal: 
     iki (hoist, bisa_gagal) = coba_owah_stmt(e, ctx, siji, gagal, galat_var, galat_tipe)
     iki metu = hoist
     yen bisa_gagal:
-        # Iki/tetep tetep ing ruang iki supaya sisa bisa ngrujuk;
-        # isiane wis dadi jupuk aman saka hoist. Pranyatan liya
-        # lan sisa dijaga yen ora gagal sing padha.
+        # Iki/tetep tetap di ruang ini agar sisa bisa ngrujuk;
+        # isiannya sudah jadi ambil aman dari hoist. Pernyataan lain
+        # dan sisa dijaga jika tidak gagal yang sama.
         iki jenis_siji = e.node[ctx.mi][siji].jenis
         iki sisa_anyar = coba_owah_daftar(e, ctx, &sisa, gagal, galat_var, galat_tipe)
         iki __tmp_gawe_3063 = gawe(e, ctx.mi, "var", *gagal, "", [], siji)
@@ -5912,15 +5912,15 @@ upomo coba_owah_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, gagal: 
         iki anak_yen: dhaptar<utuh> = [cond]
         iki wis_metu = salah
         yen jenis_siji == "iki":
-            # Simpen mbokmenawa, rujukan sisa di-jupuk ing njero
-            # penjaga; yen gagal OraAna ora trap.
+            # Simpan mungkin, rujukan sisa di-jupuk di dalam
+            # penjaga; jika gagal OraAna tidak trap.
             iki nama_iki = e.node[ctx.mi][siji].nilai
             iki idx_var = var_indeks(ctx, &nama_iki)
             iki tipe_iki = ""
             yen idx_var >= 0:
                 tipe_iki = ctx.var_tipe[idx_var]
             yen tipe_iki == "":
-                # Saka iki tmp_nilai mbokmenawa<T> ing hoist.
+                # Dari ini tmp_nilai mbokmenawa<T> di hoist.
                 kanggo h ing metu:
                     yen e.node[ctx.mi][h].jenis == "iki" lan wiwit(&e.node[ctx.mi][h].teks, "mbokmenawa<"):
                         iki arg_mbok = jinising_argumen(&e.node[ctx.mi][h].teks)
@@ -5959,7 +5959,7 @@ upomo coba_owah_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, gagal: 
             tambah(metu, a)
     mbalekake metu
 
-upomo coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> (dhaptar<utuh>, bolean):
+fungsi coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_var: &tulisan, galat_tipe: &tulisan) -> (dhaptar<utuh>, bolean):
     iki mi = ctx.mi
     iki jenis = e.node[mi][s].jenis
     yen jenis == "yen":
@@ -5993,7 +5993,7 @@ upomo coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_
         iki awak_anyar = coba_owah_daftar(e, ctx, &awak, gagal, galat_var, galat_tipe)
         yen dawa(takon_cond) == 0:
             yen ana_takon_daftar(e, mi, &awak_anyar):
-                # Mandheg yen gagal ing wiwitan awak.
+                # Berhenti jika gagal pada awal isi.
                 iki cond_gagal = gawe(e, mi, "var", *gagal, "", [], s)
                 iki __tmp_gawe_3064 = gawe(e, mi, "mandheg", "", "", [], s)
                 iki yen_gagal = gawe(e, mi, "yen", "", "", [cond_gagal, __tmp_gawe_3064], s)
@@ -6008,7 +6008,7 @@ upomo coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_
                 tambah(anak_anyar, a)
             e.node[mi][s].anak = anak_anyar
             mbalekake ([], salah)
-        # Kahanan kanthi ?: nalika bener + priksa.
+        # Kahanan dengan ?: ketika bener + periksa.
         iki hoist = angkat_takon(e, ctx, anak[0], gagal, galat_var, galat_tipe)
         iki awak_putaran: dhaptar<utuh> = []
         iki cond_gagal = gawe(e, mi, "var", *gagal, "", [], s)
@@ -6105,7 +6105,7 @@ upomo coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_
         iki awak_anyar = coba_owah_daftar(e, ctx, &anak, gagal, galat_var, galat_tipe)
         e.node[mi][s].anak = salinan(awak_anyar)
         mbalekake ([], ana_takon_daftar(e, mi, &awak_anyar))
-    # Pranyatan sederhana: angkat ? saka anak ekspresi.
+    # Pernyataan sederhana: angkat ? dari anak ekspresi.
     iki hoist: dhaptar<utuh> = []
     kanggo a ing salinan(e.node[mi][s].anak):
         iki ja = e.node[mi][a].jenis
@@ -6115,31 +6115,31 @@ upomo coba_owah_stmt(e: &owah E, ctx: &Konteks, s: utuh, gagal: &tulisan, galat_
                 tambah(hoist, x)
     mbalekake (salinan(hoist), dawa(hoist) > 0)
 
-upomo ana_takon_daftar(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
-    # Sawise owahan, ? wis diganti jupuk lan gagal disetel; tandha
-    # bisa-gagal dideteksi saka anane tetepan menyang __coba_gagal
-    # utawa jupuk coba ing daftar.
+fungsi ana_takon_daftar(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
+    # Setelah perubahan, ? sudah diganti ambil dan gagal disetel; tanda
+    # bisa-gagal dideteksi dari adanya konstanta ke __coba_gagal
+    # atau ambil coba di daftar.
     kanggo s ing *stmts:
         yen ana_takon_node(e, mi, s):
             mbalekake bener
     mbalekake salah
 
-upomo ana_takon_node(e: &E, mi: utuh, id: utuh) -> bolean:
+fungsi ana_takon_node(e: &E, mi: utuh, id: utuh) -> bolean:
     yen e.node[mi][id].jenis == "panggil" lan e.node[mi][id].nilai == "__jowo_coba_jupuk":
         mbalekake bener
-    yen e.node[mi][id].jenis == "cekelan" utawa e.node[mi][id].jenis == "upomo" utawa e.node[mi][id].jenis == "cara":
+    yen e.node[mi][id].jenis == "cekelan" utawa e.node[mi][id].jenis == "fungsi" utawa e.node[mi][id].jenis == "cara":
         mbalekake salah
     kanggo a ing e.node[mi][id].anak:
         yen ana_takon_node(e, mi, a):
             mbalekake bener
     mbalekake salah
 
-# Coba CPS kanggo pranyatan prasaja (iki/nulis/ekspresi/tetep/
-# mbalekake kanthi ? ing ekspresi): sisa mung ing cabang Kasil,
-# pangolah ing cabang Kliru. Tanpa flag __coba_gagal sing
-# ditugasi ing cocogake sarang (ing tataran ndhuwur tetepan
-# kaya ngono ora katon dening penjaga yen sabanjure).
-upomo coba_cps_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, pangolah: &dhaptar<utuh>, jeneng_galat: &tulisan) -> dhaptar<utuh>:
+# Coba CPS untuk pernyataan sederhana (iki/nulis/ekspresi/tetep/
+# mengembalikan dengan ? di ekspresi): sisa hanya di cabang Berhasil,
+# pangolah di cabang Kliru. Tanpa flag __coba_gagal yang
+# ditugasi di cocogake sarang (di tingkat atas konstanta
+# seperti ngono tidak terlihat oleh penjaga jika selanjutnya).
+fungsi coba_cps_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, pangolah: &dhaptar<utuh>, jeneng_galat: &tulisan) -> dhaptar<utuh>:
     yen dawa(*stmts) == 0:
         mbalekake []
     iki siji = (*stmts)[0]
@@ -6148,7 +6148,7 @@ upomo coba_cps_daftar(e: &owah E, ctx: &Konteks, stmts: &dhaptar<utuh>, pangolah
         tambah(sisa, (*stmts)[i])
     mbalekake coba_cps_stmt(e, ctx, siji, &sisa, pangolah, jeneng_galat)
 
-upomo coba_cps_stmt(e: &owah E, ctx: &Konteks, s: utuh, sisa: &dhaptar<utuh>, pangolah: &dhaptar<utuh>, jeneng_galat: &tulisan) -> dhaptar<utuh>:
+fungsi coba_cps_stmt(e: &owah E, ctx: &Konteks, s: utuh, sisa: &dhaptar<utuh>, pangolah: &dhaptar<utuh>, jeneng_galat: &tulisan) -> dhaptar<utuh>:
     iki mi = ctx.mi
     iki takon: dhaptar<utuh> = []
     golek_tandha_takon(e, mi, s, &owah takon)
@@ -6166,9 +6166,9 @@ upomo coba_cps_stmt(e: &owah E, ctx: &Konteks, s: utuh, sisa: &dhaptar<utuh>, pa
         mbalekake [s]
     iki tmp_asil = jeneng_unik(e, "__coba_asil_")
     iki jeneng_v = jeneng_unik(e, "__coba_v_")
-    # ? diganti var ikatan Kasil langsung: tanpa jupuk(tmp_nilai)
-    # sing ing tataran ndhuwur bisa dievaluasi minangka
-    # inisialisasi iki sanadyan cabang Kasil ora dijupuk.
+    # ? diganti var ikatan Berhasil langsung: tanpa jupuk(tmp_nilai)
+    # yang di tingkat atas bisa dievaluasi sebagai
+    # inisialisasi ini sanadyan cabang Berhasil tidak diambil.
     ganti(e, mi, q, "var", salinan(jeneng_v), "", [])
     iki isi_kasil: dhaptar<utuh> = []
     kanggo a ing coba_cps_stmt(e, ctx, s, sisa, pangolah, jeneng_galat):
@@ -6193,7 +6193,7 @@ upomo coba_cps_stmt(e: &owah E, ctx: &Konteks, s: utuh, sisa: &dhaptar<utuh>, pa
     iki iki_asil = gawe(e, mi, "iki", salinan(tmp_asil), "", [operand], q)
     mbalekake [iki_asil, cocog]
 
-upomo coba_prasaja(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
+fungsi coba_prasaja(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
     kanggo s ing *stmts:
         iki takon: dhaptar<utuh> = []
         golek_tandha_takon(e, mi, s, &owah takon)
@@ -6203,7 +6203,7 @@ upomo coba_prasaja(e: &E, mi: utuh, stmts: &dhaptar<utuh>) -> bolean:
                 mbalekake salah
     mbalekake bener
 
-upomo coba_proses(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
+fungsi coba_proses(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     iki mi = ctx.mi
     iki anak = salinan(e.node[mi][s].anak)
     iki jero = e.node[mi][s].jero
@@ -6230,7 +6230,7 @@ upomo coba_proses(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     iki cacah = dawa(ctx.var_nama)
     iki awak_proses = proses_daftar(e, ctx, &awak)
     ctx_potong(ctx, cacah)
-    # Penangan diproses dhisik kanggo CPS (kloning saben Kliru).
+    # Penangan diproses dulu untuk CPS (kloning setiap Kliru).
     iki cacah2 = dawa(ctx.var_nama)
     ctx_bind(ctx, e.node[mi][s].nilai, galat_tipe, salah)
     iki pangolah_anyar = proses_daftar(e, ctx, &pangolah)
@@ -6271,10 +6271,10 @@ upomo coba_proses(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     iki cabang_ora = gawe(e, mi, "cabang", "", "", [pola_ora, __tmp_gawe_3076], s)
     iki __tmp_gawe_3077 = gawe(e, mi, "var", galat_var, "", [], s)
     tambah(metu, gawe(e, mi, "cocogake", "", "", [__tmp_gawe_3077, cabang_ana, cabang_ora], s))
-    # Bungkus yen bener: ruang coba dhewe (iki ing coba ora bocor,
-    # drop pas rampung) lan ing tataran ndhuwur backend asli
-    # nangani tetepan menyang __coba_gagal ing cocogake sarang
-    # kanthi bener mung ing njero blok.
+    # Bungkus jika bener: ruang coba sendiri (ini di coba tidak bocor,
+    # drop pas selesai) dan di tingkat atas backend asli
+    # menangani konstanta ke __coba_gagal di cocogake sarang
+    # dengan bener hanya di dalam blok.
     iki cond_bener = gawe(e, mi, "bool", "bener", "", [], s)
     iki anak_bungkus: dhaptar<utuh> = [cond_bener]
     kanggo a ing metu:
@@ -6284,14 +6284,14 @@ upomo coba_proses(e: &owah E, ctx: &owah Konteks, s: utuh) -> dhaptar<utuh>:
     mbalekake [bungkus]
 
 # ---------- flatten modul sebaris ----------
-upomo strip_publik(e: &owah E, mi: utuh, id: utuh):
+fungsi strip_publik(e: &owah E, mi: utuh, id: utuh):
     iki anak_anyar: dhaptar<utuh> = []
     kanggo a ing e.node[mi][id].anak:
         yen e.node[mi][a].jenis != "publik":
             tambah(anak_anyar, a)
     e.node[mi][id].anak = anak_anyar
 
-upomo flatten_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan) -> dhaptar<utuh>:
+fungsi flatten_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisan) -> dhaptar<utuh>:
     iki metu: dhaptar<utuh> = []
     kanggo s ing *stmts:
         iki jenis = e.node[mi][s].jenis
@@ -6322,7 +6322,7 @@ upomo flatten_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisa
             tambah(e.top_dalan, *dalan)
             tambah(metu, s)
             terusake
-        yen jenis == "upomo" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "gabungan" utawa jenis == "wadah":
+        yen jenis == "fungsi" utawa jenis == "wangun" utawa jenis == "pamilih" utawa jenis == "watak" utawa jenis == "gabungan" utawa jenis == "wadah":
             iki idx_def = golek_def_persis(e, mi, dalan, &e.node[mi][s].nilai)
             yen idx_def >= 0:
                 e.node[mi][s].nilai = e.def_mangled[idx_def]
@@ -6344,7 +6344,7 @@ upomo flatten_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisa
             terusake
         yen jenis == "njero-ffi" utawa jenis == "njaba-ffi":
             kanggo a ing salinan(e.node[mi][s].anak):
-                yen e.node[mi][a].jenis == "upomo-njero":
+                yen e.node[mi][a].jenis == "fungsi-njero":
                     iki idx_def = golek_def_persis(e, mi, dalan, &e.node[mi][a].nilai)
                     yen idx_def >= 0:
                         e.node[mi][a].nilai = e.def_mangled[idx_def]
@@ -6359,13 +6359,13 @@ upomo flatten_daftar(e: &owah E, mi: utuh, stmts: &dhaptar<utuh>, dalan: &tulisa
         tambah(metu, s)
     mbalekake metu
 
-upomo dalan_top(e: &E, mi: utuh, id: utuh) -> tulisan:
+fungsi dalan_top(e: &E, mi: utuh, id: utuh) -> tulisan:
     kanggo i ing 0 nganti dawa(e.top_mi) - 1:
         yen e.top_mi[i] == mi lan e.top_id[i] == id:
             mbalekake e.top_dalan[i]
     mbalekake ""
 
-upomo priksa_pungkasan_node(e: &owah E, mi: utuh, id: utuh, induk_jenis: tulisan):
+fungsi priksa_pungkasan_node(e: &owah E, mi: utuh, id: utuh, induk_jenis: tulisan):
     yen e.galat != "":
         mbalekake
     iki jenis = e.node[mi][id].jenis
@@ -6378,19 +6378,19 @@ upomo priksa_pungkasan_node(e: &owah E, mi: utuh, id: utuh, induk_jenis: tulisan
     yen jenis == "gawan" lan induk_jenis != "field":
         bosok_ing(e, mi, id, "gawan ing panggonan iki ora sah", "gawan mung parameter lan perangan", "busaken gawan ing panggonan iki")
         mbalekake
-    # Literal tulisan/pola oleh ngemot bita \x01 tenanan (tuladha
-    # source ekspansi dhewe); penanda njero mung ing jeneng/tipe.
+    # Literal tulisan/pola oleh memuat bita \x01 sungguhan (contoh
+    # source ekspansi sendiri); penanda dalam hanya di jeneng/tipe.
     yen (jenis != "pola" lan ngemot(&e.node[mi][id].teks, "\x01")) utawa (jenis != "teks" lan ngemot(&e.node[mi][id].nilai, "\x01")):
         bosok_ing(e, mi, id, "penanda njero ekspansi isih ana", "iki bug kompiler", "laporna kodene minangka bug Jowo")
         mbalekake
     kanggo a ing salinan(e.node[mi][id].anak):
         priksa_pungkasan_node(e, mi, a, jenis)
 
-upomo gawe_jupuk(e: &owah E, mi: utuh):
+fungsi gawe_jupuk(e: &owah E, mi: utuh):
     yen ora e.butuh_jupuk[mi]:
         mbalekake
     kanggo s ing e.node[mi][e.oyod[mi]].anak:
-        yen e.node[mi][s].jenis == "upomo" lan e.node[mi][s].nilai == "__jowo_coba_jupuk":
+        yen e.node[mi][s].jenis == "fungsi" lan e.node[mi][s].nilai == "__jowo_coba_jupuk":
             mbalekake
     iki ikatan_id = gawe(e, mi, "ikatan", "__v", "", [], -1)
     iki pola_ana = gawe(e, mi, "pola", "varian", "Ana", [ikatan_id], -1)
@@ -6409,10 +6409,10 @@ upomo gawe_jupuk(e: &owah E, mi: utuh):
     iki rekursi = gawe(e, mi, "mbalekake", "", "", [__tmp_gawe_3084], -1)
     iki umum_id = gawe(e, mi, "umum", "T", "", [], -1)
     iki param_id = gawe(e, mi, "param", "__x", "mbokmenawa<T>", [], -1)
-    iki dek = gawe(e, mi, "upomo", "__jowo_coba_jupuk", "T", [umum_id, param_id, cocog, rekursi], -1)
+    iki dek = gawe(e, mi, "fungsi", "__jowo_coba_jupuk", "T", [umum_id, param_id, cocog, rekursi], -1)
     tambah(e.node[mi][e.oyod[mi]].anak, dek)
 
-upomo ekspansi_program(node_kabeh: &owah dhaptar<dhaptar<ast.Node>>, oyod_kabeh: &owah dhaptar<utuh>, dalan_kabeh: &dhaptar<tulisan>, sumber_kabeh: &dhaptar<tulisan>, alias_kabeh: &dhaptar<dhaptar<tulisan>>, sasaran_jenis_kabeh: &dhaptar<dhaptar<tulisan>>, sasaran_id_kabeh: &dhaptar<dhaptar<utuh>>, sasaran_nama_kabeh: &dhaptar<dhaptar<tulisan>>, impor_privat_kabeh: &dhaptar<dhaptar<bolean>>, paket_jeneng_kabeh: &dhaptar<tulisan>, paket_oyod_kabeh: &dhaptar<tulisan>, paket_versi_kabeh: &dhaptar<tulisan>, utama: utuh) -> tulisan:
+fungsi ekspansi_program(node_kabeh: &owah dhaptar<dhaptar<ast.Node>>, oyod_kabeh: &owah dhaptar<utuh>, dalan_kabeh: &dhaptar<tulisan>, sumber_kabeh: &dhaptar<tulisan>, alias_kabeh: &dhaptar<dhaptar<tulisan>>, sasaran_jenis_kabeh: &dhaptar<dhaptar<tulisan>>, sasaran_id_kabeh: &dhaptar<dhaptar<utuh>>, sasaran_nama_kabeh: &dhaptar<dhaptar<tulisan>>, impor_privat_kabeh: &dhaptar<dhaptar<bolean>>, paket_jeneng_kabeh: &dhaptar<tulisan>, paket_oyod_kabeh: &dhaptar<tulisan>, paket_versi_kabeh: &dhaptar<tulisan>, utama: utuh) -> tulisan:
     iki e = E { node: salinan(*node_kabeh), oyod: salinan(*oyod_kabeh), dalan: salinan(*dalan_kabeh), sumber: salinan(*sumber_kabeh), alias: salinan(*alias_kabeh), sasaran_jenis: salinan(*sasaran_jenis_kabeh), sasaran_id: salinan(*sasaran_id_kabeh), sasaran_nama: salinan(*sasaran_nama_kabeh), impor_privat: salinan(*impor_privat_kabeh), paket_jeneng: salinan(*paket_jeneng_kabeh), paket_oyod: salinan(*paket_oyod_kabeh), paket_versi: salinan(*paket_versi_kabeh), utama: utama, galat: "", unik: 0, makro_total: 0, butuh_jupuk: [], def_mi: [], def_id: [], def_jenis: [], def_nama: [], def_dalan: [], def_publik: [], def_mangled: [], def_konst_jenis: [], def_konst_nilai: [], def_konst_tipe: [], def_digawe: [], sig_mi: [], sig_jenis: [], sig_sasaran: [], sig_nama: [], sig_balik: [], sig_umum: [], sig_param_nama: [], sig_param_tipe: [], sig_param_gawan: [], sig_dalan: [], sig_owah: [], impl_sasaran: [], impl_watak: [], fld_mi: [], fld_wangun: [], fld_nama: [], fld_tipe: [], fld_gawan: [], fld_publik: [], fld_mangled: [], fld_dalan: [], var_mi: [], var_pamilih: [], var_nama: [], var_muatan: [], abs_mi: [], abs_nama: [], abs_mangled: [], abs_wrapper: [], abs_pamilih: [], abs_dalan: [], abs_publik: [], sub_abs: [], sub_mi: [], sub_nama: [], sub_mangled: [], sub_varian: [], gen_mi: [], gen_nama: [], gen_wangun: [], gen_hasil: [], top_mi: [], top_id: [], top_dalan: [] }
     kanggo mi ing 0 nganti dawa(e.node) - 1:
         tambah(e.butuh_jupuk, salah)
@@ -6447,9 +6447,9 @@ upomo ekspansi_program(node_kabeh: &owah dhaptar<dhaptar<ast.Node>>, oyod_kabeh:
     kanggo mi ing 0 nganti dawa(e.node) - 1:
         iki stmts = salinan(e.node[mi][e.oyod[mi]].anak)
         iki metu: dhaptar<utuh> = []
-        # Konteks ndhuwur tetep antarpranyatan supaya jinising
-        # variabel ndhuwur dingerteni (gawan cara, konversi
-        # abstrak, lan liya-liyane).
+        # Konteks atas tetap antarpranyatan agar tipe
+        # variabel atas diketahui (bawaan cara, konversi
+        # abstrak, dan liya-liyane).
         iki ctx = ctx_gawe(mi, "")
         kanggo s ing stmts:
             yen e.galat != "":
@@ -6470,8 +6470,8 @@ upomo ekspansi_program(node_kabeh: &owah dhaptar<dhaptar<ast.Node>>, oyod_kabeh:
     kanggo mi ing 0 nganti dawa(e.node) - 1:
         gawe_jupuk(&owah e, mi)
     # Penanda helper hasil ekspansi hanya untuk gerbang di atas;
-    # buang semuanya supaya tidak sampai ke priksa/backend dan
-    # pemeriksaan akhir penanda njero tetap fail-closed.
+    # buang semuanya agar tidak sampai ke priksa/backend dan
+    # pemeriksaan akhir penanda dalam tetap fail-closed.
     kanggo mi ing 0 nganti dawa(e.node) - 1:
         kanggo id ing 0 nganti dawa(e.node[mi]) - 1:
             yen jupuk_njero(&e, mi, id):

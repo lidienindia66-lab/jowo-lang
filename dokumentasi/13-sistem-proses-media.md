@@ -70,12 +70,11 @@ Folder kerja dan `ffmpeg ana` mengikuti mesinmu. Baris kosong sesudah
 ### Penjelasan baris penting
 
 - `sistem.lakokake(program, argumen, isian, wadhah, wates_detik, wates_bita)
-  -> utuh` menjalankan program **tanpa shell**: setiap unsur `argumen`
+  -> utuh` menjalankan program tanpa shell: setiap unsur `argumen`
   adalah satu argumen utuh, jadi spasi, `;`, dan `$(...)` tidak pernah
   menjadi perintah. `isian` ditulis ke stdin lalu ditutup (`""` = stdin
   kosong). `wadhah` `""` berarti folder program ini.
-- Batas wajib di **semua backend** (Rust dan asli Linux/PE): waktu
-  1..3600 **detik**, keluaran
+- Batas wajib di semua backend (Rust dan asli Linux/PE): waktu 1..3600 detik, keluaran
   1024..16 MiB per aliran (sisanya dibaca dan dibuang). Hasil: kode keluar
   program, `128+sinyal` di Unix, `-2` bila batas waktu lewat (sekelompok
   proses dimatikan di Unix; Job Object di Windows), `-1` bila masukan
@@ -120,10 +119,10 @@ selama itu. Untuk editor/GUI ada proses latar:
   keluaran kumulatif sejak awal, jadi bisa ditampilkan mengalir.
 - `sistem.pateni_latar(tandha)`, `sistem.busak_latar(tandha)`.
 
-Batas jujur: batas waktu baru ditindak saat `priksa_latar`/`weton_latar`/
+Batasnya: batas waktu baru ditindak saat `priksa_latar`/`weton_latar`/
 `galat_latar` dipanggil; tidak ada thread penjaga. Pola pakainya: mulai
-pekerjaan, lalu periksa berkala dengan `gui.saben`. Inilah yang dipakai
-editor Jowo untuk Kompile/Lakokake/Rapikake/Peling/Hansip (bab 17).
+pekerjaan, lalu periksa berkala dengan `gui.saben`. Editor Jowo memakai pola
+ini untuk Kompile/Lakokake/Rapikake/Peling/Hansip (bab 17).
 
 ## Pengaturan lingkungan yang aman
 
@@ -165,7 +164,7 @@ API penting (nama baru; nama lama dalam kurung tetap jalan):
   `media.potong_tontonan(...)`, `media.jupuk_swara(video, tujuwan)`,
   `media.gambar_cilik(video, tujuwan, wektu, jembar)` (sampul video).
 
-Semua operasi berkas media mengembalikan **tulisan galat**: `""` berarti
+Semua operasi berkas media mengembalikan tulisan galat: `""` berarti
 berhasil, selain itu sebabnya. Pola pakainya seperti contoh nyata
 `uji/fixtures/contoh-lama/olah_media/`:
 

@@ -193,7 +193,7 @@ def main():
                    kode == 0 and metu == "prompt> halo\n", metu)
         # Regresi: simpen_bita ngliwati 8 MiB (binari kompiler dhewe
         # 8,9 MB) kudu kasil; pesen galat bita ora sah kudu nyebut
-        # angka indeks/regane, dudu "<upomo>".
+        # angka indeks/regane, dudu "<fungsi>".
         gedhe = kerja / "gedhe.jowo"
         gedhe.write_text(
             "iki bita: dhaptar<utuh> = []\n"
@@ -260,9 +260,9 @@ def main():
         kode, metu, galat = j("rapikake", "--priksa", "-", isian="iki   x=1\n")
         priksa("rapikake --priksa durung rapi metu 1",
                kode == 1 and "durung rapi" in metu, f"{kode} {metu}")
-        kode, metu, galat = j("peling", "-", isian="upomo f() -> utuh:\n    iki x = 1\n    mbalekake 2\nnulis f()\n")
+        kode, metu, galat = j("peling", "-", isian="fungsi f() -> utuh:\n    iki x = 1\n    mbalekake 2\nnulis f()\n")
         priksa("peling J002", kode == 0 and "peling[J002]" in metu, metu)
-        kode, metu, galat = j("peling", "--kenceng", "-", isian="upomo f() -> utuh:\n    iki x = 1\n    mbalekake 2\nnulis f()\n")
+        kode, metu, galat = j("peling", "--kenceng", "-", isian="fungsi f() -> utuh:\n    iki x = 1\n    mbalekake 2\nnulis f()\n")
         priksa("peling --kenceng metu 1", kode == 1, str(kode))
         kode, metu, galat = j("peling", "-", isian='nulis "resik"\n')
         priksa("peling resik", kode == 0 and "ora ana peling" in metu, metu)
@@ -315,7 +315,7 @@ def main():
         print("== galat migrasi flag lama (nol Rust)")
         bebarengan = kerja / "bebarengan.jowo"
         bebarengan.write_text(
-            "bebarengan upomo halo() -> tulisan:\n"
+            "bebarengan fungsi halo() -> tulisan:\n"
             "    mbalekake \"halo\"\n"
             "nulis lakokake_bebarengan(halo())\n")
         kode, metu, galat = j(str(bebarengan))

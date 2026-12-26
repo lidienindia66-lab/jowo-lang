@@ -140,8 +140,8 @@ def main():
         itungan = gawe_paket(
             wadah / "sumber/itungan", "itungan", "0.2.0",
             'publik tetep VERSI: tulisan = "0.2.0"\n'
-            "upomo rahasia() -> utuh:\n    mbalekake 0\n"
-            "publik upomo tambah(a: utuh, b: utuh) -> utuh:\n"
+            "fungsi rahasia() -> utuh:\n    mbalekake 0\n"
+            "publik fungsi tambah(a: utuh, b: utuh) -> utuh:\n"
             "    mbalekake a + b + rahasia()\n")
         registry = wadah / "registry"
         r = paket("terbit", itungan, registry)
@@ -158,7 +158,7 @@ def main():
                r.stdout + r.stderr)
         tulis(itungan, "utama.jowo",
               'publik tetep VERSI: tulisan = "owah"\n'
-              "publik upomo tambah(a: utuh, b: utuh) -> utuh:\n"
+              "publik fungsi tambah(a: utuh, b: utuh) -> utuh:\n"
               "    mbalekake a + b\n")
         r = paket("terbit", itungan, registry)
         priksa("terbit ulang versi sama isi beda ditolak",
@@ -167,8 +167,8 @@ def main():
         # Kembalikan isi asli untuk hash yang sudah terbit.
         gawe_paket(itungan, "itungan", "0.2.0",
                    'publik tetep VERSI: tulisan = "0.2.0"\n'
-                   "upomo rahasia() -> utuh:\n    mbalekake 0\n"
-                   "publik upomo tambah(a: utuh, b: utuh) -> utuh:\n"
+                   "fungsi rahasia() -> utuh:\n    mbalekake 0\n"
+                   "publik fungsi tambah(a: utuh, b: utuh) -> utuh:\n"
                    "    mbalekake a + b + rahasia()\n")
 
         aplikasi = gawe_aplikasi(
@@ -220,10 +220,10 @@ def main():
 
         # --- Transitif registry ----------------------------------
         gawe_paket(wadah / "sumber/dasar", "dasar", "1.0.0",
-                   "publik upomo nilai() -> utuh:\n    mbalekake 40\n")
+                   "publik fungsi nilai() -> utuh:\n    mbalekake 40\n")
         gawe_paket(wadah / "sumber/ndhuwur", "ndhuwur", "1.1.0",
                    "nganggo paket.dasar\n"
-                   "publik upomo nilai() -> utuh:\n"
+                   "publik fungsi nilai() -> utuh:\n"
                    "    mbalekake dasar.nilai() + 2\n",
                    dependensi=[("dasar", "registry@^1.0.0")])
         paket("terbit", wadah / "sumber/dasar", registry)
@@ -255,7 +255,7 @@ def main():
             paket("terbit", wadah / f"sumber/alpha-{versi}", registry)
         gawe_paket(wadah / "sumber/beta", "beta", "1.0.0",
                    "nganggo paket.alpha\n"
-                   "publik upomo versi_alpha() -> tulisan:\n"
+                   "publik fungsi versi_alpha() -> tulisan:\n"
                    "    mbalekake alpha.VERSI\n",
                    dependensi=[("alpha", "registry@~1.2.0")])
         paket("terbit", wadah / "sumber/beta", registry)
@@ -278,7 +278,7 @@ def main():
 
         gawe_paket(wadah / "sumber/gamma", "gamma", "1.0.0",
                    "nganggo paket.alpha\n"
-                   "publik upomo versi_alpha() -> tulisan:\n"
+                   "publik fungsi versi_alpha() -> tulisan:\n"
                    "    mbalekake alpha.VERSI\n",
                    dependensi=[("alpha", "registry@^2.0.0")])
         paket("terbit", wadah / "sumber/gamma", registry)
@@ -325,7 +325,7 @@ def main():
 
         # --- Lokal tambah/hapus, hash lokal, kunci lawas ----------
         lokal = gawe_paket(wadah / "lokal-itung", "lokal_itung", "0.3.0",
-                           "publik upomo ping() -> utuh:\n    mbalekake 7\n")
+                           "publik fungsi ping() -> utuh:\n    mbalekake 7\n")
         aplikasi4 = gawe_aplikasi(
             wadah / "aplikasi4",
             "nganggo paket.lokal_itung\nnulis lokal_itung.ping()\n")
@@ -339,7 +339,7 @@ def main():
         priksa("impor lokal dikompile", run is not None and run.stdout == "7\n",
                r.stdout + r.stderr)
         tulis(lokal, "utama.jowo",
-              "publik upomo ping() -> utuh:\n    mbalekake 8\n")
+              "publik fungsi ping() -> utuh:\n    mbalekake 8\n")
         r = jalan([JOWO, "utama.jowo", "-o", "aplikasi-bin"], cwd=aplikasi4)
         priksa("isi lokal berubah dari kunci ditolak",
                r.returncode != 0 and "jowo kunci" in (r.stdout + r.stderr),
@@ -502,7 +502,7 @@ def main():
                r.returncode != 0 and "tautan" in r.stderr,
                r.stdout + r.stderr)
         paket_tautan = gawe_paket(wadah / "sumber/tautan", "tautan", "1.0.0",
-                                  "publik upomo x() -> utuh:\n    mbalekake 1\n")
+                                  "publik fungsi x() -> utuh:\n    mbalekake 1\n")
         (paket_tautan / "sambungan.jowo").symlink_to("/etc/hostname")
         r = paket("terbit", paket_tautan, wadah / "registry-anyar")
         priksa("symlink paket lokal ditolak saat terbit",
@@ -529,7 +529,7 @@ def main():
                          "paket.lib = ./lib@^0.1.0"])
         gawe_paket(aplikasi_lib / "lib", "lib", "0.1.0",
                    "nganggo paket.itungan\n"
-                   "publik upomo jumlah() -> utuh:\n"
+                   "publik fungsi jumlah() -> utuh:\n"
                    "    mbalekake itungan.tambah(20, 22)\n",
                    dependensi=[("itungan", "registry@^0.2.0")])
         r = paket("pasang", cwd=aplikasi_lib)

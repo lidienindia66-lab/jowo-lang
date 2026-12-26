@@ -3,18 +3,18 @@
 
 Sing dibuktekake: backend asli ora me-lex/me-parse kabeh runtime
 inti + pustaka asli saben kompile (bk_siapke_runtime mung mindhai
-span upomo, bk_def_node modul -1 me-parse sing dibutuhake),
+span fungsi, bk_def_node modul -1 me-parse sing dibutuhake),
 nanging asile tetep padha: binari deterministik byte-identik
 antarane kompile kaping pindho, target Linux x86_64/aarch64 lan
 Windows, program pustaka (data/sistem/web/layanan/gui) tetep
 kekompile, lan galat runtime tetep cetha:
 
-- upomo rusak sing ora dienggo ing pustaka asli ora ngalangi
+- fungsi rusak sing ora dienggo ing pustaka asli ora ngalangi
   kompile (parse malas);
-- pranyatan tataran ndhuwur dudu upomo/wangun/pamilih ing
+- pranyatan tataran ndhuwur dudu fungsi/wangun/pamilih ing
   pustaka asli tiba menyang dalan lawas parse kebak lan tetep
   galat njero runtime;
-- upomo rusak sing pancen dienggo tetep galat njero runtime
+- fungsi rusak sing pancen dienggo tetep galat njero runtime
   mawa nomer baris sumber gabungan;
 - busak kunci tulisan bola-bali/COW ora dobel decref;
 - rumus puteran akumulator (total = total + i / i % K)
@@ -174,12 +174,12 @@ def main():
         # MIN/MAX, lan trap kebak 101).
         rumus = tmp / "rumus.jowo"
         rumus.write_text(
-            'upomo gunggung(a: utuh, b: utuh, wiwit: utuh) -> utuh:\n'
+            'fungsi gunggung(a: utuh, b: utuh, wiwit: utuh) -> utuh:\n'
             '    iki total = wiwit\n'
             '    kanggo i ing a nganti b:\n'
             '        total = total + i\n'
             '    mbalekake total\n'
-            'upomo gunggung_mod(a: utuh, b: utuh, wiwit: utuh) -> utuh:\n'
+            'fungsi gunggung_mod(a: utuh, b: utuh, wiwit: utuh) -> utuh:\n'
             '    iki total = wiwit\n'
             '    kanggo i ing a nganti b:\n'
             '        total = total + i % 97\n'
@@ -240,13 +240,13 @@ def main():
         asli_wutuh = asli_data.read_text()
 
         # 1. Deklarasi rusak ora dienggo: parse malas ora ndemek.
-        asli_data.write_text(asli_wutuh + "\nupomo rusak_ora_dienggo(:\n    nulis 1\n")
+        asli_data.write_text(asli_wutuh + "\nfungsi rusak_ora_dienggo(:\n    nulis 1\n")
         kode, out, err = kompile(tmp / "data.jowo", tmp / "bin_rusak1", tmp, env=env)
-        priksa("upomo rusak ora dienggo ora ngalangi", kode == 0,
+        priksa("fungsi rusak ora dienggo ora ngalangi", kode == 0,
                err.strip()[:300])
 
         # 2. Pranyatan tataran ndhuwur: tiba dalan lawas, galat.
-        asli_data.write_text(asli_wutuh + '\nnulis "dudu upomo"\n')
+        asli_data.write_text(asli_wutuh + '\nnulis "dudu fungsi"\n')
         kode, out, err = kompile(tmp / "data.jowo", tmp / "bin_rusak2", tmp, env=env)
         priksa("pranyatan ndhuwur galat njero",
                kode != 0 and "galat njero runtime" in (out + err),
@@ -254,9 +254,9 @@ def main():
 
         # 3. Deklarasi rusak sing dienggo (nimpa wiwitan_runtime,
         #    sing pungkasan menang): galat njero mawa baris gedhe.
-        asli_data.write_text(asli_wutuh + "\nupomo wiwitan_runtime(:\n    nulis 1\n")
+        asli_data.write_text(asli_wutuh + "\nfungsi wiwitan_runtime(:\n    nulis 1\n")
         kode, out, err = kompile(tmp / "data.jowo", tmp / "bin_rusak3", tmp, env=env)
-        priksa("upomo rusak dienggo galat njero",
+        priksa("fungsi rusak dienggo galat njero",
                kode != 0 and "galat njero runtime" in (out + err),
                (out + err).strip()[:300])
 

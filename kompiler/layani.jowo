@@ -1,11 +1,11 @@
 # layani.jowo — supervisor mode scripting `jowo layani` (v0.25.0).
 #
 # Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
-# Supervisor ini hanya memakai modul/cli_dhasar/sistem supaya
-# kompiler tetap bisa mengompile dirinya sendiri (bootstrap):
+# Supervisor ini hanya memakai modul/cli_dhasar/sistem agar
+# kompiler tetap bisa mengompilasi dirinya sendiri (bootstrap):
 # tidak mengimpor web/layanan/skrip, jadi binari kompiler tidak
 # menarik OpenSSL/SQLite. Host server ada di
-# pustaka/skrip/host.jowo dan dikompile seperti halaman.
+# pustaka/skrip/host.jowo dan dikompilasi seperti halaman.
 #
 #   jowo layani [folder] [--dev|--produksi] [--alamat A]
 #               [--port N] [--worker N] [--konfig berkas]
@@ -25,29 +25,29 @@
 #
 # Manifest dan konfigurasi hasil resolusi ditulis atomik
 # (nulis_berkas memang atomik: berkas sementara + rename) ke
-# oyod_cache()/layani/<sha256 oyod kanonik>/, lalu host
-# dijalankan dengan argumen [manifest, oyod, konfig, sauntara].
+# oyod_cache()/layani/<sha256 akar kanonik>/, lalu host
+# dijalankan dengan argumen [manifest, akar, konfig, sementara].
 # Host membaca manifest segar tiap permintaan, jadi perubahan
 # isi halaman di mode dev cukup memperbarui manifest; perubahan
 # rute/konfigurasi memulai host baru dulu (overlap) dan host
 # lama hanya dimatikan sesudah yang baru terbukti hidup.
 # Produksi tidak memolling berkas sama sekali.
 #
-# Pool halaman persisten (v0.25.0, pool_urip=urip gawan;
-# benchmark VM socket pool ngluwihi spawn halo/cithakan/sesi,
-# RSS total luwih gedhe amarga proses kaca+penjaga tetep urip):
+# Pool halaman persisten (v0.25.0, pool_urip=hidup bawaan;
+# benchmark VM socket pool melebihi spawn halo/cithakan/sesi,
+# RSS total lebih besar karena proses halaman+penjaga tetap hidup):
 # supervisor membungkus tiap halaman menjadi fungsi badan +
-# loop socket loopback terauth token saben slot (lihat
+# loop socket loopback terauth token setiap slot (lihat
 # bungkus_kaca), host menjalankan proses halaman yang tetap
-# hidup per worker, menyambung saben panjaluk, mengirim frame
-# kanthi dawa persis, lan maca wangsulan saka stdout nganti
-# sentinel rampung. Mailbox berkas v0.24.0 (urut/rampung +
-# polling + fsync) dicopot amarga luwih alon tinimbang spawn.
+# hidup per worker, menyambung setiap permintaan, mengirim frame
+# dengan panjang persis, dan membaca jawaban dari stdout sampai
+# sentinel selesai. Mailbox berkas v0.24.0 (urut/selesai +
+# polling + fsync) dicopot karena lebih pelan daripada spawn.
 # Halaman yang pembungkusnya gagal kompile sedangkan aslinya
-# lolos dilayani cara lama (spawn saben panjaluk) dan dicatat;
+# lolos dilayani cara lama (spawn setiap permintaan) dan dicatat;
 # pool_urip=mati memaksa cara lama untuk semua halaman.
 #
-# Mandheg host: mandheg_gabung SIGTERM grup proses (Linux),
+# Berhenti host: mandheg_gabung SIGTERM grup proses (Linux),
 # jadi mematikan host dari supervisor belum graceful; worker
 # host yang menerima SIGTERM sendiri tetap graceful (v0.21.0),
 # tetapi API untuk mengirim SIGTERM ke grup host belum ada dan
@@ -127,25 +127,25 @@ wangun Kahanan:
     galat500_pool: bolean
     wadhah_lawas: dhaptar<tulisan>
 
-upomo konfig_kosong() -> Konfig:
+fungsi konfig_kosong() -> Konfig:
     mbalekake Konfig { kunci: [], nilai: [], asal: [], berkas: "", cathetan: [] }
 
-upomo pindai_kosong() -> Pindai:
+fungsi pindai_kosong() -> Pindai:
     mbalekake Pindai { kaca: [], galat404_relatif: "", galat404_dalan: "", galat500_relatif: "", galat500_dalan: "", cithakan: [], jowo: [], galat: "" }
 
-# --- Teks cilik ---------------------------------------------------
+# --- Teks kecil ---------------------------------------------------
 
-upomo gagal(galat: &tulisan) -> utuh:
+fungsi gagal(galat: &tulisan) -> utuh:
     dhasar.cithak_galat(galat)
     mbalekake 1
 
-upomo pungkasan_teks(s: &tulisan, buntut: &tulisan) -> bolean:
+fungsi pungkasan_teks(s: &tulisan, buntut: &tulisan) -> bolean:
     mbalekake dhasar.pungkasan_teks(s, buntut)
 
-upomo cilik(s: &tulisan) -> tulisan:
+fungsi cilik(s: &tulisan) -> tulisan:
     mbalekake modul.cilik_ascii(s)
 
-upomo gedhe_ascii(s: &tulisan) -> tulisan:
+fungsi gedhe_ascii(s: &tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(*s) - 1:
         iki b = aksara(*s, i)
@@ -155,7 +155,7 @@ upomo gedhe_ascii(s: &tulisan) -> tulisan:
             asil = asil + potong_tulisan(*s, i, i + 1)
     mbalekake asil
 
-upomo pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
+fungsi pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(*s) - 1:
@@ -165,7 +165,7 @@ upomo pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
     tambah(asil, potong_tulisan(*s, wiwit, dawa(*s)))
     mbalekake asil
 
-upomo gabung_dhaptar(dhaptar: &dhaptar<tulisan>, pamisah: &tulisan) -> tulisan:
+fungsi gabung_dhaptar(dhaptar: &dhaptar<tulisan>, pamisah: &tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(*dhaptar) - 1:
         yen i > 0:
@@ -173,13 +173,13 @@ upomo gabung_dhaptar(dhaptar: &dhaptar<tulisan>, pamisah: &tulisan) -> tulisan:
         asil = asil + (*dhaptar)[i]
     mbalekake asil
 
-upomo ana_ing(dhaptar: &dhaptar<tulisan>, nilai: &tulisan) -> bolean:
+fungsi ana_ing(dhaptar: &dhaptar<tulisan>, nilai: &tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(*dhaptar) - 1:
         yen (*dhaptar)[i] == *nilai:
             mbalekake bener
     mbalekake salah
 
-upomo urutake(dhaptar: &owah dhaptar<tulisan>):
+fungsi urutake(dhaptar: &owah dhaptar<tulisan>):
     kanggo i ing 1 nganti dawa(*dhaptar) - 1:
         iki nilai = (*dhaptar)[i]
         iki j = i - 1
@@ -188,9 +188,9 @@ upomo urutake(dhaptar: &owah dhaptar<tulisan>):
             j = j - 1
         (*dhaptar)[j + 1] = nilai
 
-# Angka utuh ketat: mung digit, oleh tandha minus ing ngarep.
-# Bali (nilai, sah).
-upomo urai_utuh(s: &tulisan) -> (utuh, bolean):
+# Angka utuh ketat: hanya digit, oleh tanda minus di depan.
+# Kembali (nilai, sah).
+fungsi urai_utuh(s: &tulisan) -> (utuh, bolean):
     yen dawa(*s) == 0:
         mbalekake (0, salah)
     iki wiwit = 0
@@ -212,14 +212,14 @@ upomo urai_utuh(s: &tulisan) -> (utuh, bolean):
         nilai = 0 - nilai
     mbalekake (nilai, bener)
 
-upomo ngandhut_kontrol(s: &tulisan) -> bolean:
+fungsi ngandhut_kontrol(s: &tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(*s) - 1:
         iki b = aksara(*s, i)
         yen b < 32 utawa b == 127:
             mbalekake bener
     mbalekake salah
 
-upomo resik_pucuk(s: &tulisan) -> tulisan:
+fungsi resik_pucuk(s: &tulisan) -> tulisan:
     iki wiwit = 0
     iki pungkasan = dawa(*s)
     nalika wiwit < pungkasan lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
@@ -228,9 +228,9 @@ upomo resik_pucuk(s: &tulisan) -> tulisan:
         pungkasan = pungkasan - 1
     mbalekake potong_tulisan(*s, wiwit, pungkasan)
 
-# Base64url murni (tanpa padding) kanggo galat ing manifest,
-# amarga galat bisa mengandung baris anyar lan tab.
-upomo base64url(s: &tulisan) -> tulisan:
+# Base64url murni (tanpa padding) untuk galat di manifest,
+# karena galat bisa mengandung baris baru dan tab.
+fungsi base64url(s: &tulisan) -> tulisan:
     iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     iki asil = ""
     iki i = 0
@@ -254,11 +254,11 @@ upomo base64url(s: &tulisan) -> tulisan:
         i = i + 3
     mbalekake asil
 
-upomo saiki_ms() -> utuh:
+fungsi saiki_ms() -> utuh:
     mbalekake sistem.wektu_epoch_milidhetik(sistem.wektu_saiki())
 
-# Dalan ana ing njero oyod kanonik (utawa padha karo oyod)?
-upomo ing_njero(dalan: &tulisan, oyod: &tulisan) -> bolean:
+# Jalur ada di dalam akar kanonik (atau sama dengan akar)?
+fungsi ing_njero(dalan: &tulisan, oyod: &tulisan) -> bolean:
     iki d = salinan(*dalan)
     iki o = salinan(*oyod)
     yen sistem.ing_windows():
@@ -271,7 +271,7 @@ upomo ing_njero(dalan: &tulisan, oyod: &tulisan) -> bolean:
         ater = salinan(o)
     mbalekake wiwitan(d, ater)
 
-upomo gabung_rel(oyod: &tulisan, relatif: &tulisan) -> tulisan:
+fungsi gabung_rel(oyod: &tulisan, relatif: &tulisan) -> tulisan:
     iki asil = salinan(*oyod)
     kanggo bageyan ing pecah(relatif, 47):
         yen bageyan != "":
@@ -280,31 +280,31 @@ upomo gabung_rel(oyod: &tulisan, relatif: &tulisan) -> tulisan:
 
 # --- Konfigurasi --------------------------------------------------
 #
-# Kunci sah persis dhaptar iki; urutan iki uga urutan nulis
-# konfigurasi asil resolusi kanggo host.
+# Kunci sah persis daftar ini; urutan ini juga urutan menulis
+# konfigurasi hasil resolusi untuk host.
 
-upomo kunci_sah() -> dhaptar<tulisan>:
+fungsi kunci_sah() -> dhaptar<tulisan>:
     mbalekake ["mode", "alamat", "port", "worker", "sambungan", "wates_ip", "wates_ip_menit", "wates_isi", "wates_sirah", "wates_tulis", "halaman_wates_detik", "halaman_wates_bita", "http2", "http2c", "tls", "sertifikat", "tls_kunci", "domain", "email_acme", "tantangan_acme", "wadhah_acme", "direktori_acme", "sesi", "db", "pg_pool", "csrf_wajib", "csrf_bebas", "cors_asal", "cors_cara", "cors_sirah", "cors_umur", "cors_kredensial", "csp", "hsts_detik", "proxy_tepercaya", "log_berkas", "log_wates_bita", "log_simpen", "sehat", "siyap", "metrik", "metrik_publik", "ajeg_umur", "ajeg_ora_owah", "cathetan", "unggahan_wadhah", "unggahan_wates", "jeneng_situs", "pool_urip", "pool_saben_kaca", "pool_total", "pool_antre", "pool_daur_panjaluk", "pool_daur_detik", "pool_rss_mib"]
 
-upomo konfig_jupuk(k: &Konfig, kunci: &tulisan) -> tulisan:
+fungsi konfig_jupuk(k: &Konfig, kunci: &tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(k.kunci) - 1:
         yen k.kunci[i] == *kunci:
             mbalekake k.nilai[i]
     mbalekake ""
 
-upomo konfig_ana(k: &Konfig, kunci: &tulisan) -> bolean:
+fungsi konfig_ana(k: &Konfig, kunci: &tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(k.kunci) - 1:
         yen k.kunci[i] == *kunci:
             mbalekake bener
     mbalekake salah
 
-upomo konfig_asal(k: &Konfig, kunci: &tulisan) -> tulisan:
+fungsi konfig_asal(k: &Konfig, kunci: &tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(k.kunci) - 1:
         yen k.kunci[i] == *kunci:
             mbalekake k.asal[i]
     mbalekake "gawan"
 
-upomo konfig_setel(k: &owah Konfig, kunci: &tulisan, nilai: &tulisan, asal: &tulisan):
+fungsi konfig_setel(k: &owah Konfig, kunci: &tulisan, nilai: &tulisan, asal: &tulisan):
     kanggo i ing 0 nganti dawa(k.kunci) - 1:
         yen k.kunci[i] == *kunci:
             k.nilai[i] = salinan(*nilai)
@@ -314,15 +314,15 @@ upomo konfig_setel(k: &owah Konfig, kunci: &tulisan, nilai: &tulisan, asal: &tul
     tambah(k.nilai, salinan(*nilai))
     tambah(k.asal, salinan(*asal))
 
-upomo kunci_rahasia(kunci: &tulisan) -> bolean:
+fungsi kunci_rahasia(kunci: &tulisan) -> bolean:
     iki c = cilik(kunci)
     mbalekake ngandhut(c, "sandi") utawa ngandhut(c, "rahasia") utawa ngandhut(c, "secret") utawa ngandhut(c, "password") utawa ngandhut(c, "token") utawa ngandhut(c, "api_key") utawa ngandhut(c, "apikey")
 
-upomo galat_konfig(k: &Konfig, kunci: &tulisan, sebab: &tulisan) -> tulisan:
+fungsi galat_konfig(k: &Konfig, kunci: &tulisan, sebab: &tulisan) -> tulisan:
     mbalekake "konfigurasi kunci '" + *kunci + "' saka " + konfig_asal(k, kunci) + " ora sah: " + *sebab
 
-# Validasi siji kunci angka; nilai dinormalake dadi teks angka.
-upomo priksa_angka(k: &owah Konfig, kunci: &tulisan, paling_sithik: utuh, paling_akeh: utuh) -> tulisan:
+# Validasi satu kunci angka; nilai dinormalake jadi teks angka.
+fungsi priksa_angka(k: &owah Konfig, kunci: &tulisan, paling_sithik: utuh, paling_akeh: utuh) -> tulisan:
     iki nilai = konfig_jupuk(k, kunci)
     iki (angka, sah) = urai_utuh(&nilai)
     yen ora sah utawa angka < paling_sithik utawa angka > paling_akeh:
@@ -332,7 +332,7 @@ upomo priksa_angka(k: &owah Konfig, kunci: &tulisan, paling_sithik: utuh, paling
     konfig_setel(k, kunci, &normal, &asal)
     mbalekake ""
 
-upomo priksa_bolean(k: &owah Konfig, kunci: &tulisan) -> tulisan:
+fungsi priksa_bolean(k: &owah Konfig, kunci: &tulisan) -> tulisan:
     iki nilai = konfig_jupuk(k, kunci)
     iki normal = ""
     yen nilai == "urip" utawa nilai == "bener" utawa nilai == "1":
@@ -345,14 +345,14 @@ upomo priksa_bolean(k: &owah Konfig, kunci: &tulisan) -> tulisan:
     konfig_setel(k, kunci, &normal, &asal)
     mbalekake ""
 
-upomo priksa_pilihan(k: &Konfig, kunci: &tulisan, pilihan: &dhaptar<tulisan>) -> tulisan:
+fungsi priksa_pilihan(k: &Konfig, kunci: &tulisan, pilihan: &dhaptar<tulisan>) -> tulisan:
     iki nilai = konfig_jupuk(k, kunci)
     yen ana_ing(pilihan, &nilai):
         mbalekake ""
     mbalekake galat_konfig(k, kunci, "kudu salah siji saka " + gabung_dhaptar(pilihan, "/"))
 
-# Teks bebas: tanpa aksara kontrol (kalebu baris anyar), wates dawa.
-upomo priksa_teks(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tulisan:
+# Teks bebas: tanpa aksara kontrol (termasuk baris baru), batas panjang.
+fungsi priksa_teks(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tulisan:
     iki nilai = konfig_jupuk(k, kunci)
     yen nilai == "" lan ora oleh_kosong:
         mbalekake galat_konfig(k, kunci, "ora oleh kosong")
@@ -362,7 +362,7 @@ upomo priksa_teks(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tulisan:
         mbalekake galat_konfig(k, kunci, "kedawan, paling akeh 4096 aksara")
     mbalekake ""
 
-upomo priksa_tanpa_spasi(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tulisan:
+fungsi priksa_tanpa_spasi(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tulisan:
     iki galat = priksa_teks(k, kunci, oleh_kosong)
     yen galat != "":
         mbalekake galat
@@ -371,7 +371,7 @@ upomo priksa_tanpa_spasi(k: &Konfig, kunci: &tulisan, oleh_kosong: bolean) -> tu
         mbalekake galat_konfig(k, kunci, "ora oleh ngandhut spasi")
     mbalekake ""
 
-upomo domain_sah(s: &tulisan) -> bolean:
+fungsi domain_sah(s: &tulisan) -> bolean:
     yen dawa(*s) == 0 utawa dawa(*s) > 253:
         mbalekake salah
     kanggo label ing pecah(s, 46):
@@ -385,7 +385,7 @@ upomo domain_sah(s: &tulisan) -> bolean:
                 mbalekake salah
     mbalekake bener
 
-upomo dalan_rute_sah(s: &tulisan) -> bolean:
+fungsi dalan_rute_sah(s: &tulisan) -> bolean:
     yen dawa(*s) < 2 utawa aksara(*s, 0) != 47:
         mbalekake salah
     yen aksara(*s, dawa(*s) - 1) == 47:
@@ -398,9 +398,9 @@ upomo dalan_rute_sah(s: &tulisan) -> bolean:
         mbalekake salah
     mbalekake bener
 
-# Dhaptar koma: saben perangan ora kosong; yen awalan_garis,
-# saben perangan kudu dalan rute.
-upomo priksa_dhaptar_koma(k: &Konfig, kunci: &tulisan, awalan_garis: bolean) -> tulisan:
+# Dhaptar koma: setiap bagian tidak kosong; jika awalan_garis,
+# setiap bagian harus jalur rute.
+fungsi priksa_dhaptar_koma(k: &Konfig, kunci: &tulisan, awalan_garis: bolean) -> tulisan:
     iki galat = priksa_tanpa_spasi(k, kunci, bener)
     yen galat != "":
         mbalekake galat
@@ -414,13 +414,13 @@ upomo priksa_dhaptar_koma(k: &Konfig, kunci: &tulisan, awalan_garis: bolean) -> 
             mbalekake galat_konfig(k, kunci, "saben perangan kudu dalan rute kaya /api/bebas")
     mbalekake ""
 
-upomo gawan_teks(k: &owah Konfig, kunci: &tulisan, nilai: &tulisan):
+fungsi gawan_teks(k: &owah Konfig, kunci: &tulisan, nilai: &tulisan):
     yen ora konfig_ana(k, kunci):
         konfig_setel(k, kunci, nilai, "gawan")
 
-# Resolusi konfigurasi: berkas, lingkungan, bendera CLI, gawan,
-# banjur validasi kabeh. Bali (konfig, galat).
-upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
+# Resolusi konfigurasi: berkas, lingkungan, bendera CLI, bawaan,
+# lalu validasi semua. Kembali (konfig, galat).
+fungsi resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     iki k = konfig_kosong()
     # Berkas konfigurasi.
     iki dalan_berkas = ""
@@ -471,7 +471,7 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     iki env_domain = sakubeng("JOWO_DOMAIN")
     yen env_domain != "":
         konfig_setel(&owah k, "domain", &env_domain, "lingkungan JOWO_DOMAIN")
-    # Bendera CLI ngalahake kabeh.
+    # Bendera CLI ngalahake semua.
     yen p.mode != "":
         konfig_setel(&owah k, "mode", &p.mode, "bendera --dev/--produksi")
     yen p.ana_alamat:
@@ -480,7 +480,7 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
         konfig_setel(&owah k, "port", &p.port, "bendera --port")
     yen p.ana_worker:
         konfig_setel(&owah k, "worker", &p.worker, "bendera --worker")
-    # Gawan; mode nemtokake worker lan http2c.
+    # Bawaan; mode menentukan worker dan http2c.
     gawan_teks(&owah k, "mode", "dev")
     iki mode = konfig_jupuk(&k, "mode")
     gawan_teks(&owah k, "alamat", "127.0.0.1")
@@ -538,11 +538,11 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     gawan_teks(&owah k, "unggahan_wadhah", "_data/unggahan")
     gawan_teks(&owah k, "unggahan_wates", "16777216")
     gawan_teks(&owah k, "jeneng_situs", "")
-    # Pool halaman persisten: urip gawan ing dev lan produksi.
-    # pool_saben_kaca/pool_total iku wates proses saben worker
-    # (lan wates panjaluk bebarengan global yen luwih cilik saka
-    # cacah worker; delengen host.jowo). Latar sistem paling
-    # akeh 16 proses saben worker, mula pool_total <= 16.
+    # Pool halaman persisten: hidup bawaan di dev dan produksi.
+    # pool_saben_kaca/pool_total itu batas proses setiap worker
+    # (dan batas permintaan bersamaan global jika lebih kecil dari
+    # jumlah worker; lihat host.jowo). Latar sistem paling
+    # banyak 16 proses setiap worker, maka pool_total <= 16.
     gawan_teks(&owah k, "pool_urip", "urip")
     gawan_teks(&owah k, "pool_saben_kaca", "4")
     gawan_teks(&owah k, "pool_total", "4")
@@ -611,7 +611,7 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     yen konfig_jupuk(&k, "sehat") == konfig_jupuk(&k, "siyap") utawa konfig_jupuk(&k, "sehat") == konfig_jupuk(&k, "metrik") utawa konfig_jupuk(&k, "siyap") == konfig_jupuk(&k, "metrik"):
         iki galat_pesen = "konfigurasi sehat/siyap/metrik kudu beda-beda dalane" + asal_berkas_teks(&k)
         mbalekake (k, galat_pesen)
-    # Syarat TLS lan sesi.
+    # Syarat TLS dan sesi.
     iki tls = konfig_jupuk(&k, "tls")
     yen tls == "berkas":
         kanggo kunci ing ["sertifikat", "tls_kunci"]:
@@ -638,15 +638,15 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     yen konfig_jupuk(&k, "sesi") != "mati" lan konfig_jupuk(&k, "db") == "":
         iki galat_pesen = galat_konfig(&k, "db", "sesi urip butuh db")
         mbalekake (k, galat_pesen)
-    # pool_saben_kaca ora oleh ngluwihi pool_total; dijepit
-    # mawa cathetan, ora meneng-meneng.
+    # pool_saben_kaca tidak boleh melebihi pool_total; dijepit
+    # dengan catatan, tidak diam-diam.
     iki (pool_saben, _sah_saben) = urai_utuh(&konfig_jupuk(&k, "pool_saben_kaca"))
     iki (pool_total, _sah_total) = urai_utuh(&konfig_jupuk(&k, "pool_total"))
     yen pool_saben > pool_total:
         iki asal_saben = konfig_asal(&k, "pool_saben_kaca")
         konfig_setel(&owah k, "pool_saben_kaca", &dadi_tulisan(pool_total), &asal_saben)
         tambah(k.cathetan, "cathetan: pool_saben_kaca dijepit dadi pool_total (" + dadi_tulisan(pool_total) + ")")
-    # Worker Windows: siji worker wae.
+    # Worker Windows: satu worker saja.
     yen sistem.ing_windows():
         iki (worker, _sah) = urai_utuh(&konfig_jupuk(&k, "worker"))
         iki asal_worker = konfig_asal(&k, "worker")
@@ -658,12 +658,12 @@ upomo resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
             tambah(k.cathetan, "cathetan: worker ing Windows dianggep 1")
     mbalekake (k, "")
 
-upomo asal_berkas_teks(k: &Konfig) -> tulisan:
+fungsi asal_berkas_teks(k: &Konfig) -> tulisan:
     yen k.berkas != "":
         mbalekake " (berkas '" + k.berkas + "')"
     mbalekake ""
 
-upomo konfig_teks(k: &Konfig) -> tulisan:
+fungsi konfig_teks(k: &Konfig) -> tulisan:
     iki asil = ""
     kanggo kunci ing kunci_sah():
         asil = asil + kunci + "=" + konfig_jupuk(k, &kunci) + "\n"
@@ -671,14 +671,14 @@ upomo konfig_teks(k: &Konfig) -> tulisan:
 
 # --- Pindai situs -------------------------------------------------
 #
-# Halaman yaiku *.jowo sing saben segmen dalan relatif ora
-# diwiwiti _ utawa ., lan ora ing ajeg/. Segmen jeneng sah
-# [A-Za-z0-9._~-]+ utawa [jeneng]; jeneng cadangan Windows
-# ditolak. Tautan simbolik sing kanonike njaba oyod ditolak;
-# tautan menyang njero oleh nanging folder kanonik sing wis
-# dikunjungi ora dileboni maneh supaya ora muter.
+# Halaman yaiku *.jowo yang setiap segmen jalur relatif tidak
+# dimulai _ atau ., dan tidak di ajeg/. Segmen nama sah
+# [A-Za-z0-9._~-]+ atau [nama]; nama cadangan Windows
+# ditolak. Tautan simbolik yang kanonike luar akar ditolak;
+# tautan ke dalam oleh tetapi folder kanonik yang sudah
+# dikunjungi tidak dileboni lagi agar tidak muter.
 
-upomo jeneng_cadangan_windows(segmen: &tulisan) -> bolean:
+fungsi jeneng_cadangan_windows(segmen: &tulisan) -> bolean:
     iki batang = salinan(*segmen)
     kanggo i ing 0 nganti dawa(batang) - 1:
         yen aksara(batang, i) == 46:
@@ -690,9 +690,9 @@ upomo jeneng_cadangan_windows(segmen: &tulisan) -> bolean:
             mbalekake bener
     mbalekake salah
 
-# Bali (segmen_rute, dinamis, galat): segmen_rute "" tegese
-# index (ora nambah segmen rute).
-upomo priksa_segmen(segmen: &tulisan, pungkasan: bolean, relatif: &tulisan) -> (tulisan, bolean, tulisan):
+# Kembali (segmen_rute, dinamis, galat): segmen_rute "" artinya
+# indeks (tidak menambah segmen rute).
+fungsi priksa_segmen(segmen: &tulisan, pungkasan: bolean, relatif: &tulisan) -> (tulisan, bolean, tulisan):
     yen dawa(*segmen) >= 2 lan aksara(*segmen, 0) == 91:
         yen aksara(*segmen, dawa(*segmen) - 1) != 93 utawa dawa(*segmen) < 3:
             mbalekake ("", salah, "pindai situs: segmen dinamis ing '" + *relatif + "' kudu wangun [jeneng]")
@@ -721,8 +721,8 @@ upomo priksa_segmen(segmen: &tulisan, pungkasan: bolean, relatif: &tulisan) -> (
         mbalekake ("", salah, "")
     mbalekake (salinan(*segmen), salah, "")
 
-# Bali (pola, cacah_dinamis, galat).
-upomo pola_kanggo(relatif: &tulisan) -> (tulisan, utuh, tulisan):
+# Kembali (pola, cacah_dinamis, galat).
+fungsi pola_kanggo(relatif: &tulisan) -> (tulisan, utuh, tulisan):
     iki bageyan = pecah(relatif, 47)
     iki segmen_rute: dhaptar<tulisan> = []
     iki dinamis = 0
@@ -742,7 +742,7 @@ upomo pola_kanggo(relatif: &tulisan) -> (tulisan, utuh, tulisan):
         mbalekake ("/", dinamis, "")
     mbalekake ("/" + gabung_dhaptar(&segmen_rute, "/"), dinamis, "")
 
-upomo pola_normal(pola: &tulisan) -> tulisan:
+fungsi pola_normal(pola: &tulisan) -> tulisan:
     iki asil: dhaptar<tulisan> = []
     kanggo segmen ing pecah(pola, 47):
         yen segmen != "" lan aksara(segmen, 0) == 58:
@@ -751,12 +751,12 @@ upomo pola_normal(pola: &tulisan) -> tulisan:
             tambah(asil, segmen)
     mbalekake "/" + gabung_dhaptar(&asil, "/")
 
-# Salinan eksplisit Kaca, alasan bootstrap sama seperti
+# Salinan eksplisit Halaman, alasan bootstrap sama seperti
 # salin_potongan di repl.jowo.
-upomo salin_kaca(k: &Kaca) -> Kaca:
+fungsi salin_kaca(k: &Kaca) -> Kaca:
     mbalekake Kaca { pola: salinan(k.pola), relatif: salinan(k.relatif), dalan: salinan(k.dalan), dinamis: k.dinamis, binari: salinan(k.binari), kahanan: salinan(k.kahanan), galat: salinan(k.galat), wadhah: salinan(k.wadhah), pool: k.pool }
 
-upomo urutake_kaca(kaca: &owah dhaptar<Kaca>):
+fungsi urutake_kaca(kaca: &owah dhaptar<Kaca>):
     kanggo i ing 1 nganti dawa(*kaca) - 1:
         iki nilai = salin_kaca(&(*kaca)[i])
         iki j = i - 1
@@ -770,7 +770,7 @@ upomo urutake_kaca(kaca: &owah dhaptar<Kaca>):
                 isih = salah
         (*kaca)[j + 1] = nilai
 
-upomo pindai_situs(oyod: &tulisan, konfig: &Konfig) -> Pindai:
+fungsi pindai_situs(oyod: &tulisan, konfig: &Konfig) -> Pindai:
     iki asil = pindai_kosong()
     iki oyod_kanonik = sistem.dalan_kanonik(oyod)
     yen oyod_kanonik == "":
@@ -814,7 +814,7 @@ upomo pindai_situs(oyod: &tulisan, konfig: &Konfig) -> Pindai:
             dipindai = dipindai + 1
             yen dipindai > 10000:
                 mbalekake pindai_galat(&asil, "pindai situs: berkas dipindai ngliwati wates 10000 ing oyod '" + *oyod + "'")
-            # Berkas ndhelik ora dipindai (.jowo-cache, .git, ...).
+            # Berkas bersembunyi tidak dipindai (.jowo-cache, .git, ...).
             yen aksara(jeneng, 0) == 46:
                 jeneng = ""
             yen jeneng != "":
@@ -879,7 +879,7 @@ upomo pindai_situs(oyod: &tulisan, konfig: &Konfig) -> Pindai:
     yen dawa(asil.kaca) > 512:
         asil.galat = "pindai situs: kaca ngliwati wates 512 (tabel rute)"
         mbalekake asil
-    # Konflik pola, dinamis ing panggonan padha, beda huruf.
+    # Konflik pola, dinamis di tempat sama, beda huruf.
     kanggo i ing 0 nganti dawa(asil.kaca) - 1:
         iki kaca = asil.kaca[i]
         kanggo kunci ing ["sehat", "siyap", "metrik"]:
@@ -902,14 +902,14 @@ upomo pindai_situs(oyod: &tulisan, konfig: &Konfig) -> Pindai:
     urutake(&owah asil.cithakan)
     mbalekake asil
 
-upomo pindai_galat(asil: &Pindai, galat: &tulisan) -> Pindai:
+fungsi pindai_galat(asil: &Pindai, galat: &tulisan) -> Pindai:
     # Salinan eksplisit, alasan bootstrap sama seperti salin_kaca.
     iki kaca_anyar: dhaptar<Kaca> = []
     kanggo i ing 0 nganti dawa(asil.kaca) - 1:
         tambah(kaca_anyar, salin_kaca(&asil.kaca[i]))
     mbalekake Pindai { kaca: kaca_anyar, galat404_relatif: salinan(asil.galat404_relatif), galat404_dalan: salinan(asil.galat404_dalan), galat500_relatif: salinan(asil.galat500_relatif), galat500_dalan: salinan(asil.galat500_dalan), cithakan: salinan(asil.cithakan), jowo: salinan(asil.jowo), galat: salinan(*galat) }
 
-upomo iku_kaca(relatif: &tulisan) -> bolean:
+fungsi iku_kaca(relatif: &tulisan) -> bolean:
     kanggo segmen ing pecah(relatif, 47):
         yen dawa(segmen) > 0 lan (aksara(segmen, 0) == 95 utawa aksara(segmen, 0) == 46):
             mbalekake salah
@@ -918,67 +918,67 @@ upomo iku_kaca(relatif: &tulisan) -> bolean:
         mbalekake salah
     mbalekake bener
 
-# --- Kompile lan manifest -----------------------------------------
+# --- Kompile dan manifest -----------------------------------------
 
 # --- Pembungkus pool halaman persisten ---------------------------
 #
-# Halaman tingkat atas harus jalan ulang tiap panjaluk tanpa
+# Halaman tingkat atas harus jalan ulang tiap permintaan tanpa
 # bocor keadaan. Pembungkus mengubah sumber halaman menjadi:
-#   nganggo + definisi (upomo/wangun/pamilih/watak/
-#   nglakoni/gabungan/makro/njaba/modul/tetep/abstrak/publik/
+#   memakai + definisi (fungsi/wangun/pamilih/watak/
+#   nglakoni/gabungan/makro/luar/modul/tetep/abstrak/publik/
 #   aman) diangkat ke tingkat atas berkas pembungkus,
-#   wadah tetap wadah tetapi pengisinya diganti gawan jinising
-#   sederhana (supaya ora mlaku ing wiwitan proses) lan diisi
-#   maneh nganggo ekspresi asline ing wiwitan saben panjaluk,
-#   pranyatan tingkat atas liyane mlebu upomo
+#   wadah tetap wadah tetapi pengisinya diganti bawaan tipe
+#   sederhana (agar tidak berjalan pada awal proses) dan diisi
+#   lagi memakai ekspresi aslinya pada awal setiap permintaan,
+#   pernyataan tingkat atas lainnya masuk fungsi
 #   __jowo_pool_kaca() sing ditimbali saben panjaluk, dadi iki
-#   lokal tansah anyar. mbalekake tingkat atas dadi mbalekake
-#   saka __jowo_pool_kaca, persis rampunge panjaluk.
-# Protokol socket v0.25.0: argumen(0) tetep berkas frame,
-# argumen(1)="pool-soket" tegese proses pool, argumen(1)=
-# "pool-jaga" tegese penjaga induk (Linux), liyane pembungkus
-# mlaku sepisan banjur metu (cara spawn lawas nganggo binari
-# padha). Folder slot ngandhut tandha.txt 0600 (token acak,
-# port loopback, pid worker host, dalan binari kaca),
-# panjaluk.frame, lan pid.txt sing ditulis proses kaca
-# sawise ngrungokake 127.0.0.1:port. Host nyambung saben
-# panjaluk: ngirim nonce, kaca mbales SIYAP sha256(token:
-# nonce:SIYAP) supaya host yakin sing ngrungokake iku kaca
-# tenan (dudu proses lokal liya sing ngrebut port), banjur
-# host ngirim "PANJALUK urut dawa sha256(token:nonce:
-# PANJALUK:urut)" + frame persis dawa bita. Kaca mriksa auth
-# sadurunge nglakokake awak, nulis frame menyang berkas
-# (tanpa fsync), nglakokake awak, banjur nulis sentinel
-# "\nJOWO-POOL-RAMPUNG-<token>-<urut>\n" menyang stdout;
-# host nahan buntut sentinel supaya ora bocor menyang klien.
-# "MANDHEG sha256(token:nonce:MANDHEG)" mungkasi proses.
-# Unix socket lan pipe stdin persisten ora ana primitif ing
-# Jowo (socket mung TCP, lakokake_latar nulis stdin sepisan
-# banjur nutup, wadah ora bisa nyimpen sambungan), mula
-# socket loopback iki dalan paling cepet sing ana. Ing Linux
-# kaca nglakokake penjaga dhewe sing mriksa /proc pid host
-# saben 0,25 detik lan ngirim MANDHEG yen host mati, amarga
-# nampa() mblokir ora bisa mriksa induk; Windows ora duwe
-# /proc, dadi yen host mati kasar proses pool bisa yatim
-# nganti port/token slot ora dienggo maneh (wates jujur,
-# padha karo mailbox v0.24.0). Jeneng __jowo_pool_* iku
-# cadangan pembungkus; kaca ora oleh nganggo jeneng iku.
+#   lokal selalu baru. mengembalikan tingkat atas jadi mengembalikan
+#   dari __jowo_pool_kaca, persis selesainya permintaan.
+# Protokol socket v0.25.0: argumen(0) tetap berkas frame,
+# argumen(1)="pool-soket" artinya proses pool, argumen(1)=
+# "pool-jaga" artinya penjaga induk (Linux), lainnya pembungkus
+# berjalan sekali lalu keluar (cara spawn lama memakai binari
+# sama). Folder slot mengandung tandha.txt 0600 (token acak,
+# port loopback, pid worker host, jalur binari halaman),
+# panjaluk.frame, dan pid.txt yang ditulis proses halaman
+# setelah mendengarkan 127.0.0.1:port. Host menyambung setiap
+# permintaan: mengirim nonce, halaman mbales SIYAP sha256(token:
+# nonce:SIYAP) agar host yakin yang mendengarkan itu halaman
+# sungguh (bukan proses lokal lain yang ngrebut port), lalu
+# host mengirim "PANJALUK urut panjang sha256(token:nonce:
+# PANJALUK:urut)" + frame persis panjang bita. Halaman memeriksa auth
+# sebelum menjalankan isi, menulis frame ke berkas
+# (tanpa fsync), menjalankan isi, lalu menulis sentinel
+# "\nJOWO-POOL-RAMPUNG-<token>-<urut>\n" ke stdout;
+# host menahan buntut sentinel agar tidak bocor ke klien.
+# "MANDHEG sha256(token:nonce:MANDHEG)" mengakhiri proses.
+# Unix socket dan pipe stdin persisten tidak ada primitif di
+# Jowo (socket hanya TCP, lakokake_latar menulis stdin sekali
+# lalu menutup, wadah tidak bisa menyimpan sambungan), maka
+# socket loopback ini jalur paling cepat yang ada. Di Linux
+# halaman menjalankan penjaga sendiri yang memeriksa /proc pid host
+# setiap 0,25 detik dan mengirim MANDHEG jika host mati, karena
+# nampa() memblokir tidak bisa memeriksa induk; Windows tidak punya
+# /proc, jadi jika host mati kasar proses pool bisa yatim
+# sampai port/token slot tidak dipakai lagi (keterbatasan,
+# sama dengan mailbox v0.24.0). Nama __jowo_pool_* itu
+# cadangan pembungkus; halaman tidak boleh memakai nama itu.
 #
-# Wates jujur transformasi teks iki: upomo sing maca iki
-# tingkat atas, panggilan makro sing ngasilake upomo ing
-# awak, lan konstruksi liya sing mung sah ing tingkat atas
-# ora bisa dibungkus. Kompile pembungkus sing gagal nanging
-# asline lolos tiba menyang spawn saben panjaluk mawa
-# cathetan, dudu galat kanggo pangguna. Kahanan native modul
-# (tuladhane sambungan layanan sing dibukak halaman dhewe)
-# urip ing proses pool nganti daur ulang; kahanan skrip
-# (sirah/titipan/sesi) direset host saben panjaluk.
+# Keterbatasan transformasi teks iki: fungsi yang membaca ini
+# tingkat atas, panggilan makro yang menghasilkan fungsi di
+# isi, dan konstruksi lain yang hanya sah di tingkat atas
+# tidak bisa dibungkus. Kompile pembungkus yang gagal tetapi
+# aslinya lolos tiba ke spawn setiap permintaan dengan
+# catatan, bukan galat untuk pengguna. Kahanan native modul
+# (contohnya sambungan layanan yang dibuka halaman sendiri)
+# hidup di proses pool sampai daur ulang; keadaan skrip
+# (sirah/titipan/sesi) direset host setiap permintaan.
 
-upomo pool_urip_saka(konfig: &Konfig) -> bolean:
+fungsi pool_urip_saka(konfig: &Konfig) -> bolean:
     mbalekake konfig_jupuk(konfig, "pool_urip") == "urip"
 
-# Tembung pisanan baris (aksara jeneng), "" yen ora ana.
-upomo tembung_pisanan(baris: &tulisan) -> tulisan:
+# Kata pertama baris (aksara nama), "" jika tidak ada.
+fungsi tembung_pisanan(baris: &tulisan) -> tulisan:
     iki pungkasan = 0
     nalika pungkasan < dawa(*baris):
         iki b = aksara(*baris, pungkasan)
@@ -988,33 +988,33 @@ upomo tembung_pisanan(baris: &tulisan) -> tulisan:
             mbalekake potong_tulisan(*baris, 0, pungkasan)
     mbalekake salinan(*baris)
 
-# Tembung kapindho sawise tembung pisanan lan spasi, "" yen ora.
-upomo tembung_kapindho(baris: &tulisan) -> tulisan:
+# Kata kedua setelah kata pertama dan spasi, "" jika tidak.
+fungsi tembung_kapindho(baris: &tulisan) -> tulisan:
     iki pisanan = tembung_pisanan(baris)
     iki i = dawa(pisanan)
     nalika i < dawa(*baris) lan (aksara(*baris, i) == 32 utawa aksara(*baris, i) == 9):
         i = i + 1
     mbalekake tembung_pisanan(potong_tulisan(*baris, i, dawa(*baris)))
 
-# Baris tingkat atas iku definisi sing kudu diangkat?
-upomo iku_definisi(baris: &tulisan) -> bolean:
+# Baris tingkat atas itu definisi yang harus diangkat?
+fungsi iku_definisi(baris: &tulisan) -> bolean:
     iki w = tembung_pisanan(baris)
-    kanggo jeneng ing ["upomo", "wangun", "pamilih", "watak", "nglakoni", "gabungan", "makro", "njaba", "modul", "abstrak"]:
+    kanggo jeneng ing ["fungsi", "wangun", "pamilih", "watak", "nglakoni", "gabungan", "makro", "njaba", "modul", "abstrak"]:
         yen w == jeneng:
             mbalekake bener
     yen w == "bebaya":
-        mbalekake tembung_kapindho(baris) == "upomo"
+        mbalekake tembung_kapindho(baris) == "fungsi"
     yen w == "aman":
-        mbalekake tembung_kapindho(baris) == "upomo"
+        mbalekake tembung_kapindho(baris) == "fungsi"
     yen w == "publik":
         iki kapindho = tembung_kapindho(baris)
-        kanggo jeneng ing ["upomo", "wangun", "pamilih", "watak", "nglakoni", "gabungan", "makro", "njaba", "modul", "abstrak", "tetep"]:
+        kanggo jeneng ing ["fungsi", "wangun", "pamilih", "watak", "nglakoni", "gabungan", "makro", "njaba", "modul", "abstrak", "tetep"]:
             yen kapindho == jeneng:
                 mbalekake bener
         mbalekake salah
     yen w == "tetep":
-        # tetep JENENG (: jinising)? = ekspresi; dudu tetep = 1
-        # utawa tetep() sing jeneng lawas.
+        # tetap JENENG (: tipe)? = ekspresi; bukan tetap = 1
+        # atau tetep() yang nama lama.
         iki kapindho = tembung_kapindho(baris)
         yen kapindho == "":
             mbalekake salah
@@ -1028,8 +1028,8 @@ upomo iku_definisi(baris: &tulisan) -> bolean:
     mbalekake salah
 
 # Urai "wadah jeneng: jinising = ekspresi".
-# Bali (jeneng, jinising, ekspresi), kabeh "" yen ora cocog.
-upomo wadah_urai(baris: &tulisan) -> (tulisan, tulisan, tulisan):
+# Kembali (nama, tipe, ekspresi), semua "" jika tidak cocok.
+fungsi wadah_urai(baris: &tulisan) -> (tulisan, tulisan, tulisan):
     yen tembung_pisanan(baris) != "wadah":
         mbalekake ("", "", "")
     iki sisa = resik_pucuk(potong_tulisan(*baris, 6, dawa(*baris)))
@@ -1039,8 +1039,8 @@ upomo wadah_urai(baris: &tulisan) -> (tulisan, tulisan, tulisan):
     iki sawise = resik_pucuk(potong_tulisan(sisa, dawa(jeneng), dawa(sisa)))
     yen dawa(sawise) == 0 utawa aksara(sawise, 0) != 58:
         mbalekake ("", "", "")
-    # Goleki = tingkat ndhuwur (dudu ==, >=, <=, !=) ing njaba
-    # tulisan lan kurung.
+    # Cari = tingkat atas (bukan ==, >=, <=, !=) di luar
+    # tulisan dan kurung.
     iki jero = 0
     iki ing_tulisan = salah
     iki i = 1
@@ -1073,11 +1073,11 @@ upomo wadah_urai(baris: &tulisan) -> (tulisan, tulisan, tulisan):
         i = i + 1
     mbalekake ("", "", "")
 
-# Gawan jinising sederhana kanggo upomo wadah ing
-# pembungkus; "" tegese jinising ora dikenal, pengisi asli
-# tetep dienggo (mlaku sepisan ing wiwitan proses banjur
-# diisi maneh saben panjaluk).
-upomo wadah_gawan(jinising: &tulisan) -> tulisan:
+# Bawaan tipe sederhana untuk fungsi wadah di
+# pembungkus; "" artinya tipe tidak dikenal, pengisi asli
+# tetap dipakai (berjalan sekali pada awal proses lalu
+# diisi lagi setiap permintaan).
+fungsi wadah_gawan(jinising: &tulisan) -> tulisan:
     kanggo jeneng ing ["utuh", "utuh8", "utuh16", "utuh32", "utuh64", "utuh128", "aksara"]:
         yen *jinising == jeneng:
             mbalekake "0"
@@ -1096,10 +1096,10 @@ upomo wadah_gawan(jinising: &tulisan) -> tulisan:
         mbalekake "OraAna"
     mbalekake ""
 
-# Impor relatif berkas didandani dadi dalan mutlak, amarga
-# berkas pembungkus ana ing folder cache, dudu folder kaca.
-# Impor modul pustaka/paket/dhewe lan dalan mutlak ora owah.
-upomo nganggo_didandani(baris: &tulisan, wadhah_kaca: &tulisan) -> tulisan:
+# Impor relatif berkas diperbaiki jadi jalur mutlak, karena
+# berkas pembungkus ada di folder cache, bukan folder halaman.
+# Impor modul pustaka/paket/sendiri dan jalur mutlak tidak berubah.
+fungsi nganggo_didandani(baris: &tulisan, wadhah_kaca: &tulisan) -> tulisan:
     iki sisa = resik_pucuk(potong_tulisan(*baris, 7, dawa(*baris)))
     yen dawa(sisa) == 0 utawa aksara(sisa, 0) != 34:
         mbalekake salinan(*baris)
@@ -1126,18 +1126,18 @@ upomo nganggo_didandani(baris: &tulisan, wadhah_kaca: &tulisan) -> tulisan:
         aman = aman + potong_tulisan(calon, i, i + 1)
     mbalekake "nganggo \"" + aman + "\"" + buntut
 
-upomo tambah_pungkasan(dhaptar: &owah dhaptar<tulisan>, teks: &tulisan):
+fungsi tambah_pungkasan(dhaptar: &owah dhaptar<tulisan>, teks: &tulisan):
     iki indeks = dawa(*dhaptar) - 1
     iki lawas = salinan((*dhaptar)[indeks])
     (*dhaptar)[indeks] = lawas + *teks
 
-# Teks pembungkus pool sing ditanam menyang saben kaca.
-upomo teks_pambantu_pool() -> tulisan:
+# Teks pembungkus pool yang ditanam ke setiap halaman.
+fungsi teks_pambantu_pool() -> tulisan:
     iki baris: dhaptar<tulisan> = []
     tambah(baris, "wadah __jowo_pool_sha_k: dhaptar<utuh> = []")
-    tambah(baris, "upomo __jowo_pool_rotr(x: utuh, n: utuh) -> utuh:")
+    tambah(baris, "fungsi __jowo_pool_rotr(x: utuh, n: utuh) -> utuh:")
     tambah(baris, "    mbalekake __jowo_pool_sistem.bit_utawa(__jowo_pool_sistem.bit_geser_tengen(x, n), __jowo_pool_sistem.bit_lan(__jowo_pool_sistem.bit_geser_kiwa(x, 32 - n), 4294967295))")
-    tambah(baris, "upomo __jowo_pool_sha256(teks: &tulisan) -> tulisan:")
+    tambah(baris, "fungsi __jowo_pool_sha256(teks: &tulisan) -> tulisan:")
     tambah(baris, "    yen dawa(__jowo_pool_sha_k) == 0:")
     tambah(baris, "        __jowo_pool_sha_k = [1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]")
     tambah(baris, "    iki h: dhaptar<utuh> = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]")
@@ -1199,7 +1199,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "            iki nib = __jowo_pool_sistem.bit_lan(__jowo_pool_sistem.bit_geser_tengen(h[i], 28 - j * 4), 15)")
     tambah(baris, "            asil = asil + potong_tulisan(heksa, nib, nib + 1)")
     tambah(baris, "    mbalekake asil")
-    tambah(baris, "upomo __jowo_pool_pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:")
+    tambah(baris, "fungsi __jowo_pool_pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:")
     tambah(baris, "    iki asil: dhaptar<tulisan> = []")
     tambah(baris, "    iki wiwit = 0")
     tambah(baris, "    kanggo i ing 0 nganti dawa(*s):")
@@ -1207,13 +1207,13 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "            tambah(asil, potong_tulisan(*s, wiwit, i))")
     tambah(baris, "            wiwit = i + 1")
     tambah(baris, "    mbalekake asil")
-    tambah(baris, "upomo __jowo_pool_wadhah_saka(frame: &tulisan) -> tulisan:")
+    tambah(baris, "fungsi __jowo_pool_wadhah_saka(frame: &tulisan) -> tulisan:")
     tambah(baris, "    iki wadhah = \"\"")
     tambah(baris, "    kanggo i ing 0 nganti dawa(*frame) - 1:")
     tambah(baris, "        yen aksara(*frame, i) == 47 utawa aksara(*frame, i) == 92:")
     tambah(baris, "            wadhah = potong_tulisan(*frame, 0, i)")
     tambah(baris, "    mbalekake wadhah")
-    tambah(baris, "upomo __jowo_pool_tandha(frame: &tulisan) -> (tulisan, utuh, utuh, tulisan):")
+    tambah(baris, "fungsi __jowo_pool_tandha(frame: &tulisan) -> (tulisan, utuh, utuh, tulisan):")
     tambah(baris, "    iki wadhah = __jowo_pool_wadhah_saka(frame)")
     tambah(baris, "    iki dalan = wadhah + \"/tandha.txt\"")
     tambah(baris, "    yen wadhah == \"\" utawa ora berkas_ana(dalan):")
@@ -1233,7 +1233,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "# socket.waca ing sambungan asil nampa bali \"\" langsung yen")
     tambah(baris, "# data durung teka (fd nonblocking), dudu mung EOF/timeout,")
     tambah(baris, "# dadi kudu polling kanthi wates nganti data teka.")
-    tambah(baris, "upomo __jowo_pool_waca_tunggu(conn: &sambungan) -> tulisan:")
+    tambah(baris, "fungsi __jowo_pool_waca_tunggu(conn: &sambungan) -> tulisan:")
     tambah(baris, "    kanggo coba ing 0 nganti 4999:")
     tambah(baris, "        iki potongan = __jowo_pool_socket.waca(conn)")
     tambah(baris, "        yen potongan != \"\":")
@@ -1241,7 +1241,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "        yen coba >= 100:")
     tambah(baris, "            turu(0.001)")
     tambah(baris, "    mbalekake \"\"")
-    tambah(baris, "upomo __jowo_pool_waca_baris(conn: &sambungan, panyangga: &tulisan) -> (tulisan, tulisan, bolean):")
+    tambah(baris, "fungsi __jowo_pool_waca_baris(conn: &sambungan, panyangga: &tulisan) -> (tulisan, tulisan, bolean):")
     tambah(baris, "    iki saiki = salinan(*panyangga)")
     tambah(baris, "    nalika bener:")
     tambah(baris, "        kanggo i ing 0 nganti dawa(saiki) - 1:")
@@ -1257,7 +1257,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "            mbalekake (\"\", \"\", salah)")
     tambah(baris, "        saiki = saiki + potongan")
     tambah(baris, "    mbalekake (\"\", \"\", salah)")
-    tambah(baris, "upomo __jowo_pool_waca_frame(conn: &sambungan, panyangga: &tulisan, dawa_frame: utuh, dalan: &tulisan) -> bolean:")
+    tambah(baris, "fungsi __jowo_pool_waca_frame(conn: &sambungan, panyangga: &tulisan, dawa_frame: utuh, dalan: &tulisan) -> bolean:")
     tambah(baris, "    cocogake __jowo_pool_sistem.busak_berkas(dalan):")
     tambah(baris, "        Kasil(ok):")
     tambah(baris, "            iki _liwat = ok")
@@ -1286,7 +1286,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "            mbalekake salah")
     tambah(baris, "        wis = wis + dawa(potongan)")
     tambah(baris, "    mbalekake bener")
-    tambah(baris, "upomo __jowo_pool_mandheg_sambung(port: utuh, token: &tulisan) -> bolean:")
+    tambah(baris, "fungsi __jowo_pool_mandheg_sambung(port: utuh, token: &tulisan) -> bolean:")
     tambah(baris, "    iki conn = __jowo_pool_socket.sambung(\"127.0.0.1\", dadi_pecahan(port))")
     tambah(baris, "    yen ora __jowo_pool_socket.bener(conn):")
     tambah(baris, "        mbalekake salah")
@@ -1299,7 +1299,7 @@ upomo teks_pambantu_pool() -> tulisan:
     tambah(baris, "    __jowo_pool_socket.kirim(conn, \"MANDHEG \" + __jowo_pool_sha256(*token + \":\" + nonce + \":MANDHEG\") + \"\\n\")")
     tambah(baris, "    __jowo_pool_socket.tutup(conn)")
     tambah(baris, "    mbalekake bener")
-    tambah(baris, "upomo __jowo_pool_jaga(frame: &tulisan, kaca_pid: utuh):")
+    tambah(baris, "fungsi __jowo_pool_jaga(frame: &tulisan, kaca_pid: utuh):")
     tambah(baris, "    iki (token, port, induk, binari) = __jowo_pool_tandha(frame)")
     tambah(baris, "    yen token == \"\" utawa port <= 0:")
     tambah(baris, "        mbalekake")
@@ -1317,10 +1317,10 @@ upomo teks_pambantu_pool() -> tulisan:
     kanggo b ing baris:
         asil = asil + b + "\n"
     mbalekake asil
-# Teks pembungkus pool sing ditanam menyang saben kaca.
-upomo teks_utama_pool() -> tulisan:
+# Teks pembungkus pool yang ditanam ke setiap halaman.
+fungsi teks_utama_pool() -> tulisan:
     iki baris: dhaptar<tulisan> = []
-    tambah(baris, "upomo __jowo_pool_utama():")
+    tambah(baris, "fungsi __jowo_pool_utama():")
     tambah(baris, "")
     tambah(baris, "    iki frame = argumen(0)")
     tambah(baris, "    iki mode = argumen(1)")
@@ -1405,14 +1405,14 @@ upomo teks_utama_pool() -> tulisan:
     kanggo b ing baris:
         asil = asil + b + "\n"
     mbalekake asil
-# Gawe sumber pembungkus pool saka sumber kaca.
-upomo bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
+# Buat sumber pembungkus pool dari sumber halaman.
+fungsi bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
     iki wadhah_kaca = dhasar.induk(dalan_kaca)
     iki baris_kabeh = pecah(isi, 10)
-    # Perangan tingkat atas: baris kolom 0 miwiti perangan
-    # anyar, baris mlebu (spasi/tab) nerusake perangan pungkasan,
-    # komentar kolom 0 nempel perangan sabanjure kajaba yen
-    # sabanjure baris mlebu (banjur nempel perangan sadurunge).
+    # Bagian tingkat atas: baris kolom 0 memulai bagian
+    # baru, baris masuk (spasi/tab) meneruskan bagian akhir,
+    # komentar kolom 0 nempel bagian selanjutnya kecuali jika
+    # selanjutnya baris masuk (lalu nempel bagian sebelum).
     iki perangan: dhaptar<tulisan> = []
     iki jinis_perangan: dhaptar<tulisan> = []
     iki komentar: dhaptar<tulisan> = []
@@ -1463,8 +1463,8 @@ upomo bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
     iki awak: dhaptar<tulisan> = []
     kanggo i ing 0 nganti dawa(perangan) - 1:
         yen jinis_perangan[i] == "nganggo":
-            # Baris nganggo tansah siji baris; komentar nempel
-            # ing ngarepe tetep digawa.
+            # Baris memakai selalu satu baris; komentar nempel
+            # di depannya tetap dibawa.
             iki baris_perangan = pecah(perangan[i], 10)
             iki asil_perangan = ""
             kanggo j ing 0 nganti dawa(baris_perangan) - 1:
@@ -1481,8 +1481,8 @@ upomo bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
                 tambah(definisi, perangan[i])
             liyane:
                 yen jinis_perangan[i] == "wadah":
-                    # Komentar nempel dibuwang kanggo wadah sing
-                    # diurai; wadah ora keurai tetep definisi.
+                    # Komentar nempel dibuang untuk wadah yang
+                    # diurai; wadah tidak keurai tetap definisi.
                     iki baris_pungkasan = perangan[i]
                     iki baris_perangan = pecah(perangan[i], 10)
                     kanggo j ing 0 nganti dawa(baris_perangan) - 1:
@@ -1510,7 +1510,7 @@ upomo bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(wadah_dh) - 1:
         asil = asil + wadah_dh[i] + "\n"
     asil = asil + teks_pambantu_pool()
-    asil = asil + "upomo __jowo_pool_kaca():\n"
+    asil = asil + "fungsi __jowo_pool_kaca():\n"
     asil = asil + "    iki __jowo_pool_miwit = 0\n"
     kanggo i ing 0 nganti dawa(reset) - 1:
         asil = asil + "    " + reset[i] + "\n"
@@ -1525,10 +1525,10 @@ upomo bungkus_kaca(isi: &tulisan, dalan_kaca: &tulisan) -> tulisan:
     asil = asil + "__jowo_pool_utama()\n"
     mbalekake asil
 
-# Kompile siji kaca: pembungkus pool yen pool urip, tiba
-# menyang asli (spawn) yen pembungkus gagal nanging asli lolos.
-# Bali (binari, wadhah_sauntara, galat, pool).
-upomo kompile_kaca(k: &Kahanan, dalan: &tulisan, relatif: &tulisan) -> (tulisan, tulisan, tulisan, bolean):
+# Kompile satu halaman: pembungkus pool jika pool hidup, tiba
+# ke asli (spawn) jika pembungkus gagal tetapi asli lolos.
+# Kembali (binari, wadhah_sauntara, galat, pool).
+fungsi kompile_kaca(k: &Kahanan, dalan: &tulisan, relatif: &tulisan) -> (tulisan, tulisan, tulisan, bolean):
     yen ora pool_urip_saka(&k.konfig):
         iki (binari, wadhah, galat) = kompile_berkas(dalan, k.tanpa_cache)
         mbalekake (binari, wadhah, galat, salah)
@@ -1570,15 +1570,15 @@ upomo kompile_kaca(k: &Kahanan, dalan: &tulisan, relatif: &tulisan) -> (tulisan,
     dhasar.cithak_galat(&("layani: kaca " + *relatif + " ora bisa dibungkus pool persisten (" + ringkes + "), dilayani cara spawn saben panjaluk; kaca liya tetep pool"))
     mbalekake (binari_asli, wadhah_asli, "", salah)
 
-# Kompile siji berkas liwat cache sing wis ana.
-# Bali (binari, wadhah_sauntara, galat).
-upomo kompile_berkas(dalan: &tulisan, tanpa_cache: bolean) -> (tulisan, tulisan, tulisan):
+# Kompile satu berkas melalui cache yang sudah ada.
+# Kembali (binari, wadhah_sauntara, galat).
+fungsi kompile_berkas(dalan: &tulisan, tanpa_cache: bolean) -> (tulisan, tulisan, tulisan):
     iki program = modul.muat_program(dalan)
     yen program.galat != "":
         mbalekake ("", "", program.galat)
     mbalekake dhasar.binari_kanggo(&program, tanpa_cache)
 
-upomo dalan_host() -> (tulisan, tulisan):
+fungsi dalan_host() -> (tulisan, tulisan):
     iki (ana, wadhah) = modul.golek_wadhah_pustaka()
     yen ora ana:
         mbalekake ("", "pustaka baku ora ketemu, dadi host skrip pustaka/skrip/host.jowo ora bisa digoleki; pasangen wadhah pustaka/ sing cocog karo binari jowo iki")
@@ -1587,10 +1587,10 @@ upomo dalan_host() -> (tulisan, tulisan):
         mbalekake ("", "host skrip '" + dalan + "' ora ana; mode scripting butuh pustaka/skrip/host.jowo ing paket jowo iki")
     mbalekake (dalan, "")
 
-# Kompile kabeh kaca lan kaca galat. Bali cacah gagal.
-# Galat saben kaca dicithak menyang stderr lan disimpen kanggo
-# manifest (kahanan galate).
-upomo kompile_kabeh(k: &owah Kahanan) -> utuh:
+# Kompile semua halaman dan halaman galat. Kembali jumlah gagal.
+# Galat setiap halaman dicetak ke stderr dan disimpan untuk
+# manifest (keadaan galatnya).
+fungsi kompile_kabeh(k: &owah Kahanan) -> utuh:
     iki gagal_cacah = 0
     kanggo i ing 0 nganti dawa(k.pindai.kaca) - 1:
         iki (binari, wadhah, galat, pool) = kompile_kaca(k, &k.pindai.kaca[i].dalan, &k.pindai.kaca[i].relatif)
@@ -1624,7 +1624,7 @@ upomo kompile_kabeh(k: &owah Kahanan) -> utuh:
             dhasar.cithak_galat(&galat)
     mbalekake gagal_cacah
 
-upomo manifest_teks(k: &Kahanan) -> tulisan:
+fungsi manifest_teks(k: &Kahanan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(k.pindai.kaca) - 1:
         iki kaca = k.pindai.kaca[i]
@@ -1654,9 +1654,9 @@ upomo manifest_teks(k: &Kahanan) -> tulisan:
     asil = asil + "cithakan\t" + k.dalan_cithakan + "\n"
     mbalekake asil
 
-# Snapshot template produksi: salin mung *.cithakan menyang
-# cache supaya owahan berkas ora ngefek nganti restart.
-upomo snapshot_cithakan(k: &owah Kahanan) -> tulisan:
+# Snapshot template produksi: salin hanya *.cithakan ke
+# cache agar perubahan berkas tidak ngefek sampai restart.
+fungsi snapshot_cithakan(k: &owah Kahanan) -> tulisan:
     iki tujuan = dhasar.gabung(&k.folder_cache, "cithakan-snapshot")
     yen sistem.ana_dalan(&tujuan):
         cocogake sistem.busak_wadhah_kabeh(&tujuan):
@@ -1680,7 +1680,7 @@ upomo snapshot_cithakan(k: &owah Kahanan) -> tulisan:
                 iki _ok = ok
             Kliru(e):
                 mbalekake "ora bisa nggawe folder snapshot template '" + induk + "': " + e
-        # Salin per potongan supaya template besar tidak kena
+        # Salin per potongan agar template besar tidak kena
         # batas waca_bita 8 MiB.
         iki galat_salin = dhasar.salin_berkas_bita(&saka, &menyang)
         yen galat_salin != "":
@@ -1688,16 +1688,16 @@ upomo snapshot_cithakan(k: &owah Kahanan) -> tulisan:
     k.dalan_cithakan = tujuan
     mbalekake ""
 
-# Tulis manifest + konfigurasi asil menyang dalan sing dipilih.
-# nulis_berkas atomik (berkas sauntara + rename).
-upomo tulis_manifest_konfig(k: &Kahanan, dalan_manifest: &tulisan, dalan_konfig: &tulisan) -> tulisan:
+# Tulis manifest + konfigurasi hasil ke jalur yang dipilih.
+# nulis_berkas atomik (berkas sementara + rename).
+fungsi tulis_manifest_konfig(k: &Kahanan, dalan_manifest: &tulisan, dalan_konfig: &tulisan) -> tulisan:
     yen ora nulis_berkas(dalan_konfig, &konfig_teks(&k.konfig)):
         mbalekake "ora bisa nulis konfigurasi asil '" + *dalan_konfig + "'"
     yen ora nulis_berkas(dalan_manifest, &manifest_teks(k)):
         mbalekake "ora bisa nulis manifest '" + *dalan_manifest + "'"
     mbalekake ""
 
-upomo resikake_wadhah(k: &owah Kahanan):
+fungsi resikake_wadhah(k: &owah Kahanan):
     kanggo i ing 0 nganti dawa(k.wadhah_lawas) - 1:
         yen k.wadhah_lawas[i] != "":
             sistem.busak_wadhah_kabeh(&k.wadhah_lawas[i])
@@ -1712,8 +1712,8 @@ upomo resikake_wadhah(k: &owah Kahanan):
     yen k.host_wadhah != "":
         sistem.busak_wadhah_kabeh(&k.host_wadhah)
 
-# Kumpulake wadhah sauntara (tanpa-cache) kahanan saiki.
-upomo wadhah_saiki(k: &Kahanan) -> dhaptar<tulisan>:
+# Kumpulkan wadah sementara (tanpa-cache) keadaan sekarang.
+fungsi wadhah_saiki(k: &Kahanan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     kanggo i ing 0 nganti dawa(k.pindai.kaca) - 1:
         yen k.pindai.kaca[i].wadhah != "":
@@ -1724,16 +1724,16 @@ upomo wadhah_saiki(k: &Kahanan) -> dhaptar<tulisan>:
         tambah(asil, k.galat500_wadhah)
     mbalekake asil
 
-upomo tandha_rute(k: &Kahanan) -> tulisan:
+fungsi tandha_rute(k: &Kahanan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(k.pindai.kaca) - 1:
         asil = asil + k.pindai.kaca[i].pola + "\t" + k.pindai.kaca[i].relatif + "\n"
     asil = asil + "404\t" + k.pindai.galat404_relatif + "\n500\t" + k.pindai.galat500_relatif + "\n"
     mbalekake asil
 
-# Potret kanggo dev watch: dhaptar berkas .jowo + hash isine +
-# hash berkas konfigurasi. Owahan apa wae ngowahi potret iki.
-upomo potret_watch(k: &Kahanan, pindai: &Pindai) -> tulisan:
+# Potret untuk dev watch: daftar berkas .jowo + hash isinya +
+# hash berkas konfigurasi. Perubahan apa saja mengubah potret ini.
+fungsi potret_watch(k: &Kahanan, pindai: &Pindai) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(pindai.jowo) - 1:
         iki relatif = pindai.jowo[i]
@@ -1744,14 +1744,14 @@ upomo potret_watch(k: &Kahanan, pindai: &Pindai) -> tulisan:
         iki isi_konfig = waca_berkas(&k.konfig.berkas)
         asil = asil + "konfig\t" + k.konfig.berkas + "\t" + dhasar.sha256_teks(&isi_konfig) + "\n"
     liyane:
-        # Berkas konfigurasi bisa digawe ing tengah dalan.
+        # Berkas konfigurasi bisa dibuat di tengah jalur.
         iki calon = dhasar.gabung(&k.oyod, "layani.konfig")
         yen sistem.ana_dalan(&calon):
             iki isi_konfig = waca_berkas(&calon)
             asil = asil + "konfig\t" + calon + "\t" + dhasar.sha256_teks(&isi_konfig) + "\n"
     mbalekake asil
 
-# --- Host lan supervisor ------------------------------------------
+# --- Host dan supervisor ------------------------------------------
 
 wangun Supervisor:
     k: Kahanan
@@ -1760,7 +1760,7 @@ wangun Supervisor:
     potret: tulisan
     kena_sinyal: bolean
 
-upomo salur_weton(id: utuh):
+fungsi salur_weton(id: utuh):
     yen id <= 0:
         mbalekake
     iki potongan = sistem.waca_gabung(id)
@@ -1768,7 +1768,7 @@ upomo salur_weton(id: utuh):
         sistem.cithak_mentah(&potongan)
         potongan = sistem.waca_gabung(id)
 
-upomo host_rampung(id: utuh) -> (bolean, utuh):
+fungsi host_rampung(id: utuh) -> (bolean, utuh):
     cocogake sistem.rampung_gabung(id):
         Ana(kode):
             mbalekake (bener, kode)
@@ -1776,7 +1776,7 @@ upomo host_rampung(id: utuh) -> (bolean, utuh):
             mbalekake (salah, 0)
     mbalekake (salah, 0)
 
-upomo miwiti_host(k: &Kahanan, dalan_manifest: &tulisan, dalan_konfig: &tulisan) -> (utuh, tulisan):
+fungsi miwiti_host(k: &Kahanan, dalan_manifest: &tulisan, dalan_konfig: &tulisan) -> (utuh, tulisan):
     iki argumen: dhaptar<tulisan> = [salinan(*dalan_manifest), salinan(k.oyod), salinan(*dalan_konfig), salinan(k.dalan_sauntara)]
     cocogake sistem.miwiti_gabung(&k.host_binari, &argumen):
         Kasil(id):
@@ -1785,10 +1785,10 @@ upomo miwiti_host(k: &Kahanan, dalan_manifest: &tulisan, dalan_konfig: &tulisan)
             mbalekake (0, e)
     mbalekake (0, "ora bisa miwiti host")
 
-# Mandheg rapi: SIGTERM grup proses host (mandheg_gabung),
-# enteni nganti 10 detik kanggo draining panjaluk mlaku, banjur
-# SIGKILL yen bandel. Windows terminate Job Object.
-upomo mandhegake_host(id: utuh):
+# Berhenti rapi: SIGTERM grup proses host (mandheg_gabung),
+# tunggu sampai 10 detik untuk draining permintaan berjalan, lalu
+# SIGKILL jika bandel. Windows terminate Job Object.
+fungsi mandhegake_host(id: utuh):
     yen id <= 0:
         mbalekake
     sistem.mandheg_gabung(id)
@@ -1807,19 +1807,19 @@ upomo mandhegake_host(id: utuh):
     salur_weton(id)
     sistem.busak_gabung(id)
 
-upomo calon_kahanan(s: &Supervisor, konfig: Konfig, pindai: Pindai) -> Kahanan:
+fungsi calon_kahanan(s: &Supervisor, konfig: Konfig, pindai: Pindai) -> Kahanan:
     mbalekake Kahanan { oyod: s.k.oyod, folder_cache: s.k.folder_cache, dalan_manifest: s.k.dalan_manifest, dalan_konfig: s.k.dalan_konfig, dalan_sauntara: s.k.dalan_sauntara, dalan_cithakan: s.k.dalan_cithakan, host_binari: s.k.host_binari, host_wadhah: s.k.host_wadhah, tanpa_cache: s.k.tanpa_cache, konfig: konfig, pindai: pindai, galat404_binari: "", galat404_wadhah: "", galat404_galat: "", galat500_binari: "", galat500_wadhah: "", galat500_galat: "", galat404_pool: salah, galat500_pool: salah, wadhah_lawas: s.k.wadhah_lawas }
 
-upomo busak_dhaptar_wadhah(dhaptar: &dhaptar<tulisan>, kajaba: &dhaptar<tulisan>):
+fungsi busak_dhaptar_wadhah(dhaptar: &dhaptar<tulisan>, kajaba: &dhaptar<tulisan>):
     kanggo i ing 0 nganti dawa(*dhaptar) - 1:
         yen (*dhaptar)[i] != "" lan ora ana_ing(kajaba, &(*dhaptar)[i]):
             sistem.busak_wadhah_kabeh(&(*dhaptar)[i])
 
-# Nganyari dev sawise potret owah. Bali 0 yen owahan dimuat,
-# 1 yen kena Ctrl-C, 2 yen owahan ditolak lan host lawas tetep
-# mlaku (potret saiki ditampa supaya ora nyoba maneh saben
-# 0,5 detik nganti berkas didandani).
-upomo nganyari_dev(s: &owah Supervisor, pindai_wiwitan: Pindai) -> utuh:
+# Memperbarui dev setelah potret berubah. Kembali 0 jika perubahan dimuat,
+# 1 jika kena Ctrl-C, 2 jika perubahan ditolak dan host lama tetap
+# berjalan (potret sekarang diterima agar tidak mencoba lagi setiap
+# 0,5 detik sampai berkas diperbaiki).
+fungsi nganyari_dev(s: &owah Supervisor, pindai_wiwitan: Pindai) -> utuh:
     iki wiwit_ms = saiki_ms()
     iki (konfig_anyar, galat_konfig) = resolusi_konfig(&s.p, &s.k.oyod)
     yen galat_konfig != "":
@@ -1851,8 +1851,8 @@ upomo nganyari_dev(s: &owah Supervisor, pindai_wiwitan: Pindai) -> utuh:
     iki konfig_owah = konfig_teks(&calon.konfig) != konfig_teks(&s.k.konfig)
     iki wadhah_lawas = wadhah_saiki(&s.k)
     yen (ora rute_owah lan ora konfig_owah) utawa s.host_id <= 0:
-        # Isi kaca wae: manifest atomik, host maca segar saben
-        # panjaluk, panjaluk sing lagi mlaku ora tiba.
+        # Isi halaman saja: manifest atomik, host membaca segar setiap
+        # permintaan, permintaan yang lagi berjalan tidak tiba.
         iki galat_tulis = tulis_manifest_konfig(&calon, &calon.dalan_manifest, &calon.dalan_konfig)
         yen galat_tulis != "":
             dhasar.cithak_galat(&galat_tulis)
@@ -1863,10 +1863,10 @@ upomo nganyari_dev(s: &owah Supervisor, pindai_wiwitan: Pindai) -> utuh:
         busak_dhaptar_wadhah(&wadhah_lawas, &wadhah_saiki(&s.k))
         nulis "layani: owahan dimuat maneh (" + dadi_tulisan(saiki_ms() - wiwit_ms) + " ms)"
         mbalekake 0
-    # Rute utawa konfigurasi owah: host anyar dhisik nganggo
-    # manifest/konfig gantian, host lawas mung dipateni sawise
-    # sing anyar urip. Yen sing anyar mati langsung (tuladhane
-    # port ora bisa diiket bebarengan), sing lawas tetep mlaku.
+    # Rute atau konfigurasi berubah: host baru dulu memakai
+    # manifest/konfig gantian, host lama hanya dimatikan setelah
+    # yang baru hidup. Jika yang baru mati langsung (contohnya
+    # port tidak bisa diikat bersamaan), yang lama tetap berjalan.
     iki manifest_anyar = dhasar.gabung(&calon.folder_cache, "manifest-anyar.txt")
     iki konfig_anyar_dalan = dhasar.gabung(&calon.folder_cache, "layani-anyar.konfig")
     yen pungkasan_teks(&s.k.dalan_manifest, "manifest-anyar.txt"):
@@ -1916,27 +1916,27 @@ upomo nganyari_dev(s: &owah Supervisor, pindai_wiwitan: Pindai) -> utuh:
     calon.dalan_konfig = konfig_anyar_dalan
     s.k = calon
     busak_dhaptar_wadhah(&wadhah_lawas, &wadhah_saiki(&s.k))
-    # Panggonan baku manifest.txt/layani.konfig tetep saiki.
+    # Tempat baku manifest.txt/layani.konfig tetap sekarang.
     iki manifest_baku = dhasar.gabung(&s.k.folder_cache, "manifest.txt")
     iki konfig_baku = dhasar.gabung(&s.k.folder_cache, "layani.konfig")
     tulis_manifest_konfig(&s.k, &manifest_baku, &konfig_baku)
     nulis "layani: rute/konfigurasi anyar dimuat, host diganti (" + dadi_tulisan(saiki_ms() - wiwit_ms) + " ms)"
     mbalekake 0
 
-upomo nulis_galat_layani(pesen: &tulisan):
+fungsi nulis_galat_layani(pesen: &tulisan):
     iki pesen_galat = "layani: " + *pesen
     dhasar.cithak_galat(&pesen_galat)
 
-upomo alamat_url(konfig: &Konfig) -> tulisan:
+fungsi alamat_url(konfig: &Konfig) -> tulisan:
     iki alamat = konfig_jupuk(konfig, "alamat")
     yen ngandhut(alamat, ":") lan ora wiwitan(alamat, "["):
         alamat = "[" + alamat + "]"
     mbalekake "http://" + alamat + ":" + konfig_jupuk(konfig, "port") + "/"
 
-# Siapke kahanan: folder, konfigurasi, pindai, kompile kabeh
-# kaca lan host sadurunge layani (pemanasan awal).
-# Bali (kahanan, cacah_kaca_gagal, galat_fatal).
-upomo siapke(p: &Pilihan) -> (Kahanan, utuh, tulisan):
+# Siapkan kahanan: folder, konfigurasi, pindai, kompile semua
+# halaman dan host sebelum layani (pemanasan awal).
+# Kembali (keadaan, cacah_kaca_gagal, galat_fatal).
+fungsi siapke(p: &Pilihan) -> (Kahanan, utuh, tulisan):
     iki kosong_konfig = konfig_kosong()
     iki kosong = Kahanan { oyod: "", folder_cache: "", dalan_manifest: "", dalan_konfig: "", dalan_sauntara: "", dalan_cithakan: "", host_binari: "", host_wadhah: "", tanpa_cache: p.tanpa_cache, konfig: kosong_konfig, pindai: pindai_kosong(), galat404_binari: "", galat404_wadhah: "", galat404_galat: "", galat500_binari: "", galat500_wadhah: "", galat500_galat: "", galat404_pool: salah, galat500_pool: salah, wadhah_lawas: [] }
     iki jinis_folder = sistem.jinising_dalan(&p.folder)
@@ -1984,7 +1984,7 @@ upomo siapke(p: &Pilihan) -> (Kahanan, utuh, tulisan):
             mbalekake (k, gagal_cacah, galat_snapshot)
     mbalekake (k, gagal_cacah, "")
 
-upomo ringkesan_priksa(k: &Kahanan, gagal_cacah: utuh):
+fungsi ringkesan_priksa(k: &Kahanan, gagal_cacah: utuh):
     nulis "layani --priksa: situs '" + k.oyod + "'"
     nulis "  mode " + konfig_jupuk(&k.konfig, "mode") + ", " + alamat_url(&k.konfig) + ", worker " + konfig_jupuk(&k.konfig, "worker") + ", pool " + konfig_jupuk(&k.konfig, "pool_urip") + " saben_kaca " + konfig_jupuk(&k.konfig, "pool_saben_kaca") + " total " + konfig_jupuk(&k.konfig, "pool_total") + " antre " + konfig_jupuk(&k.konfig, "pool_antre")
     nulis "  kaca " + dadi_tulisan(dawa(k.pindai.kaca)) + ":"
@@ -2004,7 +2004,7 @@ upomo ringkesan_priksa(k: &Kahanan, gagal_cacah: utuh):
     liyane:
         nulis "layani --priksa: ana " + dadi_tulisan(gagal_cacah) + " kaca gagal kompile (delengen galat ing stderr)"
 
-upomo layani_mlaku(s: &owah Supervisor) -> utuh:
+fungsi layani_mlaku(s: &owah Supervisor) -> utuh:
     sistem.sinyal_int_pasang()
     iki (id, galat_miwiti) = miwiti_host(&s.k, &s.k.dalan_manifest, &s.k.dalan_konfig)
     yen galat_miwiti != "":
@@ -2080,17 +2080,17 @@ upomo layani_mlaku(s: &owah Supervisor) -> utuh:
                         yen asil_nganyari == 1:
                             rampung = bener
                         yen asil_nganyari == 2:
-                            # Owahan ditolak: tampa potret saiki
-                            # supaya ora nyoba maneh bola-bali.
+                            # Perubahan ditolak: terima potret sekarang
+                            # agar tidak mencoba lagi berulang kali.
                             iki pindai_saiki = pindai_situs(&s.k.oyod, &s.k.konfig)
                             yen pindai_saiki.galat == "":
                                 s.potret = potret_watch(&s.k, &pindai_saiki)
-                        # Yen dimuat (0), s.potret tetep potret
-                        # sing micu nganyari iki. Owahan sing
-                        # kedadeyan sajrone nganyari (tuladhane
-                        # kaca dibusak nalika host diganti) banjur
-                        # katon beda ing polling sabanjure lan
-                        # dimuat, ora ilang ketimpa potret anyar.
+                        # Jika dimuat (0), s.potret tetap potret
+                        # yang micu memperbarui ini. Perubahan yang
+                        # kejadian selama memperbarui (contohnya
+                        # halaman dihapus ketika host diganti) lalu
+                        # terlihat beda di polling selanjutnya dan
+                        # dimuat, tidak hilang ketimpa potret baru.
             yen ora rampung:
                 turu(0.05)
     yen s.host_id > 0:
@@ -2103,7 +2103,7 @@ upomo layani_mlaku(s: &owah Supervisor) -> utuh:
 
 # --- CLI ----------------------------------------------------------
 
-upomo cetak_bantuan():
+fungsi cetak_bantuan():
     nulis "jowo layani — mode scripting web Jowo (kaya PHP, nanging dikompile)"
     nulis ""
     nulis "  jowo layani [folder] [--dev|--produksi] [--alamat A] [--port N]"
@@ -2161,11 +2161,11 @@ upomo cetak_bantuan():
     nulis "sakubeng (lingkungan) utawa berkas rahasia 0600."
     nulis "Mandheg nganggo Ctrl-C."
 
-upomo pilihan_kosong() -> Pilihan:
+fungsi pilihan_kosong() -> Pilihan:
     mbalekake Pilihan { folder: ".", mode: "", alamat: "", ana_alamat: salah, port: "", ana_port: salah, worker: "", ana_worker: salah, konfig: "", ana_konfig: salah, tanpa_cache: salah, priksa: salah, pitulung: salah }
 
-# Urai argumen; bali (pilihan, galat).
-upomo urai_args(args: &dhaptar<tulisan>) -> (Pilihan, tulisan):
+# Urai argumen; kembali (pilihan, galat).
+fungsi urai_args(args: &dhaptar<tulisan>) -> (Pilihan, tulisan):
     iki p = pilihan_kosong()
     iki ana_folder = salah
     iki i = 0
@@ -2226,7 +2226,7 @@ upomo urai_args(args: &dhaptar<tulisan>) -> (Pilihan, tulisan):
         i = i + 1
     mbalekake (p, "")
 
-upomo mlaku(args: &dhaptar<tulisan>) -> utuh:
+fungsi mlaku(args: &dhaptar<tulisan>) -> utuh:
     iki (p, galat_args) = urai_args(args)
     yen galat_args != "":
         mbalekake gagal(&galat_args)

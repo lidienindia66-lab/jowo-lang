@@ -44,9 +44,9 @@ Batas yang wajib diketahui sebelum memakai:
   Wine; PC sungguhan belum.
 - Prasyarat sama seperti layanan lama: `libssl3 libsqlite3-0
   libargon2-1` (Ubuntu/Debian), program tidak statis.
-- Nama, tipe, dan bentuk data tidak mengikat Rust/OpenSSL: upomo
+- Nama, tipe, dan bentuk data tidak mengikat Rust/OpenSSL: fungsi
   terlihat di blok `njero _layanan:` dalam
-  `pustaka/layanan/utama.jowo` (101 upomo: 47 lama HTTPS/SQLite/
+  `pustaka/layanan/utama.jowo` (101 fungsi: 47 lama HTTPS/SQLite/
   WebSocket teks/multipart/sesi/CSRF/sandi/PostgreSQL yang tidak
   berubah, ditambah 54 baru di dokumen ini).
 - Yang terbukti: Linux x86_64 VM lewat
@@ -58,7 +58,7 @@ Cara membaca penjelasan API di bawah: setiap API dijelaskan satu per
 satu dengan **tujuan**, **contoh panggilan**, **hasil**, dan
 **batas/kesalahan umum**. Banyak API mengembalikan
 `asil<..., tulisan>`: `Kasil(nilai)` bila berhasil dan
-`Kliru(pesan)` bila gagal; di dalam upomo yang juga mengembalikan
+`Kliru(pesan)` bila gagal; di dalam fungsi yang juga mengembalikan
 `asil`, tanda `?` meneruskan `Kliru` ke pemanggil. Contoh lengkap
 yang bisa dijalankan ada di `uji/fixtures/contoh-lama/kriptografi/utama.jowo`,
 `uji/fixtures/contoh-lama/websocket_klien/utama.jowo`, dan `uji/fixtures/contoh-lama/oauth2/utama.jowo`.
@@ -76,7 +76,7 @@ yang bisa dijalankan ada di `uji/fixtures/contoh-lama/kriptografi/utama.jowo`,
 
 Semua byte di API baru ditulis sebagai **tulisan base64url tanpa
 padding** (RFC 4648 §5), kecuali hash/HMAC yang heksa kecil.
-Alasan: whitelist upomo `njero` belum punya `dhaptar<utuh>`
+Alasan: whitelist fungsi `njero` belum punya `dhaptar<utuh>`
 seperti API berkas `waca_bita`/`simpen_bita`; menambah tipe itu
 menyentuh inti kompiler, jadi dipilih wakil tulisan yang jelas dan
 konsisten. Jembatan berkas biner: `berkas_dadi_base64url` dan

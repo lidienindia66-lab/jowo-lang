@@ -131,36 +131,36 @@ SERVER_UJI = '''nganggo situs
 nganggo html
 nganggo css
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     situs.kaca(klien, 200, html.kaca("Uji", "id", css.gaya("otomatis"), "", [html.isi_utama([html.judhul(1, "Halo " + situs.isi_pitakon(p, "jeneng"))])]))
 
-upomo siji(klien: sambungan, p: panjaluk):
+fungsi siji(klien: sambungan, p: panjaluk):
     situs.json(klien, 200, "{\\"id\\":\\"" + situs.isi_dalan(p, "id") + "\\",\\"pola\\":\\"" + situs.pola_saiki() + "\\"}")
 
-upomo formulir(klien: sambungan, p: panjaluk):
+fungsi formulir(klien: sambungan, p: panjaluk):
     situs.pesen_json(klien, 201, "ditampa " + situs.isian(p, "jeneng"))
 
-upomo awak_json(klien: sambungan, p: panjaluk):
+fungsi awak_json(klien: sambungan, p: panjaluk):
     yen ora situs.json_bener(p):
         situs.galat_json(klien, 400, "JSON rusak")
         mbalekake
     situs.pesen_json(klien, 200, situs.json_tulisan(p, "jeneng"))
 
-upomo owahi(klien: sambungan, p: panjaluk):
+fungsi owahi(klien: sambungan, p: panjaluk):
     situs.pesen_json(klien, 200, "diowahi")
 
-upomo busak(klien: sambungan, p: panjaluk):
+fungsi busak(klien: sambungan, p: panjaluk):
     situs.pesen_json(klien, 200, "dibusak")
 
-upomo alihan(klien: sambungan, p: panjaluk):
+fungsi alihan(klien: sambungan, p: panjaluk):
     situs.alih(klien, situs.isi_pitakon(p, "tujuan"))
 
-upomo panik(klien: sambungan, p: panjaluk):
+fungsi panik(klien: sambungan, p: panjaluk):
     iki d: dhaptar<utuh> = []
     iki x = d[7]
     situs.pesen_json(klien, 200, dadi_tulisan(x))
 
-upomo meneng(klien: sambungan, p: panjaluk):
+fungsi meneng(klien: sambungan, p: panjaluk):
     iki _x = 1
 
 iki a = situs.jupuk("/", omah)
@@ -182,18 +182,18 @@ LAYANAN_UJI = '''nganggo situs
 nganggo layanan
 nganggo html
 
-upomo siyapake() -> asil<utuh, tulisan>:
+fungsi siyapake() -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(sakubeng("DB_UJI"))?
     iki n = layanan.lakokake(db, "CREATE TABLE IF NOT EXISTS cathetan (id INTEGER PRIMARY KEY, isine TEXT NOT NULL)", [])?
     mbalekake Kasil(n)
 
-upomo mlebu(klien: sambungan, p: panjaluk):
+fungsi mlebu(klien: sambungan, p: panjaluk):
     layanan.kirim_karo_sesi(klien, 200, "mlebu", layanan.gawe_sesi("arin"), salah)
 
-upomo tandha(klien: sambungan, p: panjaluk):
+fungsi tandha(klien: sambungan, p: panjaluk):
     situs.json(klien, 200, "{\\"tandha\\":\\"" + layanan.tandha_csrf(p) + "\\"}")
 
-upomo simpen(klien: sambungan, p: panjaluk):
+fungsi simpen(klien: sambungan, p: panjaluk):
     yen ora layanan.csrf_bener(p):
         situs.galat_json(klien, 403, "tandha csrf ora sah")
         mbalekake
@@ -201,17 +201,17 @@ upomo simpen(klien: sambungan, p: panjaluk):
         Kasil(n): situs.pesen_json(klien, 201, "kasimpen")
         Kliru(e): situs.galat_json(klien, 500, "galat panyimpen")
 
-upomo nyimpen(isine: tulisan) -> asil<utuh, tulisan>:
+fungsi nyimpen(isine: tulisan) -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(sakubeng("DB_UJI"))?
     iki n = layanan.lakokake(db, "INSERT INTO cathetan (isine) VALUES (?)", [isine])?
     mbalekake Kasil(n)
 
-upomo dhaptar(klien: sambungan, p: panjaluk):
+fungsi dhaptar(klien: sambungan, p: panjaluk):
     cocogake waca_kabeh():
         Kasil(s): situs.json(klien, 200, "{\\"isine\\":\\"" + s + "\\"}")
         Kliru(e): situs.galat_json(klien, 500, "galat panyimpen")
 
-upomo waca_kabeh() -> asil<tulisan, tulisan>:
+fungsi waca_kabeh() -> asil<tulisan, tulisan>:
     iki db = layanan.bukak_panyimpen(sakubeng("DB_UJI"))?
     iki baris = layanan.takon_panyimpen(db, "SELECT isine FROM cathetan ORDER BY id", [])?
     iki weton = ""
@@ -447,7 +447,7 @@ def main():
 
         # ---- Jeneng dipesan, cache, proyek, galat sadurunge rustc ------
         d = w / "dipesan"
-        gawe(d, "situs.jowo", 'upomo cacah_dalan() -> utuh:\n    mbalekake 99\n')
+        gawe(d, "situs.jowo", 'fungsi cacah_dalan() -> utuh:\n    mbalekake 99\n')
         sumber = gawe(d, "utama.jowo", 'nganggo situs\n\nnulis situs.WATES_ISI, situs.cacah_dalan()\n')
         r = lakokake([JOWO, sumber], wates=60)
         priksa("jeneng baku situs dipesan: situs.jowo lokal ora nimpa",
@@ -469,7 +469,7 @@ def main():
         proyek = w / "proyek"
         gawe(proyek, "jowo.proyek", "jeneng = situs-proyek\nutama = utama.jowo\n")
         gawe(proyek, "utama.jowo",
-             'nganggo situs\n\nupomo omah(klien: sambungan, p: panjaluk):\n'
+             'nganggo situs\n\nfungsi omah(klien: sambungan, p: panjaluk):\n'
              '    situs.pesen_json(klien, 200, "halo")\n\n'
              'iki a = situs.jupuk("/", omah)\nnulis situs.cacah_dalan()\n')
         r = lakokake([JOWO, "bangun"], cwd=proyek, wates=120)
@@ -481,22 +481,22 @@ def main():
 
         ditolak("jinising kliru: pola dudu tulisan",
                 gawe(w / "kliru", "a.jowo",
-                     'nganggo situs\n\nupomo o(klien: sambungan, p: panjaluk):\n'
+                     'nganggo situs\n\nfungsi o(klien: sambungan, p: panjaluk):\n'
                      '    situs.pesen_json(klien, 200, "x")\n\niki x = situs.jupuk(7, o)\n'))
         ditolak("sing nangani kliru tandha tangane",
                 gawe(w / "kliru", "b.jowo",
-                     'nganggo situs\n\nupomo o(p: panjaluk):\n    iki _x = 1\n\n'
+                     'nganggo situs\n\nfungsi o(p: panjaluk):\n    iki _x = 1\n\n'
                      'iki x = situs.jupuk("/", o)\n'), ["sambungan"])
-        ditolak("cekelan dudu sing nangani (kudu upomo mawa jeneng)",
+        ditolak("cekelan dudu sing nangani (kudu fungsi mawa jeneng)",
                 gawe(w / "kliru", "c.jowo",
-                     'nganggo situs\n\niki o = upomo (klien: sambungan, p: panjaluk): situs.pesen_json(klien, 200, "x")\n'
+                     'nganggo situs\n\niki o = fungsi (klien: sambungan, p: panjaluk): situs.pesen_json(klien, 200, "x")\n'
                      'iki x = situs.jupuk("/", o)\n'))
         ditolak("silihan &owah sing isih urip ditolak liwat situs",
                 gawe(w / "kliru", "d.jowo",
                      'nganggo situs\n\niki jeneng = "Arin"\niki r = &owah jeneng\n'
                      'nulis situs.kaca_galat(404, "X", jeneng)\n*r = "Budi"\nnulis jeneng\n'),
                 ["galat silihan"])
-        ditolak("upomo situs sing ora ana ditolak cetha",
+        ditolak("fungsi situs sing ora ana ditolak cetha",
                 gawe(w / "kliru", "e.jowo",
                      'nganggo situs\n\niki x = situs.ora_ana_iki()\n'), ["ora_ana_iki"])
 

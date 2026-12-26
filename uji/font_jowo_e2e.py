@@ -127,7 +127,7 @@ def gawe_font_sintetik():
 SUMBER_UTAMA = """
 nganggo "{font_jowo}" dadi fnt
 
-upomo muat(dalan: &tulisan) -> dhaptar<utuh>:
+fungsi muat(dalan: &tulisan) -> dhaptar<utuh>:
     cocogake waca_bita(dalan):
         Kasil(bita):
             mbalekake fnt.tr_font_muat(bita)

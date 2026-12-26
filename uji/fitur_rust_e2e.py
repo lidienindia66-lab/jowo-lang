@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """E2E fitur bahasa setara Rust (nama berkas riwayat v0.14.0,
-sintaks v0.15.0; semua kasus backend asli, $RUSTC palsu jebakan): cekelan, upomo umum, watak/nglakoni,
+sintaks v0.15.0; semua kasus backend asli, $RUSTC palsu jebakan): cekelan, fungsi umum, watak/nglakoni,
 gandhengan, penjaga cocogake, rakit_tulisan, owahi_saben/saring/lipet,
 kanggo saben, lan pamilih antar modul.
 
@@ -79,19 +79,19 @@ def main():
         u.mlaku("cekelan-semantik", '''
 wadah cacah: utuh = 0
 iki n = 10
-iki f = upomo () -> utuh:
+iki f = fungsi () -> utuh:
     n = n + 1
     mbalekake n
 n = 99
 nulis f(), f(), n
-iki g = upomo () -> utuh:
+iki g = fungsi () -> utuh:
     cacah = cacah + 1
     mbalekake cacah
 nulis g(), g()
-iki h = upomo (x: &utuh) -> utuh: *x + 1
+iki h = fungsi (x: &utuh) -> utuh: *x + 1
 iki v = 4
 nulis h(v)
-iki coba = upomo (x: utuh) -> asil<utuh, tulisan>:
+iki coba = fungsi (x: utuh) -> asil<utuh, tulisan>:
     iki a: asil<utuh, tulisan> = Kasil(x)
     mbalekake Kasil(a? + 1)
 cocogake coba(8):
@@ -100,7 +100,7 @@ cocogake coba(8):
 iki kosong = 3
 iki watak = 4
 watak = 5
-upomo owahi(x: utuh) -> utuh:
+fungsi owahi(x: utuh) -> utuh:
     mbalekake x + 1
 nulis kosong, watak, owahi(1)
 ''', "11 11 99\n1 2\n5\n9\n3 5 2\n")
@@ -109,51 +109,51 @@ nulis kosong, watak, owahi(1)
 wangun Panganggo:
     jeneng: tulisan
     umur: utuh
-    cara_sapa: upomo(tulisan) -> tulisan
+    cara_sapa: fungsi(tulisan) -> tulisan
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
-    upomo salinane(awake) -> Awake
+    fungsi ringkesan(awake) -> tulisan
+    fungsi salinane(awake) -> Awake
 nglakoni Ringkes kanggo Panganggo:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake rakit_tulisan("{} ({:03})", awake.jeneng, awake.umur)
-    upomo salinane(awake) -> Awake:
+    fungsi salinane(awake) -> Awake:
         mbalekake *awake
 nglakoni Panganggo:
-    upomo nambah_umur(&owah awake, n: utuh):
+    fungsi nambah_umur(&owah awake, n: utuh):
         awake.umur = awake.umur + n
 watak Gedhe:
-    upomo luwih(awake, n: utuh) -> bolean
+    fungsi luwih(awake, n: utuh) -> bolean
 nglakoni Gedhe kanggo utuh:
-    upomo luwih(awake, n: utuh) -> bolean:
+    fungsi luwih(awake, n: utuh) -> bolean:
         mbalekake *awake > n
-upomo pisanan<T>(d: dhaptar<T>) -> T:
+fungsi pisanan<T>(d: dhaptar<T>) -> T:
     mbalekake d[0]
-upomo lakokake<T>(x: T, f: upomo(T) -> T) -> T:
+fungsi lakokake<T>(x: T, f: fungsi(T) -> T) -> T:
     mbalekake f(x)
-upomo ringkes_kabeh<T: Ringkes>(d: &dhaptar<T>) -> tulisan:
+fungsi ringkes_kabeh<T: Ringkes>(d: &dhaptar<T>) -> tulisan:
     mbalekake d[0].ringkesan()
-upomo padha<T: BisaPadha>(a: T, b: T) -> bolean:
+fungsi padha<T: BisaPadha>(a: T, b: T) -> bolean:
     mbalekake a == b
-upomo tuduh<T: BisaKaton>(x: T) -> tulisan:
+fungsi tuduh<T: BisaKaton>(x: T) -> tulisan:
     mbalekake dadi_tulisan(x)
-upomo kosong_dhaptar<T>() -> dhaptar<T>:
+fungsi kosong_dhaptar<T>() -> dhaptar<T>:
     iki d: dhaptar<T> = []
     mbalekake d
-upomo gawe_penambah(tambahan: utuh) -> upomo(utuh) -> utuh:
-    mbalekake upomo (x: utuh) -> utuh: x + tambahan
-upomo tikel(x: utuh) -> utuh:
+fungsi gawe_penambah(tambahan: utuh) -> fungsi(utuh) -> utuh:
+    mbalekake fungsi (x: utuh) -> utuh: x + tambahan
+fungsi tikel(x: utuh) -> utuh:
     mbalekake x * 2
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
-iki u = Panganggo { jeneng: "Arin", umur: 20, cara_sapa: upomo (s: tulisan) -> tulisan: "Halo " + s }
+iki u = Panganggo { jeneng: "Arin", umur: 20, cara_sapa: fungsi (s: tulisan) -> tulisan: "Halo " + s }
 u.nambah_umur(1)
 nulis u.ringkesan(), u.cara_sapa("Dien"), u.salinane().umur, ringkes_kabeh([u])
 iki d = [1, 2, 3, 4]
-nulis owahi_saben(d, tikel), saring(d, upomo (x: utuh) -> bolean: x > 2)
-nulis lipet(d, 0, upomo (a: utuh, x: utuh) -> utuh: a + x), gawe_penambah(3)(4)
-iki upomo_upomo = [tikel, gawe_penambah(10)]
-nulis upomo_upomo[0](4), upomo_upomo[1](4), lakokake(5, tikel)
+nulis owahi_saben(d, tikel), saring(d, fungsi (x: utuh) -> bolean: x > 2)
+nulis lipet(d, 0, fungsi (a: utuh, x: utuh) -> utuh: a + x), gawe_penambah(3)(4)
+iki fungsi_fungsi = [tikel, gawe_penambah(10)]
+nulis fungsi_fungsi[0](4), fungsi_fungsi[1](4), lakokake(5, tikel)
 iki t: (tulisan, (utuh, utuh)) = ("pasangan", (2, 3))
 iki (jeneng, njero) = t
 nulis jeneng, njero.1, (1, "a") == (1, "a")
@@ -181,27 +181,27 @@ nulis rakit_tulisan("skor {:.2} {{tenan}} {:>5}", 3.14159, 7)
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
-upomo tikel(x: utuh) -> utuh:
+fungsi tikel(x: utuh) -> utuh:
     mbalekake x * 2
-upomo pisanan<T>(d: dhaptar<T>) -> T:
+fungsi pisanan<T>(d: dhaptar<T>) -> T:
     mbalekake d[0]
 watak Jeneng:
-    upomo jenenge(awake) -> tulisan
+    fungsi jenenge(awake) -> tulisan
 '''
         u.mlaku("antar-modul", '''
 nganggo "alat.jowo" dadi alat
 wangun Wong:
     jeneng: tulisan
 nglakoni alat.Jeneng kanggo Wong:
-    upomo jenenge(awake) -> tulisan:
+    fungsi jenenge(awake) -> tulisan:
         mbalekake awake.jeneng
-upomo jeneng_kabeh<T: alat.Jeneng>(x: T) -> tulisan:
+fungsi jeneng_kabeh<T: alat.Jeneng>(x: T) -> tulisan:
     mbalekake x.jenenge()
 iki a = alat.Kahanan.Siap
 cocogake alat.Kahanan.Gagal("x"):
     Gagal(e): nulis e
     Siap: nulis "siap"
-iki f: upomo(utuh) -> utuh = alat.tikel
+iki f: fungsi(utuh) -> utuh = alat.tikel
 nulis f(4), alat.pisanan(["a"]), jeneng_kabeh(Wong { jeneng: "Arin" })
 ''', "x\n8 a Arin\n", {"alat.jowo": alat})
 
@@ -217,19 +217,19 @@ nulis f(4), alat.pisanan(["a"]), jeneng_kabeh(Wong { jeneng: "Arin" })
                r.stdout + r.stderr + weton)
 
         u.mlaku("pinggir", '''
-upomo gawe<T>(x: T) -> upomo() -> T:
-    mbalekake upomo () -> T: x
-upomo tambah_umum<T>(d: &owah dhaptar<T>, x: T):
+fungsi gawe<T>(x: T) -> fungsi() -> T:
+    mbalekake fungsi () -> T: x
+fungsi tambah_umum<T>(d: &owah dhaptar<T>, x: T):
     tambah(d, x)
 pamilih Aksi:
-    Lakokake(upomo(utuh) -> utuh)
+    Lakokake(fungsi(utuh) -> utuh)
     Mandheg
 iki f = gawe("halo")
 nulis f()
 iki d = [1]
 tambah_umum(d, 2)
 nulis d
-cocogake Aksi.Lakokake(upomo (x: utuh) -> utuh: x * 3):
+cocogake Aksi.Lakokake(fungsi (x: utuh) -> utuh: x * 3):
     Lakokake(g): nulis g(4)
     Mandheg: nulis 0
 iki t = (1, "a")
@@ -238,24 +238,24 @@ nulis t
 ''', 'halo\n[1, 2]\n12\n(9, "a")\n')
 
         galat = [
-            ("cekelan-isian-kliru", 'iki f = upomo (x: utuh) -> utuh: x\nnulis f("a")\n', "mbutuhake utuh"),
-            ("cekelan-cacah-kliru", 'iki f = upomo (x: utuh) -> utuh: x\nnulis f(1, 2)\n', "butuh 1 isian"),
-            ("cekelan-balen-kliru", 'iki f = upomo (x: utuh) -> tulisan: x\n', "mbutuhake tulisan"),
-            ("cekelan-nyekel-silihan", 'upomo k(r: &tulisan) -> utuh:\n    iki f = upomo () -> utuh: dawa(r)\n    mbalekake f()\nnulis k("a")\n', "ora bisa nyekel silihan"),
-            ("cekelan-ditulis", 'iki f = upomo (x: utuh) -> utuh: x\nnulis f\n', "ora bisa ditulis"),
-            ("dudu-upomo", 'iki f = 3\nnulis f(1)\n', "dudu upomo"),
-            ("umum-ora-bisa-disimpulake", 'upomo kosong_dhaptar<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\niki x = kosong_dhaptar()\n', "ora bisa disimpulake"),
-            ("umum-konflik", 'upomo siji<T>(a: T, b: T) -> T:\n    mbalekake a\nnulis siji(1, "a")\n', "mbutuhake utuh"),
-            ("umum-wates", 'wangun W:\n    x: utuh\nupomo urut<T: BisaUrut>(a: T, b: T) -> bolean:\n    mbalekake a < b\nnulis urut(W { x: 1 }, W { x: 2 })\n', "ora netepi wates BisaUrut"),
-            ("umum-aritmetika", 'upomo tambah_umum<T>(a: T, b: T) -> T:\n    mbalekake a + b\n', "mbutuhake"),
-            ("umum-wates-ora-dikenal", 'upomo k<T: OraAna>(x: T) -> T:\n    mbalekake x\n', "ora dikenal"),
-            ("watak-kurang-cara", 'wangun W:\n    x: utuh\nwatak A:\n    upomo a(awake) -> utuh\n    upomo b(awake) -> utuh\nnglakoni A kanggo W:\n    upomo a(awake) -> utuh:\n        mbalekake awake.x\n', "kurang cara 'b'"),
-            ("watak-tandatangan", 'wangun W:\n    x: utuh\nwatak A:\n    upomo a(awake) -> utuh\nnglakoni A kanggo W:\n    upomo a(awake) -> tulisan:\n        mbalekake "x"\n', "ora cocog karo tandatangan"),
-            ("watak-ambigu", 'wangun W:\n    x: utuh\nwatak A:\n    upomo a(awake) -> utuh\nwatak B:\n    upomo a(awake) -> utuh\nnglakoni A kanggo W:\n    upomo a(awake) -> utuh:\n        mbalekake awake.x\nnglakoni B kanggo W:\n    upomo a(awake) -> utuh:\n        mbalekake awake.x\niki w = W { x: 1 }\nnulis w.a()\n', "ambigu"),
+            ("cekelan-isian-kliru", 'iki f = fungsi (x: utuh) -> utuh: x\nnulis f("a")\n', "mbutuhake utuh"),
+            ("cekelan-cacah-kliru", 'iki f = fungsi (x: utuh) -> utuh: x\nnulis f(1, 2)\n', "butuh 1 isian"),
+            ("cekelan-balen-kliru", 'iki f = fungsi (x: utuh) -> tulisan: x\n', "mbutuhake tulisan"),
+            ("cekelan-nyekel-silihan", 'fungsi k(r: &tulisan) -> utuh:\n    iki f = fungsi () -> utuh: dawa(r)\n    mbalekake f()\nnulis k("a")\n', "ora bisa nyekel silihan"),
+            ("cekelan-ditulis", 'iki f = fungsi (x: utuh) -> utuh: x\nnulis f\n', "ora bisa ditulis"),
+            ("dudu-fungsi", 'iki f = 3\nnulis f(1)\n', "dudu fungsi"),
+            ("umum-ora-bisa-disimpulake", 'fungsi kosong_dhaptar<T>() -> dhaptar<T>:\n    iki d: dhaptar<T> = []\n    mbalekake d\niki x = kosong_dhaptar()\n', "ora bisa disimpulake"),
+            ("umum-konflik", 'fungsi siji<T>(a: T, b: T) -> T:\n    mbalekake a\nnulis siji(1, "a")\n', "mbutuhake utuh"),
+            ("umum-wates", 'wangun W:\n    x: utuh\nfungsi urut<T: BisaUrut>(a: T, b: T) -> bolean:\n    mbalekake a < b\nnulis urut(W { x: 1 }, W { x: 2 })\n', "ora netepi wates BisaUrut"),
+            ("umum-aritmetika", 'fungsi tambah_umum<T>(a: T, b: T) -> T:\n    mbalekake a + b\n', "mbutuhake"),
+            ("umum-wates-ora-dikenal", 'fungsi k<T: OraAna>(x: T) -> T:\n    mbalekake x\n', "ora dikenal"),
+            ("watak-kurang-cara", 'wangun W:\n    x: utuh\nwatak A:\n    fungsi a(awake) -> utuh\n    fungsi b(awake) -> utuh\nnglakoni A kanggo W:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.x\n', "kurang cara 'b'"),
+            ("watak-tandatangan", 'wangun W:\n    x: utuh\nwatak A:\n    fungsi a(awake) -> utuh\nnglakoni A kanggo W:\n    fungsi a(awake) -> tulisan:\n        mbalekake "x"\n', "ora cocog karo tandatangan"),
+            ("watak-ambigu", 'wangun W:\n    x: utuh\nwatak A:\n    fungsi a(awake) -> utuh\nwatak B:\n    fungsi a(awake) -> utuh\nnglakoni A kanggo W:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.x\nnglakoni B kanggo W:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.x\niki w = W { x: 1 }\nnulis w.a()\n', "ambigu"),
             ("cara-ora-ana", 'wangun W:\n    x: utuh\niki w = W { x: 1 }\nnulis w.ora_ana()\n', "ora duwe cara"),
-            ("cara-owah-sauntara", 'wangun W:\n    x: utuh\nnglakoni W:\n    upomo nambah(&owah awake):\n        awake.x = awake.x + 1\nupomo gawe() -> W:\n    mbalekake W { x: 1 }\ngawe().nambah()\n', "dudu panggon sing bisa diowahi"),
-            ("nglakoni-scalar-tanpa-watak", 'nglakoni utuh:\n    upomo a(awake) -> utuh:\n        mbalekake *awake\n', "mung oleh kanggo wangun"),
-            ("nglakoni-pindho", 'wangun W:\n    x: utuh\nwatak A:\n    upomo a(awake) -> utuh\nnglakoni A kanggo W:\n    upomo a(awake) -> utuh:\n        mbalekake awake.x\nnglakoni A kanggo W:\n    upomo a(awake) -> utuh:\n        mbalekake awake.x\n', "kaping pindho"),
+            ("cara-owah-sauntara", 'wangun W:\n    x: utuh\nnglakoni W:\n    fungsi nambah(&owah awake):\n        awake.x = awake.x + 1\nfungsi gawe() -> W:\n    mbalekake W { x: 1 }\ngawe().nambah()\n', "dudu panggon sing bisa diowahi"),
+            ("nglakoni-scalar-tanpa-watak", 'nglakoni utuh:\n    fungsi a(awake) -> utuh:\n        mbalekake *awake\n', "mung oleh kanggo wangun"),
+            ("nglakoni-pindho", 'wangun W:\n    x: utuh\nwatak A:\n    fungsi a(awake) -> utuh\nnglakoni A kanggo W:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.x\nnglakoni A kanggo W:\n    fungsi a(awake) -> utuh:\n        mbalekake awake.x\n', "kaping pindho"),
             ("gandhengan-indeks", 'iki t = (1, "a")\nnulis t.2\n', "ora duwe isi .2"),
             ("gandhengan-mecah", 'iki t = (1, "a")\niki (a, b, c) = t\n', "isine 2, jenenge 3"),
             ("format-cacah", 'nulis rakit_tulisan("{} {}", 1)\n', "duwe 2 panggon"),
@@ -265,9 +265,9 @@ nulis t
             ("format-kurung", 'nulis rakit_tulisan("{", 1)\n', "tanpa '}'"),
             ("penjaga-dudu-bolean", 'pamilih K:\n    A(utuh)\n    B\ncocogake K.A(1):\n    A(x) yen x: nulis x\n    A(x): nulis x\n    B: nulis 0\n', "penjaga cocogake mbutuhake bolean"),
             ("penjaga-ora-nutup", 'pamilih K:\n    A(utuh)\n    B\ncocogake K.A(1):\n    A(x) yen x > 0: nulis x\n    B: nulis 0\n', "kurang: A"),
-            ("iterator-kliru", 'nulis owahi_saben([1], upomo (x: tulisan) -> utuh: 1)\n', "mbutuhake utuh"),
-            ("saring-kliru", 'nulis saring([1], upomo (x: utuh) -> utuh: x)\n', "mbutuhake bolean"),
-            ("umum-silihan", 'upomo k<T>(x: T) -> T:\n    mbalekake x\niki n = 1\nnulis k(&n)\n', "ora bisa silihan"),
+            ("iterator-kliru", 'nulis owahi_saben([1], fungsi (x: tulisan) -> utuh: 1)\n', "mbutuhake utuh"),
+            ("saring-kliru", 'nulis saring([1], fungsi (x: utuh) -> utuh: x)\n', "mbutuhake bolean"),
+            ("umum-silihan", 'fungsi k<T>(x: T) -> T:\n    mbalekake x\niki n = 1\nnulis k(&n)\n', "ora bisa silihan"),
             ("kanggo-saben-kliru", 'kanggo x ing 3:\n    nulis x\n', "mbutuhake dhaptar"),
         ]
         for jeneng, sumber, bageyan in galat:

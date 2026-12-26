@@ -2,7 +2,8 @@
 
 Jowo adalah bahasa pemrograman yang kata kuncinya memakai bahasa
 Jawa dan berjalan native di sistem operasi.
-jowo di buat untuk pemula yang mau belajar bahasa pemrograman dengan bahasa jawa sehari-hari.
+Jowo dibuat untuk pemula yang ingin belajar pemrograman
+memakai bahasa Jawa sehari-hari.
 
 Contohnya sesederhana ini:
 
@@ -32,7 +33,7 @@ Beberapa kata yang akan sering kamu temui:
 | `yen` … `liyane` | jika … selain itu |
 | `nalika` | selama (perulangan) |
 | `kanggo … ing … nganti …` | untuk … dalam … sampai … |
-| `upomo` | fungsi |
+| `fungsi` | fungsi |
 | `mbalekake` | mengembalikan nilai dari fungsi |
 | `bener` / `salah` | benar / salah |
 | `nganggo` | memakai modul |
@@ -47,15 +48,21 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir yang sudah final adalah **Jowo v0.46.1**
-(25 Desember 2026). Rilis ini menyediakan paket Linux
-aarch64 dan amd64, paket Windows x86_64, RPM Fedora
-aarch64 dan x86_64 yang ditandatangani kunci GPG proyek,
-dan source. Isi bahasanya sama dengan v0.46.0; v0.46.1
-adalah rilis paket ulang supaya tanda tangan RPM dan
-berkas rilisnya rapi.
+Rilis terakhir adalah **Jowo v0.47.0** (26 Desember 2026).
+Paketnya meliputi Linux aarch64 dan amd64, Windows x86_64,
+RPM Fedora aarch64 dan x86_64 yang ditandatangani kunci GPG
+proyek, dan source. Yang baru di v0.47.0 adalah kata kunci
+`fungsi` untuk membuat fungsi, menggantikan `upomo`. Kode
+lama yang memakai `upomo` ditolak dengan pesan migrasi, dan
+`jowo migrasi` memperbaruinya. Tipe cekelan ikut berganti
+menjadi `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`.
+Jumlah kata kunci tetap 57.
 
-Yang baru di v0.46.0 (tetap ada di v0.46.1): modul `gpu` untuk menggambar 3D
+Yang baru di v0.46.2 (tetap ada di v0.47.0) adalah pengerasan
+binari: program Linux statis sekarang PIE (bisa dimuat di
+alamat acak) dan program Windows memakai Control Flow Guard.
+
+Yang baru di v0.46.0 (tetap ada di v0.47.0): modul `gpu` untuk menggambar 3D
 dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
 sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
 contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
@@ -70,7 +77,7 @@ tersedia, jadi bagian ini belum terbukti di HP.
 Yang diperbaiki di v0.45.2: membuka IDE dari menu
 aplikasi. Di HP editor terbuka normal dari terminal,
 tetapi ikon menu tetap tidak membuka apa-apa, karena
-lingkungan menu jauh lebih miskin daripada terminal dan
+lingkungan menu jauh lebih terbatas daripada terminal dan
 galatnya tidak punya tempat tampil. Sekarang ikon menu
 menjalankan peluncur `jowo-editor-luncur` yang melengkapi
 lingkungan menu seperlunya (layar, `HOME`, `PATH`, folder
@@ -106,8 +113,8 @@ Penyebabnya segmen wadah ELF yang ditulis sebagai BSS
 bentuk v0.43.0 yang terbukti di HP (wadah nol ditulis di
 berkas). Penghematan memori dan encoding v0.44.0 tetap.
 
-Yang baru di v0.44.0: memori sesudah gelombang sambungan async surut kembali saat server menganggur, beberapa salinan data yang tidak perlu dihilangkan, dan binari aarch64 jauh lebih ramping dan program kecil tetap kecil. Di v0.43.0 stabilitas IDE dan aset IDE tertanam di binari editor. Di v0.42.0 kata global lama `jembar` diganti
-**`wadah`**, dan ada **`wadah umom`** untuk data bersama satu
+Yang baru di v0.44.0: memori sesudah gelombang sambungan async surut kembali saat server diam, beberapa salinan data yang tidak perlu dihilangkan, dan binari aarch64 jauh lebih ramping dan program kecil tetap kecil. Di v0.43.0 stabilitas IDE dan aset IDE tertanam di binari editor. Di v0.42.0 kata global lama `jembar` diganti
+`wadah`, dan ada `wadah umom` untuk data bersama satu
 proses yang wajib memakai pengaman. Kata lama `jembar` sebagai
 deklarasi global sekarang ditolak Hansip dengan pesan sebab dan
 cara memperbaikinya; ubah proyek lama dengan alat migrasi:
@@ -142,7 +149,7 @@ fungsi, kegunaan, dan bedanya dengan kata terkait, termasuk
 [dokumentasi/30-kata-kunci.md](dokumentasi/30-kata-kunci.md).
 `umom` adalah pengubah `wadah`, bukan kata ke-58.
 
-Hal-hal penting tentang keadaan Jowo saat ini:
+Beberapa hal tentang Jowo saat ini:
 
 - Kompilernya ditulis dalam Jowo sendiri dan mengompile program
   langsung menjadi binari Linux (x86_64 dan aarch64) atau
@@ -159,9 +166,7 @@ Hal-hal penting tentang keadaan Jowo saat ini:
   penjelasan tiap kata di
   [dokumentasi/30-kata-kunci.md](dokumentasi/30-kata-kunci.md),
   dan contohnya di folder `contoh/`.
-- Ada editor bawaan (IDE Jowo)
-
-  Mode Otomatisnya memakai renderer raster buatan Jowo sendiri
+- Ada editor bawaan (IDE Jowo). Mode Otomatisnya memakai renderer raster buatan Jowo sendiri
   sejak v0.36.0, jadi tidak membutuhkan WebKit, WebView2, GTK,
   atau JavaScript. Mode HTML/CSS dan native tetap bisa dipilih
   manual.
@@ -178,11 +183,23 @@ Hal-hal penting tentang keadaan Jowo saat ini:
   [dokumentasi/19-keamanan.md](dokumentasi/19-keamanan.md) dan
   [PRODUKSI.md](PRODUKSI.md).
 
-## Hasil uji v0.46.1
+## Hasil uji v0.47.0
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
-x86_64, qemu aarch64, Xvfb), 25 Desember 2026. Ini bukan
+x86_64, qemu aarch64, Xvfb), 26 Desember 2026. Ini bukan
 hasil uji di HP Android sungguhan.
+
+- **Kata kunci `fungsi`:** kode baru memakai `fungsi`,
+  `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`. Kode lama
+  `upomo` ditolak dengan pesan migrasi. Regresi migrasi kata
+  lulus 18/18, termasuk cadangan .bak, komentar dan string
+  biasa yang tidak diubah, tabrakan nama yang berhenti tanpa
+  menulis, dan jalan kedua yang tidak mengubah apa pun.
+  Contoh 57 kata lulus 278/278 dan Hansip 69/69.
+- **Bootstrap:** source v0.47.0 dibangun dari kompiler
+  transisi yang menerima kata lama dan baru; generasi
+  berikutnya byte-identik (gen2=gen3=gen4), tanpa Rust dan
+  tanpa toolchain C pada PATH jebakan.
 
 - **GPU Vulkan:** regresi modul `gpu` lulus 4/4. Di VM
   dengan driver Vulkan perangkat lunak, kubus berputar
@@ -232,7 +249,7 @@ Angka memori/ukuran v0.44.0 di bawah tetap berlaku sebagai
 riwayat pengukuran.
 
 - **Memori dan ukuran:** sesudah 1.000 sambungan menunggu
-  lalu menganggur, PSS inti surut 44,3 menjadi 35,8 MiB dan
+  lalu diam, PSS inti surut 44,3 menjadi 35,8 MiB dan
   Laras 47,4 menjadi 29,6 MiB. Kompiler aarch64 menyusut
   dari 23.220.488 menjadi 17.010.688 byte. Regresi
   `ram_ukuran_044` lulus 4/4.
@@ -273,24 +290,24 @@ riwayat pengukuran.
 
 ## Memasang
 
-Paket rilis v0.46.1 bentuknya:
+Paket rilis v0.47.0 bentuknya:
 
 | Berkas | Untuk apa |
 |---|---|
-| `jowo-0.46.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
-| `jowo-0.46.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
-| `jowo-windows-amd64-v0.46.1.tar.gz` | Windows x86_64 |
-| `jowo-0.46.1-1.aarch64.rpm` | Fedora ARM64 |
-| `jowo-0.46.1-1.x86_64.rpm` | Fedora x86_64 |
-| `pasang-jowo-rpm-0.46.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
+| `jowo-0.47.0-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
+| `jowo-0.47.0-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
+| `jowo-windows-amd64-v0.47.0.tar.gz` | Windows x86_64 |
+| `jowo-0.47.0-1.aarch64.rpm` | Fedora ARM64 |
+| `jowo-0.47.0-1.x86_64.rpm` | Fedora x86_64 |
+| `pasang-jowo-rpm-0.47.0.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
 | `kunci-publik-jowo.asc` | Kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
-| `pasang-jowo-0.46.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
-| `uji-jowo-0.46.1.sh` | Menguji hasil pemasangan |
-| `bootstrap-jowo-0.46.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.46.1-source.tar.gz` di folder yang sama) |
-| `jowo-0.46.1-source.tar.gz` | Source lengkap |
-| `ide-jowo-source-v0.46.1.tar.gz` | Source editor saja, siap dikompile sendiri |
-| `contoh-jowo-v0.46.1.tar.gz` | Contoh-contoh saja |
-| `jowo-0.46.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
+| `pasang-jowo-0.47.0.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
+| `uji-jowo-0.47.0.sh` | Menguji hasil pemasangan |
+| `bootstrap-jowo-0.47.0.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.47.0-source.tar.gz` di folder yang sama) |
+| `jowo-0.47.0-source.tar.gz` | Source lengkap |
+| `ide-jowo-source-v0.47.0.tar.gz` | Source editor saja, siap dikompile sendiri |
+| `contoh-jowo-v0.47.0.tar.gz` | Contoh-contoh saja |
+| `jowo-0.47.0-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
 
 Satu aturan penting: **binari `jowo` dan folder `pustaka/`
 wajib satu versi dan tetap bersama.** Jangan mencampur binari
@@ -301,11 +318,11 @@ skrip pemasang versi lama untuk versi baru.
 
 Cara ini untuk HP Android yang menjalankan Ubuntu/Debian ARM64,
 termasuk yang `sudo`-nya bukan root sungguhan. Letakkan
-`jowo-0.46.1-aarch64.deb` dan `pasang-jowo-0.46.1.sh` di satu
+`jowo-0.47.0-aarch64.deb` dan `pasang-jowo-0.47.0.sh` di satu
 folder, lalu:
 
 ```bash
-bash pasang-jowo-0.46.1.sh && bash uji-jowo-0.46.1.sh
+bash pasang-jowo-0.47.0.sh && bash uji-jowo-0.47.0.sh
 ```
 
 Skrip mencari .deb-nya sendiri, memasang ke `~/.local/jowo`
@@ -321,18 +338,18 @@ Sesudah itu periksa:
 jowo --version
 ```
 
-Hasil yang diharapkan: `jowo 0.46.1 — basa pamrograman Jowo`.
+Hasil yang diharapkan: `jowo 0.47.0 — basa pamrograman Jowo`.
 Kalau muncul `jowo: command not found`, folder `~/.local/bin`
 belum masuk `PATH`; tutup dan buka lagi terminalnya, atau
 jalankan sekali `export PATH="$HOME/.local/bin:$PATH"`.
 
 ### Platform lain
 
-Di Fedora ARM64, letakkan `jowo-0.46.1-1.aarch64.rpm` dan
-`pasang-jowo-rpm-0.46.1.sh` di satu folder, lalu:
+Di Fedora ARM64, letakkan `jowo-0.47.0-1.aarch64.rpm` dan
+`pasang-jowo-rpm-0.47.0.sh` di satu folder, lalu:
 
 ```bash
-bash pasang-jowo-rpm-0.46.1.sh
+bash pasang-jowo-rpm-0.47.0.sh
 ```
 
 Skrip itu memeriksa sidik jari paketnya lalu memasangnya
@@ -350,9 +367,9 @@ sudo rpm --import kunci-publik-jowo.asc
 ```
 
 Di Linux x86_64 (Ubuntu/Debian), pasang paket amd64-nya
-dengan `sudo apt install ./jowo-0.46.1-amd64.deb`. Di
-Fedora x86_64, pasang `jowo-0.46.1-1.x86_64.rpm` dengan
-`sudo dnf install ./jowo-0.46.1-1.x86_64.rpm`. Paket
+dengan `sudo apt install ./jowo-0.47.0-amd64.deb`. Di
+Fedora x86_64, pasang `jowo-0.47.0-1.x86_64.rpm` dengan
+`sudo dnf install ./jowo-0.47.0-1.x86_64.rpm`. Paket
 Windows x86_64 cukup diekstrak lalu `jowo.exe` dan
 `jowo-editor.exe` dijalankan dari folder hasil ekstraksi;
 folder `pustaka/` wajib tetap di samping binarinya.
@@ -399,14 +416,15 @@ jowo --target x86_64-pc-windows-gnu halo.jowo -o halo
 ```
 
 Hasilnya `halo.exe`. Target yang didukung untuk saat ini hanya tiga: Linux
-x86_64, Linux aarch64, dan Windows x86_64. .
+x86_64, Linux aarch64, dan Windows x86_64.
 
 
 ## Hansip, pemeriksa sebelum kode jadi binari
 
 Hansip memeriksa kodemu sebelum dikompile: sintaks, modul dan
-impor, nama, tipe, dan memori. Memeriksa tanpa mengompile:
-"!!!! belum se bagus borrow checker jadi leak memory mungkin terjadi."
+impor, nama, tipe, dan memori. Pemeriksaannya belum
+sebagus borrow checker, jadi kebocoran memori masih mungkin
+terjadi. Untuk memeriksa tanpa mengompile:
 
 ```bash
 jowo hansip halo.jowo
@@ -419,7 +437,7 @@ persisnya, `Sebabe:` (sebabnya), dan `Ndandani:` (cara
 memperbaikinya). Galat lingkungan — misalnya berkas tidak
 ketemu — tidak dibosokkan, karena itu bukan salah kodemu.
 
-Batasnya juga jelas: Hansip lolos bukan berarti semua target
+Hansip lolos pun belum berarti semua target
 mendukung programmu (misalnya modul `webkit` di Windows
 ditolak saat kompile), dan pemeriksaan Hansip masih punya
 batas yang ditulis di
@@ -427,8 +445,9 @@ batas yang ditulis di
 
 ## Editor
 
-IDE Jowo sudah mempunyai IDE editor tapi hanya mendukung bahasa jowo: tombol utama hanya Buka,
-Simpan, Jalan, dan Bangun, tanpa minimap dan tidak bisa untuk mengkomipile bahasa lain. Mode tampilan (Otomatis/Raster/HTML-CSS/Native) dan tema
+IDE Jowo hanya mendukung bahasa Jowo. Tombol utamanya
+Buka, Simpan, Jalan, dan Bangun; tidak ada minimap, dan
+bahasa lain tidak bisa dikompile di sini. Mode tampilan (Otomatis/Raster/HTML-CSS/Native) dan tema
 dipilih lewat satu tombol **Tema** dan tersimpan. Target Bangun
 — Linux aarch64, Linux x86_64, atau Windows x86_64 — terlihat
 di samping tombol Bangun, jadi dari HP pun kamu bisa mengompile
@@ -479,7 +498,7 @@ Modul buatan sendiri juga bisa. Berkas `hitung.jowo`:
 ```jowo
 iki PAJAK_PERSEN = 10
 
-upomo karo_pajak(n: utuh) -> utuh:
+fungsi karo_pajak(n: utuh) -> utuh:
     mbalekake n + n * PAJAK_PERSEN / 100
 ```
 
@@ -586,4 +605,4 @@ Indonesianya ada di referensi perintah di atas.
   pengguna; tidak ada registry internet publik bawaan.
 - Bukti uji rilis terakhir masih dari VM pengembangan. HP,
   PC Windows, dan internet publik sungguhan belum
-  terbukti untuk v0.46.1.
+  terbukti untuk v0.47.0.

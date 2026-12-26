@@ -169,13 +169,13 @@ nganggo data
 
 iki konfig_unit = laras.konfig_saka_berkas("ora-ana.konfig")
 
-upomo mesthekake(kondisi: bolean, jeneng: tulisan):
+fungsi mesthekake(kondisi: bolean, jeneng: tulisan):
     yen kondisi:
         nulis("ok " + jeneng)
     liyane:
         nulis("GAGAL " + jeneng)
 
-upomo pangolah_kerja(jeneng: tulisan, isi: tulisan) -> bolean:
+fungsi pangolah_kerja(jeneng: tulisan, isi: tulisan) -> bolean:
     yen jeneng == "sapa-job":
         iki _simpen = laras.cache_simpen("job-sapa", isi, 60)
         mbalekake bener
@@ -193,16 +193,16 @@ upomo pangolah_kerja(jeneng: tulisan, isi: tulisan) -> bolean:
         mbalekake bener
     mbalekake salah
 
-upomo pangolah_kedadeyan(jeneng: tulisan, isi: tulisan) -> bolean:
+fungsi pangolah_kedadeyan(jeneng: tulisan, isi: tulisan) -> bolean:
     yen jeneng == "barang-digawe":
         iki _simpen = laras.cache_simpen("kedadeyan", isi, 60)
         mbalekake bener
     mbalekake salah
 
-upomo pangolah_seed(jeneng: tulisan) -> bolean:
+fungsi pangolah_seed(jeneng: tulisan) -> bolean:
     mbalekake jeneng == "dhasar"
 
-upomo pangolah_alur(jeneng: tulisan, langkah: tulisan, data_alur: tulisan) -> tulisan:
+fungsi pangolah_alur(jeneng: tulisan, langkah: tulisan, data_alur: tulisan) -> tulisan:
     yen langkah == "wiwit":
         mbalekake "langkah:tengah:" + data_alur
     yen langkah == "tengah":
@@ -211,7 +211,7 @@ upomo pangolah_alur(jeneng: tulisan, langkah: tulisan, data_alur: tulisan) -> tu
         mbalekake "rampung"
     mbalekake "gagal:langkah ora dikenal"
 
-upomo wates_penanagn(klien: sambungan, p: panjaluk):
+fungsi wates_penanagn(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "oleh")
@@ -225,7 +225,7 @@ yen dawa(sakubeng("LARAS_SURAT_URL_UJI")) > 0:
     konfig_unit.surat_cara = "http"
     konfig_unit.surat_url = sakubeng("LARAS_SURAT_URL_UJI")
 
-upomo unit(konfig: &laras.Konfig):
+fungsi unit(konfig: &laras.Konfig):
     iki _migrasi = laras.migrasi_lakokake()
     cocogake _migrasi:
         Kasil(cacah):

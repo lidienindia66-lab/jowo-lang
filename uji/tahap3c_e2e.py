@@ -80,15 +80,15 @@ SERVER_HTTP = r'''
 nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku
 
-upomo lolos(s: &tulisan) -> tulisan:
+fungsi lolos(s: &tulisan) -> tulisan:
     mbalekake web.http_json_lolos(s)
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     iki cara = web.http_cara(p)
     iki jalur = web.http_jalur(p)
     yen cara == "GET" lan jalur == "/":
@@ -172,24 +172,24 @@ SERVER_SITUS = r'''
 nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, web.html_kaca("Tahap 3C", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo " + web.rute_isi_pitakon(p, "jeneng"))])]))
 
-upomo karyawan(klien: sambungan, p: panjaluk):
+fungsi karyawan(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\",\"pola\":\"" + web.rute_json_lolos(web.rute_pola_saiki()) + "\"}")
 
-upomo echo(klien: sambungan, p: panjaluk):
+fungsi echo(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 201, "{\"jeneng\":\"" + web.rute_json_lolos(web.rute_isian(p, "jeneng")) + "\"}")
 
-upomo owahi(klien: sambungan, p: panjaluk):
+fungsi owahi(klien: sambungan, p: panjaluk):
     web.rute_pesen_json(klien, 200, "diowahi " + web.rute_isi_dalan(p, "id"))
 
-upomo busak(klien: sambungan, p: panjaluk):
+fungsi busak(klien: sambungan, p: panjaluk):
     web.rute_pesen_json(klien, 200, "dibusak " + web.rute_isi_dalan(p, "id"))
 
 iki w = web.rute_atur_wates(64, 100000)
@@ -210,7 +210,7 @@ PROGRAM_TCP = r'''
 nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku

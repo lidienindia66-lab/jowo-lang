@@ -8,8 +8,8 @@ kata kunci baru.
 
 ## Kompile inkremental
 
-Mengompile program yang sama berulang kali sekarang jauh
-lebih cepat. Kompiler menyimpan dua lapisan cache di folder
+Mengompile program yang sama berulang kali sekarang lebih
+cepat. Kompiler menyimpan dua lapisan cache di folder
 cache pengguna:
 
 - **Cache binari.** Hasil kompile disimpan dengan kunci dari
@@ -28,7 +28,7 @@ memperbaiki cache-nya. Mengubah berkas dependensi membuat
 entri lama tidak dipakai lagi; mengubah berkas yang tidak
 terkait tidak mengganggu cache program ini.
 
-Dua perintah yang berguna:
+Dua perintahnya:
 
 ```bash
 jowo --tanpa-cache program.jowo   # jangan baca/tulis cache
@@ -76,7 +76,7 @@ dengan Ctrl+Space, dipilih dengan Ctrl+Panah atau klik,
 dimasukkan dengan Ctrl+Enter atau klik, dan ditutup dengan
 Esc.
 
-Batasnya jujur: simbol dikenali dari pemindaian teks, bukan
+Keterbatasannya: simbol dikenali dari pemindaian teks, bukan
 pohon sintaks penuh; anggota paket dependensi belum
 dirampungake; saran dibatasi 80 butir.
 

@@ -36,18 +36,18 @@ Ada tiga lapis yang sering tertukar:
    `nulis_berkas`, `berkas_ana`, `waca_bita`, `simpen_bita`.
 2. **Modul `data`** — tabel CSV/JSON sederhana, JSON umum bertipe
    (`json_...`), dan aksara Unicode (`aksara_...`). Modul ini hanya memakai
-   logika Jowo backend asli; SQLite **tidak** ada di sini
+   logika Jowo backend asli; SQLite tidak ada di sini
    (SQLite ada di `layanan`, bab 12).
 3. **Modul `sistem`** — tanggal/waktu (`wektu_...`), proses, dan jalur.
    Tanggal dibahas sekilas di bab ini, proses di bab 13.
 
-Dua bentuk hasil yang harus dikenali pemula:
+Hasilnya ada dua bentuk:
 
 - `bolean` (`bener`/`salah`, ditampilkan `true`/`false`) untuk berhasil
   atau gagal sederhana, misalnya `nulis_berkas(...)`.
 - `asil<..., tulisan>` untuk hasil yang bisa gagal dengan sebab:
   `Kasil(nilai)` bila berhasil, `Kliru(pesan)` bila gagal. Periksa dengan
-  `cocogake`, atau teruskan galatnya dengan `?` di dalam upomo yang
+  `cocogake`, atau teruskan galatnya dengan `?` di dalam fungsi yang
   mengembalikan `asil`.
 
 ## Kode lengkap 1: berkas teks dan byte mentah
@@ -257,7 +257,7 @@ aksara toko: 11 bita: 21
 `wadhah_gawan("absensi.csv")` dan `dalan_gawan("absensi.csv")` mencari
 berkas pendamping program relatif terhadap berkas `.jowo` yang memanggil,
 bukan folder kerja saat ini. Isinya harus jalur relatif yang benar-benar
-ada. Ini **bukan** berkas yang ditanam di binari: berkasnya harus tetap ada
+ada. Ini bukan berkas yang ditanam di binari: berkasnya harus tetap ada
 di disk, dan paket harus dikompile ke tempat akhir di dalam paket supaya
 kedudukan relatifnya sama. Backend asli belum mendukung
 `wadhah_gawan`/`dalan_gawan` dan menolaknya jelas.
@@ -279,8 +279,8 @@ kedudukan relatifnya sama. Backend asli belum mendukung
   induk; buat dulu foldernya atau pakai jalur yang foldernya ada.
 - **Menyimpan lewat symlink dengan `simpen_bita`.** Ditolak demi keamanan;
   sebutkan jalur berkas aslinya.
-- **Mengira JSON angka besar aman di semua bahasa.** Di Jowo
-  `json_isine_utuh` menjaga `utuh` persis; jangan lewatkan lewat
+- **Mengira angka JSON besar selalu persis.** Di Jowo `json_isine_utuh`
+  menjaga `utuh` persis; jangan lewatkan lewat
   `pecahan` bila ketepatan penting.
 - **Menghitung aksara dengan `dawa`.** `dawa(tulisan)` menghitung byte
   UTF-8. Untuk titik kode pakai `data.aksara_cacah_aksara`.

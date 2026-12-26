@@ -88,23 +88,23 @@ SERVER = r'''
 nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ok\":true}")
 
-upomo lambat(klien: sambungan, p: panjaluk):
+fungsi lambat(klien: sambungan, p: panjaluk):
     turu(2)
     web.rute_json(klien, 200, "{\"rampung\":true}")
 
-upomo lambat_cilik(klien: sambungan, p: panjaluk):
+fungsi lambat_cilik(klien: sambungan, p: panjaluk):
     turu(0.05)
     web.rute_json(klien, 200, "{\"rampung\":true}")
 
-upomo stream(klien: sambungan, p: panjaluk):
+fungsi stream(klien: sambungan, p: panjaluk):
     iki a = web.http_miwiti_wangsulan(klien, 200, "text/plain")
     iki b = web.http_kirim_potongan(klien, "siji\n")
     iki c = web.http_kirim_potongan(klien, "loro\n")
@@ -114,7 +114,7 @@ upomo stream(klien: sambungan, p: panjaluk):
     yen ora f:
         nulis "stream rampung gagal"
 
-upomo stream_galat(klien: sambungan, p: panjaluk):
+fungsi stream_galat(klien: sambungan, p: panjaluk):
     iki a = web.http_kirim_potongan(klien, "durung\n")
     iki b = web.http_miwiti_wangsulan(klien, 200, "text/plain")
     iki c = web.http_miwiti_wangsulan(klien, 200, "text/plain")
@@ -125,21 +125,21 @@ upomo stream_galat(klien: sambungan, p: panjaluk):
     iki h = web.http_rampung_wangsulan(klien)
     nulis "stream-galat rampung", f, g, h
 
-upomo wujud_isi(p: &panjaluk) -> tulisan:
+fungsi wujud_isi(p: &panjaluk) -> tulisan:
     iki berkas = 0
     yen web.http_unggahan_ana(p):
         berkas = 1
     mbalekake "{\"ukuran\":" + dadi_tulisan(web.http_ukuran_isi(p)) + ",\"berkas\":" + dadi_tulisan(berkas) + ",\"isi_dawa\":" + dadi_tulisan(dawa(web.http_isi(p))) + "}"
 
-upomo kirim_isi(klien: sambungan, p: panjaluk):
+fungsi kirim_isi(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, wujud_isi(p))
 
-upomo unggah(klien: sambungan, p: panjaluk):
+fungsi unggah(klien: sambungan, p: panjaluk):
     cocogake web.http_unggahan_simpen(p, sakubeng("TUJUAN_UJI")):
         Kasil(dalan): web.rute_json(klien, 201, wujud_isi(p))
         Kliru(e): web.rute_galat_json(klien, 500, e)
 
-upomo metrik_dhewe(klien: sambungan, p: panjaluk):
+fungsi metrik_dhewe(klien: sambungan, p: panjaluk):
     iki siyap = 0
     yen web.http_siyap():
         siyap = 1

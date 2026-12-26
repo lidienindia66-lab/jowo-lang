@@ -5,7 +5,7 @@ Log HP persis (pengguna, /usr/lib/jowo, ./editor_jowo):
 dbind-WARNING AT-SPI org.a11y.Bus tidak ada;
 GLib-GObject-CRITICAL g_closure_unref assertion
 'old_flags.flags.ref_count > 0' failed; lalu
-`galat: panggilan upomo jero banget, ngliwati wates tumpukan;
+`galat: panggilan fungsi jero banget, ngliwati wates tumpukan;
 rekursi utawa drop bersarang kudu dikurangi` dan kembali ke
 prompt. Artinya jalur pengguna masih masuk GTK lalu trap,
 bukan Raster. AT-SPI bukan akar.

@@ -96,7 +96,7 @@ def ditolak_proyek_lawas(r, jeneng):
 def priksa_merek_aktif():
     """Ora ana merek aktif Wojo ing permukaan rilis.
 
-    Sejarah (CATATAN-WOJO-*, arsip/, screenshot lawas, baseline) lan
+    Sejarah (catatan rilis lama, arsip/, screenshot lawas, baseline) lan
     kompatibilitas sing dilabeli (alias env WOJO_* minangka fallback,
     wojo.proyek ing dhaptar penolakan, kelas alias, kuki/sesi/tabel
     lawas) oleh keri. Sing digoleki ing kene mung tandha merek aktif:
@@ -206,7 +206,7 @@ def main():
                ditolak_lawas(mlaku(w, cache, "impor.jowo")))
         m = w / "modul-lawas"; m.mkdir()
         (m / "hitung.jawa").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
         (m / "utama.jowo").write_text("nganggo hitung\nnulis hitung.tikel(21)\n")
         r = mlaku(m, cache, "utama.jowo")
         priksa("modul polos mung .jawa: pesen migrasi, dudu ora ketemu",
@@ -246,14 +246,14 @@ def main():
         # ---- modul lokal, paket, JOWO_DALAN + fallback WOJO ----
         p = w / "modul"; (p / "toko").mkdir(parents=True)
         (p / "hitung.jowo").write_text(
-            "iki PAJAK = 10\n\nupomo tikel(n: utuh) -> utuh:\n"
+            "iki PAJAK = 10\n\nfungsi tikel(n: utuh) -> utuh:\n"
             "    mbalekake n * 2\n")
         (p / "toko/utama.jowo").write_text(
-            'iki JENENG = "Toko Jowo"\n\nupomo rega() -> utuh:\n'
+            'iki JENENG = "Toko Jowo"\n\nfungsi rega() -> utuh:\n'
             "    mbalekake 21\n")
         njaba = w / "njaba"; njaba.mkdir()
         (njaba / "alat.jowo").write_text(
-            "upomo tambah_siji(n: utuh) -> utuh:\n    mbalekake n + 1\n")
+            "fungsi tambah_siji(n: utuh) -> utuh:\n    mbalekake n + 1\n")
         (p / "utama.jowo").write_text(
             "nganggo hitung\nnganggo toko\nnganggo alat\n"
             "nulis toko.JENENG, hitung.tikel(toko.rega()), "
@@ -331,7 +331,7 @@ def main():
         (w / "lint.jowo").write_text(
             "# TODO iki\n"
             "nganggo data\n"
-            "upomo f(x: utuh) -> utuh:\n"
+            "fungsi f(x: utuh) -> utuh:\n"
             "    iki nganggur = 1\n"
             "    yen bener:\n"
             "        nulis x\n"
@@ -343,13 +343,13 @@ def main():
             '        nulis "padha"\n'
             "    mbalekake x\n"
             '    nulis "ora kejangkau"\n'
-            "upomo g(k: asil<utuh, tulisan>) -> utuh:\n"
+            "fungsi g(k: asil<utuh, tulisan>) -> utuh:\n"
             "    cocogake k:\n"
             "        _:\n"
             "            mbalekake 0\n"
             "        Kasil(n):\n"
             "            mbalekake n\n")
-        dawa = ["upomo dawa() -> utuh:"]
+        dawa = ["fungsi dawa() -> utuh:"]
         dawa += [f"    iki _a{i} = {i}" for i in range(105)]
         dawa.append("    mbalekake _a0")
         (w / "dawa.jowo").write_text("\n".join(dawa) + "\n")
@@ -381,7 +381,7 @@ def main():
         # ---- API warnani_jowo + kelas CSS ----
         gui_api = (OYOD / "pustaka/gui/utama.jowo").read_text()
         priksa("pustaka gui: warnani_jowo ana, warnani_wojo ora",
-               "upomo warnani_jowo" in gui_api
+               "fungsi warnani_jowo" in gui_api
                and "warnani_wojo" not in gui_api
                and "warnani_jawascript" not in gui_api)
         (w / "warnani-lawas.jowo").write_text(
@@ -437,9 +437,9 @@ def main():
         (lawas / "modul").mkdir(parents=True)
         (lawas / "toko").mkdir()
         (lawas / "modul/alat.jawa").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
         (lawas / "toko/utama.jawa").write_text(
-            "upomo rega() -> utuh:\n    mbalekake 21\n")
+            "fungsi rega() -> utuh:\n    mbalekake 21\n")
         (lawas / "utama.jawa").write_text(
             'nganggo "modul/alat.jawa" dadi alat\n'
             "nganggo toko\n"
@@ -450,9 +450,9 @@ def main():
             '".wojo-kertu tetep"\n')
         (lawas / "editor.jawa").write_text(
             "nganggo gui\n"
-            'upomo warnani():\n    gui.warnani_wojo("kode")\n'
-            'upomo liya():\n    gui.warnani_jawascript("kode")\n'
-            "upomo warnani_wojo():\n    mbalekake 1\n")
+            'fungsi warnani():\n    gui.warnani_wojo("kode")\n'
+            'fungsi liya():\n    gui.warnani_jawascript("kode")\n'
+            "fungsi warnani_wojo():\n    mbalekake 1\n")
         (lawas / "wojo.proyek").write_text(
             "jeneng = lawasku\nutama = utama.jawa\n")
         # Berkas .jowo sing wis ana nanging isih rujukan lawas:
@@ -493,7 +493,7 @@ def main():
         editor_isi = (lawas / "editor.jowo").read_text()
         priksa("migrasi: warnani_jowo, tulisan/komentar/CSS/env asing utuh",
                editor_isi.count("gui.warnani_jowo") == 2
-               and "upomo warnani_wojo()" in editor_isi
+               and "fungsi warnani_wojo()" in editor_isi
                and '"wojo tetep wojo"' in isi
                and '".wojo-kertu tetep"' in isi
                and 'sakubeng("WOJO_RAHASIA")' in isi

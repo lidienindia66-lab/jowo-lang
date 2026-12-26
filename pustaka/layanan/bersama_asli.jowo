@@ -1,79 +1,79 @@
 # bersama_asli.jowo — penyimpanan bersama + keamanan backend
 # asli layanan (v0.22.0 slice C): sesi/CSRF/cache/antrean kerja/
-# wates/lockout/tandha sapisan/MFA ing SQLite WAL (siji mesin,
-# akeh worker/proses) utawa PostgreSQL (akeh mesin), TOTP
-# RFC 6238, lan tandha setel sandi sapisan.
+# wates/lockout/tanda sekali/MFA di SQLite WAL (satu mesin,
+# banyak worker/proses) atau PostgreSQL (banyak mesin), TOTP
+# RFC 6238, dan tanda setel sandi sekali.
 #
-# Berkas iki BUKAN modul kanggo kode pengguna lan ora di-`nganggo`:
-# kompiler macaake minangka runtime Jowo internal sawise
-# layanan/db_asli.jowo, sadurunge layanan/sesi_asli.jowo
-# (loader ing kompiler/backend.jowo, kompiler/cli_dhasar.jowo,
-# src/cli.rs, src/asli.rs; fungsi ing kene lan sesi_asli.jowo
-# silih nimbali minangka referensi maju).
-# Deklarasi API publik siji sumber kebenaran ana ing
-# pustaka/layanan/utama.jowo; kompiler macaake menyang lay_<jeneng>
-# ing kene, deskriptor asil diterusake minangka isian pungkasan
-# `desk` kanggo sing mbalekake asil<...>.
+# Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
+# kompiler macaake sebagai runtime Jowo internal setelah
+# layanan/db_asli.jowo, sebelum layanan/sesi_asli.jowo
+# (loader di kompiler/backend.jowo, kompiler/cli_dhasar.jowo,
+# src/cli.rs, src/asli.rs; fungsi di sini dan sesi_asli.jowo
+# pinjam memanggil sebagai referensi maju).
+# Deklarasi API publik satu sumber kebenaran ada di
+# pustaka/layanan/utama.jowo; kompiler macaake ke lay_<jeneng>
+# di sini, deskriptor hasil diteruskan sebagai isian akhir
+# `desk` untuk yang mengembalikan asil<...>.
 #
-# Tabel (digawe yen durung ana, jeneng tetep):
+# Tabel (dibuat jika belum ada, nama tetap):
 #   jowo_sesi(cithakan, sapa, digawe, pungkasan, entek)
 #   jowo_csrf(cithakan_sesi, cithakan_csrf, digawe)
 #   jowo_cache(kunci, nilai, entek)
 #   jowo_kerja(id, jinis, isi, kahanan, nyoba, siyap_ing,
-#              sewa_nganti, galat, digawe)
+#              sewa_nganti, galat, dibuat)
 #   jowo_wates(kunci, cacah, jendela_miwit, dikunci_nganti)
 #   jowo_tandha_sapisan(cithakan, jinis, sapa, entek, dienggo)
 #   jowo_mfa(sapa, langkah_pungkasan, diowahi)
-# Wektu kabeh detik Unix. Tandha sesi/CSRF/reset ora tau
-# disimpen apa anane: mung cithakan SHA-256 heksa.
+# Waktu semua detik Unix. Tanda sesi/CSRF/reset tidak pernah
+# disimpan apa adanya: hanya cithakan SHA-256 heksa.
 #
-# Koneksi malas saben worker kanthi penjaga pid: konfigurasi
-# oleh sadurunge cabang; ing anak sambungan induk ora tau
-# dienggo/ditutup (dibocorke), SQLite dibukak maneh menyang
-# berkas sing padha, PostgreSQL njupuk sambungan anyar saka
-# pool (pool maks kudu cukup kanggo saben worker + kabutuhan
-# aplikasi dhewe). SQLite WAL: siji panulis saben wektu,
-# busy_timeout 5 detik; cocok siji mesin, dudu NFS. PostgreSQL
-# kanggo akeh mesin; klaim kerja nganggo FOR UPDATE SKIP LOCKED.
+# Koneksi malas setiap worker dengan penjaga pid: konfigurasi
+# oleh sebelum cabang; di anak sambungan induk tidak pernah
+# dipakai/ditutup (dibocorke), SQLite dibuka lagi ke
+# berkas yang sama, PostgreSQL mengambil sambungan baru dari
+# pool (pool maks harus cukup untuk setiap worker + kabutuhan
+# aplikasi sendiri). SQLite WAL: satu panulis setiap waktu,
+# busy_timeout 5 detik; cocok satu mesin, bukan NFS. PostgreSQL
+# untuk banyak mesin; klaim kerja memakai FOR UPDATE SKIP LOCKED.
 #
-# Yen bersama durung diatur, cache/antrean/wates/lockout/
-# tandha/MFA tiba menyang tabel memori siji proses (wates
-# mlebu ing ngisor) supaya aplikasi siji worker tetep mlaku;
-# iku ORA bersama antarworker lan ilang nalika proses mati.
-# Sesi/CSRF tanpa bersama tetep memori/berkas lawas ing
+# Jika bersama belum diatur, cache/antrean/wates/lockout/
+# tanda/MFA tiba ke tabel memori satu proses (batas
+# masuk di bawah) agar aplikasi satu worker tetap berjalan;
+# itu ORA bersama antarworker dan hilang ketika proses mati.
+# Sesi/CSRF tanpa bersama tetap memori/berkas lawas di
 # sesi_asli.jowo.
 #
-# v0.26.0: fondasi layanan ora ngerti jeneng/kunci framework
-# apa wae. Metadata panas framework (tuladhane Laras) nganggo
+# v0.26.0: fondasi layanan tidak mengerti jeneng/kunci framework
+# apa saja. Metadata panas framework (contohnya Laras) memakai
 # API eksplisit cache memori proses simpen_cache_proses/
 # jupuk_cache_proses/busak_cache_proses (tabel hash lay_cfg
-# 392, deleng bageyan Cache TTL): tansah mung ing memori
-# proses iki, ora tau ditulis menyang basis data bersama,
-# sanajan bersama wis diatur. Saben worker prefork nduwe
-# salinane dhewe sing diwarisi nalika cabang lan dianyari
-# sing nduwe dhewe (write-through + umur TTL). Siaran
-# WebSocket umum liwat siaran_websocket(pesen): diterusake
-# sanalika menyang kabeh sambungan WebSocket event sing
-# urip ing proses iki; sambungan ing worker/proses liya ora
-# kena, mula klien tetep kudu oleh njupuk berkala minangka
-# cadangan. Ora ana kunci cache khusus maneh.
+# 392, lihat bagian Cache TTL): selalu hanya di memori
+# proses ini, tidak pernah ditulis ke basis data bersama,
+# meskipun bersama sudah diatur. Setiap worker prefork mempunyai
+# salinannya sendiri yang diwarisi ketika cabang dan diperbarui
+# yang mempunyai sendiri (write-through + umur TTL). Siaran
+# WebSocket umum melalui siaran_websocket(pesan): diteruskan
+# seketika ke semua sambungan WebSocket event yang
+# hidup di proses ini; sambungan di worker/proses lain tidak
+# kena, maka klien tetap harus oleh mengambil berkala sebagai
+# cadangan. Tidak ada kunci cache khusus lagi.
 
 # ===== Inti bersama =====
 
-upomo lay_bersama_jinis() -> utuh:
+fungsi lay_bersama_jinis() -> utuh:
     mbalekake lay_cfg(224)
 
-upomo lay_bersama_ana() -> bolean:
+fungsi lay_bersama_ana() -> bolean:
     mbalekake lay_cfg(224) != 0
 
-# Detik Unix (dudu monotonik pros_os_saiki_ms): dibutuhake
-# TOTP lan entek sing kudu padha antarproses/mesin.
-upomo lay_bersama_saiki() -> utuh:
+# Detik Unix (bukan monotonik pros_os_saiki_ms): dibutuhkan
+# TOTP dan habis yang harus sama antarproses/mesin.
+fungsi lay_bersama_saiki() -> utuh:
     mbalekake wektu_epoch_ms_saiki() / 1000
 
-# SQL ditulis nganggo ?; kanggo PostgreSQL diowahi dadi $1..$n.
-# SQL ing berkas iki ora tau ngemot ? ing njero literal.
-upomo lay_bersama_sql_pg(prentah: tulisan) -> tulisan:
+# SQL ditulis memakai ?; untuk PostgreSQL diubah jadi $1..$n.
+# SQL di berkas ini tidak pernah memuat ? di dalam literal.
+fungsi lay_bersama_sql_pg(prentah: tulisan) -> tulisan:
     iki metu = ""
     iki urutan = 0
     kanggo i ing 0 nganti dawa(prentah) - 1:
@@ -84,7 +84,7 @@ upomo lay_bersama_sql_pg(prentah: tulisan) -> tulisan:
             metu = metu + tulisan_saka_bita([aksara(prentah, i)])
     mbalekake metu
 
-upomo lay_bersama_ddl() -> dhaptar<tulisan>:
+fungsi lay_bersama_ddl() -> dhaptar<tulisan>:
     iki angka = "INTEGER"
     iki id_dhasar = "id INTEGER PRIMARY KEY AUTOINCREMENT"
     yen lay_bersama_jinis() == 2:
@@ -102,10 +102,10 @@ upomo lay_bersama_ddl() -> dhaptar<tulisan>:
     tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_mfa (sapa TEXT PRIMARY KEY, langkah_pungkasan " + angka + " NOT NULL, diowahi " + angka + " NOT NULL)")
     mbalekake ddl
 
-# Sambungan PostgreSQL bersama kanggo proses iki, dijupuk malas.
-# Bali (tandha, galat). Tandha warisan cabang dilalekake tanpa
-# dibalekake/dipateni (sokete duweke induk).
-upomo lay_bersama_conn_pg() -> (utuh, tulisan):
+# Sambungan PostgreSQL bersama untuk proses ini, diambil malas.
+# Kembali (tanda, galat). Tanda warisan cabang dilupakan tanpa
+# dikembalikan/dimatikan (sokete miliknya induk).
+fungsi lay_bersama_conn_pg() -> (utuh, tulisan):
     iki tandha = lay_cfg(248)
     yen tandha != 0 lan lay_pg_conn_saka(tandha) != 0:
         mbalekake (tandha, "")
@@ -116,24 +116,24 @@ upomo lay_bersama_conn_pg() -> (utuh, tulisan):
     lay_atur_cfg(248, tandha_anyar)
     mbalekake (tandha_anyar, "")
 
-# Priksa sambungan proses iki siyap lan skema ana. Bali galat
-# utawa "". Skema dipriksa sepisan saben pid (CREATE IF NOT
-# EXISTS), dudu saben prentah.
-upomo lay_bersama_siyapake() -> tulisan:
+# Periksa sambungan proses ini siap dan skema ada. Kembali galat
+# atau "". Skema diperiksa sekali setiap pid (CREATE IF NOT
+# EXISTS), bukan setiap perintah.
+fungsi lay_bersama_siyapake() -> tulisan:
     mbalekake lay_bersama_siyapake_pid(pros_os_pid())
 
-# Varian pid diterusake (v0.32.0): lay_bersama_sql maca pid
-# sepisan kanggo siyapake + prentah, dudu getpid kaping
-# pindho saben prentah bersama (sesi/CSRF/cache/wates).
-# Pid tetep diwaca saben operasi tingkat ndhuwur, ora
-# di-cache antar operasi, mula cabang worker tetep ketara.
-upomo lay_bersama_siyapake_pid(pid: utuh) -> tulisan:
+# Varian pid diteruskan (v0.32.0): lay_bersama_sql membaca pid
+# sekali untuk siapkan + perintah, bukan getpid kali
+# dua kali setiap perintah bersama (sesi/CSRF/cache/wates).
+# Pid tetap dibaca setiap operasi tingkat atas, tidak
+# di-cache antar operasi, maka cabang worker tetap ketara.
+fungsi lay_bersama_siyapake_pid(pid: utuh) -> tulisan:
     yen ora lay_bersama_ana():
         mbalekake "penyimpanan bersama durung diatur (timbali bersama_sqlite utawa bersama_postgres dhisik)"
     yen lay_cfg(256) == pid:
         mbalekake ""
     yen lay_bersama_jinis() == 1:
-        # Pegangan SQLite njaga pid dhewe ing lay_db_mlebu_pid.
+        # Pegangan SQLite menjaga pid sendiri di lay_db_mlebu_pid.
         yen lay_db_mlebu_pid(lay_cfg(232), pid) == 0:
             mbalekake "ora bisa mbukak maneh panyimpen bersama " + lay_teks_st(264) + " ing worker iki"
     liyane:
@@ -149,13 +149,13 @@ upomo lay_bersama_siyapake_pid(pid: utuh) -> tulisan:
     lay_atur_cfg(256, pid)
     mbalekake ""
 
-# Lakokake siji prentah bersama tanpa priksa skema (kanggo
-# siyapake dhewe). Bali (galat, baris, kena); baris teks,
-# NULL dadi "".
-upomo lay_bersama_sql_mentah(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
+# Jalankan satu perintah bersama tanpa periksa skema (untuk
+# siapkan sendiri). Kembali (galat, baris, kena); baris teks,
+# NULL jadi "".
+fungsi lay_bersama_sql_mentah(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
     mbalekake lay_bersama_sql_mentah_pid(prentah, isian, pros_os_pid())
 
-upomo lay_bersama_sql_mentah_pid(prentah: tulisan, isian: dhaptar<tulisan>, pid: utuh) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
+fungsi lay_bersama_sql_mentah_pid(prentah: tulisan, isian: dhaptar<tulisan>, pid: utuh) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
     iki kosong: dhaptar<dhaptar<tulisan>> = []
     yen lay_bersama_jinis() == 1:
         iki mlebu = lay_db_mlebu_pid(lay_cfg(232), pid)
@@ -171,15 +171,15 @@ upomo lay_bersama_sql_mentah_pid(prentah: tulisan, isian: dhaptar<tulisan>, pid:
         iki (tandha, galat_conn) = lay_bersama_conn_pg()
         yen dawa(galat_conn) > 0:
             mbalekake (galat_conn, kosong, 0)
-        # v0.25.0: liwat lay_pg_lakokake_tandha supaya SQL
-        # bersama (sesi/CSRF/cache/wates) entuk prepared
-        # statement transparan db_asli; SQLSTATE dicathet
-        # ing kana.
+        # v0.25.0: melalui lay_pg_lakokake_tandha agar SQL
+        # bersama (sesi/CSRF/cache/wates) dapat prepared
+        # statement transparan db_asli; SQLSTATE dicatat
+        # di sana.
         iki (galat, baris_cacah, kolom, jeneng, isi, nul, kena) = lay_pg_lakokake_tandha(tandha, lay_bersama_sql_pg(prentah), lay_pg_dadi_nul(isian), 0)
         yen dawa(galat) > 0:
-            # Sambungan rusak dibuwang supaya panggilan sabanjure
-            # njupuk sing anyar; prentah iki ora dibaleni dhewe
-            # amarga bisa wae wis mlaku ing server.
+            # Sambungan rusak dibuang agar panggilan selanjutnya
+            # mengambil yang baru; perintah ini tidak diulang sendiri
+            # karena bisa saja sudah berjalan di server.
             iki kode = lay_pg_kode_galat_pungkasan(tandha)
             yen dawa(kode) == 0:
                 lay_atur_cfg(248, 0)
@@ -203,8 +203,8 @@ upomo lay_bersama_sql_mentah_pid(prentah: tulisan, isian: dhaptar<tulisan>, pid:
         mbalekake ("", baris_kabeh, kena)
     mbalekake ("penyimpanan bersama durung diatur (timbali bersama_sqlite utawa bersama_postgres dhisik)", kosong, 0)
 
-upomo lay_bersama_sql(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
-    # Pid diwaca sepisan ing operasi iki (v0.32.0).
+fungsi lay_bersama_sql(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
+    # Pid dibaca sekali di operasi ini (v0.32.0).
     iki pid = pros_os_pid()
     iki galat_siyap = lay_bersama_siyapake_pid(pid)
     iki kosong: dhaptar<dhaptar<tulisan>> = []
@@ -212,23 +212,23 @@ upomo lay_bersama_sql(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dh
         mbalekake (galat_siyap, kosong, 0)
     mbalekake lay_bersama_sql_mentah_pid(prentah, isian, pid)
 
-# Apa prentah diwiwiti SELECT (spasi ngarep diliwati ing
-# panggonan, tanpa salinan trim saben prentah bersama)?
-upomo lay_bersama_select(prentah: tulisan) -> bolean:
+# Apa perintah dimulai SELECT (spasi depan dilewati di
+# tempat, tanpa salinan trim setiap perintah bersama)?
+fungsi lay_bersama_select(prentah: tulisan) -> bolean:
     iki i = 0
     nalika i < dawa(prentah) lan (aksara(prentah, i) == 32 utawa aksara(prentah, i) == 9 utawa aksara(prentah, i) == 10 utawa aksara(prentah, i) == 13):
         i = i + 1
     yen dawa(prentah) - i < 6:
         mbalekake salah
-    # Banding bita langsung (v0.32.0), dudu web_potong sing
-    # ngalokasi tulisan 6 bita saben prentah bersama.
+    # Banding bita langsung (v0.32.0), bukan web_potong yang
+    # mengalokasi tulisan 6 bita setiap perintah bersama.
     mbalekake aksara(prentah, i) == 83 lan aksara(prentah, i + 1) == 69 lan aksara(prentah, i + 2) == 76 lan aksara(prentah, i + 3) == 69 lan aksara(prentah, i + 4) == 67 lan aksara(prentah, i + 5) == 84
 
-# Angka saka kothak teks; -1 yen rusak. Semantik padha
-# lawas (trim, desimal kanonik tanpa nol ngarep, "-0"
-# rusak, luwih saka i64 rusak) nanging dipindai langsung
-# tanpa trim + format ulang saben sel angka sesi/cache.
-upomo lay_bersama_angka(teks: tulisan) -> utuh:
+# Angka dari kotak teks; -1 jika rusak. Semantik sama
+# lama (trim, desimal kanonik tanpa nol depan, "-0"
+# rusak, lebih dari i64 rusak) tetapi dipindai langsung
+# tanpa trim + format ulang setiap sel angka sesi/cache.
+fungsi lay_bersama_angka(teks: tulisan) -> utuh:
     iki a = 0
     iki b = dawa(teks)
     nalika a < b lan (aksara(teks, a) == 32 utawa aksara(teks, a) == 9 utawa aksara(teks, a) == 10 utawa aksara(teks, a) == 13):
@@ -261,10 +261,10 @@ upomo lay_bersama_angka(teks: tulisan) -> utuh:
         mbalekake 0 - 1
     mbalekake 0 - nilai
 
-# Atur penyimpanan bersama SQLite WAL ing berkas iki (siji
-# mesin). ":memory:" ditolak amarga ora bersama. Berkas lan
-# -wal/-shm digawe 0600 ing Unix (isine cithakan sesi).
-upomo lay_bersama_sqlite(jalur: tulisan, desk: utuh) -> utuh:
+# Atur penyimpanan bersama SQLite WAL di berkas ini (satu
+# mesin). ":memory:" ditolak karena tidak bersama. Berkas dan
+# -wal/-shm dibuat 0600 di Unix (isinya cithakan sesi).
+fungsi lay_bersama_sqlite(jalur: tulisan, desk: utuh) -> utuh:
     yen dawa(lay_trim_spasi(jalur)) == 0 utawa lay_ana_nul(jalur):
         mbalekake lay_galat("jalur panyimpen bersama kosong utawa ora bener", desk)
     yen jalur == ":memory:":
@@ -298,11 +298,11 @@ upomo lay_bersama_sqlite(jalur: tulisan, desk: utuh) -> utuh:
         pros_os_setel_mode(jalur + "-shm", 384)
     mbalekake lay_kasil_utuh(1, desk)
 
-# Atur penyimpanan bersama PostgreSQL saka pool sing wis
-# dibukak (alamat tetep mung saka sakubeng liwat pg_bukak_pool).
-# Saben worker njupuk siji sambungan dhewe saka pool kanthi
-# malas; pool maks kudu >= cacah worker + kabutuhan aplikasi.
-upomo lay_bersama_postgres(pool: utuh, desk: utuh) -> utuh:
+# Atur penyimpanan bersama PostgreSQL dari pool yang sudah
+# dibuka (alamat tetap hanya dari sekitar melalui pg_bukak_pool).
+# Setiap worker mengambil satu sambungan sendiri dari pool dengan
+# malas; pool maks harus >= jumlah worker + kabutuhan aplikasi.
+fungsi lay_bersama_postgres(pool: utuh, desk: utuh) -> utuh:
     yen lay_pg_pool_mlebu(pool) == 0:
         mbalekake lay_galat("tandha pool PostgreSQL ora ana (wis ditutup?)", desk)
     yen dawa(lay_teks_st(40)) > 0:
@@ -325,30 +325,30 @@ upomo lay_bersama_postgres(pool: utuh, desk: utuh) -> utuh:
         mbalekake lay_galat(galat_siyap, desk)
     mbalekake lay_kasil_utuh(1, desk)
 
-# ===== Sesi / CSRF bersama (dienggo sesi_asli.jowo) =====
-# Idle baku 30 menit, absolut 12 jam (padha sesi lawas), paling
-# akeh 10 sesi urip saben sapa (sing paling lawas dicabut).
+# ===== Sesi / CSRF bersama (dipakai sesi_asli.jowo) =====
+# Idle baku 30 menit, absolut 12 jam (sama sesi lama), paling
+# banyak 10 sesi hidup setiap siapa (yang paling lama dicabut).
 
-upomo lay_sesi_idle_detik() -> utuh:
+fungsi lay_sesi_idle_detik() -> utuh:
     iki nilai = lay_cfg(336)
     yen nilai <= 0:
         mbalekake 1800
     mbalekake nilai
 
-upomo lay_sesi_maks_sapa() -> utuh:
+fungsi lay_sesi_maks_sapa() -> utuh:
     iki nilai = lay_cfg(328)
     yen nilai <= 0:
         mbalekake 10
     mbalekake nilai
 
-upomo lay_bersama_sesi_gawe(cithakan: tulisan, sapa: tulisan, saiki: utuh, entek: utuh) -> tulisan:
+fungsi lay_bersama_sesi_gawe(cithakan: tulisan, sapa: tulisan, saiki: utuh, entek: utuh) -> tulisan:
     iki isian: dhaptar<tulisan> = [wektu_angka_teks(saiki)]
     iki (_galat_sapu, _baris_sapu, _kena_sapu) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE entek <= ?", isian)
     iki isian2: dhaptar<tulisan> = [cithakan, sapa, wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(entek)]
     iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_sesi (cithakan, sapa, digawe, pungkasan, entek) VALUES (?, ?, ?, ?, ?)", isian2)
     yen dawa(galat) > 0:
         mbalekake galat
-    # Wates saben sapa: cabut sing paling lawas ngluwihi maks.
+    # Batas setiap siapa: cabut yang paling lama melebihi maks.
     iki isian3: dhaptar<tulisan> = [sapa]
     iki (galat3, baris3, _kena3) = lay_bersama_sql("SELECT cithakan FROM jowo_sesi WHERE sapa = ? ORDER BY digawe DESC, cithakan DESC", isian3)
     yen dawa(galat3) == 0 lan dawa(baris3) > lay_sesi_maks_sapa():
@@ -358,9 +358,9 @@ upomo lay_bersama_sesi_gawe(cithakan: tulisan, sapa: tulisan, saiki: utuh, entek
             iki (_g5, _b5, _k5) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE cithakan = ?", isian4)
     mbalekake ""
 
-# Bali (galat, sapa, ana). Pungkasan aktif dianyari paling
-# kerep sepisan saben 60 detik supaya ora nulis saben panjaluk.
-upomo lay_bersama_sesi_sapa(cithakan: tulisan, saiki: utuh) -> (tulisan, tulisan, bolean):
+# Kembali (galat, siapa, ada). Akhir aktif diperbarui paling
+# sering sekali setiap 60 detik agar tidak menulis setiap permintaan.
+fungsi lay_bersama_sesi_sapa(cithakan: tulisan, saiki: utuh) -> (tulisan, tulisan, bolean):
     iki isian: dhaptar<tulisan> = [cithakan, wektu_angka_teks(saiki), wektu_angka_teks(saiki - lay_sesi_idle_detik())]
     iki (galat, baris, _kena) = lay_bersama_sql("SELECT sapa, pungkasan FROM jowo_sesi WHERE cithakan = ? AND entek > ? AND pungkasan > ?", isian)
     yen dawa(galat) > 0:
@@ -373,25 +373,25 @@ upomo lay_bersama_sesi_sapa(cithakan: tulisan, saiki: utuh) -> (tulisan, tulisan
         iki (_g2, _b2, _k2) = lay_bersama_sql("UPDATE jowo_sesi SET pungkasan = ? WHERE cithakan = ?", isian2)
     mbalekake ("", baris[0][0], bener)
 
-upomo lay_bersama_sesi_busak(cithakan: tulisan) -> (tulisan, utuh):
+fungsi lay_bersama_sesi_busak(cithakan: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [cithakan]
     iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi = ?", isian)
     iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE cithakan = ?", isian)
     mbalekake (galat, kena)
 
-upomo lay_bersama_sesi_cabut_sapa(sapa: tulisan) -> (tulisan, utuh):
+fungsi lay_bersama_sesi_cabut_sapa(sapa: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [sapa]
     iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi IN (SELECT cithakan FROM jowo_sesi WHERE sapa = ?)", isian)
     iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE sapa = ?", isian)
     mbalekake (galat, kena)
 
-upomo lay_bersama_sesi_cabut_liyane(cithakan: tulisan, sapa: tulisan) -> (tulisan, utuh):
+fungsi lay_bersama_sesi_cabut_liyane(cithakan: tulisan, sapa: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [sapa, cithakan]
     iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi IN (SELECT cithakan FROM jowo_sesi WHERE sapa = ? AND cithakan <> ?)", isian)
     iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE sapa = ? AND cithakan <> ?", isian)
     mbalekake (galat, kena)
 
-upomo lay_bersama_csrf_tambah(cithakan_sesi: tulisan, cithakan_csrf: tulisan, saiki: utuh) -> tulisan:
+fungsi lay_bersama_csrf_tambah(cithakan_sesi: tulisan, cithakan_csrf: tulisan, saiki: utuh) -> tulisan:
     iki isian: dhaptar<tulisan> = [cithakan_sesi, cithakan_csrf, wektu_angka_teks(saiki)]
     iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_csrf (cithakan_sesi, cithakan_csrf, digawe) VALUES (?, ?, ?) ON CONFLICT (cithakan_sesi, cithakan_csrf) DO NOTHING", isian)
     yen dawa(galat) > 0:
@@ -404,7 +404,7 @@ upomo lay_bersama_csrf_tambah(cithakan_sesi: tulisan, cithakan_csrf: tulisan, sa
             iki (_g3, _b3, _k3) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi = ? AND cithakan_csrf = ?", isian3)
     mbalekake ""
 
-upomo lay_bersama_csrf_ana(cithakan_sesi: tulisan, cithakan_csrf: tulisan) -> (tulisan, bolean):
+fungsi lay_bersama_csrf_ana(cithakan_sesi: tulisan, cithakan_csrf: tulisan) -> (tulisan, bolean):
     iki isian: dhaptar<tulisan> = [cithakan_sesi, cithakan_csrf]
     iki (galat, baris, _kena) = lay_bersama_sql("SELECT cithakan_csrf FROM jowo_csrf WHERE cithakan_sesi = ? AND cithakan_csrf = ?", isian)
     yen dawa(galat) > 0:
@@ -412,30 +412,30 @@ upomo lay_bersama_csrf_ana(cithakan_sesi: tulisan, cithakan_csrf: tulisan) -> (t
     mbalekake ("", dawa(baris) > 0)
 
 # ===== Cache TTL =====
-# Kunci paling dawa 512 bita, nilai paling gedhe 1 MiB, umur
-# 1..2592000 detik. Cache bersama (simpen_cache lan kanca):
-# mawa bersama tabel jowo_cache ing basis data (koheren
-# antarworker/proses); tanpa bersama tabel hash memori siji
-# proses ing ngisor. Cache proses (simpen_cache_proses lan
-# kanca, v0.26.0): tansah tabel hash memori iku, ora tau
-# menyang basis data, kanggo metadata panas sing oleh
-# digawe maneh (rute/model/konfig/cithakan framework).
-# Siaran WebSocket umum: siaran_websocket ing ngisor.
+# Kunci paling panjang 512 bita, nilai paling besar 1 MiB, umur
+# 1..2592000 detik. Cache bersama (simpen_cache dan kanca):
+# dengan bersama tabel jowo_cache di basis data (koheren
+# antarworker/proses); tanpa bersama tabel hash memori satu
+# proses di bawah. Cache proses (simpen_cache_proses dan
+# kanca, v0.26.0): selalu tabel hash memori itu, tidak pernah
+# ke basis data, untuk metadata panas yang oleh
+# dibuat lagi (rute/model/konfig/cithakan framework).
+# Siaran WebSocket umum: siaran_websocket di bawah.
 #
-# Tabel hash memori: blok dhewe (ptr lay_cfg 392; geser
-# 392..999 ing lay_st kosong miturut asli.jowo, 392 dienggo
-# ing kene, 400/408/416/424 dienggo db_asli.jowo), 4096
-# mlebu x 64 (0 kunci teks, 8 nilai teks, 16 entek detik,
+# Tabel hash memori: blok sendiri (ptr lay_cfg 392; geser
+# 392..999 di lay_st kosong menurut asli.jowo, 392 dipakai
+# di sini, 400/408/416/424 dipakai db_asli.jowo), 4096
+# masuk x 64 (0 kunci teks, 8 nilai teks, 16 habis detik,
 # 24 hash, 32.. kosong), open addressing linear probing.
-# Kunci kosong = panggon kosong, kunci siji bita 1 =
-# tombstone bekas dibusak. Kebak: mlebu kedaluwarsa/
-# tombstone pisanan ing dalan probe dienggo maneh; yen ora
-# ana, mlebu pungkasan sing diprobe diganti (kabeh isi
-# tabel iki oleh digawe maneh: cache aplikasi tanpa
-# bersama, metadata sing dimuat maneh saka berkas kahanan,
-# utawa cithakan sing digabung maneh).
+# Kunci kosong = tempat kosong, kunci satu bita 1 =
+# tombstone bekas dihapus. Kebak: masuk kedaluwarsa/
+# tombstone pertama di jalur probe dipakai lagi; jika tidak
+# ada, masuk akhir yang diprobe diganti (semua isi
+# tabel ini oleh dibuat lagi: cache aplikasi tanpa
+# bersama, metadata yang dimuat lagi dari berkas keadaan,
+# atau cithakan yang digabung lagi).
 
-upomo lay_meta_cache() -> utuh:
+fungsi lay_meta_cache() -> utuh:
     iki cache = lay_cfg(392)
     yen cache == 0:
         cache = alokasi(32 + 4096 * 64, 0)
@@ -446,7 +446,7 @@ upomo lay_meta_cache() -> utuh:
         lay_atur_cfg(392, cache)
     mbalekake cache
 
-upomo lay_meta_hash(kunci: tulisan) -> utuh:
+fungsi lay_meta_hash(kunci: tulisan) -> utuh:
     iki h = 2166136261
     iki dhasar = __asli_tambah_bungkus(__asli_kata(kunci), 32)
     kanggo i ing 0 nganti dawa(kunci) - 1:
@@ -455,12 +455,12 @@ upomo lay_meta_hash(kunci: tulisan) -> utuh:
         h = __asli_lan(h, 4294967295)
     mbalekake h
 
-upomo lay_meta_mlebu(indeks: utuh) -> utuh:
+fungsi lay_meta_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_meta_cache(), 32 + indeks * 64)
 
-# Simpen menyang tabel hash memori. Tansah kasil: panggon
-# dipilih miturut aturan ing sirah bageyan iki.
-upomo lay_meta_simpen(kunci: tulisan, nilai: tulisan, entek: utuh) -> kosong:
+# Simpan ke tabel hash memori. Selalu berhasil: tempat
+# dipilih menurut aturan di header bagian ini.
+fungsi lay_meta_simpen(kunci: tulisan, nilai: tulisan, entek: utuh) -> kosong:
     iki h = lay_meta_hash(kunci)
     iki wiwit = h - h / 4096 * 4096
     iki saiki = lay_bersama_saiki()
@@ -497,7 +497,7 @@ upomo lay_meta_simpen(kunci: tulisan, nilai: tulisan, entek: utuh) -> kosong:
     simpen(mlebu3, 16, entek)
     simpen(mlebu3, 24, h)
 
-upomo lay_meta_jupuk(kunci: tulisan) -> mbokmenawa<tulisan>:
+fungsi lay_meta_jupuk(kunci: tulisan) -> mbokmenawa<tulisan>:
     yen lay_cfg(392) == 0:
         mbalekake OraAna
     iki h = lay_meta_hash(kunci)
@@ -514,15 +514,15 @@ upomo lay_meta_jupuk(kunci: tulisan) -> mbokmenawa<tulisan>:
         yen kunci_mlebu == kunci:
             yen muat(mlebu, 16) > saiki:
                 mbalekake Ana(web_teks_mlebu(mlebu, 8))
-            # Kedaluwarsa: dadi tombstone supaya dalan probe
-            # mlebu liyane ora pedhot.
+            # Kedaluwarsa: jadi tombstone agar jalur probe
+            # masuk lainnya tidak putus.
             web_simpen_teks_mlebu(mlebu, 0, tulisan_saka_bita([1]))
             web_simpen_teks_mlebu(mlebu, 8, "")
             simpen(mlebu, 16, 0)
             mbalekake OraAna
     mbalekake OraAna
 
-upomo lay_meta_busak(kunci: tulisan) -> utuh:
+fungsi lay_meta_busak(kunci: tulisan) -> utuh:
     yen lay_cfg(392) == 0:
         mbalekake 0
     iki h = lay_meta_hash(kunci)
@@ -542,13 +542,13 @@ upomo lay_meta_busak(kunci: tulisan) -> utuh:
             mbalekake 1
     mbalekake 0
 
-# Siaran WebSocket umum: terusake pesen menyang kabeh
-# sambungan WebSocket event sing urip ing proses iki
-# (registry ws_event ing sesi_asli.jowo). Bali cacah
-# sambungan sing kasil diantre. Sambungan worker liya ora
-# kena. Ora nyimpen apa-apa; sing butuh riwayat/polling
-# nyimpen dhewe (tuladhane tabel basis data aplikasi).
-upomo lay_siaran_push(pesen: tulisan) -> utuh:
+# Siaran WebSocket umum: teruskan pesan ke semua
+# sambungan WebSocket event yang hidup di proses ini
+# (registry ws_event di sesi_asli.jowo). Kembali jumlah
+# sambungan yang berhasil diantre. Sambungan worker lain tidak
+# kena. Tidak menyimpan apa-apa; yang butuh riwayat/polling
+# menyimpan sendiri (contohnya tabel basis data aplikasi).
+fungsi lay_siaran_push(pesen: tulisan) -> utuh:
     iki cacah = 0
     kanggo i ing 0 nganti 1023:
         iki mlebu = lay_ws_event_mlebu(i)
@@ -557,20 +557,20 @@ upomo lay_siaran_push(pesen: tulisan) -> utuh:
                 cacah = cacah + 1
     mbalekake cacah
 
-# Siaran WebSocket umum (v0.26.0): pesen paling gedhe
-# 256 KiB, bali cacah sambungan event proses iki sing kasil
-# diantre (0 yen ora ana). Dudu cache lan ora disimpen.
-upomo lay_siaran_websocket(pesen: tulisan, desk: utuh) -> utuh:
+# Siaran WebSocket umum (v0.26.0): pesan paling besar
+# 256 KiB, kembali jumlah sambungan event proses ini yang berhasil
+# diantre (0 jika tidak ada). Bukan cache dan tidak disimpan.
+fungsi lay_siaran_websocket(pesen: tulisan, desk: utuh) -> utuh:
     yen dawa(pesen) > 262144:
         mbalekake lay_galat("pesen siaran paling gedhe 256 KiB", desk)
     mbalekake lay_kasil_utuh(lay_siaran_push(pesen), desk)
 
-# Cache memori proses eksplisit (v0.26.0): tansah tabel hash
-# memori proses iki, ora tau menyang basis data bersama.
-# Kanggo metadata panas sing oleh digawe maneh; saben
-# worker prefork nduwe salinane dhewe. Wates padha cache
+# Cache memori proses eksplisit (v0.26.0): selalu tabel hash
+# memori proses ini, tidak pernah ke basis data bersama.
+# Untuk metadata panas yang oleh dibuat lagi; setiap
+# worker prefork mempunyai salinannya sendiri. Batas sama cache
 # bersama.
-upomo lay_simpen_cache_proses(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
+fungsi lay_simpen_cache_proses(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512 utawa lay_ana_nul(kunci):
         mbalekake lay_galat("kunci cache kudu 1..512 bita tanpa NUL", desk)
     yen dawa(nilai) > 1048576:
@@ -580,17 +580,17 @@ upomo lay_simpen_cache_proses(kunci: tulisan, nilai: tulisan, umur_detik: utuh, 
     lay_meta_simpen(kunci, nilai, lay_bersama_saiki() + umur_detik)
     mbalekake lay_kasil_utuh(1, desk)
 
-upomo lay_jupuk_cache_proses(kunci: tulisan) -> mbokmenawa<tulisan>:
+fungsi lay_jupuk_cache_proses(kunci: tulisan) -> mbokmenawa<tulisan>:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
         mbalekake OraAna
     mbalekake lay_meta_jupuk(kunci)
 
-upomo lay_busak_cache_proses(kunci: tulisan, desk: utuh) -> utuh:
+fungsi lay_busak_cache_proses(kunci: tulisan, desk: utuh) -> utuh:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
         mbalekake lay_galat("kunci cache kudu 1..512 bita", desk)
     mbalekake lay_kasil_utuh(lay_meta_busak(kunci), desk)
 
-upomo lay_simpen_cache(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
+fungsi lay_simpen_cache(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512 utawa lay_ana_nul(kunci):
         mbalekake lay_galat("kunci cache kudu 1..512 bita tanpa NUL", desk)
     yen dawa(nilai) > 1048576:
@@ -607,7 +607,7 @@ upomo lay_simpen_cache(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: u
         mbalekake lay_galat(galat, desk)
     mbalekake lay_kasil_utuh(1, desk)
 
-upomo lay_jupuk_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
+fungsi lay_jupuk_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
         mbalekake OraAna
     yen ora lay_bersama_ana():
@@ -624,7 +624,7 @@ upomo lay_jupuk_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
         mbalekake OraAna
     mbalekake Ana(baris[0][0])
 
-upomo lay_busak_cache(kunci: tulisan, desk: utuh) -> utuh:
+fungsi lay_busak_cache(kunci: tulisan, desk: utuh) -> utuh:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
         mbalekake lay_galat("kunci cache kudu 1..512 bita", desk)
     yen ora lay_bersama_ana():
@@ -635,18 +635,18 @@ upomo lay_busak_cache(kunci: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat(galat, desk)
     mbalekake lay_kasil_utuh(kena, desk)
 
-# Jupuk lan busak cache siji tumindak atomik (v0.26.0):
-# kanggo nilai sapisan (tuladhane pesen flash framework)
-# sing ora oleh diwaca kaping pindho dening panjaluk
-# bebarengan sing nggawa kunci sing padha. Bersama:
-# DELETE ... RETURNING siji prentah (SQLite lan PostgreSQL
-# padha ndhukung), dadi mung siji sing menang sanajan saka
-# worker/proses liya. Tanpa bersama: tabel hash proses iki,
-# jupuk+busak tanpa titik ngenteni ing antarane (siji ulir
-# kooperatif), uga atomik. Kedaluwarsa dianggep OraAna;
-# baris kedaluwarsa ing bersama ditinggal (ditimpa simpen
-# sabanjure), kaya dalan jupuk biasa.
-upomo lay_jupuk_busak_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
+# Ambil dan hapus cache satu tindakan atomik (v0.26.0):
+# untuk nilai sekali (contohnya pesan flash framework)
+# yang tidak boleh dibaca dua kali oleh permintaan
+# bersamaan yang membawa kunci yang sama. Bersama:
+# DELETE ... RETURNING satu perintah (SQLite dan PostgreSQL
+# sama ndhukung), jadi hanya satu yang menang meskipun dari
+# worker/proses lain. Tanpa bersama: tabel hash proses ini,
+# ambil+hapus tanpa titik menunggu di antara (satu ulir
+# kooperatif), juga atomik. Kedaluwarsa dianggap OraAna;
+# baris kedaluwarsa di bersama ditinggal (ditimpa simpan
+# selanjutnya), seperti jalur ambil biasa.
+fungsi lay_jupuk_busak_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
         mbalekake OraAna
     yen ora lay_bersama_ana():
@@ -664,16 +664,16 @@ upomo lay_jupuk_busak_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
     mbalekake Ana(baris[0][0])
 
 # ===== Antrean kerja =====
-# Kahanan: antre -> dienggo (sewa) -> rampung, utawa gagal
-# bali antre mawa tundha; nyoba kaping 5 gagal dadi mati.
-# Sewa sing entek (worker mati) oleh diklaim maneh: gawean
-# kudu idempoten utawa mriksa dhewe. Tanpa bersama: memori
-# siji proses 1024 mlebu.
+# Kahanan: antre -> dipakai (sewa) -> selesai, atau gagal
+# kembali antre dengan tunda; mencoba kali 5 gagal jadi mati.
+# Sewa yang habis (worker mati) oleh diklaim lagi: pekerjaan
+# harus idempoten atau memeriksa sendiri. Tanpa bersama: memori
+# satu proses 1024 masuk.
 
-upomo lay_mem_kerja_mlebu(indeks: utuh) -> utuh:
+fungsi lay_mem_kerja_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1744616 + indeks * 80)
 
-upomo lay_antre_kerja(jinis: tulisan, isi: tulisan, tundha_detik: utuh, desk: utuh) -> utuh:
+fungsi lay_antre_kerja(jinis: tulisan, isi: tulisan, tundha_detik: utuh, desk: utuh) -> utuh:
     yen dawa(jinis) == 0 utawa dawa(jinis) > 128 utawa lay_ana_nul(jinis):
         mbalekake lay_galat("jinis kerja kudu 1..128 bita tanpa NUL", desk)
     yen dawa(isi) > 1048576:
@@ -711,9 +711,9 @@ upomo lay_antre_kerja(jinis: tulisan, isi: tulisan, tundha_detik: utuh, desk: ut
     lay_kerja_bangun_penunggu(jinis)
     mbalekake lay_kasil_utuh(id, desk)
 
-# Klaim siji kerja siyap: bali (galat, [[id, isi, nyoba,
-# jinis]]) utawa (galat, []) yen ora ana sing siyap.
-upomo lay_jupuk_kerja_njero(jinis: tulisan, sewa_detik: utuh) -> (tulisan, dhaptar<dhaptar<tulisan>>):
+# Klaim satu kerja siyap: kembali (galat, [[id, isi, mencoba,
+# jenis]]) atau (galat, []) jika tidak ada yang siap.
+fungsi lay_jupuk_kerja_njero(jinis: tulisan, sewa_detik: utuh) -> (tulisan, dhaptar<dhaptar<tulisan>>):
     iki kosong_kerja: dhaptar<dhaptar<tulisan>> = []
     yen dawa(jinis) == 0 utawa dawa(jinis) > 128 utawa sewa_detik < 1 utawa sewa_detik > 86400:
         mbalekake ("jinis kerja 1..128 bita lan sewa 1..86400 detik", kosong_kerja)
@@ -751,21 +751,21 @@ upomo lay_jupuk_kerja_njero(jinis: tulisan, sewa_detik: utuh) -> (tulisan, dhapt
     iki asil: dhaptar<dhaptar<tulisan>> = [baris]
     mbalekake ("", asil)
 
-upomo lay_jupuk_kerja(jinis: tulisan, sewa_detik: utuh, desk: utuh) -> utuh:
+fungsi lay_jupuk_kerja(jinis: tulisan, sewa_detik: utuh, desk: utuh) -> utuh:
     iki (galat, baris) = lay_jupuk_kerja_njero(jinis, sewa_detik)
     yen dawa(galat) > 0:
         mbalekake lay_galat(galat, desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(baris)))
 
-# Penunggu kerja bebarengan (v0.26.0): dhaptar simpul ing
-# lay_cfg 432 (32 tembe, 40 kata jinis, 48 sabanjure).
-# lay_antre_kerja/lay_gagal_kerja mbangunake penunggu sing
-# jinise cocog (utawa kabeh yen jinis kosong); penunggu
-# parkir timer nganti tenggate lan mriksa maneh nalika
-# tangi, dadi ora ana polling sibuk lan ora ana kerja sing
-# ilang amarga tangi kegedhen. Kerja saka proses liya
-# (bersama) katon paling suwe sawise parkir 1 detik.
-upomo lay_kerja_bangun_penunggu(jinis: tulisan) -> kosong:
+# Penunggu kerja bersamaan (v0.26.0): daftar simpul di
+# lay_cfg 432 (32 baru saja, 40 kata jenis, 48 selanjutnya).
+# lay_antre_kerja/lay_gagal_kerja membangun penunggu yang
+# jinise cocok (atau semua jika jenis kosong); penunggu
+# parkir timer sampai tenggate dan memeriksa lagi ketika
+# bangun, jadi tidak ada polling sibuk dan tidak ada kerja yang
+# hilang karena bangun kegedhen. Kerja dari proses lain
+# (bersama) terlihat paling lama setelah parkir 1 detik.
+fungsi lay_kerja_bangun_penunggu(jinis: tulisan) -> kosong:
     iki simpul = lay_cfg(432)
     nalika simpul != 0:
         iki sabanjure = muat(simpul, 48)
@@ -773,7 +773,7 @@ upomo lay_kerja_bangun_penunggu(jinis: tulisan) -> kosong:
             intine_bangun_tugas(muat(simpul, 32))
         simpul = sabanjure
 
-upomo lay_kerja_daftar_penunggu(jinis: tulisan) -> utuh:
+fungsi lay_kerja_daftar_penunggu(jinis: tulisan) -> utuh:
     yen ora intine_tugas_saiki_ana():
         mbalekake 0
     iki simpul = intine_blok_data(3)
@@ -784,7 +784,7 @@ upomo lay_kerja_daftar_penunggu(jinis: tulisan) -> utuh:
     lay_atur_cfg(432, simpul)
     mbalekake simpul
 
-upomo lay_kerja_copot_penunggu(simpul: utuh) -> kosong:
+fungsi lay_kerja_copot_penunggu(simpul: utuh) -> kosong:
     yen simpul == 0:
         mbalekake
     iki sadurunge = 0
@@ -801,19 +801,19 @@ upomo lay_kerja_copot_penunggu(simpul: utuh) -> kosong:
     decref(muat(simpul, 40))
     bebas_blok(simpul, 56)
 
-# Resik penunggu yen tugas dibatalake nalika parkir.
-upomo lay_kerja_resik_penunggu(data: utuh) -> kosong:
+# Bersih penunggu jika tugas dibatalkan ketika parkir.
+fungsi lay_kerja_resik_penunggu(data: utuh) -> kosong:
     yen data == 0:
         mbalekake
     iki simpul = muat(data, 32)
     bebas_blok(data, 48)
     lay_kerja_copot_penunggu(simpul)
 
-# Jupuk kerja kanthi ngenteni bebarengan nganti wates_ms
-# (0 = priksa sapisan kaya lay_jupuk_kerja). Bali Kasil([])
-# yen wates entek lan ora ana kerja siyap; dudu Kliru,
-# amarga ngenteni maneh iku pilihan sing nimbali.
-upomo lay_jupuk_kerja_bebarengan_njero(jinis: tulisan, sewa_detik: utuh, wates_ms: utuh, desk: utuh) -> utuh:
+# Ambil kerja dengan menunggu bersamaan sampai wates_ms
+# (0 = periksa sekali seperti lay_jupuk_kerja). Kembali Kasil([])
+# jika batas habis dan tidak ada kerja siap; bukan Kliru,
+# karena menunggu lagi itu pilihan yang memanggil.
+fungsi lay_jupuk_kerja_bebarengan_njero(jinis: tulisan, sewa_detik: utuh, wates_ms: utuh, desk: utuh) -> utuh:
     yen wates_ms < 0 utawa wates_ms > 600000:
         mbalekake lay_galat("wates wektu njupuk kerja kudu 0..600000 milidhetik", desk)
     iki tenggat = pros_os_saiki_ms() + wates_ms
@@ -849,7 +849,7 @@ upomo lay_jupuk_kerja_bebarengan_njero(jinis: tulisan, sewa_detik: utuh, wates_m
         mbalekake lay_galat(galat_pungkasan, desk)
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(baris_pungkasan)))
 
-upomo lay_rampung_kerja(id: utuh, desk: utuh) -> utuh:
+fungsi lay_rampung_kerja(id: utuh, desk: utuh) -> utuh:
     yen id <= 0:
         mbalekake lay_galat("id kerja ora sah", desk)
     yen lay_bersama_ana():
@@ -868,9 +868,9 @@ upomo lay_rampung_kerja(id: utuh, desk: utuh) -> utuh:
             mbalekake lay_kasil_utuh(1, desk)
     mbalekake lay_galat("kerja " + wektu_angka_teks(id) + " ora ana utawa ora lagi dienggo", desk)
 
-# Gagal: bali antre mawa tundha, utawa mati yen nyoba wis 5.
-# Balene cacah nyoba saiki (5 = mati, ora diklaim maneh).
-upomo lay_gagal_kerja(id: utuh, galat_teks: tulisan, tundha_detik: utuh, desk: utuh) -> utuh:
+# Gagal: kembali antre dengan tunda, atau mati jika mencoba sudah 5.
+# Kembaliannya jumlah mencoba sekarang (5 = mati, tidak diklaim lagi).
+fungsi lay_gagal_kerja(id: utuh, galat_teks: tulisan, tundha_detik: utuh, desk: utuh) -> utuh:
     yen id <= 0:
         mbalekake lay_galat("id kerja ora sah", desk)
     yen tundha_detik < 0 utawa tundha_detik > 604800:
@@ -902,17 +902,17 @@ upomo lay_gagal_kerja(id: utuh, galat_teks: tulisan, tundha_detik: utuh, desk: u
             mbalekake lay_kasil_utuh(muat(mlebu, 32), desk)
     mbalekake lay_galat("kerja " + wektu_angka_teks(id) + " ora ana utawa ora lagi dienggo", desk)
 
-# ===== Wates (rate limit) lan lockout mlebu =====
-# Wates jendela tetep atomik ing jowo_wates. Lockout: 5 gagal
-# sajrone 15 menit ngunci sapa+ip 15 menit. Priksa
-# mlebu_dikunci SADURUNGE sandi_cocog (Argon2) supaya serangan
-# ora bisa meksa gawean Argon2 terus-terusan.
+# ===== Batas (rate limit) dan lockout masuk =====
+# Batas jendela tetap atomik di jowo_wates. Lockout: 5 gagal
+# selama 15 menit mengunci siapa+ip 15 menit. Periksa
+# mlebu_dikunci SADURUNGE sandi_cocog (Argon2) agar serangan
+# tidak bisa meksa pekerjaan Argon2 terus-terusan.
 
-upomo lay_mem_wates_mlebu(indeks: utuh) -> utuh:
+fungsi lay_mem_wates_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1662696 + indeks * 64)
 
-# Tambah cacah kunci ing jendela; bali (galat, cacah, dikunci).
-upomo lay_wates_tambah(kunci: tulisan, jendela_detik: utuh, saiki: utuh) -> (tulisan, utuh, utuh):
+# Tambah jumlah kunci di jendela; kembali (galat, jumlah, dikunci).
+fungsi lay_wates_tambah(kunci: tulisan, jendela_detik: utuh, saiki: utuh) -> (tulisan, utuh, utuh):
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki), wektu_angka_teks(jendela_detik), wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(jendela_detik), wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(saiki)]
         iki (galat, baris, _kena) = lay_bersama_sql("INSERT INTO jowo_wates (kunci, cacah, jendela_miwit, dikunci_nganti) VALUES (?, 1, ?, 0) ON CONFLICT (kunci) DO UPDATE SET cacah = CASE WHEN jowo_wates.jendela_miwit + CAST(? AS INTEGER) <= CAST(? AS INTEGER) AND jowo_wates.dikunci_nganti <= CAST(? AS INTEGER) THEN 1 ELSE jowo_wates.cacah + 1 END, jendela_miwit = CASE WHEN jowo_wates.jendela_miwit + CAST(? AS INTEGER) <= CAST(? AS INTEGER) AND jowo_wates.dikunci_nganti <= CAST(? AS INTEGER) THEN ? ELSE jowo_wates.jendela_miwit END RETURNING cacah, dikunci_nganti", isian)
@@ -946,7 +946,7 @@ upomo lay_wates_tambah(kunci: tulisan, jendela_detik: utuh, saiki: utuh) -> (tul
         simpen(mlebu3, 8, muat(mlebu3, 8) + 1)
     mbalekake ("", muat(mlebu3, 8), muat(mlebu3, 24))
 
-upomo lay_wates_oleh(kunci: tulisan, maks: utuh, jendela_detik: utuh) -> bolean:
+fungsi lay_wates_oleh(kunci: tulisan, maks: utuh, jendela_detik: utuh) -> bolean:
     yen dawa(kunci) == 0 utawa dawa(kunci) > 512 utawa maks < 1 utawa maks > 1000000 utawa jendela_detik < 1 utawa jendela_detik > 86400:
         mbalekake salah
     iki (galat, cacah, _dikunci) = lay_wates_tambah("wates\n" + kunci, jendela_detik, lay_bersama_saiki())
@@ -955,12 +955,12 @@ upomo lay_wates_oleh(kunci: tulisan, maks: utuh, jendela_detik: utuh) -> bolean:
         mbalekake salah
     mbalekake cacah <= maks
 
-upomo lay_mlebu_kunci(sapa: tulisan, ip: tulisan) -> tulisan:
+fungsi lay_mlebu_kunci(sapa: tulisan, ip: tulisan) -> tulisan:
     mbalekake "mlebu\n" + sapa + "\n" + ip
 
-# Detik sisa kunci, 0 yen ora dikunci. Timbali sadurunge
-# mriksa sandi; yen > 0 tolak tanpa Argon2.
-upomo lay_mlebu_dikunci(sapa: tulisan, ip: tulisan) -> utuh:
+# Detik sisa kunci, 0 jika tidak dikunci. Panggil sebelum
+# memeriksa sandi; jika > 0 tolak tanpa Argon2.
+fungsi lay_mlebu_dikunci(sapa: tulisan, ip: tulisan) -> utuh:
     yen dawa(sapa) == 0 utawa dawa(sapa) > 512 utawa dawa(ip) > 128:
         mbalekake 900
     iki kunci = lay_mlebu_kunci(sapa, ip)
@@ -985,10 +985,10 @@ upomo lay_mlebu_dikunci(sapa: tulisan, ip: tulisan) -> utuh:
             mbalekake 0
     mbalekake 0
 
-# Cathet gagal mlebu; bali detik kunci sawise cathetan iki
-# (0 = durung dikunci). Gagal kaping 5 sajrone 15 menit
-# ngunci 15 menit.
-upomo lay_catet_gagal_mlebu(sapa: tulisan, ip: tulisan) -> utuh:
+# Catat gagal masuk; kembali detik kunci setelah catatan ini
+# (0 = belum dikunci). Gagal kali 5 selama 15 menit
+# mengunci 15 menit.
+fungsi lay_catet_gagal_mlebu(sapa: tulisan, ip: tulisan) -> utuh:
     yen dawa(sapa) == 0 utawa dawa(sapa) > 512 utawa dawa(ip) > 128:
         mbalekake 900
     iki kunci = lay_mlebu_kunci(sapa, ip)
@@ -1018,9 +1018,9 @@ upomo lay_catet_gagal_mlebu(sapa: tulisan, ip: tulisan) -> utuh:
         mbalekake dikunci - saiki
     mbalekake 0
 
-# Resiki cathetan gagal sawise mlebu kasil. Salah mung yen
-# panyimpen gagal (cathetane isih ana).
-upomo lay_resiki_gagal_mlebu(sapa: tulisan, ip: tulisan) -> bolean:
+# Bersihkan catatan gagal setelah masuk berhasil. Salah hanya jika
+# penyimpanan gagal (catatannya masih ada).
+fungsi lay_resiki_gagal_mlebu(sapa: tulisan, ip: tulisan) -> bolean:
     yen dawa(sapa) == 0 utawa dawa(sapa) > 512 utawa dawa(ip) > 128:
         mbalekake salah
     iki kunci = lay_mlebu_kunci(sapa, ip)
@@ -1041,14 +1041,14 @@ upomo lay_resiki_gagal_mlebu(sapa: tulisan, ip: tulisan) -> bolean:
     mbalekake bener
 
 # ===== TOTP RFC 6238 (HOTP RFC 4226, HMAC-SHA1) =====
-# Rahasia base32 RFC 4648 tanpa padding (32 aksara saka 20
+# Rahasia base32 RFC 4648 tanpa padding (32 aksara dari 20
 # bita acak). Kode 6 digit, langkah 30 detik, jendela +-1
-# langkah kanggo beda jam. totp_kode_bener tanpa kahanan;
-# totp_priksa_sapisan nolak kode sing langkah-e wis tau
-# dienggo kanggo sapa iku (replay), disimpen ing jowo_mfa
-# utawa memori siji proses.
+# langkah untuk beda jam. totp_kode_bener tanpa keadaan;
+# totp_priksa_sapisan menolak kode yang langkah-e sudah pernah
+# dipakai untuk siapa itu (replay), disimpan di jowo_mfa
+# atau memori satu proses.
 
-upomo lay_base32_kodeke(data: tulisan) -> tulisan:
+fungsi lay_base32_kodeke(data: tulisan) -> tulisan:
     iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
     iki metu = ""
     iki i = 0
@@ -1082,7 +1082,7 @@ upomo lay_base32_kodeke(data: tulisan) -> tulisan:
         i = i + 5
     mbalekake metu
 
-upomo lay_nilai_base32(b: utuh) -> utuh:
+fungsi lay_nilai_base32(b: utuh) -> utuh:
     yen b >= 65 lan b <= 90:
         mbalekake b - 65
     yen b >= 97 lan b <= 122:
@@ -1091,9 +1091,9 @@ upomo lay_nilai_base32(b: utuh) -> utuh:
         mbalekake b - 24
     mbalekake 0 - 1
 
-# Bukak base32: spasi/strip diabaikan, padding = oleh ana.
-# Bali (sah, bita).
-upomo lay_saka_base32(teks: tulisan) -> (bolean, tulisan):
+# Buka base32: spasi/strip diabaikan, padding = oleh ada.
+# Kembali (sah, bita).
+fungsi lay_saka_base32(teks: tulisan) -> (bolean, tulisan):
     iki resik = ""
     kanggo i ing 0 nganti dawa(teks) - 1:
         iki b = aksara(teks, i)
@@ -1131,14 +1131,14 @@ upomo lay_saka_base32(teks: tulisan) -> (bolean, tulisan):
         i = i + njupuk
     mbalekake (bener, tulisan_saka_bita(bita))
 
-upomo lay_totp_rahasia_anyar(desk: utuh) -> utuh:
+fungsi lay_totp_rahasia_anyar(desk: utuh) -> utuh:
     iki acak = lay_acak_mentah(20)
     yen dawa(acak) != 20:
         mbalekake lay_galat("acak aman gagal kanggo rahasia TOTP", desk)
     mbalekake lay_kasil_teks(lay_base32_kodeke(acak), desk)
 
-# Kode kanggo siji langkah, utawa "" yen HMAC gagal.
-upomo lay_totp_kode_langkah(kunci: tulisan, langkah: utuh) -> tulisan:
+# Kode untuk satu langkah, atau "" jika HMAC gagal.
+fungsi lay_totp_kode_langkah(kunci: tulisan, langkah: utuh) -> tulisan:
     iki pesen_bita: dhaptar<utuh> = []
     kanggo geser ing 0 nganti 7:
         iki pembagi = 1
@@ -1156,8 +1156,8 @@ upomo lay_totp_kode_langkah(kunci: tulisan, langkah: utuh) -> tulisan:
         teks = "0" + teks
     mbalekake teks
 
-# Langkah sing cocog karo kode ing jendela +-1, utawa -1.
-upomo lay_totp_langkah_cocog(rahasia: tulisan, kode: tulisan) -> utuh:
+# Langkah yang cocok dengan kode di jendela +-1, atau -1.
+fungsi lay_totp_langkah_cocog(rahasia: tulisan, kode: tulisan) -> utuh:
     yen dawa(kode) != 6:
         mbalekake 0 - 1
     kanggo i ing 0 nganti 5:
@@ -1177,15 +1177,15 @@ upomo lay_totp_langkah_cocog(rahasia: tulisan, kode: tulisan) -> utuh:
                 ketemu = langkah
     mbalekake ketemu
 
-upomo lay_totp_kode_bener(rahasia: tulisan, kode: tulisan) -> bolean:
+fungsi lay_totp_kode_bener(rahasia: tulisan, kode: tulisan) -> bolean:
     mbalekake lay_totp_langkah_cocog(rahasia, kode) >= 0
 
-upomo lay_mem_mfa_mlebu(indeks: utuh) -> utuh:
+fungsi lay_mem_mfa_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1859304 + indeks * 48)
 
-# Kaya totp_kode_bener nanging saben langkah mung oleh sepisan
-# kanggo sapa iki (anti-replay sajrone jendela +-1).
-upomo lay_totp_priksa_sapisan(sapa: tulisan, rahasia: tulisan, kode: tulisan) -> bolean:
+# Seperti totp_kode_bener tetapi setiap langkah hanya oleh sekali
+# untuk siapa ini (anti-replay selama jendela +-1).
+fungsi lay_totp_priksa_sapisan(sapa: tulisan, rahasia: tulisan, kode: tulisan) -> bolean:
     yen dawa(sapa) == 0 utawa dawa(sapa) > 512:
         mbalekake salah
     iki langkah = lay_totp_langkah_cocog(rahasia, kode)
@@ -1222,7 +1222,7 @@ upomo lay_totp_priksa_sapisan(sapa: tulisan, rahasia: tulisan, kode: tulisan) ->
     simpen(mlebu3, 16, saiki)
     mbalekake bener
 
-upomo lay_persen_kodeke(teks: tulisan) -> tulisan:
+fungsi lay_persen_kodeke(teks: tulisan) -> tulisan:
     iki heksa = "0123456789ABCDEF"
     iki metu = ""
     kanggo i ing 0 nganti dawa(teks) - 1:
@@ -1242,25 +1242,25 @@ upomo lay_persen_kodeke(teks: tulisan) -> tulisan:
             metu = metu + "%" + web_potong(heksa, b / 16, b / 16 + 1) + web_potong(heksa, b % 16, b % 16 + 1)
     mbalekake metu
 
-# URL otpauth kanggo aplikasi authenticator. Rahasia ora tau
-# dicithak menyang cathetan dening runtime; sing nimbali sing
-# nuduhake menyang pangguna sepisan nalika ndhaftar.
-upomo lay_totp_url(sapa: tulisan, rahasia: tulisan, penerbit: tulisan) -> tulisan:
+# URL otpauth untuk aplikasi authenticator. Rahasia tidak pernah
+# dicetak ke catatan oleh runtime; yang memanggil yang
+# menunjukkan ke pengguna sekali ketika mendaftar.
+fungsi lay_totp_url(sapa: tulisan, rahasia: tulisan, penerbit: tulisan) -> tulisan:
     iki (sah, kunci) = lay_saka_base32(rahasia)
     yen ora sah utawa dawa(sapa) == 0 utawa dawa(penerbit) == 0:
         mbalekake ""
     mbalekake "otpauth://totp/" + lay_persen_kodeke(penerbit) + ":" + lay_persen_kodeke(sapa) + "?secret=" + lay_base32_kodeke(kunci) + "&issuer=" + lay_persen_kodeke(penerbit) + "&algorithm=SHA1&digits=6&period=30"
 
-# ===== Tandha setel sandi sapisan =====
-# Tandha 32 bita acak (64 heksa) mung cithakane sing disimpen;
-# siji tandha aktif saben sapa, ditebus sepisan, lan nebus
-# nyabut kabeh sesi sapa iku. Tanpa bersama: memori siji
-# proses 512 mlebu.
+# ===== Tanda setel sandi sekali =====
+# Tanda 32 bita acak (64 heksa) hanya cithakane yang disimpan;
+# satu tanda aktif setiap siapa, ditebus sekali, dan nebus
+# nyabut semua sesi siapa itu. Tanpa bersama: memori satu
+# proses 512 masuk.
 
-upomo lay_mem_tandha_mlebu(indeks: utuh) -> utuh:
+fungsi lay_mem_tandha_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1826536 + indeks * 64)
 
-upomo lay_gawe_tandha_setel_sandi(sapa: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
+fungsi lay_gawe_tandha_setel_sandi(sapa: tulisan, umur_detik: utuh, desk: utuh) -> utuh:
     yen dawa(sapa) == 0 utawa dawa(sapa) > 512:
         mbalekake lay_galat("sapa kanggo tandha setel sandi kudu 1..512 bita", desk)
     yen umur_detik < 60 utawa umur_detik > 86400:
@@ -1302,9 +1302,9 @@ upomo lay_gawe_tandha_setel_sandi(sapa: tulisan, umur_detik: utuh, desk: utuh) -
     simpen(mlebu3, 32, 0)
     mbalekake lay_kasil_teks(tandha, desk)
 
-# Tebus tandha: Ana(sapa) sepisan wae; sesi sapa iku dicabut
-# kabeh. OraAna kanggo tandha rusak/kedaluwarsa/wis dienggo.
-upomo lay_tebus_tandha_setel_sandi(tandha: tulisan) -> mbokmenawa<tulisan>:
+# Tebus tanda: Ana(siapa) sekali saja; sesi siapa itu dicabut
+# semua. OraAna untuk tanda rusak/kedaluwarsa/sudah dipakai.
+fungsi lay_tebus_tandha_setel_sandi(tandha: tulisan) -> mbokmenawa<tulisan>:
     iki cithakan = lay_cithakan_token(tandha)
     yen dawa(cithakan) == 0:
         mbalekake OraAna

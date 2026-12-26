@@ -24,7 +24,7 @@
 ## Tujuan bab ini
 
 Aplikasi desktop yang tampilannya HTML/CSS lokal seperti
-trapan, tetapi dirender **renderer raster murni Jowo**: parser
+trapan, tetapi dirender renderer raster murni Jowo: parser
 HTML/CSS subset, layout, hit-test, dan menggambar piksel ke
 framebuffer RAM dilakukan Jowo sendiri; lapisan jendela tipis
 (X11/Wayland di Linux, Win32 di Windows) tanpa WebKitGTK,
@@ -35,7 +35,7 @@ allowlist `data-prentah`.
 | Hal | Trapan WebView (bab 22) | Raster Jowo (bab ini) |
 |---|---|---|
 | Mesin tampilan | WebKitGTK / WebView2 sistem | Renderer subset buatan Jowo |
-| JavaScript | Ada, `window.jowo.timbali`/`rungokake` | **Tidak ada sama sekali** |
+| JavaScript | Ada, `window.jowo.timbali`/`rungokake` | Tidak ada sama sekali |
 | HTML/CSS | Hampir penuh mengikuti mesin | Subset yang dinyatakan di bawah |
 | Situs internet | Halaman lokal saja untuk jembatan | Bukan browser; URL jauh ditolak |
 | Prasyarat | WebKitGTK 4.1 / WebView2 Runtime | Layar X11/Wayland atau Win32 saja |
@@ -61,28 +61,28 @@ jowo contoh-raster-jowo/utama.jowo -o absensi-raster
 
 ## API
 
-Dua belas upomo di modul `trapan`:
+Dua belas fungsi di modul `trapan`:
 
 ```jowo
-upomo jendela_raster(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean
-upomo ndhaptarake_prentah_raster(id: &tulisan, jeneng: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean
-upomo kirim_kadadeyan_raster(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean
-upomo galat_raster() -> tulisan
-upomo mlaku_raster() -> bolean
-upomo jupuk_nilai_raster(id_unsur: &tulisan) -> tulisan
-upomo atur_nilai_raster(id_unsur: &tulisan, nilai: &tulisan, caret: utuh) -> bolean
-upomo atur_pilihan_raster(id_unsur: &tulisan, wiwit: utuh, pungkasan: utuh) -> bolean
-upomo fokus_raster(id_unsur: &tulisan) -> bolean
-upomo ndhaptarake_timer_raster(id: &tulisan, jeneng: &tulisan, interval_ms: utuh, aksi: upomo(tulisan) -> tulisan) -> bolean
-upomo ndhaptarake_kait_tutup_raster(id: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean
-upomo tutup_raster() -> bolean
+fungsi jendela_raster(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean
+fungsi ndhaptarake_prentah_raster(id: &tulisan, jeneng: &tulisan, aksi: fungsi(tulisan) -> tulisan) -> bolean
+fungsi kirim_kadadeyan_raster(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean
+fungsi galat_raster() -> tulisan
+fungsi mlaku_raster() -> bolean
+fungsi jupuk_nilai_raster(id_unsur: &tulisan) -> tulisan
+fungsi atur_nilai_raster(id_unsur: &tulisan, nilai: &tulisan, caret: utuh) -> bolean
+fungsi atur_pilihan_raster(id_unsur: &tulisan, wiwit: utuh, pungkasan: utuh) -> bolean
+fungsi fokus_raster(id_unsur: &tulisan) -> bolean
+fungsi ndhaptarake_timer_raster(id: &tulisan, jeneng: &tulisan, interval_ms: utuh, aksi: fungsi(tulisan) -> tulisan) -> bolean
+fungsi ndhaptarake_kait_tutup_raster(id: &tulisan, aksi: fungsi(tulisan) -> tulisan) -> bolean
+fungsi tutup_raster() -> bolean
 ```
 
 - `jendela_raster` membaca `index.html` + CSS/gambar lokal di
   folder aset, memvalidasi subset dan keamanan (di bawah).
   Satu jendela raster per proses; panggilan kedua ditolak.
 - `ndhaptarake_prentah_raster` mendaftarkan pangolah
-  `upomo(tulisan) -> tulisan` (nama upomo, bukan
+  `fungsi(tulisan) -> tulisan` (nama fungsi, bukan
   cekelan) sesudah `jendela_raster`, sebelum `mlaku_raster`.
   Nama pola `[a-z0-9_-]+`, ganda ditolak.
 - `kirim_kadadeyan_raster(id, jeneng, data_json)` mengirim
@@ -348,7 +348,7 @@ pembaruan dan mengisi `galat_raster()`.
               "tutup": "tutup_tab"} ]
   },
   "modal":   { "modal-berkas": "bener" },
-  "golek":   { "editor": "upomo" },
+  "golek":   { "editor": "fungsi" },
   "tandha":  { "editor": [[12, "galat"], [20, "peling"]] },
   "atribut": { "btn-simpen": {"disabled": "ora"},
                "isian-golek": {"placeholder": "Golek..."} },

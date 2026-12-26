@@ -74,7 +74,7 @@ iki sken = sakubeng("UJI_SKENARIO")
 iki jalur = sakubeng("UJI_DB")
 iki wadhah = sakubeng("UJI_WADHAH")
 
-upomo priksa(kondisi: bolean, jeneng: tulisan) -> kosong:
+fungsi priksa(kondisi: bolean, jeneng: tulisan) -> kosong:
     yen ora kondisi:
         nulis "GAGAL " + jeneng
 

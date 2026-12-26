@@ -13,7 +13,7 @@ proyek. Sing dipriksa ing kene, kabeh ing wadhah temp:
 - binari sing disalin mlebu proyek banjur proyeke dipindhah;
 - galat gawan ilang nyebut kabeh dalan sing digoleki lan carane
   ndandani; dalan mutlak lan "." ditolak; jinising dipriksa typeck;
-  upomo lokal jenenge padha tetep menang;
+  fungsi lokal jenenge padha tetep menang;
 - cache CLI: kode sing persis padha ing rong wadhah ora nuduhake
   binari (yen nuduhake, sing kapindho maca gawane sing kapisan),
   `jowo layang.jowo` langsung lan `jowo -c` mlaku;
@@ -141,14 +141,14 @@ def uji_dhasar(td):
     (proyek / "aset/halo.txt").write_text("GAWAN-TENAN\n")
     (proyek / "modul/data.txt").write_text("GAWAN-MODUL\n")
     (proyek / "modul/alat.jowo").write_text(
-        'upomo data() -> asil<tulisan, tulisan>:\n'
+        'fungsi data() -> asil<tulisan, tulisan>:\n'
         '    mbalekake dalan_gawan("data.txt")\n')
     (proyek / "utama.jowo").write_text('''nganggo "modul/alat.jowo" dadi alat
 
-upomo jupuk(dalan: &tulisan) -> asil<tulisan, tulisan>:
+fungsi jupuk(dalan: &tulisan) -> asil<tulisan, tulisan>:
     mbalekake dalan_gawan(dalan)
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki jeneng = "aset/halo.txt"
     nulis "oyod:", wadhah_gawan(jeneng)?
     nulis "isi:", waca_berkas(jupuk(jeneng)?)
@@ -203,21 +203,21 @@ cocogake wadhah_gawan("."):
         and f"oyod: {anyar}" in r.stdout and "GAWAN-TENAN" in r.stdout,
         r.stdout + r.stderr)
 
-    # Jinising dipriksa typeck, dudu rustc; upomo lokal tetep menang.
+    # Jinising dipriksa typeck, dudu rustc; fungsi lokal tetep menang.
     (td / "dhasar/kliru.jowo").write_text('iki x = wadhah_gawan(1)\n')
     r = jalan([JOWO, td / "dhasar/kliru.jowo", "-o", td / "dhasar/kliru"], td)
     cek("isian utuh ditolak typeck", r.returncode != 0
         and "wadhah_gawan" in (r.stdout + r.stderr)
         and "rustc" not in (r.stdout + r.stderr), r.stdout + r.stderr)
     (td / "dhasar/lokal.jowo").write_text(
-        'upomo wadhah_gawan(x: tulisan) -> tulisan:\n'
+        'fungsi wadhah_gawan(x: tulisan) -> tulisan:\n'
         '    mbalekake "lokal:" + x\n\nnulis wadhah_gawan("a")\n')
     r = jalan([kompile(td / "dhasar/lokal.jowo", td / "dhasar/lokal")], td)
-    cek("upomo lokal jenenge padha menang", r.stdout == "lokal:a\n", r.stdout + r.stderr)
+    cek("fungsi lokal jenenge padha menang", r.stdout == "lokal:a\n", r.stdout + r.stderr)
 
 
 def uji_cache(td):
-    kode = '''upomo mlaku() -> asil<utuh, tulisan>:
+    kode = '''fungsi mlaku() -> asil<utuh, tulisan>:
     nulis waca_berkas(dalan_gawan("data.txt")?)
     mbalekake Kasil(1)
 

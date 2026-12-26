@@ -410,7 +410,7 @@ skrip.teks(200, isi)
     "owah.jowo": 'nganggo skrip\nskrip.teks(200, "owah-v1")\n',
     "pustaka.jowo": 'nganggo skrip\nnganggo "_pustaka/data.jowo" dadi data_situs\n'
                    'skrip.teks(200, "nilai=" + data_situs.nilai())\n',
-    "_pustaka/data.jowo": 'upomo nilai() -> tulisan:\n    mbalekake "siji"\n',
+    "_pustaka/data.jowo": 'fungsi nilai() -> tulisan:\n    mbalekake "siji"\n',
     "cithakan.jowo": r'''nganggo skrip
 nganggo data
 iki isi = data.json_objek_kosong()
@@ -938,7 +938,7 @@ def uji_reload_dev(s, situs):
     priksa("invalidasi modul: nilai wiwitan siji",
            kode == 200 and b"nilai=siji" in awak, (kode, awak))
     nulis_berkas(situs, "_pustaka/data.jowo",
-                 'upomo nilai() -> tulisan:\n    mbalekake "loro"\n')
+                 'fungsi nilai() -> tulisan:\n    mbalekake "loro"\n')
     ok, pungkasan = ngenteni_isi(s, "/pustaka", b"nilai=loro")
     priksa("invalidasi modul _pustaka owah dimuat dev", ok, pungkasan)
 
@@ -990,7 +990,7 @@ def uji_reload_dev(s, situs):
     nulis_berkas(situs, "owah.jowo",
                  'nganggo skrip\nskrip.teks(200, "owah-v1")\n')
     nulis_berkas(situs, "_pustaka/data.jowo",
-                 'upomo nilai() -> tulisan:\n    mbalekake "siji"\n')
+                 'fungsi nilai() -> tulisan:\n    mbalekake "siji"\n')
     nulis_berkas(situs, "lambat.jowo",
                  'nganggo skrip\nturu(2.0)\nskrip.teks(200, "lambat-v1")\n')
     nulis_berkas(situs, "_cithakan/bageyan/sikil.cithakan",

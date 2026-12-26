@@ -172,79 +172,79 @@ def main():
         # ---- B-02: denylist njero/njaba/aman njaba ----
         simbol_b02 = [
             ("syscall", "libc.so.6",
-             'upomo sc(n: utuh, a: utuh, b: utuh, c: utuh) '
+             'fungsi sc(n: utuh, a: utuh, b: utuh, c: utuh) '
              '-> utuh simbol "syscall"'),
             ("g_print", "libglib-2.0.so.0",
-             'upomo gp(s: &tulisan, sisa: variadic) '
+             'fungsi gp(s: &tulisan, sisa: variadic) '
              '-> kosong simbol "g_print"'),
             ("g_printerr", "libglib-2.0.so.0",
-             'upomo gp(s: &tulisan, sisa: variadic) '
+             'fungsi gp(s: &tulisan, sisa: variadic) '
              '-> kosong simbol "g_printerr"'),
             ("g_message", "libglib-2.0.so.0",
-             'upomo gp(s: &tulisan, sisa: variadic) '
+             'fungsi gp(s: &tulisan, sisa: variadic) '
              '-> kosong simbol "g_message"'),
             ("g_log", "libglib-2.0.so.0",
-             'upomo gp(d: &tulisan, l: utuh32, s: &tulisan, '
+             'fungsi gp(d: &tulisan, l: utuh32, s: &tulisan, '
              'sisa: variadic) -> kosong simbol "g_log"'),
             ("mmap64", "libc.so.6",
-             'upomo mm(a: penunjuk, n: utuh, p: utuh32, '
+             'fungsi mm(a: penunjuk, n: utuh, p: utuh32, '
              'f: utuh32, fd: utuh32, o: utuh) -> penunjuk '
              'simbol "mmap64"'),
             ("dlvsym", "libc.so.6",
-             'upomo dv(h: penunjuk, s: &tulisan, v: &tulisan) '
+             'fungsi dv(h: penunjuk, s: &tulisan, v: &tulisan) '
              '-> penunjuk simbol "dlvsym"'),
             ("dlmopen", "libc.so.6",
-             'upomo dv(n: utuh, s: &tulisan, f: utuh32) '
+             'fungsi dv(n: utuh, s: &tulisan, f: utuh32) '
              '-> penunjuk simbol "dlmopen"'),
             ("pthread_create", "libc.so.6",
-             'upomo pc(t: &owah penunjuk, a: penunjuk, '
+             'fungsi pc(t: &owah penunjuk, a: penunjuk, '
              'f: penunjuk, arg: penunjuk) -> utuh32 '
              'simbol "pthread_create"'),
             ("kill", "libc.so.6",
-             'upomo kl(pid: utuh32, sig: utuh32) -> utuh32 '
+             'fungsi kl(pid: utuh32, sig: utuh32) -> utuh32 '
              'simbol "kill"'),
             ("raise", "libc.so.6",
-             'upomo rs(sig: utuh32) -> utuh32 simbol "raise"'),
+             'fungsi rs(sig: utuh32) -> utuh32 simbol "raise"'),
             ("sqlite3_load_extension", "libsqlite3.so.0",
-             'upomo le(db: penunjuk, f: &tulisan, e: &tulisan, '
+             'fungsi le(db: penunjuk, f: &tulisan, e: &tulisan, '
              'm: &owah penunjuk) -> utuh32 '
              'simbol "sqlite3_load_extension"'),
             ("sqlite3_exec", "libsqlite3.so.0",
-             'upomo ex(db: penunjuk, s: &tulisan, cb: penunjuk, '
+             'fungsi ex(db: penunjuk, s: &tulisan, cb: penunjuk, '
              'a: penunjuk, m: &owah penunjuk) -> utuh32 '
              'simbol "sqlite3_exec"'),
             ("setenv", "libc.so.6",
-             'upomo se(n: &tulisan, v: &tulisan, o: utuh32) '
+             'fungsi se(n: &tulisan, v: &tulisan, o: utuh32) '
              '-> utuh32 simbol "setenv"'),
             ("unsetenv", "libc.so.6",
-             'upomo ue(n: &tulisan) -> utuh32 simbol "unsetenv"'),
+             'fungsi ue(n: &tulisan) -> utuh32 simbol "unsetenv"'),
             ("setuid", "libc.so.6",
-             'upomo su(n: utuh32) -> utuh32 simbol "setuid"'),
+             'fungsi su(n: utuh32) -> utuh32 simbol "setuid"'),
             ("printf_chk", "libc.so.6",
-             'upomo pc2(f: utuh32, s: &tulisan, sisa: variadic) '
+             'fungsi pc2(f: utuh32, s: &tulisan, sisa: variadic) '
              '-> utuh32 simbol "__printf_chk"'),
             ("libc_system", "libc.so.6",
-             'upomo sy(s: &tulisan) -> utuh32 '
+             'fungsi sy(s: &tulisan) -> utuh32 '
              'simbol "__libc_system"'),
             ("wprintf", "libc.so.6",
-             'upomo wp(s: &tulisan, sisa: variadic) -> utuh32 '
+             'fungsi wp(s: &tulisan, sisa: variadic) -> utuh32 '
              'simbol "wprintf"'),
             ("syslog", "libc.so.6",
-             'upomo sl(p: utuh32, s: &tulisan, sisa: variadic) '
+             'fungsi sl(p: utuh32, s: &tulisan, sisa: variadic) '
              '-> kosong simbol "syslog"'),
             ("execveat", "libc.so.6",
-             'upomo ex(fd: utuh32, s: &tulisan, a: penunjuk, '
+             'fungsi ex(fd: utuh32, s: &tulisan, a: penunjuk, '
              'e: penunjuk, f: utuh32) -> utuh32 simbol "execveat"'),
             ("g_spawn_async", "libglib-2.0.so.0",
-             'upomo gs(d: &tulisan, a: penunjuk, e: penunjuk, '
+             'fungsi gs(d: &tulisan, a: penunjuk, e: penunjuk, '
              'f: utuh32, c: penunjuk, u: penunjuk, p: &owah utuh32, '
              'g: &owah penunjuk) -> bolean '
              'simbol "g_spawn_async"'),
             ("g_module_open", "libgmodule-2.0.so.0",
-             'upomo gm(s: &tulisan, f: utuh32) -> penunjuk '
+             'fungsi gm(s: &tulisan, f: utuh32) -> penunjuk '
              'simbol "g_module_open"'),
             ("setenvironmentvariablew", "kernel32.dll",
-             'upomo se(n: &tulisan, v: &tulisan) -> utuh32 '
+             'fungsi se(n: &tulisan, v: &tulisan) -> utuh32 '
              'simbol "SetEnvironmentVariableW"'),
         ]
         for simbol, soname, dek in simbol_b02:
@@ -254,25 +254,25 @@ def main():
                     f'{blok} "{soname}":\n    {dek}\nnulis 1\n')
         u.ditolak("b02-aman-njaba-syscall", '''\
 njaba "libc.so.6":
-    aman upomo sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"
+    aman fungsi sc(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"
 nulis 1
 ''')
         u.ditolak("b02-aman-njaba-g-print", '''\
 njaba "libglib-2.0.so.0":
-    aman upomo gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"
+    aman fungsi gp(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"
 nulis 1
 ''')
         # Allowlist aman njaba: simbol asing ditolak klaim
         # aman-nya, simbol jinak diterima dan jalan.
         u.ditolak("b02-aman-njaba-asing", '''\
 njaba "libuji038.so.1":
-    aman upomo pid() -> utuh32 simbol "uji038_pid"
+    aman fungsi pid() -> utuh32 simbol "uji038_pid"
 nulis pid()
 ''', tandha="allowlist")
         kode, metu, galat = u.kompile_lan_jalan("b02-aman-jinak", '''\
 njaba "libc.so.6":
-    aman upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
-    aman upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    aman fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
+    aman fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 nulis abs_c(0 - 5), strlen_c("halo")
 ''')
         cathet("b02-aman-jinak", kode == 0 and metu == "5 4\n",
@@ -281,7 +281,7 @@ nulis abs_c(0 - 5), strlen_c("halo")
         # bisa dinyatakan; denylist bukan sandbox.
         kode, _, galat, _ = u.kompile("b02-socket-oleh", '''\
 njero "libc.so.6":
-    upomo socket_c(d: utuh32, j: utuh32, p: utuh32) -> utuh32 simbol "socket"
+    fungsi socket_c(d: utuh32, j: utuh32, p: utuh32) -> utuh32 simbol "socket"
 nulis 1
 ''')
         cathet("b02-socket-oleh", kode == 0,
@@ -290,7 +290,7 @@ nulis 1
             kode, metu, galat = u.kompile_lan_jalan(
                 "b02-bebaya-njaba-asing", '''\
 njaba "libuji038.so.1":
-    bebaya upomo pid() -> utuh32 simbol "uji038_pid"
+    bebaya fungsi pid() -> utuh32 simbol "uji038_pid"
 bebaya:
     nulis pid()
 ''')
@@ -302,11 +302,11 @@ bebaya:
         if ana_fixture:
             awal_cb = '''\
 njero "libuji038.so.1":
-    upomo panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
-    upomo panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
-    upomo panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
-    upomo panggil4(f: penunjuk, a: penunjuk, b: penunjuk, c: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil4"
-iki cb = upomo (a: penunjuk, b: penunjuk) -> utuh32:
+    fungsi panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
+    fungsi panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
+    fungsi panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
+    fungsi panggil4(f: penunjuk, a: penunjuk, b: penunjuk, c: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil4"
+iki cb = fungsi (a: penunjuk, b: penunjuk) -> utuh32:
     bebaya:
         nulis "cb a=", utuh_saka_penunjuk(a), " b=", utuh_saka_penunjuk(b)
     mbalekake dadi_utuh32(77)
@@ -350,9 +350,9 @@ bebaya:
 
             kode, metu, galat = u.kompile_lan_jalan("c01-bool", '''\
 njero "libuji038.so.1":
-    upomo boolaneh() -> bolean simbol "uji038_bool_aneh"
-    upomo boolbener() -> bolean simbol "uji038_bool_bener"
-    upomo gboolean_aneh() -> utuh32 simbol "uji038_bool_aneh"
+    fungsi boolaneh() -> bolean simbol "uji038_bool_aneh"
+    fungsi boolbener() -> bolean simbol "uji038_bool_bener"
+    fungsi gboolean_aneh() -> utuh32 simbol "uji038_bool_aneh"
 tulis(boolaneh())
 tulis(boolbener())
 nulis gboolean_aneh() != 0
@@ -366,7 +366,7 @@ nulis gboolean_aneh() != 0
         # ---- C-02: ELF hardening + RTLD_LOCAL ----
         kode, _, galat, binari = u.kompile("c02-elf", '''\
 njaba "libc.so.6":
-    upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 bebaya:
     nulis abs_c(0 - 5)
 ''')
@@ -396,7 +396,7 @@ bebaya:
             # Determinisme: kompile kapindho byte padha.
             kode3, _, _, binari3 = u.kompile("c02-elf2", '''\
 njaba "libc.so.6":
-    upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 bebaya:
     nulis abs_c(0 - 5)
 ''')
@@ -411,7 +411,7 @@ bebaya:
             # $ORIGIN tanpa LD_LIBRARY_PATH.
             kode, metu, galat = u.kompile_lan_jalan("c02-origin", '''\
 njero "libuji038.so.1":
-    upomo pid() -> utuh32 simbol "uji038_pid"
+    fungsi pid() -> utuh32 simbol "uji038_pid"
 nulis pid()
 ''')
             cathet("c02-runpath-origin-jalan",
@@ -438,12 +438,12 @@ bebaya:
                    and "GLOBAL" not in metu,
                    f"kode={kode} metu={metu!r} galat={galat[:200]!r}")
 
-        # PE: ASLR/NX ana, CFG ora diklaim (bit GUARD_CF
-        # tanpa load config + instrumentasi panggilan ora
-        # langsung iku klaim palsu; deleng dokumentasi FFI).
+        # PE: ASLR/NX lan CFG diklaim wiwit v0.46.2 (bit
+        # GUARD_CF + load config + tabel target + priksa
+        # panggilan ora langsung; rincian pie_cfg_0462).
         kode, _, galat, binari_pe = u.kompile("c02-pe", '''\
 njaba "msvcrt.dll":
-    upomo abs_c(x: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(x: utuh32) -> utuh32 simbol "abs"
 bebaya:
     nulis abs_c(0 - 5)
 ''', target="x86_64-pc-windows-gnu")
@@ -457,8 +457,11 @@ bebaya:
                    dll_char & 0x0040 and dll_char & 0x0100
                    and dll_char & 0x0020,
                    f"DllCharacteristics={dll_char:#06x}")
-            cathet("c02-pe-cfg-ora-diklaim",
-                   not (dll_char & 0x4000),
+            # v0.46.2: CFG saiki diklaim (GUARD_CF + load
+            # config + tabel target; rincian ing
+            # pie_cfg_0462_e2e.py).
+            cathet("c02-pe-cfg-diklaim",
+                   bool(dll_char & 0x4000),
                    f"DllCharacteristics={dll_char:#06x}")
         else:
             cathet("c02-pe-kompile", False,
@@ -467,7 +470,7 @@ bebaya:
         # ---- C-03: variadic pecahan aarch64 ----
         sumber_var = '''\
 njero "libuji038.so.1":
-    upomo gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
+    fungsi gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
 tulis(gvard(2, 1.5, 2.5))
 '''
         kode, _, galat, binari_arm = u.kompile(
@@ -482,7 +485,7 @@ tulis(gvard(2, 1.5, 2.5))
                    metu_h[:200])
         kode, _, galat, _ = u.kompile("c03-arm32", '''\
 njero "libuji038.so.1":
-    upomo gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
+    fungsi gvard(n: utuh, sisa: variadic) -> pecahan simbol "g_vard038"
 iki x: pecahan32 = dadi_pecahan32(1.5)
 tulis(gvard(2, x, 2.5))
 ''', target="aarch64-unknown-linux-musl")

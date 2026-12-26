@@ -3,7 +3,7 @@
 
 `mandheg` (break) dan `terusake` (continue) aktif sebagai
 pernyataan tersendiri di dalam perulangan terdalam saja.
-Di luar perulangan, di dalam upomo tanpa perulangan, dan
+Di luar perulangan, di dalam fungsi tanpa perulangan, dan
 di dalam closure keduanya ditolak Hansip dengan pesan Bosok
 tanpa menghasilkan binari. Nama lama `mandheg`/`terusake`
 sebagai variabel, fungsi, tetepan, dan nilai tetap jalan.
@@ -91,8 +91,8 @@ nalika bener:
     nulis "ora tau metu"
 nulis "rampung"
 """, "siji\nrampung\n", True),
-    ("upomo-berisi-perulangan+mandheg", """\
-upomo golek() -> utuh:
+    ("fungsi-berisi-perulangan+mandheg", """\
+fungsi golek() -> utuh:
     iki asil = 0
     kanggo i ing 1 nganti 10:
         asil = i
@@ -106,7 +106,7 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
 kanggo i ing 1 nganti 3:
@@ -141,10 +141,10 @@ kanggo i ing 1 nganti 3:
 """, "gunggung: 12\nsalinan: 5\nnilai mandheg: 10\n"
      "nilai mandheg: 20\nnilai mandheg: 30\n", True),
     ("nama-lama-fungsi", """\
-upomo mandheg() -> utuh:
+fungsi mandheg() -> utuh:
     mbalekake 42
 
-upomo terusake(x: utuh) -> utuh:
+fungsi terusake(x: utuh) -> utuh:
     mbalekake x + 1
 
 kanggo i ing 1 nganti 2:
@@ -164,8 +164,8 @@ nulis "i =", i, "terusake:", terusake
 """, "i = 3 terusake: true\n", True),
     ("ditolak-mandheg-di-luar-perulangan", "mandheg\n", None, False),
     ("ditolak-terusake-di-luar-perulangan", "terusake\n", None, False),
-    ("ditolak-di-dalam-upomo-tanpa-perulangan", """\
-upomo f() -> utuh:
+    ("ditolak-di-dalam-fungsi-tanpa-perulangan", """\
+fungsi f() -> utuh:
     mandheg
     mbalekake 1
 
@@ -173,14 +173,14 @@ nulis f()
 """, None, False),
     ("ditolak-closure-di-dalam-perulangan-mandheg", """\
 kanggo i ing 1 nganti 3:
-    iki f = upomo (x: utuh) -> utuh:
+    iki f = fungsi (x: utuh) -> utuh:
         mandheg
         mbalekake x
     nulis f(i)
 """, None, False),
     ("ditolak-closure-di-dalam-perulangan-terusake", """\
 kanggo i ing 1 nganti 3:
-    iki f = upomo (x: utuh) -> utuh:
+    iki f = fungsi (x: utuh) -> utuh:
         terusake
         mbalekake x
     nulis f(i)

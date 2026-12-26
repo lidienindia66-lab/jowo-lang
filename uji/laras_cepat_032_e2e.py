@@ -86,13 +86,13 @@ PROGRAM = r'''
 nganggo web
 nganggo data
 
-upomo priksa(jeneng: &tulisan, kondisi: bolean):
+fungsi priksa(jeneng: &tulisan, kondisi: bolean):
     yen kondisi:
         nulis "ok " + *jeneng
     liyane:
         nulis "GAGAL " + *jeneng
 
-upomo utama():
+fungsi utama():
     # Cache angka: ing njero, pinggir, njaba wates, negatif.
     kanggo n ing [0, 1, 9, 10, 42, 999, 1000, 5000, 9999, 10000, 20000, 123456789]:
         priksa("angka-isi-" + n, web.cithakan_bertipe_tampil_isi_utuh(n) == dadi_tulisan(n))
@@ -221,12 +221,12 @@ wangun DataKosong:
 wangun DataButuh:
     jeneng: tulisan
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "halo-cepet")
 
-upomo kosong(klien: sambungan, p: panjaluk):
+fungsi kosong(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki jeneng = laras.pitakon(p, "jeneng")
@@ -235,18 +235,18 @@ upomo kosong(klien: sambungan, p: panjaluk):
     iki data_kaca: DataKosong = DataKosong { jeneng: jeneng, gaji: 5000 }
     laras.cithakan_bertipe(klien, p, 200, "kosong.cithakan", data_kaca)
 
-upomo butuh(klien: sambungan, p: panjaluk):
+fungsi butuh(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataButuh = DataButuh { jeneng: "Sari" }
     laras.cithakan_bertipe(klien, p, 200, "butuh.cithakan", data_kaca)
 
-upomo kirim(klien: sambungan, p: panjaluk):
+fungsi kirim(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "kirim-ok")
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.pesen_sapisan_simpen(klien, p, "Pesen <flash> 032")
@@ -257,22 +257,22 @@ nganggo laras
 nganggo web
 nganggo "../pangolah/cepat.jowo" dadi pangolah_cepat
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     pangolah_cepat.halo(klien, p)
 
-upomo kosong(klien: sambungan, p: panjaluk):
+fungsi kosong(klien: sambungan, p: panjaluk):
     pangolah_cepat.kosong(klien, p)
 
-upomo butuh(klien: sambungan, p: panjaluk):
+fungsi butuh(klien: sambungan, p: panjaluk):
     pangolah_cepat.butuh(klien, p)
 
-upomo kirim(klien: sambungan, p: panjaluk):
+fungsi kirim(klien: sambungan, p: panjaluk):
     pangolah_cepat.kirim(klien, p)
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     pangolah_cepat.flash_setel(klien, p)
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.rute_jupuk!("/halo", halo)
     iki b = laras.rute_jupuk!("/kosong", kosong)
     iki c = laras.rute_jupuk!("/butuh", butuh)
@@ -283,14 +283,14 @@ upomo ndhaftarake():
 nganggo laras
 nganggo web
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki _liwat = 0
 ''',
         "ajeg/gaya.css": "body { margin: 0; }\n",
         "cithakan_kompile.jowo": (
             "# cithakan_kompile.jowo — berkas hasil generate, jangan diedit.\n"
             "nganggo web\nnganggo data\nnganggo laras\n\n"
-            "upomo ndhaftarake():\n    iki _liwat = 0\n"),
+            "fungsi ndhaftarake():\n    iki _liwat = 0\n"),
         "cithakan/kosong.cithakan": "<h1>Kosong {{ jeneng }} {{ gaji }}</h1>\n",
         "cithakan/butuh.cithakan": (
             "<h1>Butuh {{ jeneng }}</h1>"

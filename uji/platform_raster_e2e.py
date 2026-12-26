@@ -62,7 +62,7 @@ def cathet(jeneng, ok, katrangan=""):
 SUMBER_UJI = r'''
 nganggo "{dalan_platform}" dadi platform
 
-upomo gawe_piksel(jembar: utuh, dhuwur: utuh) -> dhaptar<utuh>:
+fungsi gawe_piksel(jembar: utuh, dhuwur: utuh) -> dhaptar<utuh>:
     iki piksel: dhaptar<utuh> = []
     kanggo y ing 0 nganti dhuwur - 1:
         kanggo x ing 0 nganti jembar - 1:

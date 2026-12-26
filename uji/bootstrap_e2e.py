@@ -2,11 +2,11 @@
 """E2E API bootstrap jawascript v0.10.2: `jembar` lan bawaan bita/isian.
 
 Sing dipriksa: jembar limang jinising (diwaca/diowahi/indeks/tambah/dawa
-saka upomo, kalebu tambah(g, dawa(g)) lan tetepan sing sisih tengene
+saka fungsi, kalebu tambah(g, dawa(g)) lan tetepan sing sisih tengene
 ngowahi jembar sing padha), nulis_bita/cacah_argumen/argumen/aksara/
 potong_tulisan/nulis_galat/metu/mesin_iki, bawaan lawas sing ora oleh owah
 (dawa/tambah/waca_berkas/berkas_ana/dadi_tulisan/tulisan_dadi_utuh),
-lan penolakan cetha (jembar ing upomo, publik/alias jembar modul
+lan penolakan cetha (jembar ing fungsi, publik/alias jembar modul
 impor, jinising/literal ing njaba Jowo Inti, jeneng ganda, silihan
 jembar). Wiwit v0.29.0 jembar modul impor sah, privat modul-e dhewe.
 
@@ -52,8 +52,8 @@ def galat(wadhah, jeneng, sumber, bageyan):
 
 
 UTAMA = '''
-# Deklarasi iki ing ndhuwur upomo jembar sing diwaca.
-upomo waca_wates() -> utuh:
+# Deklarasi iki ing ndhuwur fungsi jembar sing diwaca.
+fungsi waca_wates() -> utuh:
     mbalekake wates
 
 wadah cacah: utuh = 0
@@ -65,28 +65,28 @@ wadah angka: dhaptar<utuh> = []
 wadah jeneng: dhaptar<tulisan> = []
 wadah bita: dhaptar<utuh> = []
 
-upomo catat(n: utuh) -> utuh:
+fungsi catat(n: utuh) -> utuh:
     tambah(angka, n)
     cacah = cacah + 1
     mbalekake cacah
 
-upomo mudhun(n: utuh) -> utuh:
+fungsi mudhun(n: utuh) -> utuh:
     yen n <= 0:
         mbalekake cacah
     cacah = cacah + 1
     mbalekake mudhun(n - 1)
 
-upomo owahi() -> utuh:
+fungsi owahi() -> utuh:
     tambah(angka, 99)
     mbalekake 7
 
-upomo jupuk_sumber() -> tulisan:
+fungsi jupuk_sumber() -> tulisan:
     mbalekake sumber
 
-upomo dawa_tulisan(t: tulisan) -> utuh:
+fungsi dawa_tulisan(t: tulisan) -> utuh:
     mbalekake dawa(t)
 
-upomo bayangan(cacah: utuh) -> utuh:
+fungsi bayangan(cacah: utuh) -> utuh:
     mbalekake cacah + 100
 
 nulis waca_wates()
@@ -214,7 +214,7 @@ wadah sumber: tulisan = ""
 wadah angka: dhaptar<utuh> = []
 wadah gunggung: utuh = 0
 
-upomo urai() -> utuh:
+fungsi urai() -> utuh:
     iki i = 0
     nalika i < dawa(sumber):
         gunggung = gunggung + aksara(sumber, i)
@@ -262,8 +262,8 @@ nulis "ora oleh katon"
                f"entuk {r.stdout!r} {r.stderr!r}")
     galat(w, "mesin-iki-isian", "nulis mesin_iki(1)\n", "butuh 0 isian")
 
-    galat(w, "jembar-ing-upomo", '''
-upomo f() -> utuh:
+    galat(w, "jembar-ing-fungsi", '''
+fungsi f() -> utuh:
     wadah x: utuh = 0
     mbalekake x
 nulis f()
@@ -278,9 +278,9 @@ yen bener:
     galat(w, "jembar-kliru-jinising", 'wadah x: utuh = "x"\n', "jinisinge kudu utuh")
     galat(w, "jembar-ganda", "wadah x: utuh = 0\nwadah x: utuh = 1\n",
           "ditegesi kaping pindho")
-    galat(w, "jembar-tabrakan-upomo", '''
+    galat(w, "jembar-tabrakan-fungsi", '''
 wadah f: utuh = 0
-upomo f() -> utuh:
+fungsi f() -> utuh:
     mbalekake 1
 ''', "ditegesi kaping pindho")
     galat(w, "jembar-tanpa-jinising", "wadah x = 0\n", "dikarepake ':'")
@@ -289,9 +289,9 @@ wadah x: tulisan = "halo"
 iki r = &x
 nulis *r
 ''', "ora bisa disilih")
-    galat(w, "jembar-owah-liwat-upomo", '''
+    galat(w, "jembar-owah-liwat-fungsi", '''
 wadah x: utuh = 0
-upomo owahake(n: &owah utuh) -> utuh:
+fungsi owahake(n: &owah utuh) -> utuh:
     mbalekake *n
 nulis owahake(x)
 ''', "ora bisa disilih &owah")
@@ -300,11 +300,11 @@ nulis owahake(x)
           "butuh 3 isian")
 
     # Wiwit v0.29.0 jembar ing modul impor sah: global privat
-    # modul-e dhewe, diakses liwat upomo modul iku. Sing tetep
+    # modul-e dhewe, diakses liwat fungsi modul iku. Sing tetep
     # ditolak: `publik wadah` lan akses langsung `alias.jeneng`.
     (w / "modul.jowo").write_text('''
 wadah kahanan: utuh = 0
-upomo f() -> utuh:
+fungsi f() -> utuh:
     kahanan = kahanan + 1
     mbalekake kahanan
 ''')
@@ -323,7 +323,7 @@ upomo f() -> utuh:
           "privat modul-e dhewe")
     (w / "modul-publik.jowo").write_text('''
 publik wadah kahanan: utuh = 0
-upomo f() -> utuh:
+fungsi f() -> utuh:
     mbalekake kahanan
 ''')
     galat(w, "jembar-modul-publik",

@@ -27,15 +27,15 @@ bahasa Jawa adalah `kangelan`.
 Sampai v0.22.0, server Jowo ditulis sebagai satu program
 dengan pangolah rute: `web.rute_jupuk("/", omah)`,
 `web.rute_mlaku(alamat, port)`, dan kawan-kawannya (bab 11,
-24, 25). Cara itu tetap ada dan tetap yang paling kuat.
+24, 25). Cara itu tetap ada.
 
-Mode skrip adalah cara kedua, : **satu berkas halaman
-`.jowo` = satu dalan**. Berkas `index.jowo` melayani `/`,
+Mode skrip adalah cara kedua: satu berkas halaman
+`.jowo` menjadi satu dalan. Berkas `index.jowo` melayani `/`,
 `barang/index.jowo` melayani `/barang`, `barang/[id].jowo`
 melayani `/barang/2`, `api/info.jowo` melayani `/api/info`.
-Kode tingkat atas halaman jalan **setiap ada panjaluk**
+Kode tingkat atas halaman jalan setiap ada panjaluk
 (permintaan), membaca panjaluk lewat modul `skrip`, lalu
-mengirim wangsulan (respons). Tidak ada `upomo utama()`
+mengirim wangsulan (respons). Tidak ada `fungsi utama()`
 dan tidak ada pendaftaran rute manual.
 
 Perintahnya satu:
@@ -285,7 +285,7 @@ didaur ulang berkala (di bawah).
 
 Di bawahnya supervisor membungkus halaman menjadi fungsi badan
 + loop socket saat kompile: `nganggo` dan definisi
-(`upomo`, `wangun`, `pamilih`, `tetep`, dan kawan-kawan)
+(`fungsi`, `wangun`, `pamilih`, `tetep`, dan kawan-kawan)
 diangkat, pernyataan tingkat atas masuk fungsi yang dipanggil
 tiap panjaluk, dan host menyambung ke socket loopback proses
 halaman tiap panjaluk, membuktikan token slot (SHA-256
@@ -295,8 +295,8 @@ rampung; penanda tidak pernah bocor ke klien. Unix socket dan
 pipe stdin persisten belum ada di API Jowo, jadi socket TCP
 loopback terauth ini padanan jujurnya di Linux dan Windows
 (penjaga yatim `/proc` hanya Linux). Halaman yang tidak bisa dibungkus, misalnya
-`upomo` yang membaca `iki` tingkat atas atau panggilan
-makro yang menghasilkan `upomo`, otomatis dilayani cara
+`fungsi` yang membaca `iki` tingkat atas atau panggilan
+makro yang menghasilkan `fungsi`, otomatis dilayani cara
 lama (spawn setiap panjaluk) dengan catatan di log supervisor;
 halaman lain tetap pool. `--priksa` menunjukkan tiap kaca
 `pool` atau `spawn`.
@@ -329,7 +329,7 @@ Kunci pool di `layani.konfig`, satu per satu:
   dibatasi lebih ketat dari jumlah worker.
 - `pool_total` — `1..16`, bawaan `4`: proses pool paling
   banyak semua kaca di tiap worker. Bila penuh, slot
-  menganggur paling lama tidak dipakai dibuang dulu. Batas 16
+  diam paling lama tidak dipakai dibuang dulu. Batas 16
   datang dari tabel proses latar sistem per worker. Di HP
   dengan RAM kecil turunkan, misalnya `pool_total = 4`.
 - `pool_antre` — `0..10000`, bawaan `64`: antrean panjaluk
@@ -361,7 +361,7 @@ Kunci pool di `layani.konfig`, satu per satu:
 - `pool_daur_detik` — `0..3600`, bawaan `1800`: proses pool
   didaur ulang sesudah sekian detik hidup; diperiksa saat
   slot dipakai lagi atau `/metrik` dibaca, jadi proses
-  menganggur bisa hidup sedikit lebih lama. `0` berarti tidak
+  diam bisa hidup sedikit lebih lama. `0` berarti tidak
   dari sebab ini; umur proses latar sistem sendiri paling
   lama 3600 detik.
 - `pool_rss_mib` — `0..65536`, bawaan `256` sejak v0.26.0
@@ -395,7 +395,7 @@ Perilaku lain yang perlu diketahui:
   jalan, lalu proses pool berhenti; tidak ada proses halaman
   yatim yang tertinggal di Linux.
 - **Metrik dan log.** `/metrik` menambah metrik Prometheus
-  `jowo_skrip_pool_*` per worker: proses sibuk/menganggur,
+  `jowo_skrip_pool_*` per worker: proses sibuk/diam,
   antrean saat ini, panjaluk, pemakaian ulang, pembuatan,
   daur ulang, crash, timeout, antrean, 503, RSS, dan kaca
   yang tiba spawn. Log server mencatat daur ulang, crash,
@@ -417,12 +417,12 @@ skrip.teks(200, "pid=" + dadi_tulisan(sistem.pid()) + " cacah=" + dadi_tulisan(c
 Kaca di atas selalu menjawab `cacah=41` walaupun `pid`-nya
 sama antar-panjaluk: `wadah` diisi ulang tiap panjaluk.
 
-Batas jujur pool: proses pool adalah proses halaman
+Keterbatasan pool: proses pool adalah proses halaman
 tepercaya yang sama seperti spawn, bukan sandbox
 multi-tenant. Keadaan native modul yang dibuka halaman
 (sambungan, berkas, ulir latar) hidup sampai daur ulang;
 jangan simpan data panjaluk di sana. Batas proses adalah per
-worker, jadi total proses menganggur paling banyak
+worker, jadi total proses diam paling banyak
 `pool_total × worker`. Angka beban pool dibuktikan di
 loopback VM; HP ARM64 dan PC Windows belum
 terbukti sampai diuji di sana.
@@ -962,7 +962,7 @@ lebih cocok. Padanan kasarnya:
 
 | Pangolah lama (bab 11/24/25) | Mode skrip |
 |---|---|
-| `web.rute_jupuk("/", omah)` + `upomo omah(klien, p)` | Berkas `index.jowo`, kode tingkat atas |
+| `web.rute_jupuk("/", omah)` + `fungsi omah(klien, p)` | Berkas `index.jowo`, kode tingkat atas |
 | `web.rute_jupuk("/barang/:id", ...)` | Berkas `barang/[id].jowo`, `skrip.isi_dalan("id")` |
 | `web.rute_ajeg("/ajeg", "ajeg")` | Folder `ajeg/` otomatis |
 | `web.rute_kaca(klien, 200, html)` | `skrip.kaca(200, html)` atau `skrip.cithakan_kaca(...)` |
@@ -992,7 +992,7 @@ berlaku, sama seperti fondasi server publik:
 - Jalur memakai pemisah `\` di terminal Windows, tetapi
   dalan situs dan nama berkas contoh tetap sama.
 
-## Batas jujur mode skrip
+## Keterbatasan mode skrip
 
 - **Batasnya jelas.** Tidak ada
   `include` bebas, tidak ada penulisan ulang dalan bebas.
@@ -1013,7 +1013,7 @@ berlaku, sama seperti fondasi server publik:
   Halaman bisa memakai modul Jowo yang sama seperti program
   biasa; jangan layani halaman orang tak tepercaya.
 - **Bukti belum merata.** Mode skrip v0.23.0 dibuktikan
-  sejauh yang ditulis di `CATATAN-JOWO-0.23.0.md`. HP ARM64,
+  sejauh yang ditulis di catatan rilis versi itu. HP ARM64,
   PC Windows, dan internet publik belum terbukti
   sampai benar-benar diuji di sana; jangan klaim sebaliknya.
 
