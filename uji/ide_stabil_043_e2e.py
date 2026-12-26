@@ -145,9 +145,9 @@ def uji_logika_dan_aset(w):
                (w / hasil).read_bytes() == (OYOD / asal).read_bytes())
     priksa("siap-aset-tertanam",
            "siap-raster true" in metu and "siap-html true" in metu
-           and metu.count("aset tertanam IDE v0.47.1 dipakai") == 2,
+           and metu.count("aset tertanam IDE v0.48.1 dipakai") == 2,
            metu[-800:])
-    oyod_aset = omah / ".config/jowo/aset-ide-0.47.1"
+    oyod_aset = omah / ".config/jowo/aset-ide-0.48.1"
     for relatif in ["aset-raster/index.html", "aset-raster/gaya.css",
                     "aset/index.html", "aset/gaya.css",
                     "aset/aplikasi.js"]:
@@ -211,7 +211,7 @@ def uji_editor_sendiri(w):
            kode == 124 and "mode_aktif=raster" in metu,
            f"kode={kode} metu={metu[:400]!r}")
     priksa("editor-sendiri-aset-tertanam",
-           "aset tertanam IDE v0.47.1 dipakai" in isi_log
+           "aset tertanam IDE v0.48.1 dipakai" in isi_log
            and "fallback" not in isi_log,
            isi_log[-600:])
     priksa("editor-sendiri-berkas-ilang-pesen",

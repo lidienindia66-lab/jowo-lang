@@ -375,7 +375,7 @@ nalika bener:
                r.returncode == 0 and "Ora ana rustc sing dilakokake" in r.stdout,
                r.stdout + r.stderr)
         r = u.mlaku("--version")
-        priksa("versi 0.47.1", r.stdout.startswith("jowo 0.47.1 "), r.stdout)
+        priksa("versi 0.48.1", r.stdout.startswith("jowo 0.48.1 "), r.stdout)
         oyod_editor = OYOD / "ide-jowo"
         editor = "\n".join(
             (oyod_editor / c).read_text() for c in
