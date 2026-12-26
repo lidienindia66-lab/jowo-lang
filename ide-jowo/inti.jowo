@@ -25,8 +25,8 @@
 # Mode tampilan dipilih pangguna ing njero IDE lan disimpen:
 # Otomatis (gawan), Raster, HTML/CSS, utawa Native.
 # Otomatis v0.36.0 memilih Raster (renderer Jowo sendiri,
-# tanpa WebKit/WebView2/GTK, jadi jalan juga di Winlator
-# dan HP proot); HTML manual di proot diganti Raster.
+# tanpa WebKit/WebView2/GTK); HTML manual di proot diganti
+# Raster.
 # Yen Raster/HTML gagal dibukak, pesen basa Indonesia
 # dituduhake banjur native cadangan dibukak ing proses
 # sing padha — ora ilang kanthi meneng. Log lan penanda
@@ -130,6 +130,8 @@ wadah cithakan_dianyari: bolean = salah
 wadah lagi_aksi: bolean = salah
 wadah tab_terdaftar: utuh = 0
 wadah sebab_html: tulisan = ""
+wadah sebab_akhir: tulisan = ""
+wadah log_startup_gagal: bolean = salah
 
 # --- Kahanan HTML (trapan) ---
 wadah h_isi_potongan: tulisan = ""
@@ -775,10 +777,12 @@ fungsi pangolah_ide(data: tulisan) -> tulisan:
         # IDE HTML wis siyap tampil+ketik: penanda mode-aman
         # dibusak (anti-beku). Yen crash-reload banjur dipateni
         # sadurunge siyap maneh, kahanan_awal nulis penanda maneh.
-        data_editor.busak_penanda_mode_aman()
+        yen ora data_editor.busak_penanda_mode_aman():
+            iki _catat_siyap = data_editor.tulis_log_startup("penanda mode-aman gagal dibusak sesudah HTML siyap: " + data_editor.dalan_penanda_mode_aman())
         mbalekake ok_json()
     yen aksi_jeneng == "kahanan_awal":
-        data_editor.tulis_penanda_mode_aman()
+        yen ora data_editor.tulis_penanda_mode_aman():
+            iki _catat_kahanan_awal = data_editor.tulis_log_startup("penanda mode-aman gagal ditulis ing kahanan_awal HTML: " + data_editor.dalan_penanda_mode_aman())
         iki argumen_json = ""
         iki n = 0
         nalika n < cacah_argumen():
@@ -1183,16 +1187,65 @@ fungsi pangolah_ide(data: tulisan) -> tulisan:
 fungsi uji_mulai() -> bolean:
     mbalekake sakubeng("JOWO_IDE_UJI_MULAI") == "1"
 
+# Catat satu tahap startup ke log dan periksa hasil tulisnya.
+# Kegagalan log tidak menghentikan editor yang masih bisa
+# membuka jendela, tetapi ditandai agar sebabnya tampil di
+# panel/dialog akhir dan tidak diklaim tercatat.
+fungsi catat_startup(pesen: tulisan) -> bolean:
+    yen data_editor.tulis_log_startup(salinan(pesen)):
+        log_startup_gagal = salah
+        mbalekake bener
+    yen ora log_startup_gagal:
+        nulis_galat("Galat: log startup IDE Jowo tidak bisa ditulis ke " + data_editor.dalan_log_startup_terakhir() + " (folder konfigurasi: " + data_editor.wadhah_konfig_editor() + "). Tahap yang gagal dicatat: " + pesen)
+    log_startup_gagal = bener
+    mbalekake salah
+
+# Tampilkan dialog pesan dan periksa hasilnya. Dialog yang
+# gagal dicatat ke log (bila log bisa ditulis) dan ke galat
+# standar; pemanggil tidak boleh menganggap pengguna sudah
+# melihat pesan hanya karena fungsi ini dipanggil.
+fungsi dialog_terperiksa(judhul: tulisan, pesen: tulisan) -> bolean:
+    yen uji_mulai():
+        iki _catat_uji = catat_startup("dialog dilewati karena mode uji JOWO_IDE_UJI_MULAI=1 judhul=" + judhul + " pesen=" + pesen)
+        mbalekake bener
+    yen trapan.dialog_pesen(salinan(judhul), salinan(pesen)):
+        iki _catat_dialog = catat_startup("dialog ditampilkan judhul=" + judhul)
+        mbalekake bener
+    iki rincian = trapan.galat_pungkasan()
+    iki _catat_gagal = catat_startup("dialog gagal ditampilkan judhul=" + judhul + " rincian=" + rincian + " pesen=" + pesen)
+    nulis_galat("Galat: dialog IDE Jowo gagal ditampilkan (" + rincian + "). Pesan yang seharusnya tampil: " + pesen)
+    mbalekake salah
+
 fungsi dialog_fallback():
-    yen ora uji_mulai():
-        trapan.dialog_pesen("IDE Jowo - tampilan native cadangan", salinan(sebab_html))
+    iki _catat_sebab = catat_startup("fallback menyang native: " + salinan(sebab_html))
+    iki _dialog = dialog_terperiksa("IDE Jowo - tampilan native cadangan", salinan(sebab_html))
+
+# Kegagalan akhir: tidak ada tampilan cadangan yang tersisa.
+# Sebab selalu dicatat dulu, lalu ditampilkan sebagai dialog
+# bahasa Indonesia berisi jalur log, dan proses keluar 1.
+# Di Windows editor adalah subsystem GUI, jadi galat standar
+# saja tidak terlihat saat ikon diklik.
+fungsi gagal_akhir(judhul: tulisan, pesen: tulisan):
+    iki dalan_log = data_editor.dalan_log_startup_terakhir()
+    iki pesen_lengkap = salinan(pesen)
+    yen dalan_log != "":
+        pesen_lengkap = pesen_lengkap + "\n\nLog startup: " + dalan_log
+    liyane:
+        pesen_lengkap = pesen_lengkap + "\n\nLog startup tidak bisa ditulis karena folder konfigurasi pengguna tidak ditemukan."
+    yen sistem.ing_windows():
+        pesen_lengkap = pesen_lengkap + "\nDi Windows log biasanya ada di %APPDATA%\\Jowo\\editor-startup.log."
+    iki _catat_akhir = catat_startup("gagal akhir: " + salinan(pesen_lengkap))
+    iki _dialog_akhir = dialog_terperiksa(salinan(judhul), salinan(pesen_lengkap))
+    nulis_galat("Galat: " + pesen_lengkap)
+    metu(1)
 
 # --- Nyoba tampilan HTML/CSS; salah = tiba menyang native ---
 fungsi coba_html() -> bolean:
+    iki _catat_html = catat_startup("tahap=html-priksa-mesin mode_tersimpan=" + salinan(mode_tampilan))
     yen ora trapan.kasedhiya():
         sebab_html = "Tampilan HTML/CSS tidak bisa dibuka karena mesin WebView trapan tidak tersedia di mesin ini."
         yen sistem.ing_windows():
-            sebab_html = sebab_html + "\nDi Windows/Winlator trapan butuh Microsoft Edge WebView2 Runtime (Evergreen); di Winlator Runtime itu tidak ada, jadi IDE memakai tampilan native cadangan."
+            sebab_html = sebab_html + "\nDi Windows trapan butuh Microsoft Edge WebView2 Runtime (Evergreen). Bila Runtime itu tidak ada atau gagal dimulai, IDE memakai tampilan native cadangan."
         liyane:
             sebab_html = sebab_html + "\nDi Linux trapan butuh WebKitGTK 4.1 (paket libwebkit2gtk-4.1-0) dan layar desktop."
         sebab_html = sebab_html + "\nDetail teknis: " + trapan.galat_pungkasan() + "\n\nIDE sekarang dibuka dengan tampilan native cadangan. Jika ingin selalu native, pilih Mode tampilan: Native di tombol Tema."
@@ -1203,7 +1256,7 @@ fungsi coba_html() -> bolean:
     # ditulis ke folder konfigurasi dan catatannya masuk log
     # serta panel lewat alasan mode.
     iki siap_aset = data_editor.siapke_aset_ide("html")
-    data_editor.tulis_log_startup("aset html: " + siap_aset.2)
+    iki _catat_aset_html = catat_startup("aset html: " + siap_aset.2)
     yen ora siap_aset.0:
         sebab_html = siap_aset.2 + "\n\nIDE sekarang dibuka dengan tampilan native cadangan."
         dialog_fallback()
@@ -1211,6 +1264,7 @@ fungsi coba_html() -> bolean:
     yen ngandhut(siap_aset.2, "tertanam"):
         alasan_mode = alasan_mode + " " + siap_aset.2
     iki wadhah_aset = salinan(siap_aset.1)
+    iki _catat_jendela_html = catat_startup("tahap=html-gawe-jendela wadhah_aset=" + salinan(wadhah_aset))
     yen ora trapan.jendela("ide", "Jowo IDE", salinan(wadhah_aset), 1024, 640):
         sebab_html = "Jendela HTML/CSS IDE tidak bisa dibuat, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
         dialog_fallback()
@@ -1219,15 +1273,24 @@ fungsi coba_html() -> bolean:
         sebab_html = "Perintah IDE tidak bisa didaftarkan ke jembatan trapan, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
         dialog_fallback()
         mbalekake salah
+    iki _catat_putaran_html = catat_startup("tahap=html-putaran-pesan")
     yen ora trapan.mlaku():
         sebab_html = "Tampilan HTML/CSS IDE berhenti karena jendelanya gagal berjalan, jadi IDE dibuka dengan tampilan native cadangan.\nDetail teknis: " + trapan.galat_pungkasan()
         dialog_fallback()
         mbalekake salah
+    iki _catat_html_rampung = catat_startup("html rampung normal")
     mbalekake bener
 
 # --- Tampilan native cadangan ---
-fungsi mlaku_native():
-    gui.jendela("utama", "Jowo IDE", 1024, 640)
+fungsi mlaku_native() -> bolean:
+    iki _catat_native = catat_startup("tahap=native-gawe-jendela mode_tersimpan=" + salinan(mode_tampilan))
+    yen ora gui.jendela("utama", "Jowo IDE", 1024, 640):
+        yen sistem.ing_windows():
+            sebab_akhir = "Jendela Native IDE Jowo tidak bisa dibuat di Windows. Periksa sesi desktop Windows dan layar masih tersedia, lalu coba lagi."
+        liyane:
+            sebab_akhir = "Jendela Native IDE Jowo tidak bisa dibuat. Periksa sesi desktop Linux, GTK3, dan layar masih tersedia, lalu coba lagi."
+        iki _catat_native_gagal = catat_startup("native gagal gawe jendela: " + salinan(sebab_akhir))
+        mbalekake salah
     gui.atur_kelas("utama", "ed")
     gui.atur_pinggir("utama", 6)
     gui.atur_jarak("utama", 0)
@@ -1454,14 +1517,23 @@ fungsi mlaku_native():
         bongkar(aksi.tampilake_panel(rakit()))
         bongkar(aksi.nuduhake_weton(rakit(), sebab_html + "\n"))
 
+    iki _catat_putaran_native = catat_startup("tahap=native-putaran-pesan")
     yen ora gui.mlaku():
         yen sistem.ing_windows():
-            nulis_galat("Galat: Jowo IDE ora bisa mlaku (butuh desktop Windows + layar)")
+            sebab_akhir = "Putaran pesan Native IDE Jowo berhenti karena galat di Windows, bukan penutupan normal. Periksa sesi desktop Windows dan layar masih tersedia, lalu coba lagi."
         liyane:
-            nulis_galat("Galat: Jowo IDE ora bisa mlaku (butuh Linux desktop + GTK3 + layar)")
-        metu(1)
+            sebab_akhir = "Putaran pesan Native IDE Jowo berhenti karena galat. Periksa sesi desktop Linux, GTK3, dan layar masih tersedia, lalu coba lagi."
+        iki _catat_native_putaran_gagal = catat_startup("native gagal putaran pesan: " + salinan(sebab_akhir))
+        mbalekake salah
+    iki _catat_native_rampung = catat_startup("native rampung normal")
+    mbalekake bener
 
 # --- Alur utama: maca pengaturan, milih tampilan ---
+# Jejak paling awal, sebelum pengaturan dibaca dan sebelum
+# mode apa pun dijalankan: bila proses berhenti sesudah ini,
+# log tetap menunjukkan versi, folder konfigurasi yang
+# dipakai, dan tahap terakhir yang dicapai.
+iki _catat_awal = catat_startup("startup mulai versi=" + data_editor.versi() + " tahap=muat-pengaturan folder_konfig=" + data_editor.wadhah_konfig_editor() + " berkas_pengaturan=" + data_editor.dalan_pengaturan_editor() + " log=" + data_editor.dalan_log_startup())
 iki pengaturan = data_editor.muat_pengaturan()
 gaya_saiki = pengaturan.0
 mode_tampilan = pengaturan.1
@@ -1472,6 +1544,7 @@ berkas_terakhir = pengaturan.5
 target_bangun = pengaturan.6
 sisih_katon = sisih_pilihan
 panel_katon = panel_pilihan
+iki _catat_pengaturan = catat_startup("tahap=pengaturan-kawaca mode_tersimpan=" + salinan(mode_tampilan) + " gaya=" + salinan(gaya_saiki) + " target=" + salinan(target_bangun))
 
 iki argumen_kapisan = ""
 yen cacah_argumen() > 0:
@@ -1506,12 +1579,14 @@ yen penanda_ana lan mode_tampilan == "otomatis" lan mode_aktif == "html":
     mode_aktif = "native"
     alasan_mode = "Mode aman: sesi HTML/CSS sebelumnya belum sempat siap atau membeku, jadi kali ini Otomatis memakai Native supaya IDE tidak membeku. Pengaturan tetap Otomatis; HTML/CSS tetap bisa dipilih manual di tombol Tema sesudah IDE dibuka ulang."
     sebab_html = alasan_mode
-    data_editor.busak_penanda_mode_aman()
+    yen ora data_editor.busak_penanda_mode_aman():
+        iki _catat_penanda_aman = catat_startup("penanda mode-aman gagal dibusak: " + data_editor.dalan_penanda_mode_aman())
 yen penanda_ana lan mode_tampilan == "html":
     alasan_mode = alasan_mode + " Mode aman: sesi HTML/CSS sebelumnya belum sempat siap atau membeku. Pilihan HTML/CSS manual tetap dihormati dan dicoba lagi; bila membeku lagi, tutup IDE lalu pilih Otomatis atau Native di tombol Tema. Berkas di disk aman."
     sebab_html = alasan_mode
 yen mode_aktif == "native" lan mode_tampilan != "html":
-    data_editor.busak_penanda_mode_aman()
+    yen ora data_editor.busak_penanda_mode_aman():
+        iki _catat_penanda_aman2 = catat_startup("penanda mode-aman basi gagal dibusak: " + data_editor.dalan_penanda_mode_aman())
 # Penanda startup v0.36.0: sesi sebelumnya yang keluar
 # tidak normal (trap 101, dibunuh, membeku) tidak diulang
 # diam-diam pada jalur yang sama. Jalur HTML/Native yang
@@ -1538,8 +1613,15 @@ yen pesen_ilang != "":
         sebab_html = pesen_ilang
     liyane:
         sebab_html = sebab_html + " " + pesen_ilang
+yen log_startup_gagal:
+    iki pesen_log_gagal = "Log startup IDE tidak bisa ditulis ke folder konfigurasi " + data_editor.wadhah_konfig_editor() + "; periksa izin folder itu. Editor tetap dicoba dibuka."
+    alasan_mode = alasan_mode + " " + pesen_log_gagal
+    yen sebab_html == "":
+        sebab_html = pesen_log_gagal
+    liyane:
+        sebab_html = sebab_html + " " + pesen_log_gagal
 iki mode_awal_startup = salinan(mode_aktif)
-data_editor.tulis_log_startup("startup mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " penanda_sadurunge=" + json_bolean(penanda_startup_ana) + " penanda_mode=" + salinan(penanda_mode_log) + " penanda_rante=" + salinan(penanda_sadurunge) + " alasan=" + salinan(alasan_mode))
+iki _catat_keputusan = catat_startup("startup mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " penanda_sadurunge=" + json_bolean(penanda_startup_ana) + " penanda_mode=" + salinan(penanda_mode_log) + " penanda_rante=" + salinan(penanda_sadurunge) + " alasan=" + salinan(alasan_mode))
 # Rantai penanda sesi ini: mode gagal sebelumnya hanya
 # diteruskan bila penanda memang ada; sesi bersih mulai
 # rantai baru.
@@ -1551,7 +1633,8 @@ yen penanda_startup_ana:
         rante_sadurunge = salinan(penanda_sadurunge)
     liyane:
         rante_sadurunge = salinan(penanda_mode)
-data_editor.tulis_penanda_startup(salinan(mode_aktif), salinan(rante_sadurunge))
+yen ora data_editor.tulis_penanda_startup(salinan(mode_aktif), salinan(rante_sadurunge)):
+    iki _catat_penanda_gagal = catat_startup("penanda startup gagal ditulis mode=" + salinan(mode_aktif) + " dalan=" + data_editor.dalan_penanda_startup())
 yen uji_mulai():
     nulis "JOWO_IDE_UJI_SIYAP mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " alasan=" + salinan(alasan_mode)
 iki html_rampung = salah
@@ -1559,6 +1642,7 @@ yen mode_aktif == "raster":
     # Mode Raster manual: renderer raster murni Jowo, tanpa
     # WebKit/WebView2/GTK. Gagal dibukak -> pesen cetha banjur
     # native cadangan ing proses sing padha, ora ilang meneng.
+    iki _catat_raster = catat_startup("tahap=raster-mulai mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=raster")
     raster_ide.atur_pesen_startup(salinan(alasan_mode))
     iki asil_raster = raster_ide.mlaku_ide_raster(salinan(gaya_saiki), salinan(mode_tampilan), salinan(target_bangun), sisih_pilihan, panel_pilihan, salinan(oyod_wit), salinan(proyek_terakhir), salinan(berkas_terakhir))
     gaya_saiki = asil_raster.2
@@ -1573,6 +1657,8 @@ yen mode_aktif == "raster":
     yen asil_raster.7 != "":
         oyod_wit = salinan(asil_raster.7)
     html_rampung = asil_raster.0
+    yen html_rampung:
+        iki _catat_raster_rampung = catat_startup("raster rampung normal")
     yen ora html_rampung:
         sebab_html = asil_raster.1
         yen logika.proot_terdeteksi():
@@ -1580,29 +1666,33 @@ yen mode_aktif == "raster":
             # yang trap batas tumpukan pada sesi v0.41.0.
             # Berhenti dengan log dan pesan Indonesia yang
             # jelas, bukan masuk GTK lalu hilang diam-diam.
-            data_editor.tulis_log_startup("raster gagal ing proot, ora tiba menyang native GTK: " + salinan(sebab_html))
-            nulis_galat("Galat: Jowo IDE ora bisa mbukak tampilan Raster ing HP/proot iki, lan native GTK ora dicoba amarga jalur iku trap ing sesi sadurunge. Detail: " + salinan(sebab_html) + " Log startup ana ing jejere berkas pengaturan.")
-            metu(1)
+            iki _catat_raster_proot = catat_startup("raster gagal ing proot, ora tiba menyang native GTK: " + salinan(sebab_html))
+            gagal_akhir("IDE Jowo tidak bisa dibuka", "Tampilan Raster IDE Jowo tidak bisa dibuka di HP/proot ini, dan native GTK tidak dicoba karena jalur itu pernah berhenti tidak normal pada sesi sebelumnya.\nDetail: " + salinan(sebab_html))
         dialog_fallback()
         mode_aktif = "native"
         # Penanda mengikuti mode yang benar-benar berjalan:
         # bila native cadangan ini juga keluar tidak normal,
         # rantai mencatat Raster lalu Native, bukan Raster
         # dua kali.
-        data_editor.tulis_penanda_startup("native", "raster")
-        data_editor.tulis_log_startup("fallback raster menyang native ing sesi sing padha: " + salinan(sebab_html))
+        yen ora data_editor.tulis_penanda_startup("native", "raster"):
+            iki _catat_penanda_raster = catat_startup("penanda startup fallback raster gagal ditulis: " + data_editor.dalan_penanda_startup())
+        iki _catat_fallback_raster = catat_startup("fallback raster menyang native ing sesi sing padha: " + salinan(sebab_html))
         alasan_mode = alasan_mode + " Tampilan Raster gagal dibuka, jadi native cadangan yang dipakai (detail di panel bawah)."
 yen mode_aktif == "html":
-    data_editor.tulis_penanda_mode_aman()
+    iki _catat_html_mulai = catat_startup("tahap=html-mulai mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=html")
+    yen ora data_editor.tulis_penanda_mode_aman():
+        iki _catat_penanda_html = catat_startup("penanda mode-aman gagal ditulis sadurunge HTML: " + data_editor.dalan_penanda_mode_aman())
     html_rampung = coba_html()
     # Metu normal utawa gagal menyang native: penanda dibusak.
     # Yen proses dipateni/membeku sadurunge siyap_html, penanda
     # tetep ana kanggo wiwitan sabanjure.
-    data_editor.busak_penanda_mode_aman()
+    yen ora data_editor.busak_penanda_mode_aman():
+        iki _catat_busak_html = catat_startup("penanda mode-aman gagal dibusak sesudah HTML: " + data_editor.dalan_penanda_mode_aman())
     yen ora html_rampung:
         mode_aktif = "native"
-        data_editor.tulis_penanda_startup("native", "html")
-        data_editor.tulis_log_startup("fallback html menyang native ing sesi sing padha: " + salinan(sebab_html))
+        yen ora data_editor.tulis_penanda_startup("native", "html"):
+            iki _catat_penanda_html2 = catat_startup("penanda startup fallback html gagal ditulis: " + data_editor.dalan_penanda_startup())
+        iki _catat_fallback_html = catat_startup("fallback html menyang native ing sesi sing padha: " + salinan(sebab_html))
         alasan_mode = alasan_mode + " Tampilan HTML/CSS gagal dibuka, jadi native cadangan yang dipakai (detail di panel bawah)."
 yen ora html_rampung:
     yen mode_tampilan == "otomatis" lan mode_aktif == "native" lan sebab_html == "":
@@ -1610,8 +1700,14 @@ yen ora html_rampung:
         # alasan katon ing panel, tanpa dialog modal lan
         # tanpa muat WebKit.
         sebab_html = alasan_mode
-    mlaku_native()
+    iki _catat_native_mulai = catat_startup("tahap=native-mulai mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif))
+    yen ora mlaku_native():
+        iki pesen_akhir = salinan(sebab_akhir)
+        yen sebab_html != "" lan ora ngandhut(pesen_akhir, salinan(sebab_html)):
+            pesen_akhir = pesen_akhir + "\n\nCatatan tampilan sebelumnya: " + salinan(sebab_html)
+        gagal_akhir("IDE Jowo tidak bisa dibuka", pesen_akhir)
 # Sesi selesai normal: penanda startup dibersihkan supaya
 # startup berikutnya tidak mengira sesi ini gagal.
-data_editor.busak_penanda_startup()
-data_editor.tulis_log_startup("rampung normal mode_awal=" + salinan(mode_awal_startup) + " mode_aktif=" + salinan(mode_aktif))
+yen ora data_editor.busak_penanda_startup():
+    iki _catat_busak_akhir = catat_startup("penanda startup gagal dibusak sesudah sesi normal: " + data_editor.dalan_penanda_startup())
+iki _catat_rampung = catat_startup("rampung normal mode_awal=" + salinan(mode_awal_startup) + " mode_aktif=" + salinan(mode_aktif))
