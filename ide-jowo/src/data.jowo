@@ -11,8 +11,13 @@
 # berkas yang harus diubah tangan): Linux
 # $XDG_CONFIG_HOME/jowo/editor-pengaturan.txt atau
 # $HOME/.config/jowo/editor-pengaturan.txt; Windows
-# %APPDATA%\Jowo\editor-pengaturan.txt (cadangan
-# %USERPROFILE%\AppData\Roaming\Jowo\...). Isinya baris
+# %APPDATA%\Jowo\editor-pengaturan.txt. Bila APPDATA kosong,
+# cadangan berurutan %USERPROFILE%\AppData\Roaming\Jowo,
+# %LOCALAPPDATA%\Jowo, folder Jowo di samping binari editor,
+# lalu %TEMP%\Jowo atau %TMP%\Jowo (folder sementara milik
+# pengguna yang sedang masuk). Log startup, penanda, dan aset
+# tertanam mengikuti folder yang sama, jadi editor tidak
+# kehilangan jejak hanya karena APPDATA kosong. Isinya baris
 # gaya=<tema>, mode=otomatis|raster|html|native, sisi=1|0, panel=1|0,
 # proyek=<dalan>, berkas=<dalan>,
 # target=linux-aarch64|linux-x86_64|windows-x86_64, dan
@@ -32,24 +37,70 @@ nganggo "logika.jowo" dadi logika
 nganggo "aset_tandur.jowo" dadi aset_tandur
 
 fungsi versi() -> tulisan:
-    mbalekake "0.48.1"
+    mbalekake "0.48.2"
 
-fungsi dalan_pengaturan_editor() -> tulisan:
+# Folder calon konfigurasi editor, urut dari yang paling
+# utama. Pengaturan lama yang sudah ada di salah satu calon
+# tetap dipakai (lihat dalan_pengaturan_editor), jadi sesi
+# cadangan tidak membuat pengaturan seolah hilang.
+fungsi calon_wadhah_konfig_editor() -> dhaptar<tulisan>:
+    iki calon: dhaptar<tulisan> = []
     yen sistem.ing_windows():
         iki appdata = sakubeng("APPDATA")
         yen appdata != "":
-            mbalekake logika.gabung_dalan(logika.gabung_dalan(appdata, "Jowo"), "editor-pengaturan.txt")
+            tambah(calon, logika.gabung_dalan(appdata, "Jowo"))
         iki profil = sakubeng("USERPROFILE")
         yen profil != "":
-            mbalekake logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(profil, "AppData"), "Roaming"), "Jowo"), "editor-pengaturan.txt")
-        mbalekake ""
+            tambah(calon, logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(profil, "AppData"), "Roaming"), "Jowo"))
+        iki lokal = sakubeng("LOCALAPPDATA")
+        yen lokal != "":
+            tambah(calon, logika.gabung_dalan(lokal, "Jowo"))
+        iki wadhah_binari = sistem.wadhah_binari()
+        yen wadhah_binari != "":
+            tambah(calon, logika.gabung_dalan(salinan(wadhah_binari), "Jowo"))
+        iki sementara = sakubeng("TEMP")
+        yen sementara == "":
+            sementara = sakubeng("TMP")
+        yen sementara != "":
+            tambah(calon, logika.gabung_dalan(sementara, "Jowo"))
+        mbalekake calon
     iki xdg = sakubeng("XDG_CONFIG_HOME")
     yen xdg != "":
-        mbalekake logika.gabung_dalan(logika.gabung_dalan(xdg, "jowo"), "editor-pengaturan.txt")
+        tambah(calon, logika.gabung_dalan(xdg, "jowo"))
     iki omah = sakubeng("HOME")
-    yen omah == "":
+    yen omah != "":
+        tambah(calon, logika.gabung_dalan(logika.gabung_dalan(omah, ".config"), "jowo"))
+    yen dawa(calon) == 0:
+        iki wadhah_binari_linux = sistem.wadhah_binari()
+        yen wadhah_binari_linux != "":
+            tambah(calon, logika.gabung_dalan(salinan(wadhah_binari_linux), ".jowo"))
+        iki sementara_linux = sakubeng("TMPDIR")
+        yen sementara_linux != "":
+            tambah(calon, logika.gabung_dalan(sementara_linux, "jowo"))
+    mbalekake calon
+
+fungsi dalan_pengaturan_editor() -> tulisan:
+    iki calon = calon_wadhah_konfig_editor()
+    # Pengaturan yang sudah ada menang atas urutan calon:
+    # mode tersimpan lama (termasuk HTML) harus terbaca dan
+    # tercatat, bukan dilewati diam-diam.
+    iki i = 0
+    nalika i < dawa(calon):
+        iki dalan = logika.gabung_dalan(salinan(calon[i]), "editor-pengaturan.txt")
+        yen berkas_ana(salinan(dalan)):
+            mbalekake dalan
+        i = i + 1
+    yen dawa(calon) == 0:
         mbalekake ""
-    mbalekake logika.gabung_dalan(logika.gabung_dalan(logika.gabung_dalan(omah, ".config"), "jowo"), "editor-pengaturan.txt")
+    mbalekake logika.gabung_dalan(salinan(calon[0]), "editor-pengaturan.txt")
+
+# Folder konfigurasi yang benar-benar dipakai sesi ini;
+# "" bila tidak ada calon sama sekali.
+fungsi wadhah_konfig_editor() -> tulisan:
+    iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake ""
+    mbalekake logika.wadhah_saka_dalan(salinan(dalan))
 
 # --- Penanda mode-aman antar-startup (anti-beku v0.19.1) ---
 # Berkas kecil di samping pengaturan: ditulis sebelum
@@ -58,12 +109,11 @@ fungsi dalan_pengaturan_editor() -> tulisan:
 # masih ada pada awal selanjutnya, sesi HTML sebelum belum
 # siyap/membeku/dimatikan: mode Otomatis dipaksa Native dengan
 # pemberitahuan, HTML manual tetap dihormati dengan peringatan.
-# Pengaturan pengguna tidak diubah oleh penanda ini.
+# Pengaturan pengguna tidak diubah oleh penanda ini. Hasil
+# tulis/hapus dikembalikan agar pemanggil mencatat kegagalannya,
+# bukan menganggap penanda pasti ada atau pasti hilang.
 fungsi dalan_penanda_mode_aman() -> tulisan:
-    iki dalan = dalan_pengaturan_editor()
-    yen dalan == "":
-        mbalekake ""
-    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    iki wadhah = wadhah_konfig_editor()
     yen wadhah == "":
         mbalekake ""
     mbalekake logika.gabung_dalan(salinan(wadhah), "editor-mode-aman.txt")
@@ -74,52 +124,87 @@ fungsi ana_penanda_mode_aman() -> bolean:
         mbalekake salah
     mbalekake sistem.ana_dalan(salinan(dalan))
 
-fungsi tulis_penanda_mode_aman():
+fungsi tulis_penanda_mode_aman() -> bolean:
     iki dalan = dalan_penanda_mode_aman()
-    yen dalan != "":
-        iki _kasimpen = nulis_berkas(dalan, "Sesi HTML/CSS IDE Jowo durung siyap. Yen berkas iki isih ana ing wiwitan sabanjure, mode Otomatis bakal nganggo Native dhisik supaya IDE ora membeku.\n")
+    yen dalan == "":
+        mbalekake salah
+    cocogake sistem.gawe_wadhah(wadhah_konfig_editor()):
+        Kasil(_ok):
+            iki _liwat = 0
+        Kliru(_e):
+            mbalekake salah
+    yen ora nulis_berkas(salinan(dalan), "Sesi HTML/CSS IDE Jowo durung siyap. Yen berkas iki isih ana ing wiwitan sabanjure, mode Otomatis bakal nganggo Native dhisik supaya IDE ora membeku.\n"):
+        mbalekake salah
+    mbalekake sistem.ana_dalan(salinan(dalan))
 
-fungsi busak_penanda_mode_aman():
+fungsi busak_penanda_mode_aman() -> bolean:
     iki dalan = dalan_penanda_mode_aman()
-    yen dalan != "" lan sistem.ana_dalan(salinan(dalan)):
-        cocogake sistem.busak_berkas(salinan(dalan)):
-            Kasil(_ok):
-                mbalekake
-            Kliru(_e):
-                mbalekake
+    yen dalan == "" utawa ora sistem.ana_dalan(salinan(dalan)):
+        mbalekake dalan != ""
+    cocogake sistem.busak_berkas(salinan(dalan)):
+        Kasil(_ok):
+            mbalekake ora sistem.ana_dalan(salinan(dalan))
+        Kliru(_e):
+            mbalekake salah
 
 # --- Log dan penanda startup (v0.36.0) ---
-# IDE tidak boleh hilang diam-diam: setiap startup menulis
-# satu baris log di samping pengaturan (mode tersimpan,
-# mode aktif, alasan), dan penanda sesi ditulis sebelum
-# tampilan dibuka lalu dihapus sesudah sesi selesai
-# normal. Bila penanda masih ada pada startup berikutnya,
-# sesi sebelumnya keluar tidak normal (misalnya trap
-# 101); inti memakai Raster dan memberi tahu pengguna,
-# bukan mengulang jalur yang sama diam-diam.
+# IDE tidak boleh hilang diam-diam: log ditulis sedini
+# mungkin pada startup (sebelum pengaturan dibaca dan
+# sebelum mode apa pun dijalankan), lalu setiap tahap dan
+# kegagalan dicatat. Hasil tulis diperiksa dan dibaca
+# kembali; bila folder utama gagal ditulis, folder calon
+# berikutnya dicoba untuk log yang sama. Penanda sesi
+# ditulis sebelum tampilan dibuka lalu dihapus sesudah
+# sesi selesai normal. Bila penanda masih ada pada startup
+# berikutnya, sesi sebelumnya keluar tidak normal.
+wadah log_terakhir_dalan: tulisan = ""
+
 fungsi dalan_log_startup() -> tulisan:
-    iki dalan = dalan_pengaturan_editor()
-    yen dalan == "":
-        mbalekake ""
-    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    iki wadhah = wadhah_konfig_editor()
     yen wadhah == "":
         mbalekake ""
     mbalekake logika.gabung_dalan(salinan(wadhah), "editor-startup.log")
 
-fungsi tulis_log_startup(pesen: tulisan):
-    iki dalan = dalan_log_startup()
-    yen dalan == "":
-        mbalekake
-    iki lawas = waca_berkas(salinan(dalan))
-    yen dawa(lawas) > 16384:
-        lawas = potong_tulisan(lawas, dawa(lawas) - 16384, dawa(lawas))
-    iki _kasimpen = nulis_berkas(dalan, lawas + pesen + "\n")
+# Jalur log yang terakhir benar-benar berhasil ditulis;
+# bisa berbeda dari dalan_log_startup bila folder utama
+# gagal dan cadangan yang dipakai.
+fungsi dalan_log_startup_terakhir() -> tulisan:
+    yen log_terakhir_dalan != "":
+        mbalekake salinan(log_terakhir_dalan)
+    mbalekake dalan_log_startup()
+
+fungsi tulis_log_startup(pesen: tulisan) -> bolean:
+    iki calon: dhaptar<tulisan> = []
+    iki utama = wadhah_konfig_editor()
+    yen utama != "":
+        tambah(calon, salinan(utama))
+    kanggo siji ing calon_wadhah_konfig_editor():
+        iki wis_ana = salah
+        kanggo loro ing calon:
+            yen loro == siji:
+                wis_ana = bener
+        yen ora wis_ana:
+            tambah(calon, salinan(siji))
+    iki i = 0
+    nalika i < dawa(calon):
+        cocogake sistem.gawe_wadhah(salinan(calon[i])):
+            Kasil(_ok):
+                iki _liwat = 0
+            Kliru(_e):
+                iki _liwat2 = 0
+        iki dalan = logika.gabung_dalan(salinan(calon[i]), "editor-startup.log")
+        iki lawas = waca_berkas(salinan(dalan))
+        yen dawa(lawas) > 16384:
+            lawas = potong_tulisan(lawas, dawa(lawas) - 16384, dawa(lawas))
+        yen nulis_berkas(salinan(dalan), lawas + pesen + "\n"):
+            yen ngandhut(waca_berkas(salinan(dalan)), salinan(pesen)):
+                log_terakhir_dalan = salinan(dalan)
+                mbalekake bener
+        i = i + 1
+    mbalekake salah
 
 fungsi dalan_penanda_startup() -> tulisan:
-    iki dalan = dalan_pengaturan_editor()
-    yen dalan == "":
-        mbalekake ""
-    iki wadhah = logika.wadhah_saka_dalan(salinan(dalan))
+    iki wadhah = wadhah_konfig_editor()
     yen wadhah == "":
         mbalekake ""
     mbalekake logika.gabung_dalan(salinan(wadhah), "editor-startup-penanda.txt")
@@ -141,7 +226,11 @@ fungsi mode_penanda_startup() -> tulisan:
         mbalekake ""
     iki isi = waca_berkas(salinan(dalan))
     kanggo mode ing ["raster", "native", "html"]:
-        yen ngandhut(isi, "mode " + mode + " "):
+        # Awalan kalimat lengkap wajib dipakai: penanda rantai
+        # juga menyebut mode sebelumnya ("Sadurunge mode
+        # raster ..."), dan pencarian "mode <nama>" saja bisa
+        # mengambil mode rantai itu sebagai mode sesi.
+        yen ngandhut(isi, "Sesi IDE Jowo mode " + mode + " "):
             mbalekake mode
     mbalekake ""
 
@@ -155,26 +244,38 @@ fungsi mode_penanda_sadurunge() -> tulisan:
         mbalekake ""
     iki isi = waca_berkas(salinan(dalan))
     kanggo mode ing ["raster", "native", "html"]:
-        yen ngandhut(isi, "sadurunge mode " + mode + " "):
+        # Huruf awal kalimat pada penanda yang ditulis
+        # tulis_penanda_startup adalah kapital; bentuk kecil
+        # diterima juga agar penanda lama tetap terbaca.
+        yen ngandhut(isi, "Sadurunge mode " + mode + " ") utawa ngandhut(isi, "sadurunge mode " + mode + " "):
             mbalekake mode
     mbalekake ""
 
-fungsi tulis_penanda_startup(mode_aktif: tulisan, mode_sadurunge: tulisan):
+fungsi tulis_penanda_startup(mode_aktif: tulisan, mode_sadurunge: tulisan) -> bolean:
     iki dalan = dalan_penanda_startup()
-    yen dalan != "":
-        iki rante = ""
-        yen mode_sadurunge != "" lan mode_sadurunge != mode_aktif:
-            rante = " Sadurunge mode " + mode_sadurunge + " uga metu ora normal."
-        iki _kasimpen = nulis_berkas(dalan, "Sesi IDE Jowo mode " + mode_aktif + " lagi mlaku utawa durung rampung normal." + rante + " Yen berkas iki isih ana ing wiwitan sabanjure, sesi sadurunge metu ora normal lan IDE bakal nganggo mode cadangan utawa tetep ing mode kasimpen yen kalorone wis gagal.\n")
+    yen dalan == "":
+        mbalekake salah
+    cocogake sistem.gawe_wadhah(wadhah_konfig_editor()):
+        Kasil(_ok):
+            iki _liwat = 0
+        Kliru(_e):
+            mbalekake salah
+    iki rante = ""
+    yen mode_sadurunge != "" lan mode_sadurunge != mode_aktif:
+        rante = " Sadurunge mode " + mode_sadurunge + " uga metu ora normal."
+    yen ora nulis_berkas(salinan(dalan), "Sesi IDE Jowo mode " + mode_aktif + " lagi mlaku utawa durung rampung normal." + rante + " Yen berkas iki isih ana ing wiwitan sabanjure, sesi sadurunge metu ora normal lan IDE bakal nganggo mode cadangan utawa tetep ing mode kasimpen yen kalorone wis gagal.\n"):
+        mbalekake salah
+    mbalekake ngandhut(waca_berkas(salinan(dalan)), "mode " + mode_aktif + " ")
 
-fungsi busak_penanda_startup():
+fungsi busak_penanda_startup() -> bolean:
     iki dalan = dalan_penanda_startup()
-    yen dalan != "" lan sistem.ana_dalan(salinan(dalan)):
-        cocogake sistem.busak_berkas(salinan(dalan)):
-            Kasil(_ok):
-                mbalekake
-            Kliru(_e):
-                mbalekake
+    yen dalan == "" utawa ora sistem.ana_dalan(salinan(dalan)):
+        mbalekake dalan != ""
+    cocogake sistem.busak_berkas(salinan(dalan)):
+        Kasil(_ok):
+            mbalekake ora sistem.ana_dalan(salinan(dalan))
+        Kliru(_e):
+            mbalekake salah
 
 # --- Aset tampilan tertanam (v0.43.0) ---
 # Aset teks IDE (aset/ dan aset-raster/) ditanam ke binari
@@ -323,6 +424,15 @@ fungsi siapke_aset_ide(jinising: tulisan) -> (bolean, tulisan, tulisan):
         mbalekake (salah, "", "Aset tampilan IDE tidak lengkap (hilang:" + ilang + ") dan folder konfigurasi pengguna tidak ditemukan untuk menulis aset tertanam. Pasang paket Jowo lengkap satu versi, atau letakkan folder " + jeneng_wadhah + "/ di samping binari editor.")
     iki wadhah_konfig = logika.wadhah_saka_dalan(salinan(dalan_pengaturan))
     iki tujuan = logika.gabung_dalan(logika.gabung_dalan(salinan(wadhah_konfig), "aset-ide-" + versi()), salinan(jeneng_wadhah))
+    # Folder tujuan bersarang (aset-ide-<versi>/<aset>) dibuat
+    # dulu: menulis berkas di Windows tidak membuat folder
+    # bersarang yang belum ada, jadi tanpa ini aset tertanam
+    # selalu gagal pada pemasangan pertama.
+    cocogake sistem.gawe_wadhah(salinan(tujuan)):
+        Kasil(_ok):
+            iki _liwat = 0
+        Kliru(e):
+            mbalekake (salah, "", "Aset tampilan IDE tidak lengkap (hilang:" + ilang + ") dan folder aset tertanam " + tujuan + " gagal dibuat: " + e + ". Periksa izin folder konfigurasi, atau pasang paket Jowo lengkap satu versi.")
     kanggo berkas ing wajib:
         iki isi = aset_tandur.isi_aset(jeneng_wadhah + "/" + berkas)
         iki dalan = logika.gabung_dalan(salinan(tujuan), salinan(berkas))
@@ -416,9 +526,16 @@ fungsi muat_pengaturan() -> (tulisan, tulisan, bolean, bolean, tulisan, tulisan,
         target = logika.target_mesin_saiki()
     mbalekake (gaya_saka_lawas(nilai_baris(salinan(isi), "gaya")), mode_saka_lawas(nilai_baris(salinan(isi), "mode")), nilai_baris(salinan(isi), "sisih") != "0", nilai_baris(salinan(isi), "panel") != "0", nilai_baris(salinan(isi), "proyek"), nilai_baris(salinan(isi), "berkas"), target)
 
-fungsi simpen_pengaturan(gaya: tulisan, mode: tulisan, sisih: bolean, panel: bolean, proyek: tulisan, berkas: tulisan, target: tulisan):
+fungsi simpen_pengaturan(gaya: tulisan, mode: tulisan, sisih: bolean, panel: bolean, proyek: tulisan, berkas: tulisan, target: tulisan) -> bolean:
     iki dalan = dalan_pengaturan_editor()
+    yen dalan == "":
+        mbalekake salah
     yen dalan != "":
+        cocogake sistem.gawe_wadhah(wadhah_konfig_editor()):
+            Kasil(_ok):
+                iki _liwat = 0
+            Kliru(_e):
+                mbalekake salah
         iki sisih_teks = "0"
         yen sisih:
             sisih_teks = "1"
@@ -432,7 +549,8 @@ fungsi simpen_pengaturan(gaya: tulisan, mode: tulisan, sisih: bolean, panel: bol
         iki recent = muat_recent()
         kanggo i ing 0 nganti dawa(recent) - 1:
             recent_teks = recent_teks + "recent" + dadi_tulisan(i + 1) + "=" + recent[i] + "\n"
-        iki _kasimpen = nulis_berkas(dalan, "# Pengaturan IDE Jowo; dipilih saka njero aplikasi.\ngaya=" + gaya + "\nmode=" + mode + "\nsisih=" + sisih_teks + "\npanel=" + panel_teks + "\nproyek=" + proyek + "\nberkas=" + berkas + "\ntarget=" + target + "\n" + recent_teks)
+        mbalekake nulis_berkas(dalan, "# Pengaturan IDE Jowo; dipilih saka njero aplikasi.\ngaya=" + gaya + "\nmode=" + mode + "\nsisih=" + sisih_teks + "\npanel=" + panel_teks + "\nproyek=" + proyek + "\nberkas=" + berkas + "\ntarget=" + target + "\n" + recent_teks)
+    mbalekake salah
 
 # --- Folder terakhir dibuka (recent, v0.45.1) ---
 # Paling banyak lima folder, yang terbaru di depan, disimpan
