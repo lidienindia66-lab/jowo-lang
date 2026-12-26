@@ -186,8 +186,7 @@ Beberapa hal tentang Jowo saat ini:
 ## Hasil uji v0.47.0
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
-x86_64, qemu aarch64, Xvfb), 26 Desember 2026. Ini bukan
-hasil uji di HP Android sungguhan.
+x86_64, qemu aarch64, Xvfb), 26 Desember 2026.
 
 - **Kata kunci `fungsi`:** kode baru memakai `fungsi`,
   `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`. Kode lama
