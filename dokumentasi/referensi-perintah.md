@@ -23,22 +23,22 @@ ekstrak paket (jaga `jowo.exe`, `jowo-editor.exe`, folder
 bentuk Linux `jowo`; di Windows ganti awalnya menjadi
 `.\jowo.exe` dan pemisah jalur menjadi `\`.
 
-Sejak **v0.14.0 Tahap 4D** binari utama **`jowo`** sendiri
+Sejak v0.14.0 Tahap 4D binari utama `jowo` sendiri
 dibangun oleh kompiler Jowo: CLI, REPL, proyek, `rapikake`,
 `peling`, dan ikon ditulis Jowo (delapan berkas baru 6.250
 baris; seluruh `kompiler/*.jowo` 22 berkas, 37.022 baris), dan
-**backend bawaan adalah backend asli** — jalur mandiri tanpa
+backend bawaan adalah backend asli, jalur mandiri tanpa
 rustc/cc/as/ld. Sejak v0.34.0 backend asli satu-satunya
 backend; `--backend=asli` tetap diterima, sedangkan flag lama
 `--backend=rust`/`--rust` adalah galat migrasi (hapus flag
-itu). Tidak ada `jowo-rust` di paket. Binari pendamping **`jowo-ngarep`**
+itu). Tidak ada `jowo-rust` di paket. Binari pendamping `jowo-ngarep`
 tetap ada untuk `priksa`/`kompile` (juga sebagai subperintah
 `jowo priksa`/`jowo kompile`). Paket rilis v0.19.0 pola v0.15.1
 tanpa hex editor (paket/skrip v0.18.4 dan lebih lama jangan
 dipakai untuk v0.19.0; `.deb` dan source terpisah, zip
 berversi, source IDE zip tersendiri, `aset/` IDE di samping
 binari editor); `jowo --version` dan `jowo-ngarep --version`
-sama-sama melaporkan 0.20.0. Yang baru di v0.20.0: 17 kata cadangan aktif kontekstual (bab [23-tujuh-belas-kata-v0200.md](23-tujuh-belas-kata-v0200.md)), manifest `jowo.proyek` memakai `versi` dan dependensi lokal `paket.<nama> = jalur@syarat`, dan perintah `jowo kunci` menulis/memvalidasi `jowo.kunci` tanpa registry internet. Sebelumnya v0.19.2: optimasi para/sisa pambagi konstanta tanpa idiv/sdiv/udiv (pangkat dua bias+geser/mask, lainnya magic multiplication; semantik negatif/trap persis, pambagi variabel jalur aman) dan frasa Hansip "lagi dienggo" ([CATATAN-JOWO-0.19.2.md](../CATATAN-JOWO-0.19.2.md)); perintah CLI tidak berubah. Yang baru di v0.19.1: performa IDE (JSON jembatan trapan linear, Otomatis cerdas memilih Native di proot/HP/RAM kecil, dialog Bantuan responsif; [CATATAN-JOWO-0.19.1.md](../CATATAN-JOWO-0.19.1.md)); perintah CLI tidak berubah. Yang baru di v0.19.0: IDE Hitam
+sama-sama melaporkan 0.20.0. Yang baru di v0.20.0: 17 kata cadangan aktif kontekstual (bab [23-tujuh-belas-kata-v0200.md](23-tujuh-belas-kata-v0200.md)), manifest `jowo.proyek` memakai `versi` dan dependensi lokal `paket.<nama> = jalur@syarat`, dan perintah `jowo kunci` menulis/memvalidasi `jowo.kunci` tanpa registry internet. Sebelumnya v0.19.2: optimasi para/sisa pambagi konstanta tanpa idiv/sdiv/udiv (pangkat dua bias+geser/mask, lainnya magic multiplication; semantik negatif/trap persis, pambagi variabel jalur aman) dan frasa Hansip "lagi dienggo" (catatan rilis versi itu); perintah CLI tidak berubah. Yang baru di v0.19.1: performa IDE (JSON jembatan trapan linear, Otomatis cerdas memilih Native di proot/HP/RAM kecil, dialog Bantuan responsif; catatan rilis versi itu); perintah CLI tidak berubah. Yang baru di v0.19.0: IDE Hitam
 Perak (HTML/CSS `trapan` utama + native cadangan, mode
 Otomatis|HTML/CSS|Native dan 5 tema bawaan Hitam Perak dari
 satu button Tema tersimpan berlaku sesudah restart, tanpa
@@ -52,27 +52,27 @@ Sebelumnya v0.18.4 `mandheg`/`terusake` kontekstual, v0.18.3
 contoh 57 kata khusus, v0.18.2 perombakan IDE kaca teal glossy
 (riwayat, digantikan Hitam Perak), dan yang baru di v0.18.0
 adalah modul `trapan`
-(aplikasi desktop HTML/CSS/JS lintas platform, 13 upomo;
+(aplikasi desktop HTML/CSS/JS lintas platform, 13 fungsi;
 bab [22-trapan-lintas-platform.md](22-trapan-lintas-platform.md))
 — perintah CLI-nya sendiri tidak berubah, contohnya
 `jowo uji/fixtures/contoh-lama/absensi_desktop/utama.jowo -o uji/fixtures/contoh-lama/absensi_desktop/absensi_desktop`
 di Linux dan bentuk `.exe` yang sama di Windows. Rincian
 trapan v0.18.0 di
-[CATATAN-JOWO-0.18.0.md](../CATATAN-JOWO-0.18.0.md), riwayat
-IDE v0.18.2 di [CATATAN-JOWO-0.18.2.md](../CATATAN-JOWO-0.18.2.md),
+catatan rilis versi itu, riwayat
+IDE v0.18.2 di catatan rilis versi itu,
 dan IDE Hitam Perak v0.19.0 di
-[CATATAN-JOWO-0.19.0.md](../CATATAN-JOWO-0.19.0.md); riwayat
+catatan rilis versi itu; riwayat
 Hansip lifetime/MIR, closure/async, drop/interior, dan dead
 stripping v0.17.0 di
-[CATATAN-JOWO-0.17.0.md](../CATATAN-JOWO-0.17.0.md) dan
+catatan rilis versi itu dan
 [PROFIL-HANSIP-OPTIMASI-0.17.0.md](../PROFIL-HANSIP-OPTIMASI-0.17.0.md);
 riwayat optimasi v0.16.0 di
-[CATATAN-JOWO-0.16.0.md](../CATATAN-JOWO-0.16.0.md) dan
+catatan rilis versi itu dan
 [PROFIL-OPTIMASI-0.16.0.md](../PROFIL-OPTIMASI-0.16.0.md),
 patch editor aarch64 v0.15.1 di
-[CATATAN-JOWO-0.15.1.md](../CATATAN-JOWO-0.15.1.md), dan
+catatan rilis versi itu, dan
 optimasi v0.15.0 di
-[CATATAN-JOWO-0.15.0.md](../CATATAN-JOWO-0.15.0.md) dan
+catatan rilis versi itu dan
 [PROFIL-OPTIMASI-0.15.0.md](../PROFIL-OPTIMASI-0.15.0.md).
 
 ## Ringkasan semua perintah
@@ -245,7 +245,7 @@ Yang bisa diketik:
 | `iki x = 20` | Variabel tersimpan di sesi |
 | `x + 22` | Ekspresi telanjang; hasilnya ditampilkan (`42`) |
 | `nulis "halo", x` | Pernyataan biasa |
-| `upomo tikel(n: utuh) -> utuh:` lalu baris menjorok, baris kosong mengakhiri blok | Definisi fungsi |
+| `fungsi tikel(n: utuh) -> utuh:` lalu baris menjorok, baris kosong mengakhiri blok | Definisi fungsi |
 | `yen` / `nalika` / `kanggo` / `cocogake` / `wangun` / `pamilih` / `nganggo` | Sama seperti di berkas `.jowo` |
 | `pitulung` | Bantuan REPL |
 | `wiwit_maneh` | Mengosongkan sesi (variabel dan definisi hilang) |
@@ -870,7 +870,7 @@ tidak dikenal, berkas kebanyakan, mode weton dobel seperti
 `--ringkes --ast`, target kliru) —
 galat lingkungan tidak dibosokkan. Cakupan pemeriksa:
 scope/modul/alias/terusan,
-upomo/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
+fungsi/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
 generik/trait/batas/jinising gandheng/dinamis,
 `asil`/`mbokmenawa`/`?`, `cekelan`, `dhaptar`/`peta`/
 `gandhengan`, literal/operator tanpa promosi liar,
@@ -1082,7 +1082,7 @@ koordinator.
   berikon desktop dan `jowo` inti plus pendamping
   `jowo-ngarep` (riwayat paket lama itu). Paket v0.5.0 jangan dipakai lagi
   untuk FFI DLL Windows. Bukti IDE Hitam Perak v0.19.0 di
-  CATATAN-JOWO-0.19.0.md (suite ide_jowo_0190 52/52, bootstrap
+  catatan rilis versi itu (suite ide_jowo_0190 52/52, bootstrap
   gen1=gen2=gen3 identik VM); bukti VM/qemu/Wine bukan bukti
   HP/PC Windows.
 - Bukti v0.14.0 Tahap 4D: suite `uji/tahap4d_e2e.py` di VM

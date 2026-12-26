@@ -144,7 +144,7 @@ nganggo "{oyod}/pustaka/trapan/tata.jowo" dadi tata_
 
 # Teks hasil parse ditulis heksa supaya baris keluaran tetap satu
 # baris walau teksnya memuat baris anyar atau aksara kontrol.
-upomo heksa(s: &tulisan) -> tulisan:
+fungsi heksa(s: &tulisan) -> tulisan:
     iki digit = "0123456789abcdef"
     iki asil = ""
     iki i = 0
@@ -252,7 +252,7 @@ nulis "RAMPUNG", cacah
 SUMBER_RENDERER = """
 nganggo trapan
 
-upomo uji(muatan: tulisan) -> tulisan:
+fungsi uji(muatan: tulisan) -> tulisan:
     mbalekake "{\\"teks\\":{}}"
 
 iki wadhah = sakubeng("KASUS_WADHAH")
@@ -521,11 +521,11 @@ def kasus_terarah_parser():
               "<body><div id=x>x</div></body>",
               lambda n, t: int(n["node"]) >= 3,
               "selector keturunan sangat panjang tidak boleh runtuh"))
-    k.append(("upomo 5000 satu aturan",
+    k.append(("fungsi 5000 satu aturan",
               "<style>#x{" + "width:10px;color:red;" * 2500 + "}</style>"
               "<body><div id=x>x</div></body>",
               lambda n, t: angka(n, "xkothak_w") == 10,
-              "upomo sangat banyak tetap terurai"))
+              "fungsi sangat banyak tetap terurai"))
     k.append(("aturan 3000",
               "<style>" + "".join(f".k{i}{{width:{i % 90}px}}"
                                    for i in range(3000))

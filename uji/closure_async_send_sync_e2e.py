@@ -2,8 +2,8 @@
 """E2E closure/async/Send-Sync Jowo v0.17.0.
 
 Sing dibuktekake:
-- Kelas cekelan minangka jinising: upomo (Fn snapshot lawas),
-  upomo_owah (FnMut), upomo_siji (FnOnce), koersi mung
+- Kelas cekelan minangka jinising: fungsi (Fn snapshot lawas),
+  fungsi_owah (FnMut), fungsi_siji (FnOnce), koersi mung
   munggah Fn -> FnMut -> FnOnce, salinan FnMut/FnOnce ditolak.
 - Tangkapan cetha nyekel(...): salinan, &panggon, &owah panggon
   (disjoint per perangan), pindhah panggon; variabel bebas sing
@@ -12,7 +12,7 @@ Sing dibuktekake:
 - Keadaan FnMut awet antar panggilan di backend asli (jalur
   bawaan dan --backend=asli); FnOnce sekali, kedua ditolak
   Hansip; snapshot Fn lama mutasinya tidak awet.
-- Async inti backend asli: bebarengan upomo
+- Async inti backend asli: bebarengan fungsi
   jeneng<'a>(x: &'a tulisan) menghasilkan tembe<'a, T>, silihan
   boleh melewati ngenteni, tembe meminjam tidak boleh
   wiwit_gaweyan, parameter silihan anonim ditolak, cekelan
@@ -120,23 +120,23 @@ class Uji:
 
 FNMUT = """\
 iki etung = 0
-iki f = upomo nyekel(pindhah etung) () -> utuh:
+iki f = fungsi nyekel(pindhah etung) () -> utuh:
     etung = etung + 1
     mbalekake etung
 tulis f()
 tulis f()
 tulis f()
 iki total = 10
-iki g = upomo nyekel(&owah total) (x: utuh) -> utuh:
+iki g = fungsi nyekel(&owah total) (x: utuh) -> utuh:
     *total = *total + x
     mbalekake *total
 tulis g(5)
 tulis total
 iki jeneng = "Arin"
-iki h: upomo_siji() -> tulisan = upomo nyekel(pindhah jeneng) () -> tulisan: jeneng
+iki h: fungsi_siji() -> tulisan = fungsi nyekel(pindhah jeneng) () -> tulisan: jeneng
 tulis h()
 iki dhasar = 100
-iki s = upomo (x: utuh) -> utuh:
+iki s = fungsi (x: utuh) -> utuh:
     dhasar = dhasar + x
     mbalekake dhasar
 tulis s(1)
@@ -149,7 +149,7 @@ wangun S:
     a: utuh
     b: utuh
 iki s = S { a: 1, b: 2 }
-iki f = upomo nyekel(&owah s.a, &s.b) () -> utuh:
+iki f = fungsi nyekel(&owah s.a, &s.b) () -> utuh:
     *a = *a + *b
     mbalekake *a
 tulis f()
@@ -158,10 +158,10 @@ tulis s.b
 """
 
 PARAM_OWAH = """\
-upomo lakokake(f: upomo_owah() -> utuh) -> utuh:
+fungsi lakokake(f: fungsi_owah() -> utuh) -> utuh:
     mbalekake f() + f()
 iki etung = 0
-tulis lakokake(upomo nyekel(&owah etung) () -> utuh:
+tulis lakokake(fungsi nyekel(&owah etung) () -> utuh:
     *etung = *etung + 1
     mbalekake *etung
 )
@@ -169,16 +169,16 @@ tulis etung
 """
 
 ASYNC = """\
-bebarengan upomo maca_dawa<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca_dawa<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki jeneng = "Arin Cantik"
     iki n = ngenteni maca_dawa(&jeneng)
     mbalekake n
 tulis lakokake_bebarengan(utama_async())
 iki x = 41
-iki f = bebarengan upomo nyekel(&x) () -> utuh:
+iki f = bebarengan fungsi nyekel(&x) () -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake *x + 1
 tulis lakokake_bebarengan(f())
@@ -187,14 +187,14 @@ tulis x
 
 LINGKUP = """\
 iki x = 41
-iki asil = lakokake_ulir_lingkup(upomo nyekel(&x) () -> utuh: *x + 1)
+iki asil = lakokake_ulir_lingkup(fungsi nyekel(&x) () -> utuh: *x + 1)
 cocogake asil:
     Kasil(n):
         tulis n
     Kliru(p):
         tulis p
 iki etung = 0
-iki asil2 = lakokake_ulir_lingkup(upomo nyekel(&owah etung) () -> utuh:
+iki asil2 = lakokake_ulir_lingkup(fungsi nyekel(&owah etung) () -> utuh:
     *etung = *etung + 7
     mbalekake *etung
 )
@@ -205,7 +205,7 @@ cocogake asil2:
         tulis p
 tulis etung
 iki jeneng = "Jowo"
-iki u = wiwit_ulir(upomo nyekel(pindhah jeneng) () -> tulisan: jeneng)
+iki u = wiwit_ulir(fungsi nyekel(pindhah jeneng) () -> tulisan: jeneng)
 cocogake gabung_ulir(u):
     Kasil(s):
         tulis s
@@ -214,9 +214,9 @@ cocogake gabung_ulir(u):
 """
 
 BISABARENG = """\
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
-upomo katon_ref<'a, T: BisaBareng>(x: &'a T) -> bolean:
+fungsi katon_ref<'a, T: BisaBareng>(x: &'a T) -> bolean:
     mbalekake bener
 tulis katon(1)
 tulis katon("a")
@@ -230,7 +230,7 @@ tulis katon_ref(&x)
 FFI_MILIK = """\
 iki tandha = "Arin"
 bebaya:
-    iki pasangan = ffi_daftar_bali(upomo nyekel(pindhah tandha) (w: penunjuk, konteks: penunjuk) -> kosong:
+    iki pasangan = ffi_daftar_bali(fungsi nyekel(pindhah tandha) (w: penunjuk, konteks: penunjuk) -> kosong:
         tulis tandha
     )
     tulis penunjuk_ana(pasangan.0)
@@ -255,7 +255,7 @@ def main():
         # argumen gawe_bareng/gawe_saluran/gawe_atom langsung,
         # tanpa turbofish manual pada panggilan katon.
         u.mlaku("bisabareng-inferensi-konstruktor", """\
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
 tulis katon(gawe_bareng(1))
 tulis katon(gawe_saluran<utuh>())
@@ -278,40 +278,40 @@ tulis katon(gawe_atom(1))
                r.returncode == 0 and metu.split() == ["11", "42", "41"],
                r.stdout + r.stderr + metu)
 
-        # Registry global: upomo<'selawase> boleh disimpan,
+        # Registry global: fungsi<'selawase> boleh disimpan,
         # cekelan meminjam ke parameter 'selawase ditolak (A-01).
         u.hansip("selawase-disimpan-global", """\
 wangun W:
-    f: upomo(&tulisan) -> tulisan
+    f: fungsi(&tulisan) -> tulisan
 wadah reg: dhaptar<W> = []
-upomo ndhaftar(f: upomo<'selawase>(&tulisan) -> tulisan) -> bolean:
+fungsi ndhaftar(f: fungsi<'selawase>(&tulisan) -> tulisan) -> bolean:
     tambah(reg, W { f: f })
     mbalekake bener
-upomo halo(s: &tulisan) -> tulisan:
+fungsi halo(s: &tulisan) -> tulisan:
     mbalekake "halo " + *s
 iki ok = ndhaftar(halo)
 tulis ok
 """, True)
         u.hansip("nyilih-ke-selawase-ditolak", """\
-upomo ndhaftar(f: upomo<'selawase>() -> tulisan) -> bolean:
+fungsi ndhaftar(f: fungsi<'selawase>() -> tulisan) -> bolean:
     mbalekake bener
 iki s = "Arin"
-iki ok = ndhaftar(upomo nyekel(&s) () -> tulisan: *s)
+iki ok = ndhaftar(fungsi nyekel(&s) () -> tulisan: *s)
 tulis ok
 """, False)
-        # Regresi v0.33.0: blok bebaya: di dalam upomo bukan
+        # Regresi v0.33.0: blok bebaya: di dalam fungsi bukan
         # tandha awalan; urutan badan tidak digeser dan variabel
         # lokal sebelum blok tetap dikenal di dalam blok.
-        u.hansip("bebaya-blok-ing-upomo-lokal", """\
-upomo u():
+        u.hansip("bebaya-blok-ing-fungsi-lokal", """\
+fungsi u():
     iki x = 1
     bebaya:
         nulis x
 u()
 """, True)
-        u.hansip("bebaya-blok-ing-upomo-callback", """\
-upomo u() -> bolean:
-    iki f = upomo () -> bolean: bener
+        u.hansip("bebaya-blok-ing-fungsi-callback", """\
+fungsi u() -> bolean:
+    iki f = fungsi () -> bolean: bener
     bebaya:
         iki (a, b) = ffi_daftar_bali(f)
         mbalekake bener
@@ -321,46 +321,46 @@ tulis ok
 
         # Koersi hierarki.
         u.hansip("koersi-fn-ke-owah", """\
-upomo lakokake(f: upomo_owah(utuh) -> utuh, x: utuh) -> utuh:
+fungsi lakokake(f: fungsi_owah(utuh) -> utuh, x: utuh) -> utuh:
     mbalekake f(x)
-tulis lakokake(upomo (x: utuh) -> utuh: x + 1, 41)
+tulis lakokake(fungsi (x: utuh) -> utuh: x + 1, 41)
 """, True)
         u.hansip("koersi-owah-ke-siji", """\
-upomo lakokake(f: upomo_siji() -> utuh) -> utuh:
+fungsi lakokake(f: fungsi_siji() -> utuh) -> utuh:
     mbalekake f()
 iki etung = 0
-tulis lakokake(upomo nyekel(pindhah etung) () -> utuh:
+tulis lakokake(fungsi nyekel(pindhah etung) () -> utuh:
     etung = etung + 1
     mbalekake etung
 )
 """, True)
         u.hansip("koersi-owah-ke-fn-ditolak", """\
-upomo lakokake(f: upomo() -> utuh) -> utuh:
+fungsi lakokake(f: fungsi() -> utuh) -> utuh:
     mbalekake f()
 iki etung = 0
-iki f = upomo nyekel(pindhah etung) () -> utuh:
+iki f = fungsi nyekel(pindhah etung) () -> utuh:
     etung = etung + 1
     mbalekake etung
 tulis lakokake(f)
 """, False, "hierarki cekelan")
         u.hansip("koersi-siji-ke-owah-ditolak", """\
-upomo lakokake(f: upomo_owah() -> tulisan) -> tulisan:
+fungsi lakokake(f: fungsi_owah() -> tulisan) -> tulisan:
     mbalekake f()
 iki jeneng = "Arin"
-iki f: upomo_siji() -> tulisan = upomo nyekel(pindhah jeneng) () -> tulisan: jeneng
+iki f: fungsi_siji() -> tulisan = fungsi nyekel(pindhah jeneng) () -> tulisan: jeneng
 tulis lakokake(f)
 """, False)
 
         # FnOnce kapindho, salinan FnMut.
         u.hansip("fnonce-kapindho-ditolak", """\
 iki jeneng = "Arin"
-iki f: upomo_siji() -> tulisan = upomo nyekel(pindhah jeneng) () -> tulisan: jeneng
+iki f: fungsi_siji() -> tulisan = fungsi nyekel(pindhah jeneng) () -> tulisan: jeneng
 tulis f()
 tulis f()
 """, False)
         u.hansip("salinan-fnmut-ditolak", """\
 iki etung = 0
-iki f = upomo nyekel(pindhah etung) () -> utuh:
+iki f = fungsi nyekel(pindhah etung) () -> utuh:
     etung = etung + 1
     mbalekake etung
 iki g = salinan(f)
@@ -373,36 +373,36 @@ wangun S:
     a: utuh
     b: utuh
 iki s = S { a: 1, b: 2 }
-iki f = upomo nyekel(&owah s.a, &s.a) () -> utuh: *a
+iki f = fungsi nyekel(&owah s.a, &s.a) () -> utuh: *a
 tulis f()
 """, False)
         u.hansip("mutasi-sak-uripe-cekelan-ditolak", """\
 iki x = 1
-iki f = upomo nyekel(&x) () -> utuh: *x
+iki f = fungsi nyekel(&x) () -> utuh: *x
 x = 2
 tulis f()
 """, False)
         u.hansip("bebas-ora-disebut-ditolak", """\
 iki x = 1
 iki y = 2
-iki f = upomo nyekel(&x) () -> utuh: *x + y
+iki f = fungsi nyekel(&x) () -> utuh: *x + y
 tulis f()
 """, False, "ora disebut ing nyekel")
         u.hansip("cekelan-nyilih-balen-ditolak", """\
-upomo gawe() -> upomo() -> utuh:
+fungsi gawe() -> fungsi() -> utuh:
     iki x = 1
-    mbalekake upomo nyekel(&x) () -> utuh: *x
+    mbalekake fungsi nyekel(&x) () -> utuh: *x
 tulis gawe()()
 """, False)
         u.hansip("cekelan-nyilih-dhaptar-ditolak", """\
 iki x = 1
-iki d: dhaptar<upomo() -> utuh> = [upomo nyekel(&x) () -> utuh: *x]
+iki d: dhaptar<fungsi() -> utuh> = [fungsi nyekel(&x) () -> utuh: *x]
 tulis d[0]()
 """, False)
 
         # Async negatif.
         u.hansip("spawn-tembe-nyilih-ditolak", """\
-bebarengan upomo maca<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
 iki jeneng = "Arin"
@@ -410,38 +410,38 @@ iki g = wiwit_gaweyan(maca(&jeneng))
 tulis jeneng
 """, False)
         u.hansip("async-anonim-ditolak", """\
-bebarengan upomo maca(x: &tulisan) -> utuh:
+bebarengan fungsi maca(x: &tulisan) -> utuh:
     mbalekake dawa(x)
 tulis lakokake_bebarengan(maca(&"Arin"))
 """, False)
         u.hansip("async-nyekel-owah-ditolak", """\
 iki x = 1
-iki f = bebarengan upomo nyekel(&owah x) () -> utuh:
+iki f = bebarengan fungsi nyekel(&owah x) () -> utuh:
     mbalekake *x
 tulis lakokake_bebarengan(f())
 """, False)
 
         # BisaBareng negatif.
         u.hansip("bisabareng-cekelan-ditolak", """\
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
-iki f = upomo (x: utuh) -> utuh: x
+iki f = fungsi (x: utuh) -> utuh: x
 tulis katon(f)
 """, False)
         u.hansip("bisabareng-tembe-ditolak", """\
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
 tulis katon(turu_milidhetik(1))
 """, False)
         u.hansip("bisabareng-dinamis-ditolak", """\
 watak Ringkes:
-    upomo ringkes(&awake) -> tulisan
+    fungsi ringkes(&awake) -> tulisan
 wangun Wong:
     jeneng: tulisan
 nglakoni Ringkes kanggo Wong:
-    upomo ringkes(&awake) -> tulisan:
+    fungsi ringkes(&awake) -> tulisan:
         mbalekake awake.jeneng
-upomo katon<T: BisaBareng>(x: T) -> bolean:
+fungsi katon<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
 iki w: dinamis<Ringkes> = dinamis(Wong { jeneng: "Arin" })
 tulis katon(w)
@@ -450,20 +450,20 @@ tulis katon(w)
         # Ulir/lingkup negatif.
         u.hansip("wiwit-ulir-nyilih-ditolak", """\
 iki jeneng = "Arin"
-iki u = wiwit_ulir(upomo nyekel(&jeneng) () -> utuh: dawa(*jeneng))
+iki u = wiwit_ulir(fungsi nyekel(&jeneng) () -> utuh: dawa(*jeneng))
 """, False)
         u.hansip("lingkup-konflik-perangan-ditolak", """\
 wangun S:
     a: utuh
     b: utuh
 iki s = S { a: 1, b: 2 }
-iki asil = lakokake_ulir_lingkup(upomo nyekel(&owah s.a, &s.a) () -> utuh: *a)
+iki asil = lakokake_ulir_lingkup(fungsi nyekel(&owah s.a, &s.a) () -> utuh: *a)
 """, False)
 
         # FFI callback tangkapan & ditolak.
         u.hansip("ffi-callback-nyilih-ditolak", """\
 iki tandha = "Arin"
-iki pasangan = ffi_daftar_bali(upomo nyekel(&tandha) (w: penunjuk, konteks: penunjuk) -> kosong:
+iki pasangan = ffi_daftar_bali(fungsi nyekel(&tandha) (w: penunjuk, konteks: penunjuk) -> kosong:
     tulis *tandha
 )
 tulis penunjuk_ana(pasangan.0)
@@ -473,47 +473,47 @@ tulis penunjuk_ana(pasangan.0)
         # meminjam tidak boleh lolos lewat parameter Fn/tembe polos,
         # penyimpanan wangun, balen, atau generik menuju spawn.
         u.hansip("a01-nyilih-param-fn-polos-ditolak", """\
-upomo lakokake(f: upomo() -> utuh) -> utuh:
+fungsi lakokake(f: fungsi() -> utuh) -> utuh:
     mbalekake f()
 iki x = 41
-tulis lakokake(upomo nyekel(&x) () -> utuh: *x + 1)
+tulis lakokake(fungsi nyekel(&x) () -> utuh: *x + 1)
 """, False)
         u.hansip("a01-nyilih-simpan-wangun-param-ditolak", """\
 wangun W:
-    f: upomo() -> utuh
-upomo simpen(f: upomo() -> utuh) -> W:
+    f: fungsi() -> utuh
+fungsi simpen(f: fungsi() -> utuh) -> W:
     mbalekake W { f: f }
-upomo gawe() -> W:
+fungsi gawe() -> W:
     iki s = "Arin"
-    mbalekake simpen(upomo nyekel(&s) () -> utuh: dawa(*s))
+    mbalekake simpen(fungsi nyekel(&s) () -> utuh: dawa(*s))
 iki w = gawe()
 tulis w.f()
 """, False)
         u.hansip("a01-owah-param-balen-ditolak", """\
-upomo liwat(f: upomo_owah() -> utuh) -> upomo_owah() -> utuh:
+fungsi liwat(f: fungsi_owah() -> utuh) -> fungsi_owah() -> utuh:
     mbalekake f
 iki x = 1
-iki f = liwat(upomo nyekel(&owah x) () -> utuh: *x)
+iki f = liwat(fungsi nyekel(&owah x) () -> utuh: *x)
 x = 99
 tulis f()
 """, False)
         u.hansip("a02-tembe-nyilih-param-polos-ditolak", """\
-upomo lakokake(t: tembe<utuh>) -> utuh:
+fungsi lakokake(t: tembe<utuh>) -> utuh:
     mbalekake lakokake_bebarengan(t)
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake *x
     mbalekake lakokake(f())
 tulis lakokake_bebarengan(utama())
 """, False)
         u.hansip("a02-tembe-nyilih-generik-spawn-ditolak", """\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake *x
     iki g = wiwit_gaweyan(id(f()))
@@ -524,9 +524,9 @@ bebarengan upomo utama() -> utuh:
 tulis lakokake_bebarengan(utama())
 """, False)
         u.hansip("a02-async-nyilih-await-sah", """\
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 41
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake *x + 1
     iki n = ngenteni f()
@@ -552,7 +552,7 @@ tulis lakokake_bebarengan(utama())
         weton = u.hansip("bosok-katrangan", """\
 iki x = 1
 iki y = 2
-iki f = upomo nyekel(&x) () -> utuh: *x + y
+iki f = fungsi nyekel(&x) () -> utuh: *x + y
 tulis f()
 """, False)
         priksa("bosok-sebabe-ndandani",

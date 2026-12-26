@@ -1,6 +1,6 @@
 # 17 — Editor Jowo (IDE)
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.46.1, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.0, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -22,7 +22,7 @@ lima tema dari satu button **Tema** (bawaan Hitam Perak),
 target **Bangun** Linux aarch64/Linux x86_64/Windows x86_64,
 banyak tab, sidebar Proyek + Struktur, pencarian Ctrl+P,
 Rapikake, Peling, Priksa Hansip, Bangun (kompile), dan Jalan
-(lakokake), beserta batasnya yang jujur. **Tanpa minimap**,
+(lakokake), dan batas-batasnya. Tanpa minimap,
 tanpa menu putih kuno, tanpa button duplikat, dan tanpa
 AI/Git/Terminal palsu.
 
@@ -64,8 +64,7 @@ melaporkan — jangan klaim v0.19.0 sudah terbukti di Windows.
   Satu struktur yang sama untuk Linux dan Windows, bukan fork.
   Karena `data` adalah nama modul baku Jowo, impornya memakai
   alias `nganggo "src/data.jowo" dadi data_editor`.
-- **Dua tampilan, satu logika.** Logika editornya satu, di
-  Jowo. Tampilan HTML/CSS (lewat `trapan`, bab 22) dan tampilan
+- Logika editornya satu, di Jowo. Tampilan HTML/CSS (lewat `trapan`, bab 22) dan tampilan
   native (GTK3 di Linux, Win32 di Windows, lewat `gui`, bab 10)
   mengirim perintah yang sama ke logika itu. Satu proses hanya
   menjalankan **satu putaran pesan pada satu waktu**
@@ -79,7 +78,7 @@ melaporkan — jangan klaim v0.19.0 sudah terbukti di Windows.
   **Otomatis** (bawaan), **Raster**, **HTML/CSS**, atau **Native**.
   Pilihan **tersimpan dan berlaku sesudah IDE dibuka ulang**
   (restart), bukan langsung mengganti tampilan yang sedang
-  jalan. Sejak v0.19.1 **Otomatis cerdas**: di Linux
+  jalan. Sejak v0.19.1, mode Otomatis: di Linux
   proot/Andronix (HP) atau RAM di bawah 4 GiB, Otomatis
   langsung membuka Native yang ringan tanpa memuat WebKit
   dan tanpa dialog; alasan bahasa Indonesia tampil di bilah
@@ -120,7 +119,7 @@ melaporkan — jangan klaim v0.19.0 sudah terbukti di Windows.
   `glossy`/`kaca-perak` menjadi Teal Baja, `terang`/`padhang`
   menjadi Terang Bersih, `peteng` menjadi Gelap; pengaturan
   baru mulai Hitam Perak.
-- **Button utama hanya Buka, Simpan, Jalan, dan Bangun**,
+- Button utama hanya Buka, Simpan, Jalan, dan Bangun,
   masing-masing sekali. Bantuan hanya ikon `?` berisi cerita
   kenapa Jowo dibuat. Area kode paling luas; sidebar dan panel
   bawah bisa disembunyikan (Ctrl+B/Ctrl+J, dan di native juga
@@ -182,9 +181,9 @@ dalam mode HTML.
   terakhir yang ditutup diganti berkas baru supaya jendela
   tidak kosong.
 - **Sidebar Proyek + Struktur:** pohon berkas proyek dan daftar
-  upomo/wangun berkas aktif; klik baris Struktur
-  melompatkan kursor ke upomo itu, dan breadcrumb di atas
-  kode menunjukkan `proyek › berkas › upomo()`. Ctrl+B
+  fungsi/wangun berkas aktif; klik baris Struktur
+  melompatkan kursor ke fungsi itu, dan breadcrumb di atas
+  kode menunjukkan `proyek › berkas › fungsi()`. Ctrl+B
   menutup/membuka sidebar; di native ada juga tombol Sidebar
   di bilah status.
 - **Buka Folder (Ctrl+O, v0.45.1):** dialog pemilih folder
@@ -198,7 +197,7 @@ dalam mode HTML.
 - **Membuka dari menu aplikasi (v0.45.2):** ikon menu
   menjalankan peluncur `jowo-editor-luncur`, bukan editor
   langsung. Peluncur ini melengkapi lingkungan menu yang
-  sering lebih miskin daripada terminal (layar `DISPLAY`,
+  sering lebih terbatas daripada terminal (layar `DISPLAY`,
   `XAUTHORITY`, `HOME`, `PATH`, folder kerja) tanpa
   menimpa nilai sesi yang benar, mencatat setiap
   peluncuran ke `~/.cache/jowo/launcher.log`, dan
@@ -219,7 +218,7 @@ dalam mode HTML.
   memintanya kapan pun.
 - **Tanpa minimap:** sejak v0.19.0 minimap dihapus sesuai
   pilihan pengguna supaya area kode paling luas. Melompat
-  antar-upomo lewat Struktur atau Ctrl+P.
+  antar-fungsi lewat Struktur atau Ctrl+P.
 - **Cari/ganti:** Ctrl+F, hanya tampil saat dibutuhkan, Escape
   menutup. Ganti semua bekerja per byte UTF-8 utuh.
 - **Panel bawah:** Ctrl+J menutup/membuka; di native ada juga
@@ -270,8 +269,7 @@ dalam mode HTML.
   `program-windows-x86_64.exe` — supaya hasil antar-target
   tidak saling menimpa. Ini cross-compile dari mesin yang
   sama, termasuk dari Ubuntu ARM64 di HP: misalnya IDE di HP
-  bisa Bangun untuk Windows x86_64 lalu `.exe`-nya dicoba di
-   tanpa Rust/rustc.
+  bisa Bangun untuk Windows x86_64 lalu `.exe`-nya dicoba di Windows tanpa Rust/rustc.
 - **Bangun** menyimpan tab dulu (dialog bila belum ada namanya;
   batal berarti tidak ada yang dijalankan), lalu mengompile
   untuk target terpilih dan menulis binari ber-akhiran target
@@ -340,7 +338,7 @@ Bangun, sama seperti aset IDE sendiri.
    Bersih, `peteng` menjadi Gelap; nilai tak dikenal kembali
    Hitam Perak/Otomatis.
 
-Batas rupa tiap platform dinyatakan terus terang:
+Rupa tiap platform ada batasnya:
 
 - **Linux mode HTML:** tampilan HTML/CSS lewat WebKitGTK;
   butuh WebKitGTK 4.1 terpasang dan lebih berat RAM daripada
@@ -378,7 +376,7 @@ WebKit/WebView2/GTK. Cara memakainya:
    lengkap; bila hilang, aset Raster + font + ikon tertanam
    ditulis ke folder konfigurasi pengguna.
 
-Yang nyata di mode Raster: pohon proyek besar (daftar
+Di mode Raster, yang sudah jalan: pohon proyek besar (daftar
 virtual, saringan berkas), buka/simpan/baru, tab bertanda
 kotor dengan konfirmasi tutup/timpa, editor monospace
 dengan nomor baris dan sorot sintaks Jowo, kursor/seleksi,
@@ -389,7 +387,7 @@ Hansip dengan hasil/galat di panel bawah, satu button Tema
 (lima tema tersimpan), sidebar/panel bisa disembunyikan,
 tanpa minimap dan tanpa button duplikat.
 
-Batas jujur mode Raster saat ini:
+Batas mode Raster saat ini:
 
 - Hasil Jalan/Bangun/Hansip yang berjalan di latar muncul
   sendiri lewat timer berkala renderer (500 ms); tombol
@@ -480,7 +478,7 @@ Pesan lengkapnya menyebut sebab (`Sebabe:`) dan cara
 memperbaiki (`Ndandani:`) dalam bahasa Jawa; itu memang pesan
 Hansip dan tidak diterjemahkan.
 
-## Batas jujur
+## Batasnya
 
 - Bukti v0.19.0 baru VM/Xvfb/Wine/qemu (suite
   `uji/ide_jowo_0190_e2e.py`); HP ARM64 dan PC
@@ -511,7 +509,7 @@ Hansip dan tidak diterjemahkan.
 ## Latihan kecil
 
 1. Buka folder proyek, cari berkasnya dengan Ctrl+P, lalu klik
-   upomo di Struktur untuk melompat. Sembunyikan sidebar
+   fungsi di Struktur untuk melompat. Sembunyikan sidebar
    (Ctrl+B) dan panel (Ctrl+J), lalu buka lagi.
 2. Lewat button Tema ganti tema dan mode Native, tutup IDE,
    buka lagi: pilihanmu harus tetap dipakai.

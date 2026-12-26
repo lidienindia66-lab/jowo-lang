@@ -17,7 +17,7 @@ bab mana yang perlu dibaca lebih dalam.
 
 ## Konsep
 
-Jawaban di bab ini ringkas dan jujur soal batas: backend asli
+Jawaban di bab ini ringkas, termasuk batas-batasnya: backend asli
 bukan semua fitur, Hansip aman bukan berarti semua platform mendukung,
 dan bukti VM/Wine beda dari bukti HP/PC Windows. Rinciannya di bab yang
 dirujuk; sintaks, nama API, dan pesan Hansip tetap apa adanya.
@@ -140,8 +140,8 @@ Ya, lewat backend asli (BCrypt + Schannel). Argon2id dan
 PostgreSQL Windows ditolak jelas.
 
 **OAuth2 bisa memeriksa `id_token`?**
-Tidak ada API JWT-nya dengan sengaja, karena verifikasi JWK belum
-terbukti. Jangan percaya isi `id_token`; pakai userinfo lewat https.
+API JWT-nya memang tidak ada, karena verifikasi JWK belum terbukti. Jangan
+percaya isi `id_token`; pakai userinfo lewat https.
 
 **JSON angka besar aman?**
 Ya untuk `utuh` i64 persis lewat `data.json_...`, misalnya
@@ -173,8 +173,8 @@ untuk `sistem.lakokake` backend asli.
 
 ## Kode lengkap penutup
 
-Program kecil yang merangkum bab 09 dan 15 — berkas, JSON tidak dipakai,
-backend asli tanpa `rustc`. Simpan sebagai `penutup.jowo`:
+Program kecil penutup ini memakai berkas dan backend asli tanpa `rustc`;
+JSON tidak dipakai di sini. Simpan sebagai `penutup.jowo`:
 
 ```jowo
 nulis "nulis berkas:", nulis_berkas("cathetan.txt", "halo berkas\n")

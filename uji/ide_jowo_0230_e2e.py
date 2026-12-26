@@ -25,7 +25,7 @@ asil/jowo. JOWO_PUSTAKA diarahkan ke pustaka/
 repo ini bila belum disetel. Kompile inti.jowo backend
 asli ke folder sementara (tidak menimpa binari rilis).
 
-Batas jujur: binari v0.22.0 belum punya perintah layani
+Keterbatasannya: binari v0.22.0 belum punya perintah layani
 (itu inti v0.23.0 subagen lain), jadi suite ini tidak
 menjalankan server sungguhan; yang dibuktikan statis +
 unit logika/data + pewarnaan JS (node bila ada) + kompile

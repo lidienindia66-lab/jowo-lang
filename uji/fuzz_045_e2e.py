@@ -304,9 +304,9 @@ wangun Panganggo:
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
-upomo golek(peta_skor: &peta<tulisan, utuh>, kunci: tulisan) -> mbokmenawa<utuh>:
+fungsi golek(peta_skor: &peta<tulisan, utuh>, kunci: tulisan) -> mbokmenawa<utuh>:
     mbalekake jupuk(peta_skor, kunci)
-upomo utama() -> utuh:
+fungsi utama() -> utuh:
     iki wong = Panganggo { jeneng: "Arin", umur: 20, biji: [1, 2, 3] }
     iki total = 0
     kanggo b ing wong.biji:
@@ -325,10 +325,10 @@ nulis utama()
 '''
 
 BENIH_ASYNC = '''wadah umom gunggung: atom_utuh = gawe_atom(0)
-bebarengan upomo kerja(n: utuh) -> utuh:
+bebarengan fungsi kerja(n: utuh) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake n * 2
-upomo utama() -> utuh:
+fungsi utama() -> utuh:
     iki asil = lakokake_bebarengan(kerja(21))
     nulis asil
     mbalekake asil
@@ -386,7 +386,7 @@ a:hover { color: #06c; }
 
 TEMBUNG_KUNCI = [
     "iki", "owah", "yen", "liyane", "nalika", "kanggo", "ing", "nganti",
-    "upomo", "mbalekake", "wangun", "pamilih", "cocogake", "nganggo",
+    "fungsi", "mbalekake", "wangun", "pamilih", "cocogake", "nganggo",
     "publik", "wadah", "umom", "bebarengan", "ngenteni", "bebaya",
     "aman", "njaba", "njero", "dinamis", "watak", "nglakoni", "dhewe",
     "bener", "salah", "utuh", "pecahan", "tulisan", "bolean", "dhaptar",
@@ -394,7 +394,7 @@ TEMBUNG_KUNCI = [
     "terusake", "nulis", "dadi", "tetep", "selawase", "nyekel", "pindhah",
     "turunan", "jinising", "variadic", "ngasilake", "coba", "gabungan",
     "paket", "gawan", "ngendi", "tandha", "abstrak", "warisan",
-    "pangolah", "upomo", "bolean",
+    "pangolah", "fungsi", "bolean",
 ]
 ANGKA_EKSTREM = ["0", "1", "-1", "9223372036854775807",
                  "9223372036854775808", "-9223372036854775808",
@@ -928,7 +928,7 @@ def gawe_program_oracle(rng, idx):
         a, b = 0, 1
         for _ in range(n):
             a, b = b, a + b
-        program = ("upomo fib(n: utuh) -> utuh:\n"
+        program = ("fungsi fib(n: utuh) -> utuh:\n"
                    "    yen n < 2:\n"
                    "        mbalekake n\n"
                    "    mbalekake fib(n - 1) + fib(n - 2)\n"
@@ -1114,19 +1114,19 @@ DRIVER_CITHAKAN = r'''
 nganggo web
 nganggo data
 
-upomo gawe_barang() -> json:
+fungsi gawe_barang() -> json:
     iki barang = data.json_objek_kosong()
     iki _x = data.json_atur(&owah barang, "jeneng", data.json_saka_tulisan("Kopi <enak>"))
     iki _y = data.json_atur(&owah barang, "rega", data.json_saka_utuh(5000))
     mbalekake barang
 
-upomo gawe_kabeh() -> json:
+fungsi gawe_kabeh() -> json:
     iki kabeh = data.json_dhaptar_kosong()
     iki _aa = data.json_tambah(&owah kabeh, gawe_barang())
     iki _ab = data.json_tambah(&owah kabeh, gawe_barang())
     mbalekake kabeh
 
-upomo gawe_data() -> json:
+fungsi gawe_data() -> json:
     iki d = data.json_objek_kosong()
     iki _a = data.json_atur(&owah d, "jeneng", data.json_saka_tulisan("XSSMARK<\"&"))
     iki _b = data.json_atur(&owah d, "jeneng_situs", data.json_saka_tulisan("Ruang <Jowo>"))
@@ -1165,7 +1165,7 @@ upomo gawe_data() -> json:
     iki _aj = data.json_atur(&owah d, "departemen", departemen)
     mbalekake d
 
-upomo ana_penanda(s: &tulisan) -> bolean:
+fungsi ana_penanda(s: &tulisan) -> bolean:
     # Penanda mentah "XSSMARK<" hanya muncul bila escape gagal;
     # bentuk ter-escape adalah "XSSMARK&lt;".
     iki penanda = "XSSMARK<"
@@ -1182,7 +1182,7 @@ upomo ana_penanda(s: &tulisan) -> bolean:
         i = i + 1
     mbalekake salah
 
-upomo checksum(s: &tulisan) -> utuh:
+fungsi checksum(s: &tulisan) -> utuh:
     iki gunggung = 0
     iki i = 0
     nalika i < dawa(*s):
@@ -1525,7 +1525,7 @@ def permukaan_manifes(kon, cacah, pekerja):
         (dep / "jowo.proyek").write_text(dep_proyek, encoding="utf-8",
                                          errors="replace")
         (dep / "utama.jowo").write_text(
-            'publik upomo halo() -> tulisan:\n    mbalekake "halo"\n',
+            'publik fungsi halo() -> tulisan:\n    mbalekake "halo"\n',
             encoding="utf-8")
         (utama / "jowo.proyek").write_text(proyek, encoding="utf-8",
                                            errors="replace")
@@ -1625,7 +1625,7 @@ def permukaan_registry(kon, cacah):
     (sumber / "jowo.proyek").write_text(
         "jeneng = itungan\nversi = 0.2.0\nutama = utama.jowo\n")
     (sumber / "utama.jowo").write_text(
-        "publik upomo tambah(a: utuh, b: utuh) -> utuh:\n"
+        "publik fungsi tambah(a: utuh, b: utuh) -> utuh:\n"
         "    mbalekake a + b\n")
     cithakan_registry = oyod / "cithakan-registry"
     asil_terbit = lakokake(

@@ -22,15 +22,15 @@ SUMBER_SERVER = r'''
 nganggo web
 nganggo layanan
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     web.rute_wangsulan(klien, 200, "text/plain; charset=utf-8", "Halo, iki Laras!\n")
 
-upomo json_kecil(klien: sambungan, p: panjaluk):
+fungsi json_kecil(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"kahanan\":\"siyap\",\"jeneng\":\"Laras\",\"angka\":42}")
 
 # Query SQLite siji baris, bukak/takon/tutup saben panjaluk kaya
 # benchmark adil (pool panyimpen kudu ndadekake iki cepet).
-upomo db(klien: sambungan, p: panjaluk):
+fungsi db(klien: sambungan, p: panjaluk):
     iki dalan_db = sakubeng("JALUR_PANAS_DB")
     cocogake layanan.bukak_panyimpen(dalan_db):
         Kasil(db):
@@ -47,10 +47,10 @@ upomo db(klien: sambungan, p: panjaluk):
         Kliru(galat2):
             web.rute_galat_json(klien, 500, "bukak gagal")
 
-upomo nangani_kabeh(klien: sambungan, p: panjaluk):
+fungsi nangani_kabeh(klien: sambungan, p: panjaluk):
     web.rute_nangani(klien, p)
 
-upomo utama():
+fungsi utama():
     iki cacah_worker = tulisan_dadi_utuh(sakubeng("JALUR_PANAS_WORKER"))
     yen cacah_worker < 1:
         cacah_worker = 4

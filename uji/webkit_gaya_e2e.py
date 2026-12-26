@@ -32,11 +32,11 @@ def main():
         sumber = td/"uji.jowo"
         sumber.write_text('''nganggo webkit
 
-upomo owahi():
+fungsi owahi():
     nulis_berkas(sakubeng("BERKAS_GAYA"), "box.jawac-webkit-toolbar { background: #5b1f4d; }")
     nulis "MANEH:", webkit.momot_maneh_gaya(), webkit.galat_gaya()
 
-upomo rampung():
+fungsi rampung():
     nulis "RAMPUNG"
     webkit.tutup()
 

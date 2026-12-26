@@ -65,7 +65,7 @@ def port_kosong():
 DIFERENSIAL = r'''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     nulis "sha256", layanan.kripto_sha256("abc")
     nulis "sha512", layanan.kripto_sha512("abc")
     iki kunci_hmac = layanan.base64url_saka_teks("kunci-hmac-uji-123456")
@@ -111,7 +111,7 @@ SERVER = r'''
 nganggo layanan
 nganggo web
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     iki dalan = web.http_jalur(p)
     yen dalan == "/ws" lan layanan.websocket_ana(p):
         yen layanan.tampani_websocket(klien, p):
@@ -152,7 +152,7 @@ layanan.layani_https_alamat("127.0.0.1", PORT_GANTI, SERT_GANTI, KUNCI_GANTI, na
 
 KLIEN = r'''
 nganggo layanan
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki kode = layanan.http_kirim("GET", sakubeng("LAY_URL"), [], "", "")?
     nulis "kode", kode
     nulis "isi", layanan.http_isi_pungkasan()
@@ -168,7 +168,7 @@ cocogake mlaku():
 
 OAUTH = r'''
 nganggo layanan
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki dhasar = sakubeng("LAY_OAUTH")
     iki verifier = layanan.oauth2_pkce_verifier_anyar()?
     iki tantangan = layanan.oauth2_pkce_tantangan(verifier)?
@@ -433,7 +433,7 @@ def main():
     # ---- PostgreSQL ------------------------------------------------------
     pg_program = r'''
 nganggo layanan
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pool = layanan.pg_bukak_pool(2, 5000)?
     iki s = layanan.pg_jupuk_sambungan(pool)?
     nulis "versi", layanan.pg_versi_server(s)

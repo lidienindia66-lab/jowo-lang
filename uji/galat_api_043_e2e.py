@@ -61,7 +61,7 @@ def main():
 
         # Galat kode: Bosok + lokasi + Sebabe + satu Ndandani.
         p = berkas(w, "jeneng.jowo",
-                   "upomo utama():\n    nulis jeneng_ora_ana\n")
+                   "fungsi utama():\n    nulis jeneng_ora_ana\n")
         kode, metu = mlaku(["hansip", str(p)])
         priksa("galat jeneng Bosok lokasi Sebabe Ndandani",
                kode != 0 and "Bosok! Kode mu bosok!" in metu
@@ -71,7 +71,7 @@ def main():
         # Ndandani tertanam (wadah umom) tidak diduplikasi.
         p = berkas(w, "wadah.jowo",
                    "wadah umom cacah: utuh = 0\n"
-                   "upomo utama():\n    nulis cacah\n")
+                   "fungsi utama():\n    nulis cacah\n")
         kode, metu = mlaku(["hansip", str(p)])
         priksa("wadah umom siji Ndandani persis",
                kode != 0 and "Bosok!" in metu
@@ -83,11 +83,11 @@ def main():
         # Istilah basi diarahkan migrasi, tepat satu Ndandani.
         for jeneng, sumber, baku in [
                 ("deklarasi", "deklarasi utama():\n    nulis 1\n",
-                 "upomo"),
+                 "fungsi"),
                 ("kabeneran",
-                 "upomo utama():\n    iki x: kabeneran = bener\n",
+                 "fungsi utama():\n    iki x: kabeneran = bener\n",
                  "bolean"),
-                ("jembar", "jembar x = 1\nupomo utama():\n"
+                ("jembar", "jembar x = 1\nfungsi utama():\n"
                  "    nulis x\n", "wadah")]:
             p = berkas(w, f"lawas_{jeneng}.jowo", sumber)
             kode, metu = mlaku(["hansip", str(p)])
@@ -97,14 +97,14 @@ def main():
 
         # penangan sebagai nama variabel biasa tetap sah.
         p = berkas(w, "penangan.jowo",
-                   "upomo utama():\n    iki penangan = 1\n"
+                   "fungsi utama():\n    iki penangan = 1\n"
                    "    nulis penangan\n")
         kode, metu = mlaku(["hansip", str(p)])
         priksa("penangan nama variabel sah", kode == 0, metu)
 
         # FFI/registry: baris lokasi tidak dobel.
         p = berkas(w, "ffi.jowo",
-                   "upomo utama():\n"
+                   "fungsi utama():\n"
                    "    iki q = penunjuk_saka_utuh(0)\n    nulis q\n")
         kode, metu = mlaku(["hansip", str(p)])
         priksa("FFI bebaya Bosok tanpa baris dobel",
@@ -136,7 +136,7 @@ def main():
 
         # Alias lama: jalan, peling J011 sekali, arah nama baku.
         p = berkas(w, "alias.jowo",
-                   "upomo utama():\n"
+                   "fungsi utama():\n"
                    "    nulis lingkungan(\"HOME\")\n"
                    "    nulis lingkungan(\"PATH\")\n")
         kode, metu = mlaku(["hansip", str(p)])
@@ -149,13 +149,13 @@ def main():
         kode, metu = mlaku(["peling", "--kenceng", str(p)])
         priksa("peling J011 kenceng metu 1", kode == 1, metu)
         p = berkas(w, "bayangan.jowo",
-                   "upomo utama():\n"
+                   "fungsi utama():\n"
                    "    iki lingkungan = \"x\"\n    nulis lingkungan\n")
         kode, metu = mlaku(["peling", str(p)])
         priksa("bayangan lokal lingkungan ora J011",
                "J011" not in metu, metu)
         p = berkas(w, "baku.jowo",
-                   "upomo utama():\n    nulis sakubeng(\"HOME\")\n")
+                   "fungsi utama():\n    nulis sakubeng(\"HOME\")\n")
         kode, metu = mlaku(["peling", str(p)])
         priksa("jeneng baku sakubeng ora J011",
                "J011" not in metu, metu)

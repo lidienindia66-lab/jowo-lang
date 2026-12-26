@@ -236,30 +236,30 @@ nganggo gui
 wadah cacah_saben: utuh = 0
 wadah cacah_owah: utuh = 0
 
-upomo oyod() -> tulisan:
+fungsi oyod() -> tulisan:
     mbalekake sakubeng("OYOD_UJI")
 
-upomo aksi_kosong():
+fungsi aksi_kosong():
     cacah_owah = cacah_owah + 1
 
-upomo arep_tutup():
+fungsi arep_tutup():
     nulis "arep tutup saka program:", gui.kaca_arep_tutup()
 
-upomo timer_saben():
+fungsi timer_saben():
     cacah_saben = cacah_saben + 1
 
-upomo uji_pungkasan():
+fungsi uji_pungkasan():
     nulis "saben mandheg:", gui.mandheg_saben("timer"), gui.mandheg_saben("timer"), cacah_saben >= 3
     nulis "animasi rampung:", gui.katon("tandha_animasi"), gui.kabeningan("tandha_animasi")
     nulis "animasi mlebu:", gui.animasi_katon("tandha_animasi", bener, 0), gui.katon("tandha_animasi")
     gui.tutup()
 
-upomo uji_tengah():
+fungsi uji_tengah():
     iki k = gui.kabeningan("tandha_animasi")
     nulis "animasi tengah samar:", k > 0.0 lan k < 1.0
     gui.sawise(500, uji_pungkasan)
 
-upomo uji():
+fungsi uji():
     nulis "wit kapilih awale:[" + gui.dalan_wit_kapilih("wit") + "]"
     nulis "wit pilih jero:", gui.pilih_wit("wit", oyod() + "/src/modul/aksi.jowo"), gui.dalan_wit_kapilih("wit")
     nulis "wit kabukak:", gui.simpul_wit_kabukak("wit", oyod() + "/src"), gui.simpul_wit_kabukak("wit", oyod() + "/src/modul")
@@ -377,16 +377,16 @@ def uji_api(layar, td, oyod):
 WIT = '''
 nganggo gui
 
-upomo kapilih():
+fungsi kapilih():
     nulis "kapilih:", gui.dalan_wit_kapilih("wit")
 
-upomo aktif():
+fungsi aktif():
     nulis "aktif:", gui.dalan_wit_kapilih("wit")
 
-upomo konteks_bukak():
+fungsi konteks_bukak():
     nulis "konteks bukak:", gui.dalan_wit_kapilih("wit")
 
-upomo konteks_anyarake():
+fungsi konteks_anyarake():
     nulis "konteks anyarake"
 
 gui.jendela("utama", "WitUji", 520, 420)
@@ -454,12 +454,12 @@ def uji_wit_klik(layar, td, oyod):
 TAB = '''
 nganggo gui
 
-upomo arep_tutup():
+fungsi arep_tutup():
     iki id = gui.kaca_arep_tutup()
     nulis "arep tutup:", id
     nulis "ditutup:", gui.tutup_kaca_tab(salinan(id)), gui.cacah_tab("tab"), gui.kaca_tab_aktif("tab")
 
-upomo tab_owah():
+fungsi tab_owah():
     nulis "tab aktif:", gui.kaca_tab_aktif("tab")
 
 gui.gaya("peteng")
@@ -508,20 +508,20 @@ def uji_tab_klik(layar, td):
 WIDGET = '''
 nganggo gui
 
-upomo slider_owah():
+fungsi slider_owah():
     nulis "slider:", gui.isine_angka("slider")
 
-upomo saklar_owah():
+fungsi saklar_owah():
     nulis "saklar:", gui.saklar_urip("saklar")
 
-upomo bukak_popover():
+fungsi bukak_popover():
     nulis "popover:", gui.tampilake_popover("popover")
 
-upomo isi_popover_aksi():
+fungsi isi_popover_aksi():
     nulis "isi popover diklik"
     gui.tutup_popover("popover")
 
-upomo lapor_paned():
+fungsi lapor_paned():
     nulis "paned saiki:", gui.panggonan_paned("paned")
 
 gui.jendela("utama", "WidgetUji", 780, 560)
@@ -631,10 +631,10 @@ def uji_widget_klik(layar, td):
 KALENDER = '''
 nganggo gui
 
-upomo kalender_owah():
+fungsi kalender_owah():
     nulis "tanggal:", gui.tanggal_kalender("kalender")
 
-upomo warna_owah():
+fungsi warna_owah():
     nulis "warna:", gui.warna_kapilih("warna")
 
 gui.jendela("utama", "KalenderUji", 420, 380)
@@ -652,7 +652,7 @@ nulis "mlaku:", gui.mlaku()
 TABEL_EDIT = '''
 nganggo gui
 
-upomo kothak_owah():
+fungsi kothak_owah():
     nulis "kothak owah:", gui.baris_kothak_owah("tabel"), gui.kolom_kothak_owah("tabel"), gui.kothak_tabel("tabel", gui.baris_kothak_owah("tabel"), gui.kolom_kothak_owah("tabel"))
 
 gui.jendela("utama", "TabelEditUji", 560, 300)
@@ -734,7 +734,7 @@ wadah sadurunge_x: utuh = 0
 wadah sadurunge_y: utuh = 0
 wadah cacah_seret: utuh = 0
 
-upomo mouse_aksi():
+fungsi mouse_aksi():
     iki jinising = gui.kadadeyan_mouse_kanvas("kanvas")
     iki x = gui.mouse_kanvas_x("kanvas")
     iki y = gui.mouse_kanvas_y("kanvas")
@@ -842,7 +842,7 @@ gtk.gtk_main()
 SERET = '''
 nganggo gui
 
-upomo berkas_teka():
+fungsi berkas_teka():
     kanggo dalan ing gui.berkas_diseret():
         nulis "berkas diseret:", dalan
     nulis "cacah diseret:", dawa(gui.berkas_diseret())
@@ -856,7 +856,7 @@ nulis "mlaku:", gui.mlaku()
 CLIPBOARD_SUMBER = '''
 nganggo gui
 
-upomo salin():
+fungsi salin():
     nulis "disalin:", gui.salin_clipboard("saka program siji 123")
 
 gui.jendela("utama", "ClipboardSumber", 360, 180)
@@ -868,7 +868,7 @@ nulis "mlaku:", gui.mlaku()
 CLIPBOARD_WACA = '''
 nganggo gui
 
-upomo uji():
+fungsi uji():
     nulis "clipboard diwaca:", gui.isi_clipboard()
     gui.tutup()
 
@@ -931,7 +931,7 @@ def uji_seret_clipboard(layar, td):
 SARINGAN = '''
 nganggo gui
 
-upomo uji():
+fungsi uji():
     nulis "kasaring batal:[" + gui.dialog_bukak_berkas_saringan("utama", "SaringanUji", ["jowo"]) + "]"
     nulis "tanpa saringan batal:[" + gui.dialog_bukak_berkas("utama", "TanpaSaringanUji") + "]"
     nulis "kasaring:[" + gui.dialog_bukak_berkas_saringan("utama", "SaringanUji2", ["jowo"]) + "]"
@@ -1011,11 +1011,11 @@ wadah gaweyan: utuh = 0
 wadah diklik: utuh = 0
 wadah wiwit_katon: bolean = salah
 
-upomo tombol_aksi():
+fungsi tombol_aksi():
     diklik = diklik + 1
     nulis "tombol diklik sajrone proses:", diklik, sistem.priksa_latar(gaweyan)
 
-upomo priksa():
+fungsi priksa():
     yen ngandhut(sistem.weton_latar(gaweyan), "wiwit") lan ora wiwit_katon:
         wiwit_katon = bener
         nulis "weton mili sadurunge rampung:", sistem.priksa_latar(gaweyan)
@@ -1026,7 +1026,7 @@ upomo priksa():
         nulis "busak:", sistem.busak_latar(gaweyan), sistem.priksa_latar(gaweyan)
         gui.tutup()
 
-upomo wiwit():
+fungsi wiwit():
     gaweyan = sistem.lakokake_latar(sakubeng("PYTHON_UJI"), ["-c", "import sys,time; print('wiwit',flush=True); time.sleep(6); print('rampung',flush=True)"], "", "", 20, 65536)
     nulis "gaweyan:", gaweyan > 0, sistem.priksa_latar(gaweyan)
     gui.saben("priksa", 80, priksa)
@@ -1041,10 +1041,10 @@ nulis "mlaku:", gui.mlaku()
 LATAR = '''
 nganggo sistem
 
-upomo python() -> tulisan:
+fungsi python() -> tulisan:
     mbalekake sakubeng("PYTHON_UJI")
 
-upomo enteni(id: utuh) -> utuh:
+fungsi enteni(id: utuh) -> utuh:
     iki kode = sistem.priksa_latar(id)
     nalika kode == -3:
         turu(0.05)
@@ -1170,7 +1170,7 @@ def uji_shim_lan_jinising(layar, td):
 nganggo pandeleng
 nganggo proses
 
-upomo aksi():
+fungsi aksi():
     nulis "shim:", pandeleng.saklar_urip("saklar"), pandeleng.tanggal_kalender("kalender"), pandeleng.kaca_tab_aktif("tab"), proses.priksa_latar(999)
     pandeleng.tutup()
 
@@ -1194,10 +1194,10 @@ nulis "mlaku:", pandeleng.mlaku()
         "reged dudu bolean": 'nganggo gui\ngui.atur_reged_tab("a", "ya")\n',
         "saringan dudu dhaptar": 'nganggo gui\nnulis gui.dialog_bukak_berkas_saringan("a", "b", "jowo")\n',
         "saringan dhaptar utuh": 'nganggo gui\nnulis gui.dialog_bukak_berkas_saringan("a", "b", [1])\n',
-        "callback seret dudu upomo": 'nganggo gui\ngui.nalika_berkas_diseret("a", "dudu")\n',
+        "callback seret dudu fungsi": 'nganggo gui\ngui.nalika_berkas_diseret("a", "dudu")\n',
         "kanvas tulisan ing koordinat": 'nganggo gui\ngui.garis_kanvas("a", 0, 0, "x", 1)\n',
         "kalender tulisan": 'nganggo gui\ngui.atur_kalender("a", "2026", 12, 1)\n',
-        "saben pecahan": 'nganggo gui\nupomo a():\n    nulis "a"\ngui.saben("t", 50.5, a)\n',
+        "saben pecahan": 'nganggo gui\nfungsi a():\n    nulis "a"\ngui.saben("t", 50.5, a)\n',
         "latar wates tulisan": 'nganggo sistem\nnulis sistem.lakokake_latar("x", [], "", "", "20", 1024)\n',
         "priksa latar tulisan": 'nganggo sistem\nnulis sistem.priksa_latar("siji")\n',
         "berkas diseret dudu tulisan": 'nganggo gui\niki x: tulisan = gui.berkas_diseret()\n',
@@ -1218,7 +1218,7 @@ nganggo gui
 
 wadah aktif: tulisan = ""
 
-upomo slot():
+fungsi slot():
     iki id = gui.tombol_kapencet()
     nulis "slot kapencet:", id
     yen aktif != "":
@@ -1226,15 +1226,15 @@ upomo slot():
     aktif = salinan(id)
     nulis "atur aktif:", gui.atur_kelas(salinan(id), "aktif")
 
-upomo njaba():
+fungsi njaba():
     nulis "njaba wiwit:", gui.tombol_kapencet()
     nulis "nested nutul:", gui.nutul("slot3")
     nulis "njaba sakwise nested:", gui.tombol_kapencet()
 
-upomo menu_aksi():
+fungsi menu_aksi():
     nulis "menu aksi, kapencet:", gui.tombol_kapencet()
 
-upomo siap():
+fungsi siap():
     nulis "siap potret:", gui.tombol_kapencet(), aktif
 
 nulis "kapencet awale:[" + gui.tombol_kapencet() + "]"
@@ -1367,10 +1367,10 @@ def uji_slot_css(layar, td):
 HALAMAN = '''
 nganggo gui
 
-upomo ganti():
+fungsi ganti():
     nulis "ganti kaca:", gui.atur_katon("kaca_siji", salah), gui.atur_katon("kaca_loro", bener)
 
-upomo siap():
+fungsi siap():
     nulis "kaca siap"
 
 gui.gaya_css("window{background:#101820;} label{color:#ffffff;font-size:16px;} button{background:#0f766e;color:#ffffff;}")

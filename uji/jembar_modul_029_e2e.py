@@ -4,7 +4,7 @@
 Sing dibuktekake:
 - `jembar` tataran ndhuwur ing modul sing diimpor oleh, privat
   modul-e dhewe: maca, nulis, tambah, indeks maca/nulis, lan
-  perangan wangun liwat indeks kabeh mlaku saka upomo modul
+  perangan wangun liwat indeks kabeh mlaku saka fungsi modul
   sing nduweni.
 - Jeneng jembar sing padha ing layang utama lan loro modul impor
   ora tabrakan (registry berkunci (modul, jeneng); slot utama
@@ -15,12 +15,12 @@ Sing dibuktekake:
   `mbokmenawa<wangun> = OraAna` oleh.
 - T aman rekursif: wangun rekursif sing perangan-e wadhah
   dhaptar/mbokmenawa/peta/asil/gandhengan saka jinising aman,
-  dhaptar bersarang, lan upomo tanpa tangkapan lifetime
+  dhaptar bersarang, lan fungsi tanpa tangkapan lifetime
   minangka T lan perangan wangun (registry render) oleh lan
   mlaku tenan (ditimbali saka jembar).
 - Ditolak cetha: `publik wadah`, akses `alias.jeneng` maca lan
   nulis, `&owah` jembar modul, `pungkasi(jembar)`, lan isi T sing
-  silihan bersarang/upomo_owah/upomo_siji/dinamis ing
+  silihan bersarang/fungsi_owah/fungsi_siji/dinamis ing
   peta/interior ing siklus rekursif/Pungkasan ndhelik ing wadhah.
 - Peling bocor Hansip kanggo jembar dhaptar modul impor sing
   ditambah ing `nalika bener`.
@@ -111,17 +111,17 @@ wangun Simpul:
     tandha: peta<tulisan, dhaptar<utuh>>
     kahanan: asil<mbokmenawa<utuh>, tulisan>
     pasangan: (utuh, tulisan)
-    render: upomo(utuh) -> utuh
+    render: fungsi(utuh) -> utuh
 
 wadah simpul: dhaptar<Simpul> = []
 wadah sarang: dhaptar<dhaptar<utuh>> = []
-wadah gawean_kabeh: dhaptar<upomo(utuh) -> utuh> = []
-wadah pilihan: mbokmenawa<upomo(utuh) -> utuh> = OraAna
+wadah gawean_kabeh: dhaptar<fungsi(utuh) -> utuh> = []
+wadah pilihan: mbokmenawa<fungsi(utuh) -> utuh> = OraAna
 
-upomo tambah_siji(x: utuh) -> utuh:
+fungsi tambah_siji(x: utuh) -> utuh:
     mbalekake x + 1
 
-upomo tambah_simpul(j: tulisan, x: utuh) -> utuh:
+fungsi tambah_simpul(j: tulisan, x: utuh) -> utuh:
     iki tandha: peta<tulisan, dhaptar<utuh>> = {}
     lebokake(tandha, "angka", [x, x + 1])
     iki godhong = Simpul { jeneng: "godhong", anak: [], tandha: {}, kahanan: Kliru("ora"), pasangan: (x + 100, "g"), render: tambah_siji }
@@ -131,7 +131,7 @@ upomo tambah_simpul(j: tulisan, x: utuh) -> utuh:
     pilihan = Ana(tambah_siji)
     mbalekake dawa(simpul)
 
-upomo simpul_uji() -> utuh:
+fungsi simpul_uji() -> utuh:
     iki s = simpul[0]
     iki f = s.render
     iki g = gawean_kabeh[0]
@@ -153,39 +153,39 @@ upomo simpul_uji() -> utuh:
             kahanan_asil = -3
     mbalekake f(10) + g(20) + h_asil + s.anak[0].pasangan.0 + sarang[0][1] + dawa(kunci_kabeh(s.tandha)) + kahanan_asil
 
-upomo mundhak() -> utuh:
+fungsi mundhak() -> utuh:
     cacah = cacah + 1
     mbalekake cacah
 
-upomo tambah_wong(j: tulisan, u: utuh) -> utuh:
+fungsi tambah_wong(j: tulisan, u: utuh) -> utuh:
     tambah(wong, Wong { jeneng: j, umur: u })
     pungkasan_wong = Ana(Wong { jeneng: j, umur: u })
     mbalekake dawa(wong)
 
-upomo wong_umur(i: utuh) -> utuh:
+fungsi wong_umur(i: utuh) -> utuh:
     mbalekake wong[i].umur
 
-upomo owah_umur(i: utuh, u: utuh):
+fungsi owah_umur(i: utuh, u: utuh):
     wong[i].umur = u
 
-upomo ganti_wong(i: utuh, j: tulisan, u: utuh):
+fungsi ganti_wong(i: utuh, j: tulisan, u: utuh):
     wong[i] = Wong { jeneng: j, umur: u }
 
-upomo ganti_jeneng(j: tulisan) -> tulisan:
+fungsi ganti_jeneng(j: tulisan) -> tulisan:
     jeneng = jeneng + j
     mbalekake jeneng
 
-upomo bayang(cacah: utuh) -> utuh:
+fungsi bayang(cacah: utuh) -> utuh:
     mbalekake cacah + 100
 
-upomo bayang_lokal() -> utuh:
+fungsi bayang_lokal() -> utuh:
     iki cacah = 1000
     mbalekake cacah
 
-upomo gawe_wacan() -> upomo() -> utuh:
-    mbalekake upomo () -> utuh: cacah
+fungsi gawe_wacan() -> fungsi() -> utuh:
+    mbalekake fungsi () -> utuh: cacah
 
-upomo pungkasan_jeneng() -> tulisan:
+fungsi pungkasan_jeneng() -> tulisan:
     cocogake pungkasan_wong:
         Ana(w):
             mbalekake w.jeneng
@@ -196,7 +196,7 @@ upomo pungkasan_jeneng() -> tulisan:
 MODUL_B = """\
 wadah cacah: utuh = 100
 
-upomo mundhak() -> utuh:
+fungsi mundhak() -> utuh:
     cacah = cacah + 10
     mbalekake cacah
 """
@@ -257,7 +257,7 @@ def utama():
         u.layang("c_owah.jowo", """\
 wadah cacah: utuh = 5
 
-upomo jupuk() -> utuh:
+fungsi jupuk() -> utuh:
     iki r = &owah cacah
     mbalekake *r
 """)
@@ -268,7 +268,7 @@ upomo jupuk() -> utuh:
         u.layang("c_pungkasi.jowo", """\
 wadah cacah: utuh = 5
 
-upomo rampung():
+fungsi rampung():
     pungkasi(cacah)
 """)
         u.layang("u_pungkasi.jowo",
@@ -280,17 +280,17 @@ upomo rampung():
         kasus_t = [
             ("silihan-bersarang",
              "wadah x: dhaptar<dhaptar<&utuh>> = []\n"),
-            ("upomo-owah", """\
+            ("fungsi-owah", """\
 wangun Wadhah:
-    render: upomo_owah(utuh) -> utuh
+    render: fungsi_owah(utuh) -> utuh
 
 wadah x: dhaptar<Wadhah> = []
 """),
-            ("upomo-siji",
-             "wadah x: dhaptar<upomo_siji(utuh) -> utuh> = []\n"),
+            ("fungsi-siji",
+             "wadah x: dhaptar<fungsi_siji(utuh) -> utuh> = []\n"),
             ("dinamis-peta", """\
 watak Swara:
-    upomo muni(awake) -> tulisan
+    fungsi muni(awake) -> tulisan
 
 wangun Wadhah:
     swara: peta<tulisan, dinamis<Swara>>
@@ -309,7 +309,7 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
 wadah x: dhaptar<Berkas> = []
@@ -319,7 +319,7 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
 wangun Wadhah:
@@ -337,7 +337,7 @@ wadah x: dhaptar<Wadhah> = []
         u.layang("d.jowo", """\
 wadah dhaptar_x: dhaptar<utuh> = []
 
-upomo isi():
+fungsi isi():
     nalika bener:
         tambah(dhaptar_x, 1)
 """)

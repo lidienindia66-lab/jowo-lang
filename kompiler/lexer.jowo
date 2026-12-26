@@ -1,12 +1,12 @@
 # lexer.jowo — pengubah teks sumber .jowo menjadi token, ditulis Jowo.
 # Padanan src/lexer.rs kompiler Rust: indentasi ala Python
-# (indent/dedent), komentar '#', tembung kunci lan alias lawas,
-# literal utuh/pecahan/tulisan, operator, lan panggonan baris/kolom
-# aksara wiwit 1. Tembung kunci lawas ayo/kriya/fungsi ditolak
-# nganggo pesen migrasi persis Rust. Jeneng Unicode nganggo tabel
-# rentang ing unicode.jowo (klasifikasi char Rust).
-# Galat dibalekake minangka tulisan "baris:kolom: pesen" + cuplikan;
-# pemuat modul sing nambahi dalan berkas lan bungkus Bosok sintaks.
+# (indent/dedent), komentar '#', kata kunci dan alias lama,
+# literal utuh/pecahan/tulisan, operator, dan tempat baris/kolom
+# aksara sejak 1. Kata kunci lama ayo/kriya/upomo/deklarasi
+# ditolak memakai pesan migrasi. Nama Unicode memakai tabel
+# rentang di unicode.jowo (klasifikasi char Rust).
+# Galat dikembalikan sebagai tulisan "baris:kolom: pesen" + cuplikan;
+# pemuat modul yang nambahi jalur berkas dan bungkus Bosok sintaks.
 
 nganggo "ast.jowo" dadi ast
 nganggo "diagnostik.jowo" dadi diagnostik
@@ -15,13 +15,13 @@ nganggo "unicode.jowo" dadi unicode
 wangun AsilLexer:
     token: dhaptar<ast.Token>
     galat: tulisan
-    # Baris sumber sing wis dipecah lexer (sawise BOM dibuwang),
-    # supaya sing nimbali ora pecah_baris maneh kanggo parser.
+    # Baris sumber yang sudah dipecah lexer (setelah BOM dibuang),
+    # agar yang memanggil tidak pecah_baris lagi untuk parser.
     baris: dhaptar<tulisan>
 
-# Spasi Unicode (properti White_Space) kanggo trim baris, persis
+# Spasi Unicode (properti White_Space) untuk trim baris, persis
 # char::is_whitespace Rust.
-upomo spasi_unicode(kode: utuh) -> bolean:
+fungsi spasi_unicode(kode: utuh) -> bolean:
     yen kode >= 9 lan kode <= 13:
         mbalekake bener
     yen kode == 32 utawa kode == 133 utawa kode == 160 utawa kode == 5760:
@@ -30,13 +30,13 @@ upomo spasi_unicode(kode: utuh) -> bolean:
         mbalekake bener
     mbalekake kode == 8232 utawa kode == 8233 utawa kode == 8239 utawa kode == 8287 utawa kode == 12288
 
-# Indeks bita pungkasan sawise spasi Unicode ing buntut dibuwang
-# (trim_end Rust), kanggo bageyan s[wiwit..]. Dalan cepet ASCII:
-# mundur saka buntut ngliwati spasi ASCII; yen ketemu aksara
-# ASCII dudu spasi, iku pungkasan-e; yen ketemu bita >= 128,
-# buntut bisa spasi Unicode, mula tiba menyang pindhai maju
-# persis cara lawas.
-upomo pungkasan_tanpa_spasi(s: &tulisan, wiwit: utuh) -> utuh:
+# Indeks bita akhir setelah spasi Unicode di buntut dibuang
+# (trim_end Rust), untuk bagian s[sejak..]. Jalur cepat ASCII:
+# mundur dari buntut melewati spasi ASCII; jika ditemukan aksara
+# ASCII bukan spasi, itu pungkasan-e; jika ditemukan bita >= 128,
+# buntut bisa spasi Unicode, maka tiba ke pindai maju
+# persis cara lama.
+fungsi pungkasan_tanpa_spasi(s: &tulisan, wiwit: utuh) -> utuh:
     iki pungkasan = dawa(s)
     nalika pungkasan > wiwit:
         iki b = aksara(s, pungkasan - 1)
@@ -45,18 +45,18 @@ upomo pungkasan_tanpa_spasi(s: &tulisan, wiwit: utuh) -> utuh:
         liyane:
             yen b < 128:
                 mbalekake pungkasan
-            # Aksara pungkasan non-ASCII: mundur ngliwati bita
-            # terusan UTF-8 menyang wiwitane, dekode siji aksara
-            # iku wae. Sadurunge kahanan iki tiba menyang pindhai
-            # maju sak baris, dadi baris sing dipungkasi aksara
-            # non-ASCII (tuladha komentar nganggo —) di-dekode
-            # wutuh saben tokenisasi.
+            # Aksara akhir non-ASCII: mundur melewati bita
+            # terusan UTF-8 ke awalnya, dekode satu aksara
+            # itu saja. Sebelum keadaan ini tiba ke pindai
+            # maju satu baris, jadi baris yang diakhiri aksara
+            # non-ASCII (contoh komentar memakai —) di-dekode
+            # utuh setiap tokenisasi.
             iki j = pungkasan - 1
             nalika j > wiwit lan aksara(s, j) >= 128 lan aksara(s, j) <= 191:
                 j = j - 1
             iki (kode, dawa_bita) = diagnostik.dekode(s, j)
             yen j + dawa_bita != pungkasan:
-                # Ora sah/truncated: pindhai maju persis cara lawas.
+                # Tidak sah/truncated: pindai maju persis cara lama.
                 iki asil = wiwit
                 iki i = wiwit
                 nalika i < dawa(s):
@@ -70,14 +70,14 @@ upomo pungkasan_tanpa_spasi(s: &tulisan, wiwit: utuh) -> utuh:
             pungkasan = j
     mbalekake pungkasan
 
-# Potong spasi Unicode ing pungkasan tulisan (trim_end Rust).
-upomo potong_spasi_pungkasan(s: &tulisan) -> tulisan:
+# Potong spasi Unicode pada akhir tulisan (trim_end Rust).
+fungsi potong_spasi_pungkasan(s: &tulisan) -> tulisan:
     mbalekake potong_tulisan(s, 0, pungkasan_tanpa_spasi(s, 0))
 
-# Apa bageyan s[0..pungkasan] kosong utawa mung spasi Unicode
-# (trim().is_empty Rust)? Bita ASCII dipriksa langsung, dekode
-# mung kanggo aksara non-ASCII.
-upomo mung_spasi_nganti(s: &tulisan, pungkasan: utuh) -> bolean:
+# Apa bagian s[0..pungkasan] kosong atau hanya spasi Unicode
+# (trim().is_empty Rust)? Bita ASCII diperiksa langsung, dekode
+# hanya untuk aksara non-ASCII.
+fungsi mung_spasi_nganti(s: &tulisan, pungkasan: utuh) -> bolean:
     iki i = 0
     nalika i < pungkasan:
         iki b = aksara(s, i)
@@ -92,29 +92,29 @@ upomo mung_spasi_nganti(s: &tulisan, pungkasan: utuh) -> bolean:
             i = i + dawa_bita
     mbalekake bener
 
-# Apa tulisan kosong utawa mung spasi Unicode (trim().is_empty Rust)?
-upomo mung_spasi(s: &tulisan) -> bolean:
+# Apa tulisan kosong atau hanya spasi Unicode (trim().is_empty Rust)?
+fungsi mung_spasi(s: &tulisan) -> bolean:
     mbalekake mung_spasi_nganti(s, dawa(s))
 
-# Tembung kunci lawas sing wis diganti ing v0.15.0, karo gantine lan
-# tuladha sintaks anyare. Bali (ganti, tuladha), ("", "") yen dudu.
-upomo tembung_lawas(kata: &tulisan) -> (tulisan, tulisan):
+# Kata kunci lama yang sudah diganti di v0.15.0, dengan gantine dan
+# contoh sintaks anyare. Kembali (ganti, contoh), ("", "") jika bukan.
+fungsi tembung_lawas(kata: &tulisan) -> (tulisan, tulisan):
     yen dawa(kata) != 3 lan dawa(kata) != 5 lan dawa(kata) != 6 lan dawa(kata) != 9:
         mbalekake ("", "")
     yen *kata == "ayo":
         mbalekake ("iki", "iki jeneng = ... utawa iki (a, b) = ...")
     yen *kata == "deklarasi":
-        mbalekake ("upomo", "upomo jeneng(...), upomo (x: utuh) -> utuh: ..., utawa jinising upomo(utuh) -> utuh")
+        mbalekake ("fungsi", "fungsi jeneng(...), fungsi (x: utuh) -> utuh: ..., utawa jinising fungsi(utuh) -> utuh")
     yen *kata == "kabeneran":
         mbalekake ("bolean", "iki aktif: bolean = bener")
-    yen *kata == "kriya" utawa *kata == "fungsi":
-        mbalekake ("upomo", "upomo jeneng(...), upomo (x: utuh) -> utuh: ..., utawa jinising upomo(utuh) -> utuh")
+    yen *kata == "kriya" utawa *kata == "upomo":
+        mbalekake ("fungsi", "fungsi jeneng(...), fungsi (x: utuh) -> utuh: ..., utawa jinising fungsi(utuh) -> utuh")
     mbalekake ("", "")
 
-# Jinising token tembung kunci, "" yen dudu tembung kunci. Alias
-# lawas (tulis, balekake, struktur, mut) dipetakan menyang jinising
-# baku; teks token tetep tulisan asline.
-upomo kata_kunci(kata: &tulisan) -> tulisan:
+# Tipe token kata kunci, "" jika bukan kata kunci. Alias
+# lama (tulis, kembalikan, struktur, mut) dipetakan ke tipe
+# baku; teks token tetap tulisan aslinya.
+fungsi kata_kunci(kata: &tulisan) -> tulisan:
     yen dawa(kata) == 3:
         yen *kata == "mut":
             mbalekake "owah"
@@ -128,12 +128,12 @@ upomo kata_kunci(kata: &tulisan) -> tulisan:
     yen dawa(kata) == 5:
         yen *kata == "tulis":
             mbalekake "nulis"
-        yen *kata == "upomo":
-            mbalekake "upomo"
         yen *kata == "nulis" utawa *kata == "bener" utawa *kata == "salah" utawa *kata == "utawa":
             mbalekake salinan(*kata)
         mbalekake ""
     yen dawa(kata) == 6:
+        yen *kata == "fungsi":
+            mbalekake "fungsi"
         yen *kata == "liyane" utawa *kata == "nalika" utawa *kata == "kanggo" utawa *kata == "nganti" utawa *kata == "wangun":
             mbalekake salinan(*kata)
         mbalekake ""
@@ -155,17 +155,17 @@ upomo kata_kunci(kata: &tulisan) -> tulisan:
         mbalekake ""
     mbalekake ""
 
-# Buwang nol ing ngarep tulisan angka; asile bisa kosong kanggo nol.
-upomo tanpa_nol_ngarep(teks: &tulisan) -> tulisan:
+# Buang nol di depan tulisan angka; hasilnya bisa kosong untuk nol.
+fungsi tanpa_nol_ngarep(teks: &tulisan) -> tulisan:
     iki i = 0
     nalika i < dawa(teks) lan aksara(teks, i) == 48:
         i = i + 1
     mbalekake potong_tulisan(teks, i, dawa(teks))
 
-# Apa angka desimal tanpa tandha ngluwihi wates (tulisan angka)?
-# Bandhing dawa banjur leksikografis, tanpa ngowahi dadi utuh sing
-# bisa kebak.
-upomo angka_ngluwihi(teks: &tulisan, wates: &tulisan) -> bolean:
+# Apa angka desimal tanpa tanda melebihi batas (tulisan angka)?
+# Banding panjang lalu leksikografis, tanpa mengubah jadi utuh yang
+# bisa penuh.
+fungsi angka_ngluwihi(teks: &tulisan, wates: &tulisan) -> bolean:
     iki resik = tanpa_nol_ngarep(teks)
     yen dawa(resik) != dawa(wates):
         mbalekake dawa(resik) > dawa(wates)
@@ -174,10 +174,10 @@ upomo angka_ngluwihi(teks: &tulisan, wates: &tulisan) -> bolean:
             mbalekake aksara(resik, i) > aksara(wates, i)
     mbalekake salah
 
-# Apa literal pecahan dadi tanpa wates (inf) ing f64? Wates persis
-# 2^1024 - 2^970: nilai sing padha utawa ngluwihi dibunderake dadi
-# inf dening pamaca f64 Rust.
-upomo pecahan_kegedhen(teks: &tulisan) -> bolean:
+# Apa literal pecahan jadi tanpa batas (inf) di f64? Batas persis
+# 2^1024 - 2^970: nilai yang sama atau melebihi dibunderake jadi
+# inf oleh pembaca f64 Rust.
+fungsi pecahan_kegedhen(teks: &tulisan) -> bolean:
     iki titik = diagnostik.golek_substring(teks, ".")
     iki wutuh = salinan(*teks)
     yen titik >= 0:
@@ -192,11 +192,11 @@ upomo pecahan_kegedhen(teks: &tulisan) -> bolean:
     mbalekake bener
 
 
-# Tokenisasi sumber wutuh. Bali token lan galat ("" yen sah).
-upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
+# Tokenisasi sumber utuh. Kembali token dan galat ("" jika sah).
+fungsi tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
     iki token: dhaptar<ast.Token> = []
     iki sumber = sumber_mentah
-    # BOM UTF-8 saka editor liya dudu kode; aja dadi galat aksara.
+    # BOM UTF-8 dari editor lain bukan kode; jangan jadi galat aksara.
     yen wiwitan(&sumber, "﻿"):
         sumber = potong_tulisan(&sumber, 3, dawa(sumber))
     iki baris_kabeh = diagnostik.pecah_baris(&sumber)
@@ -223,8 +223,8 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                 iki (_kode_nul, bita_nul) = diagnostik.dekode(&sumber, pindhai_nul)
                 pindhai_nul = pindhai_nul + bita_nul
             kolom_nul = kolom_nul + 1
-    # Tabel Unicode mung digawe yen ana jeneng non-ASCII pisanan;
-    # layang ASCII murni ora mbayar urai tabel rentang saben
+    # Tabel Unicode hanya dibuat jika ada nama non-ASCII pertama;
+    # berkas ASCII murni tidak membayar urai tabel rentang setiap
     # tokenisasi.
     iki tabel = unicode.TabelAksara { alfabetik: [], numerik: [] }
     iki tabel_digawe = salah
@@ -233,7 +233,7 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
     kanggo idx ing 0 nganti dawa(baris_kabeh) - 1:
         iki no_baris = idx + 1
         iki baris = &baris_kabeh[idx]
-        # Etung indentasi (tab diitung 4 spasi, geser iku cacah aksara).
+        # Hitung indentasi (tab dihitung 4 spasi, geser itu jumlah aksara).
         iki indent = 0
         iki geser = 0
         iki wiwit_bita = 0
@@ -251,13 +251,13 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                     wiwit_bita = wiwit_bita + 1
                 liyane:
                     isih_indent = salah
-        # Isi baris iku irisan baris[wiwit_bita..pungkasan_isi],
-        # tanpa nyalin baris lan isine saben baris. Baris kosong
-        # utawa mung komentar dilewati, ora ngowahi indentasi:
-        # aksara dudu-spasi kapisan nemtokake ('#' tegese komentar,
-        # liyane tegese isi), padha karo nggoleki '#' kapisan banjur
-        # mriksa spasi sadurunge, nanging mandheg ing aksara kapisan
-        # iku lan ora mindhai sak baris.
+        # Isi baris itu irisan baris[wiwit_bita..pungkasan_isi],
+        # tanpa menyalin baris dan isinya setiap baris. Baris kosong
+        # atau hanya komentar dilewati, tidak mengubah indentasi:
+        # aksara dudu-spasi pertama menentukan ('#' artinya komentar,
+        # lainnya artinya isi), sama dengan mencari '#' pertama lalu
+        # memeriksa spasi sebelum, tetapi berhenti di aksara pertama
+        # itu dan tidak memindai satu baris.
         iki pungkasan_isi = pungkasan_tanpa_spasi(baris, wiwit_bita)
         iki lewati = bener
         iki pindhai = wiwit_bita
@@ -293,7 +293,7 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                         tambah(token, ast.Token { jenis: "dedent", teks: "", baris: no_baris, kolom: geser + 1 })
                     yen tumpukan[jero_tumpukan - 1] != indent:
                         mbalekake AsilLexer { token: token, baris: salinan(baris_kabeh), galat: diagnostik.format_galat(&baris_kabeh, no_baris, geser + 1, "galat: mlebu baris (indentasi) ora ajeg (" + dadi_tulisan(indent) + " spasi, ora cocog karo blok sadurunge)") }
-            # Tokenisasi isi baris. i iku indeks bita, ci indeks aksara.
+            # Tokenisasi isi baris. i itu indeks bita, ci indeks aksara.
             iki i = wiwit_bita
             iki ci = 0
             iki rampung = salah
@@ -378,8 +378,8 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                                             j = j + 1
                                             cacah = cacah + 1
                                         liyane:
-                                            # Runtutan aksara biyasa nganti
-                                            # kutip/garis miring sabanjure.
+                                            # Runtutan aksara biasa sampai
+                                            # kutip/garis miring selanjutnya.
                                             nalika j < pungkasan_isi lan aksara(baris, j) != 34 lan aksara(baris, j) != 92:
                                                 yen aksara(baris, j) < 128:
                                                     j = j + 1
@@ -447,10 +447,10 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                                             maju = 2
                                         liyane:
                                             yen kode == 33:
-                                                # '!' tunggal (v0.20.0): tandha
-                                                # panggilan makro jeneng!(...).
-                                                # '!=' wis dicegat ing ndhuwur
-                                                # dadi "beda".
+                                                # '!' tunggal (v0.20.0): tanda
+                                                # panggilan makro nama!(...).
+                                                # '!=' sudah dicegat di atas
+                                                # jadi "beda".
                                                 jenis = "seru"
                                             liyane:
                                                 yen kode == 60 lan sabanjure == 61:
@@ -523,7 +523,7 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                                                                                                                                         jenis = "dan"
                                                                                                                                     liyane:
                                                                                                                                         yen kode == 39:
-                                                                                                                                            # Lifetime 'a/'_/'selawase (v0.17.0).
+                                                                                                                                            # Lifetime 'a/'_/'selamanya (v0.17.0).
                                                                                                                                             jenis = "lifetime"
                                                                                                                                             maju = 1
                                                                                                                                             nalika i + maju < pungkasan_isi lan (aksara(baris, i + maju) == 95 utawa (aksara(baris, i + maju) >= 65 lan aksara(baris, i + maju) <= 90) utawa (aksara(baris, i + maju) >= 97 lan aksara(baris, i + maju) <= 122) utawa (aksara(baris, i + maju) >= 48 lan aksara(baris, i + maju) <= 57)):
@@ -535,13 +535,13 @@ upomo tokenisasi(sumber_mentah: tulisan) -> AsilLexer:
                                     tambah(token, ast.Token { jenis: jenis, teks: potong_tulisan(baris, i, i + maju), baris: no_baris, kolom: geser + ci + 1 })
                                     i = i + maju
                                     ci = ci + maju
-            # ci wis cacah aksara sing dikonsumsi; yen mandheg ing
-            # komentar, mung sisa komentar sing dietung maneh.
+            # ci sudah jumlah aksara yang dikonsumsi; jika berhenti di
+            # komentar, hanya sisa komentar yang dihitung lagi.
             iki cacah_isi = ci
             yen rampung:
                 cacah_isi = ci + diagnostik.cacah_aksara(potong_tulisan(baris, i, pungkasan_isi))
             tambah(token, ast.Token { jenis: "baris-baru", teks: "", baris: no_baris, kolom: geser + cacah_isi + 1 })
-    # Tutup kabeh blok sing isih kabukak.
+    # Tutup semua blok yang masih terbuka.
     iki baris_pungkasan = dawa(baris_kabeh)
     yen baris_pungkasan < 1:
         baris_pungkasan = 1

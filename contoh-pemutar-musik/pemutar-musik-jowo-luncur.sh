@@ -41,7 +41,7 @@ if [ ! -x "$APLIKASI" ] && [ -n "${HOME:-}" ]; then
     APLIKASI="$HOME/pemutar-musik-jowo/pemutar-musik-jowo"
 fi
 
-# Lingkungan menu bisa lebih miskin daripada terminal:
+# Lingkungan menu bisa lebih terbatas daripada terminal:
 # lengkapi PATH dasar tanpa menimpa nilai sesi, dan isi
 # DISPLAY dari soket X yang benar-benar ada bila kosong.
 case ":${PATH:-}:" in

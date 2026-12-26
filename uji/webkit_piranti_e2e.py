@@ -150,15 +150,15 @@ def main():
         td = Path(td); sumber = td/"uji.jowo"
         sumber.write_text('''nganggo webkit
 
-upomo owahan():
+fungsi owahan():
     yen waca_berkas(sakubeng("TAHAP")) == "0" lan (webkit.kahanan("utama") == "rampung" utawa webkit.kahanan("utama") == "galat"):
         nulis_berkas(sakubeng("TAHAP"), "1")
         webkit.sawise(900, tulis_laporan)
 
-upomo tulis_laporan():
+fungsi tulis_laporan():
     nulis_berkas(sakubeng("LAPORAN"), webkit.katrangan_piranti("utama"))
 
-upomo watchdog():
+fungsi watchdog():
     nulis "TIMEOUT", webkit.kahanan("utama"), webkit.galat("utama")
     webkit.tutup()
 

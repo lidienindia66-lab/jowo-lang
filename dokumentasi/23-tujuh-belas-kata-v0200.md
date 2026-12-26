@@ -15,13 +15,13 @@ Sesudah bab ini kamu bisa memakai 17 kata yang dulu cadangan:
 `ngasilake`, `coba`, `gabungan`, `paket`, `gawan`, `ngendi`,
 `dhewe`, `tandha`, `abstrak`, `warisan`, dan `aman`.
 
-Hitungan kata khusus Jowo v0.20.0 adalah **57 aktif/kontekstual
-+ 0 cadangan**: 21 kata inti, 6 kata resmi tambahan, dan 30 kata
+Hitungan kata khusus Jowo v0.20.0 adalah 57 aktif/kontekstual
++ 0 cadangan: 21 kata inti, 6 kata resmi tambahan, dan 30 kata
 kontekstual. Ini bukan 57 kata inti. Ketujuh belas kata baru
 kontekstual dan tidak dipesan lexer: hanya bermakna khusus pada
 posisi sintaks di bab ini. Nama lama sebagai variabel, parameter,
-perangan, upomo, dan panggilan biasa di posisi lain tetap
-jalan, misalnya `iki aman = 17` dan `upomo publik() -> utuh:`.
+perangan, fungsi, dan panggilan biasa di posisi lain tetap
+jalan, misalnya `iki aman = 17` dan `fungsi publik() -> utuh:`.
 Pengecualian yang memang berubah adalah `mandheg label`/
 `terusake label`, panggilan makro `nama!(...)`, dan
 `nganggo paket.x`/`nganggo dhewe.x`.
@@ -37,7 +37,7 @@ keluaran berbahasa Jawa.
 tetep WATES: utuh = 40 + 2
 tetep SALAM = "Sugeng rawuh"
 
-upomo wates_lokal() -> utuh:
+fungsi wates_lokal() -> utuh:
     tetep tambahan = 8
     mbalekake WATES + tambahan
 ```
@@ -54,16 +54,16 @@ karena mutabilitas isinya bisa mengaburkan jaminan.
 
 ```jowo
 modul itungan:
-    upomo rahasia() -> utuh:
+    fungsi rahasia() -> utuh:
         mbalekake 40
-    publik upomo tambah_loro(n: utuh) -> utuh:
+    publik fungsi tambah_loro(n: utuh) -> utuh:
         mbalekake rahasia() + n
 
 nulis itungan.tambah_loro(2)
 ```
 
 Modul sebaris punya ruang nama sendiri dan boleh bersarang.
-Anggotanya privat secara bawaan; `publik` membuka upomo,
+Anggotanya privat secara bawaan; `publik` membuka fungsi,
 wangun, pamilih, watak, tetep, modul, makro, gabungan, abstrak,
 dan perangan. Anak modul boleh mengakses privat leluhur, tetapi
 leluhur tidak boleh mengakses privat anak. `nganggo` dilakukan di
@@ -78,7 +78,7 @@ tidak pecah.
 
 ```jowo
 makro gawe_salam(jeneng: nama, teks: ekspresi):
-    upomo jeneng() -> tulisan:
+    fungsi jeneng() -> tulisan:
         iki asil = teks
         mbalekake asil
 
@@ -101,14 +101,14 @@ makro. Ini bukan tempel teks bebas.
 
 ```jowo
 njaba "libc.so.6":
-    aman upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    aman fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 
 gabungan Nilai:
     angka: utuh
     pecahan: pecahan
 
-aman upomo mutlak(n: utuh32) -> utuh32:
+aman fungsi mutlak(n: utuh32) -> utuh32:
     mbalekake abs_c(n)
 
 bebaya:
@@ -120,14 +120,14 @@ bebaya:
 `njaba` adalah FFI pengguna. Deklarasi tanpa `aman` atau dengan
 `bebaya` hanya boleh dipanggil di dalam `bebaya:`. Deklarasi
 `aman` di dalam `njaba` boleh dipanggil di mana saja, tetapi itu
-janji penulis atas tanda tangan C. Sebaliknya, `aman upomo`
+janji penulis atas tanda tangan C. Sebaliknya, `aman fungsi`
 biasa dibuktikan Hansip secara transitif tidak memakai blok
-`bebaya`, `njaba` non-aman, `bebaya upomo`, akses gabungan
+`bebaya`, `njaba` non-aman, `bebaya fungsi`, akses gabungan
 mentah, penunjuk mentah, atau cara/cekelan yang tidak terbukti
-aman. Pembungkus FFI yang sah adalah upomo biasa dengan blok
+aman. Pembungkus FFI yang sah adalah fungsi biasa dengan blok
 `bebaya` yang diaudit di dalamnya.
 
-`bebaya upomo` adalah upomo berisiko; pemanggil wajib di
+`bebaya fungsi` adalah fungsi berisiko; pemanggil wajib di
 dalam `bebaya:`. Hansip tetap memeriksa tipe, pinjaman, dan drop
 di dalam `bebaya`; blok itu bukan mematikan Hansip.
 
@@ -157,7 +157,7 @@ tetap berlaku walau di dalam `bebaya`.
 ## `ngasilake` — generator malas
 
 ```jowo
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i
@@ -190,7 +190,7 @@ menggantung, dan `ngasilake` di cekelan/async ditolak.
 ## `coba` — pengolahan `asil` dengan `?`
 
 ```jowo
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("ora bisa dipara nol")
     mbalekake Kasil(a / b)
@@ -207,7 +207,7 @@ yen kliru e:
 Hanya `?` di awak `coba` yang ditangkap pangolah. Tanpa `coba`,
 `?` meneruskan `Kliru` seperti lama. Semua `?` dalam satu `coba`
 harus bertipe galat yang cocok dengan pangolah. `coba` tanpa `?`
-ditolak. `?` di cekelan/upomo bersarang tidak ditangkap
+ditolak. `?` di cekelan/fungsi bersarang tidak ditangkap
 `coba` luar. Trap pemrograman tidak ditangkap diam-diam.
 
 ## `paket` dan `dhewe` — dependensi lokal dan akar sendiri
@@ -244,7 +244,7 @@ itu batas yang disengaja pada v0.20.0.
 ## `gawan` — nilai bawaan
 
 ```jowo
-upomo salam(jeneng: tulisan gawan "kanca") -> tulisan:
+fungsi salam(jeneng: tulisan gawan "kanca") -> tulisan:
     mbalekake "Halo, " + jeneng
 
 wangun Siswa:
@@ -255,7 +255,7 @@ iki siswa = Siswa { }
 nulis salam()
 ```
 
-`gawan` berlaku untuk parameter upomo, cara watak/nglakoni,
+`gawan` berlaku untuk parameter fungsi, cara watak/nglakoni,
 dan perangan wangun. Pemanggilan/konstruksi boleh menghilangkan
 argumen/perangan bergawan. Parameter wajib sesudah parameter
 `gawan` ditolak. Nilai bawaan dievaluasi di titik
@@ -267,14 +267,14 @@ pelaksana tidak menyatakan ulang.
 ## `ngendi` — batas generik gaya where
 
 ```jowo
-upomo paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
+fungsi paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
     yen a > b:
         mbalekake a
     mbalekake b
 ```
 
 Beberapa batas ditulis dengan `lan`, dan koma memisahkan
-parameter umum. `ngendi` berlaku untuk upomo, wangun,
+parameter umum. `ngendi` berlaku untuk fungsi, wangun,
 pamilih, watak, nglakoni, gabungan, abstrak, dan cara. Ini cara
 lain menulis batas generik yang sama dengan `<T: BisaUrut>`, bukan
 sistem batas kedua. Hansip menolak tipe yang tidak memenuhi
@@ -294,7 +294,7 @@ tandha njaba:
 Awak `tandha` tepat satu perulangan langsung. `mandheg label`
 keluar dari perulangan berlabel dan `terusake label` lanjut ke
 putaran berikutnya perulangan itu. Label tidak dikenal, duplikat
-aktif, atau menyeberangi upomo/cara/cekelan/async ditolak
+aktif, atau menyeberangi fungsi/cara/cekelan/async ditolak
 Hansip. Tanpa label, `mandheg`/`terusake` tetap mengenai
 perulangan terdalam seperti v0.18.4.
 
@@ -303,25 +303,25 @@ perulangan terdalam seperti v0.18.4.
 ```jowo
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
-    upomo sapa(awake) -> tulisan:
+    fungsi swara(awake) -> tulisan
+    fungsi sapa(awake) -> tulisan:
         mbalekake "Halo, " + awake.jeneng
 
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
 
 nglakoni Kucing:
-    upomo swara(awake) -> tulisan:
+    fungsi swara(awake) -> tulisan:
         mbalekake awake.swara_kucing
-    warisan upomo sapa(awake) -> tulisan:
+    warisan fungsi sapa(awake) -> tulisan:
         mbalekake "Meong, " + awake.jeneng
 ```
 
 Bentuk dasar abstrak tidak bisa dikonstruksi langsung. Ia berisi
-perangan dan upomo cara; cara abstrak wajib dilengkapi
+perangan dan fungsi cara; cara abstrak wajib dilengkapi
 turunan dengan tanda tangan cocok. Turunan mewarisi perangan dan
 cara konkret. Menimpa cara konkret wajib penanda
-`warisan upomo...` di `nglakoni`; tanpa penanda ditolak. Satu
+`warisan fungsi...` di `nglakoni`; tanpa penanda ditolak. Satu
 induk saja dan siklus ditolak. Rantai turunan lewat wangun
 turunan didukung (`Kucing warisan KewanOmah`, `KewanOmah warisan
 Kewan`): perangan dan cara yang sudah dilengkapi turunan

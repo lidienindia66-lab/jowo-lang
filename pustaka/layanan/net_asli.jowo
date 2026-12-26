@@ -1,5 +1,5 @@
 # net_asli.jowo — transport TLS, server HTTPS, klien HTTP aman,
-# lan klien OAuth2 modul layanan backend asli (Tahap 3D v0.9.0).
+# dan klien OAuth2 modul layanan backend asli (Tahap 3D v0.9.0).
 #
 # Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
 # kompiler memuatnya sebagai runtime Jowo internal sesudah
@@ -7,119 +7,119 @@
 # layanan/db_asli.jowo, layanan/sesi_asli.jowo. Deklarasi API
 # publiknya satu sumber kebenaran di layanan/utama.jowo; berkas
 # ini menyediakan lay_layani_https*, lay_http_*, lay_oauth2_*,
-# lay_tls_nyambung, lan nimpa pancingan transport gawan web
-# (lay_transport_*) supaya server/websocket/klien sing padha bisa
-# mlaku ing ndhuwur TLS tanpa owah kode pangolah.
+# lay_tls_nyambung, dan menimpa pancingan transport bawaan web
+# (lay_transport_*) agar server/websocket/klien yang sama bisa
+# berjalan di atas TLS tanpa berubah kode pangolah.
 #
-# TLS lan kripto TIDAK dibuat tangan ing kene. Sing dienggo mung
-# pustaka sistem sing dipercaya, dimuat dinamis nalika sepisanan
-# dibutuhake:
+# TLS dan kripto TIDAK dibuat tangan di sini. Yang dipakai hanya
+# pustaka sistem yang dipercaya, dimuat dinamis ketika sepisanan
+# dibutuhkan:
 #   - Linux: OpenSSL libssl.so.3/libcrypto.so.3 (TLS_server_method/
 #     TLS_client_method, SSL_accept/SSL_connect/SSL_read/SSL_write).
-#   - Windows PE: Schannel liwat secur32.dll SSPI
+#   - Windows PE: Schannel melalui secur32.dll SSPI
 #     (AcquireCredentialsHandleW, InitializeSecurityContextW,
 #     AcceptSecurityContext, EncryptMessage, DecryptMessage),
-#     crypt32.dll kanggo rantai sertifikat
+#     crypt32.dll untuk rantai sertifikat
 #     (CertGetCertificateChain + CertVerifyCertificateChainPolicy
-#     kabijakan SSL karo jeneng inang), lan ncrypt.dll kanggo
-#     ngimpor kunci pribadi server saka PEM PKCS#8 (kunci RSA
-#     PKCS#1 lan EC SEC1 dibungkus dadi PKCS#8 dhisik; iku mung
-#     pengkodean ASN.1, dudu kripto). Yen impor NCrypt gagal
-#     (tuladhane ncrypt Wine sing isih stub), kunci RSA dicoba
-#     maneh liwat CryptoAPI lawas advapi32.dll
-#     (CryptAcquireContextW + CryptImportKey PRIVATEKEYBLOB saka
-#     komponen PKCS#8; iku mung pengkodean blob, dudu kripto
-#     gawean dhewe); kunci EC tetep butuh NCrypt. Yen kredensial server
-#     Windows ora bisa digawe, lay_layani_https mandheg cetha
-#     kanthi kode weton 1, ora tau mlaku tanpa TLS.
-# Verifikasi CA + jeneng inang + SNI (jeneng DNS) tansah urip
-# kanggo klien; ora ana pilihan mateni. TLS minimal 1.2 ing
-# loro-lorone platform. CA tambahan saka JOWO_BERKAS_CA (klien
-# HTTP/OAuth2/websocket) ditambahake ing ndhuwur CA sistem, persis
-# backend Rust; berkas CA sing rusak iku galat, dudu diabaikan.
+#     kabijakan SSL dengan nama inang), dan ncrypt.dll untuk
+#     mengimpor kunci pribadi server dari PEM PKCS#8 (kunci RSA
+#     PKCS#1 dan EC SEC1 dibungkus jadi PKCS#8 dulu; itu hanya
+#     pengkodean ASN.1, bukan kripto). Jika impor NCrypt gagal
+#     (contohnya ncrypt Wine yang masih stub), kunci RSA dicoba
+#     lagi melalui CryptoAPI lama advapi32.dll
+#     (CryptAcquireContextW + CryptImportKey PRIVATEKEYBLOB dari
+#     komponen PKCS#8; itu hanya pengkodean blob, bukan kripto
+#     pekerjaan sendiri); kunci EC tetap butuh NCrypt. Jika kredensial server
+#     Windows tidak bisa dibuat, lay_layani_https berhenti jelas
+#     dengan kode weton 1, tidak pernah berjalan tanpa TLS.
+# Verifikasi CA + nama inang + SNI (nama DNS) selalu hidup
+# untuk klien; tidak ada pilihan mematikan. TLS minimal 1.2 di
+# keduanya platform. CA tambahan dari JOWO_BERKAS_CA (klien
+# HTTP/OAuth2/websocket) ditambahkan di atas CA sistem, persis
+# backend Rust; berkas CA yang rusak itu galat, bukan diabaikan.
 #
-# Kahanan transport saben pegangan ana ing tabel lay_st geser
-# 1000 (deleng layanan/asli.jowo), indeks padha karo pegangan
+# Kahanan transport setiap pegangan ada di tabel lay_st geser
+# 1000 (lihat layanan/asli.jowo), indeks sama dengan pegangan
 # web: 0 obj, 8 obj2, 16 buf teks, 24/32/40 frag websocket
-# (duweke sesi_asli.jowo, ora disentuh ing kene), 48/56 kontrak
-# fase TLS v0.22.0 ing ngisor iki.
-#   - Linux TLS: obj = SSL*, obj2 = SSL_CTX* duweke sambungan
-#     klien (0 kanggo server; ctx server ana ing registry SNI
+# (miliknya sesi_asli.jowo, tidak disentuh di sini), 48/56 kontrak
+# fase TLS v0.22.0 di bawah ini.
+#   - Linux TLS: obj = SSL*, obj2 = SSL_CTX* miliknya sambungan
+#     klien (0 untuk server; ctx server ada di registry SNI
 #     lay_cfg(216), ctx bawaan dicerminake menyang lay_cfg(8)).
 #
-# Kontrak fase transport karo web/asli.jowo (slice A) v0.22.0:
-#   - lay_transport_daftar mbalekake 2 polos, 3 TLS rampung,
-#     10 TLS jabat tangan lagi mlaku (fase khusus), -1 gagal
-#     (sing nimbali nutup fd lan mbebasake pegangan). Jinis 10
-#     tetep dianggep TLS dening kabeh pancingan ing kene.
-#   - Nalika jinis 10, lay_transport_waca nglakokake siji
-#     langkah SSL_accept saben ditimbali: -1 isih ngenteni
-#     (WANT_READ/WANT_WRITE), -2 gagal/tenggat entek (sing
-#     nimbali nutup), utawa data/0/-1 kaya waca biasa sawise
-#     rampung; jinis diganti dadi 3 ing kene liwat
-#     web_pegangan_atur_jinis sadurunge data dibalekake.
-#     lay_transport_siyap bali bener nalika jabat tangan
-#     ngenteni nulis utawa tenggate entek, supaya putaran web
-#     (web_siyap_tls) nglakokake langkah sabanjure tanpa
-#     kedadeyan soket. lay_transport_kirim nalika jinis 10
-#     nglakokake langkah lan mbalekake -1/-2, ora tau ngirim
-#     teks polos sadurunge jabat tangan rampung.
-#   - Geser 48: bit 0..3 kode ALPN (0 ora ana, 1 http/1.1,
-#     2 h2, 3 acme-tls/1), bit 4 (16) jabat tangan rampung,
-#     bit 5 (32) ngenteni nulis, bit 6 (64) SNI cocog registry,
+# Kontrak fase transport dengan web/asli.jowo (slice A) v0.22.0:
+#   - lay_transport_daftar mengembalikan 2 polos, 3 TLS selesai,
+#     10 TLS jabat tangan lagi berjalan (fase khusus), -1 gagal
+#     (yang memanggil menutup fd dan membebaskan pegangan). Jenis 10
+#     tetap dianggap TLS oleh semua pancingan di sini.
+#   - Ketika jenis 10, lay_transport_waca menjalankan satu
+#     langkah SSL_accept setiap dipanggil: -1 masih menunggu
+#     (WANT_READ/WANT_WRITE), -2 gagal/tenggat habis (yang
+#     memanggil menutup), atau data/0/-1 seperti baca biasa setelah
+#     selesai; jenis diganti jadi 3 di sini melalui
+#     web_pegangan_atur_jinis sebelum data dikembalikan.
+#     lay_transport_siyap kembali bener ketika jabat tangan
+#     menunggu menulis atau tenggate habis, agar putaran web
+#     (web_siyap_tls) menjalankan langkah selanjutnya tanpa
+#     kejadian soket. lay_transport_kirim ketika jenis 10
+#     menjalankan langkah dan mengembalikan -1/-2, tidak pernah mengirim
+#     teks polos sebelum jabat tangan selesai.
+#   - Geser 48: bit 0..3 kode ALPN (0 tidak ada, 1 http/1.1,
+#     2 h2, 3 acme-tls/1), bit 4 (16) jabat tangan selesai,
+#     bit 5 (32) menunggu menulis, bit 6 (64) SNI cocok registry,
 #     bit 7 (128) sambungan tantangan ACME. Geser 56: tenggat
-#     jabat tangan epoch ms (0 yen wis rampung). Web maca kode
-#     ALPN saka geser 48 utawa lay_transport_alpn(pegangan)
+#     jabat tangan epoch ms (0 jika sudah selesai). Web membaca kode
+#     ALPN dari geser 48 atau lay_transport_alpn(pegangan)
 #     ("h2"/"http/1.1"/"acme-tls/1"/""); status jabat tangan
-#     saka lay_transport_jabat_status(pegangan): 0 ngenteni
-#     waca, 1 ngenteni nulis, 2 rampung, -1 dudu TLS/gagal.
-#   - Tenggat jabat tangan 10 detik saka nampa; klien alon ora
-#     nahan worker amarga soket tetep nonblok lan langkah mung
-#     mlaku nalika ana kedadeyan/siyap.
-#   - Windows TLS: obj = penunjuk buffer kahanan Schannel
+#     dari lay_transport_jabat_status(pegangan): 0 menunggu
+#     baca, 1 menunggu menulis, 2 selesai, -1 bukan TLS/gagal.
+#   - Tenggat jabat tangan 10 detik dari menerima; klien pelan tidak
+#     menahan worker karena soket tetap nonblok dan langkah hanya
+#     berjalan ketika ada kejadian/siyap.
+#   - Windows TLS: obj = penunjuk buffer keadaan Schannel
 #     (CtxtHandle, CredHandle, ukuran aliran, sisa bita
 #     terenkripsi mlebu/metu), obj2 = 0, buf teks = sisa teks
-#     polos asil DecryptMessage sing durung diwaca.
-# Jinis pegangan: 1 pendengar, 2 polos, 3 TLS server, 4/5
+#     polos hasil DecryptMessage yang belum dibaca.
+# Jenis pegangan: 1 pendengar, 2 polos, 3 TLS server, 4/5
 # websocket server polos/TLS, 6/7 websocket klien polos/TLS,
 # 8 klien HTTP polos, 9 klien HTTP TLS.
-# Cache pustaka dinamis tambahan ing lay_cfg: 152 libc.so.6 /
-# ws2_32.dll (getaddrinfo kanggo DNS klien), 200 ncrypt.dll,
-# 208 advapi32.dll (CryptoAPI lawas kanggo kunci RSA server).
-# (160..192 wis dienggo panyedhiya BCrypt layanan/asli.jowo.)
+# Cache pustaka dinamis tambahan di lay_cfg: 152 libc.so.6 /
+# ws2_32.dll (getaddrinfo untuk DNS klien), 200 ncrypt.dll,
+# 208 advapi32.dll (CryptoAPI lama untuk kunci RSA server).
+# (160..192 sudah dipakai penyedia BCrypt layanan/asli.jowo.)
 #
-# Beda sing disengaja saka backend Rust, kabeh luwih ketat utawa
-# wates backend asli sing wis ana: alamat mung IPv4/localhost
-# (URL IPv6 ditolak cetha, DNS mung njupuk alamat IPv4), nyambung
-# TCP ora ana wates wektu dhewe saliyane wates soket sistem,
-# wates wektu waca klien HTTP 10 detik saben potongan, lan kunci
-# server Windows sing ora cocog karo sertifikat lagi ketok nalika
-# jabat tangan (dudu nalika wiwit) amarga Schannel ora mriksa
-# pasangan kunci/sertifikat nalika kredensial digawe.
-# Rahasia/token/kunci ora tau ditulis menyang cathetan utawa
-# pesen galat ing berkas iki.
+# Beda yang disengaja dari backend Rust, semua lebih ketat atau
+# batas backend asli yang sudah ada: alamat hanya IPv4/localhost
+# (URL IPv6 ditolak jelas, DNS hanya mengambil alamat IPv4), menyambung
+# TCP tidak ada batas waktu sendiri selain batas soket sistem,
+# batas waktu baca klien HTTP 10 detik setiap potongan, dan kunci
+# server Windows yang tidak cocok dengan sertifikat lagi terlihat ketika
+# jabat tangan (bukan saat mulai) karena Schannel tidak memeriksa
+# pasangan kunci/sertifikat ketika kredensial dibuat.
+# Rahasia/token/kunci tidak pernah ditulis ke catatan atau
+# pesan galat di berkas ini.
 
-# ===== Pambiyantu umum =====
+# ===== Pembantu umum =====
 
-# int 32 saka panggilan C: balen __asli_timbali_c bisa nol-extend,
-# mula nilai >= 2^31 dianggep negatif.
-upomo lay_i32(nilai: utuh) -> utuh:
+# int 32 dari panggilan C: kembalian __asli_timbali_c bisa nol-extend,
+# maka nilai >= 2^31 dianggap negatif.
+fungsi lay_i32(nilai: utuh) -> utuh:
     yen nilai >= 2147483648 lan nilai < 4294967296:
         mbalekake nilai - 4294967296
     mbalekake nilai
 
-# Simpen/muat penunjuk 64 bit ing buffer mentah (lay_simpan32 mung
-# 32 bit; struktur SSPI/crypt32 ngemot penunjuk).
-upomo lay_simpan_ptr(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
+# Simpen/muat penunjuk 64 bit di buffer mentah (lay_simpan32 hanya
+# 32 bit; struktur SSPI/crypt32 memuat penunjuk).
+fungsi lay_simpan_ptr(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
     lay_simpan32(ptr, geser, __asli_lan(nilai, 4294967295))
     lay_simpan32(ptr, geser + 4, __asli_geser_tengen_logis(nilai, 32))
 
-upomo lay_muat_ptr(ptr: utuh, geser: utuh) -> utuh:
+fungsi lay_muat_ptr(ptr: utuh, geser: utuh) -> utuh:
     mbalekake lay_muat32(ptr, geser) + lay_muat32(ptr, geser + 4) * 4294967296
 
-# Trim spasi ASCII (spasi, tab, LF, VT, FF, CR) kaya trim() Rust
-# kanggo sirah HTTP/URL ing kene; aksara liya ora disentuh.
-upomo lay_trim(t: tulisan) -> tulisan:
+# Trim spasi ASCII (spasi, tab, LF, VT, FF, CR) seperti trim() Rust
+# untuk header HTTP/URL di sini; aksara lain tidak disentuh.
+fungsi lay_trim(t: tulisan) -> tulisan:
     iki wiwit = 0
     iki rampung = salah
     nalika wiwit < dawa(t) lan ora rampung:
@@ -138,17 +138,17 @@ upomo lay_trim(t: tulisan) -> tulisan:
             rampung = bener
     mbalekake web_potong(t, wiwit, pungkasan)
 
-upomo lay_ana_kontrol(t: tulisan) -> bolean:
+fungsi lay_ana_kontrol(t: tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(t) - 1:
         iki b = aksara(t, i)
         yen b < 32 utawa b == 127:
             mbalekake bener
     mbalekake salah
 
-# Urai utuh desimal ketat (oleh tandha + ing ngarep kaya parse
-# Rust, tanpa spasi). Bali (sah, nilai); luwih saka wates = ora
-# sah, supaya ora overflow trap.
-upomo lay_urai_utuh(t: tulisan, wates: utuh) -> (bolean, utuh):
+# Urai utuh desimal ketat (oleh tanda + di depan seperti parse
+# Rust, tanpa spasi). Kembali (sah, nilai); lebih dari batas = tidak
+# sah, agar tidak overflow trap.
+fungsi lay_urai_utuh(t: tulisan, wates: utuh) -> (bolean, utuh):
     iki i = 0
     yen dawa(t) > 0 lan aksara(t, 0) == 43:
         i = 1
@@ -165,7 +165,7 @@ upomo lay_urai_utuh(t: tulisan, wates: utuh) -> (bolean, utuh):
         i = i + 1
     mbalekake (bener, nilai)
 
-upomo lay_ipv4_sah(t: tulisan) -> bolean:
+fungsi lay_ipv4_sah(t: tulisan) -> bolean:
     iki perangan = web_pecah(t, ".")
     yen dawa(perangan) != 4:
         mbalekake salah
@@ -173,17 +173,17 @@ upomo lay_ipv4_sah(t: tulisan) -> bolean:
         iki (sah, _nilai) = lay_urai_utuh(perangan[i], 255)
         yen ora sah:
             mbalekake salah
-        # parse::<Ipv4Addr> Rust nolak nol ing ngarep saliyane "0".
+        # parse::<Ipv4Addr> Rust menolak nol di depan selain "0".
         yen dawa(perangan[i]) > 1 lan aksara(perangan[i], 0) == 48:
             mbalekake salah
         yen aksara(perangan[i], 0) == 43:
             mbalekake salah
     mbalekake bener
 
-# Inang loopback persis native: localhost, ::1, utawa IPv4
-# 127.0.0.0/8. Jeneng wis dicilikake dening sing nimbali utawa
-# ing kene.
-upomo lay_inang_loopback(inang: tulisan) -> bolean:
+# Inang loopback persis native: localhost, ::1, atau IPv4
+# 127.0.0.0/8. Nama sudah dicilikake oleh yang memanggil atau
+# di sini.
+fungsi lay_inang_loopback(inang: tulisan) -> bolean:
     iki cilik = web_cilik(inang)
     yen cilik == "localhost" utawa cilik == "::1":
         mbalekake bener
@@ -193,10 +193,10 @@ upomo lay_inang_loopback(inang: tulisan) -> bolean:
         mbalekake sah lan nilai == 127
     mbalekake salah
 
-# Kirim kabeh bita menyang fd mentah (jabat tangan TLS): fd
-# mblokir kanthi wates wektu soket; would-block dienteni poll
-# nulis sedhela. Bali salah yen pedhot/timeout.
-upomo lay_kirim_kabeh_fd(fd: utuh, data: tulisan) -> bolean:
+# Kirim semua bita ke fd mentah (jabat tangan TLS): fd
+# memblokir dengan batas waktu soket; would-block ditunggu poll
+# menulis sebentar. Kembali salah jika putus/timeout.
+fungsi lay_kirim_kabeh_fd(fd: utuh, data: tulisan) -> bolean:
     iki wis = 0
     iki nyoba = 0
     nalika wis < dawa(data):
@@ -214,7 +214,7 @@ upomo lay_kirim_kabeh_fd(fd: utuh, data: tulisan) -> bolean:
 
 # ===== OpenSSL Linux =====
 
-upomo lay_libssl() -> utuh:
+fungsi lay_libssl() -> utuh:
     iki lib = lay_bukak_lib(88, "libssl.so.3", "")
     yen lib == 0:
         lib = lay_bukak_lib(88, "libssl.so.1.1", "")
@@ -222,16 +222,16 @@ upomo lay_libssl() -> utuh:
         lib = lay_bukak_lib(88, "libssl.so", "")
     mbalekake lib
 
-# Sebab OpenSSL sing wis diresiki aksara kontrol (pesen galat ora
-# oleh ngemot baris anyar saka pustaka).
-upomo lay_sebab_ssl() -> tulisan:
+# Sebab OpenSSL yang sudah dibersihkan aksara kontrol (pesan galat tidak
+# oleh memuat baris baru dari pustaka).
+fungsi lay_sebab_ssl() -> tulisan:
     mbalekake web_sirah_aman(lay_sebab_openssl())
 
-# Konteks TLS klien: TLS minimal 1.2, mode partial-write supaya
-# SSL_write nonblok oleh dibaleni nganggo buffer sing beda
-# panggonane, CA sistem tansah dimuat lan berkas CA tambahan
-# (yen diisi) ditambahake ing ndhuwure. Bali (ctx, galat).
-upomo lay_ssl_ctx_klien(ca_berkas: tulisan) -> (utuh, tulisan):
+# Konteks TLS klien: TLS minimal 1.2, mode partial-write agar
+# SSL_write nonblok oleh diulang memakai buffer yang beda
+# tempatnya, CA sistem selalu dimuat dan berkas CA tambahan
+# (jika diisi) ditambahkan di atasnya. Kembali (ctx, galat).
+fungsi lay_ssl_ctx_klien(ca_berkas: tulisan) -> (utuh, tulisan):
     iki lib = lay_libssl()
     iki s_metode = lay_simbol(lib, "TLS_client_method")
     iki s_ctx_anyar = lay_simbol(lib, "SSL_CTX_new")
@@ -251,7 +251,7 @@ upomo lay_ssl_ctx_klien(ca_berkas: tulisan) -> (utuh, tulisan):
             iki _kosong = __asli_timbali_c(s_ctx_bebas, ctx)
         mbalekake (0, "ora bisa nyetel TLS minimal 1.2: " + sebab)
     # SSL_CTRL_MODE 33: ENABLE_PARTIAL_WRITE 1 |
-    # ACCEPT_MOVING_WRITE_BUFFER 2, kanggo soket nonblok server.
+    # ACCEPT_MOVING_WRITE_BUFFER 2, untuk soket nonblok server.
     iki _mode = __asli_timbali_c(s_ctx_ctrl, ctx, 33, 3, 0)
     yen __asli_timbali_c(s_ca_sistem, ctx) != 1:
         iki sebab2 = lay_sebab_ssl()
@@ -274,11 +274,11 @@ upomo lay_ssl_ctx_klien(ca_berkas: tulisan) -> (utuh, tulisan):
             mbalekake (0, "ora bisa muat CA saka berkas '" + ca_berkas + "': " + sebab3)
     mbalekake (ctx, "")
 
-# Konteks TLS server saka sertifikat rantai PEM + kunci PEM,
+# Konteks TLS server dari sertifikat rantai PEM + kunci PEM,
 # persis native: TLS minimal 1.2, kompresi mati, pilihan cipher
-# server sing menang, pasangan kunci/sertifikat dipriksa.
-# Bali (ctx, pesen galat lengkap tanpa awalan "galat: ").
-upomo lay_ssl_ctx_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
+# server yang menang, pasangan kunci/sertifikat diperiksa.
+# Kembali (ctx, pesan galat lengkap tanpa awalan "galat: ").
+fungsi lay_ssl_ctx_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
     iki lib = lay_libssl()
     iki s_metode = lay_simbol(lib, "TLS_server_method")
     iki s_ctx_anyar = lay_simbol(lib, "SSL_CTX_new")
@@ -334,9 +334,9 @@ upomo lay_ssl_ctx_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan)
         yen s_ctx_bebas != 0:
             iki _kosong6 = __asli_timbali_c(s_ctx_bebas, ctx)
         mbalekake (0, "kunci " + kunci + " ora cocog karo sertifikat " + sertifikat + ": " + sebab4)
-    # SNI/ALPN v0.22.0 ing saben ctx server (registry, bawaan,
-    # tantangan, rotasi): callback sing padha mutusake inang lan
-    # protokol; tanpa registry mung bawaan sing ana.
+    # SNI/ALPN v0.22.0 pada setiap ctx server (registry, bawaan,
+    # tantangan, rotasi): callback yang sama memutuskan inang dan
+    # protokol; tanpa registry hanya bawaan yang ada.
     yen ora lay_tls_daftar_callback(ctx):
         yen s_ctx_bebas != 0:
             iki _kosong7 = __asli_timbali_c(s_ctx_bebas, ctx)
@@ -345,35 +345,35 @@ upomo lay_ssl_ctx_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan)
 
 # ===== Registry SNI/ALPN/rotasi TLS server (v0.22.0) =====
 #
-# Blok registry dhewe (penunjuk ing lay_cfg(216), geser 200..999
-# lay_st sing kosong; 216 dipilih slice B, aja dienggo slice
-# liya). Sirah 512 bita:
-#   0 cacah mlebu (maks 64)   8 ctx bawaan (cermin lay_cfg(8))
+# Blok registry sendiri (penunjuk di lay_cfg(216), geser 200..999
+# lay_st yang kosong; 216 dipilih slice B, jangan dipakai slice
+# lain). Header 512 bita:
+#   0 jumlah masuk (maks 64)   8 ctx bawaan (cermin lay_cfg(8))
 #   16 konteks cb SNI         24 konteks cb ALPN
-#   32 pungkasan poll ms      40 pid pengawas ACME (0 ora ana)
-#   48 tandha: 1 registry wis tau diisi API/otomatis
+#   32 akhir poll ms      40 pid pengawas ACME (0 tidak ada)
+#   48 tanda: 1 registry sudah pernah diisi API/otomatis
 #   64 teks direktori ACME    72 teks kontak ACME
-#   80 teks wadhah ACME       88 teks jinis tantangan ACME
+#   80 teks wadah ACME       88 teks jenis tantangan ACME
 #   96 teks kid akun ACME    104 teks nonce ACME
 #  112 teks direktori kid   120 teks domain otomatis (koma)
-#  128 teks sertifikat bawaan Windows (fallback siji inang)
+#  128 teks sertifikat bawaan Windows (fallback satu inang)
 #  136 teks kunci bawaan Windows
-# Mlebu wiwit 512, saben 160 bita, maks 64:
-#   0 ctx (0 yen durung siyap, tuladhane tantangan durung ana)
-#   8 mtime sertifikat ns    16 mtime kunci ns (sing urip)
-#  24 mtime sertifikat ns sing wis dicoba pungkasan
-#  32 mtime kunci ns sing wis dicoba pungkasan
+# Masuk sejak 512, setiap 160 bita, maks 64:
+#   0 ctx (0 jika belum siap, contohnya tantangan belum ada)
+#   8 mtime sertifikat ns    16 mtime kunci ns (yang hidup)
+#  24 mtime sertifikat ns yang sudah dicoba akhir
+#  32 mtime kunci ns yang sudah dicoba akhir
 #  40 gendera: 1 bawaan, 2 tantangan ACME, 4 wildcard
-#  48 teks inang (cilik; tantangan: domain + "#acme")
-#  56 teks dalan sertifikat  64 teks dalan kunci
+#  48 teks inang (kecil; tantangan: domain + "#acme")
+#  56 teks jalur sertifikat  64 teks jalur kunci
 #  72 generasi muat
-# Registry digawe sadurunge cabang worker; saben worker warisan
-# salinane dhewe lan polling mtime dhewe, dadi rotasi berkas
-# ditampa saben worker tanpa restart. Ctx lawas dibebasake
-# sawise diganti; sambungan urip nyekel referensine dhewe liwat
-# OpenSSL, dadi ora pedhot ing tengah.
+# Registry dibuat sebelum cabang worker; setiap worker warisan
+# salinannya sendiri dan polling mtime sendiri, jadi rotasi berkas
+# diterima setiap worker tanpa restart. Ctx lama dibebaskan
+# setelah diganti; sambungan hidup memegang referensine sendiri melalui
+# OpenSSL, jadi tidak putus di tengah.
 
-upomo lay_tls_reg() -> utuh:
+fungsi lay_tls_reg() -> utuh:
     iki reg = lay_cfg(216)
     yen reg != 0:
         mbalekake reg
@@ -400,16 +400,16 @@ upomo lay_tls_reg() -> utuh:
     lay_atur_cfg(216, reg)
     mbalekake reg
 
-upomo lay_tls_mlebu(indeks: utuh) -> utuh:
+fungsi lay_tls_mlebu(indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(lay_tls_reg(), 512 + indeks * 160)
 
-upomo lay_tls_cacah() -> utuh:
+fungsi lay_tls_cacah() -> utuh:
     mbalekake muat(lay_tls_reg(), 0)
 
-# mtime berkas ns (sec * 1e9 + nsec) liwat stat libc; 0 yen
-# berkas ora ana/gagal. Geser st_mtime 88 lan st_mtim.tv_nsec
-# 96 padha ing x86_64 lan aarch64 Linux.
-upomo lay_berkas_mtime_ns(dalan: tulisan) -> utuh:
+# mtime berkas ns (sec * 1e9 + nsec) melalui stat libc; 0 jika
+# berkas tidak ada/gagal. Geser st_mtime 88 dan st_mtim.tv_nsec
+# 96 sama di x86_64 dan aarch64 Linux.
+fungsi lay_berkas_mtime_ns(dalan: tulisan) -> utuh:
     yen lay_windows() utawa dawa(dalan) == 0 utawa lay_ana_nul(dalan):
         mbalekake 0
     iki lib = lay_bukak_lib(152, "libc.so.6", "")
@@ -433,10 +433,10 @@ upomo lay_berkas_mtime_ns(dalan: tulisan) -> utuh:
         mbalekake 0
     mbalekake detik * 1000000000 + nano
 
-# Jeneng inang SNI sah: label DNS [a-z0-9-] dipisah titik, oleh
-# awalan "*." kanggo wildcard siji label. Bali jeneng cilik
-# utawa "" yen rusak.
-upomo lay_tls_inang_resik(inang: tulisan) -> tulisan:
+# Nama inang SNI sah: label DNS [a-z0-9-] dipisah titik, oleh
+# awalan "*." untuk wildcard satu label. Kembali nama kecil
+# atau "" jika rusak.
+fungsi lay_tls_inang_resik(inang: tulisan) -> tulisan:
     iki cilik = web_cilik(lay_trim(inang))
     yen dawa(cilik) == 0 utawa dawa(cilik) > 253:
         mbalekake ""
@@ -467,9 +467,9 @@ upomo lay_tls_inang_resik(inang: tulisan) -> tulisan:
                 mbalekake ""
     mbalekake cilik
 
-# Cocog SNI karo pola mlebu: persis, utawa wildcard "*.domain"
-# mung siji label ing ngarep.
-upomo lay_tls_inang_cocog(pola: tulisan, inang: tulisan) -> bolean:
+# Cocok SNI dengan pola masuk: persis, atau wildcard "*.domain"
+# hanya satu label di depan.
+fungsi lay_tls_inang_cocog(pola: tulisan, inang: tulisan) -> bolean:
     yen pola == inang:
         mbalekake bener
     yen dawa(pola) > 2 lan aksara(pola, 0) == 42 lan aksara(pola, 1) == 46:
@@ -482,10 +482,10 @@ upomo lay_tls_inang_cocog(pola: tulisan, inang: tulisan) -> bolean:
         mbalekake dawa(sirah) > 0 lan web_golek(sirah, ".", 0) < 0
     mbalekake salah
 
-# Golek mlebu registry kanggo inang; tantangan ACME dipisah
-# nganggo gendera. Bali indeks utawa -1. Persis menang
-# wildcard; tantangan mung kanggo domain persis.
-upomo lay_tls_golek(inang: tulisan, tantangan: bolean) -> utuh:
+# Cari masuk registry untuk inang; tantangan ACME dipisah
+# memakai gendera. Kembali indeks atau -1. Persis menang
+# wildcard; tantangan hanya untuk domain persis.
+fungsi lay_tls_golek(inang: tulisan, tantangan: bolean) -> utuh:
     iki reg = lay_tls_reg()
     iki cacah = muat(reg, 0)
     iki wildcard = 0 - 1
@@ -504,19 +504,19 @@ upomo lay_tls_golek(inang: tulisan, tantangan: bolean) -> utuh:
                     wildcard = i
     mbalekake wildcard
 
-upomo lay_tls_golek_jeneng(jeneng: tulisan) -> utuh:
+fungsi lay_tls_golek_jeneng(jeneng: tulisan) -> utuh:
     iki cacah = lay_tls_cacah()
     kanggo i ing 0 nganti cacah - 1:
         yen web_teks_mlebu(lay_tls_mlebu(i), 48) == jeneng:
             mbalekake i
     mbalekake 0 - 1
 
-# Pasang callback SNI (trampolin 3 argumen: ssl, ad, arg) lan
+# Pasang callback SNI (trampolin 3 argumen: ssl, ad, arg) dan
 # ALPN (trampolin 6 argumen: ssl, out, outlen, in, inlen, arg)
-# menyang ctx server. Konteks cb digawe sepisan lan ora tau
-# dibebasake (umur proses, kaya callback GUI). Bali salah yen
-# simbol ora ana; sing nimbali nolak ctx iku.
-upomo lay_tls_daftar_callback(ctx: utuh) -> bolean:
+# ke ctx server. Konteks cb dibuat sekali dan tidak pernah
+# dibebaskan (umur proses, seperti callback GUI). Kembali salah jika
+# simbol tidak ada; yang memanggil menolak ctx itu.
+fungsi lay_tls_daftar_callback(ctx: utuh) -> bolean:
     iki reg = lay_tls_reg()
     yen muat(reg, 16) == 0:
         simpen(reg, 16, cb_daftar(__asli_alamat_rt("lay_cb_sni"), 0))
@@ -535,13 +535,13 @@ upomo lay_tls_daftar_callback(ctx: utuh) -> bolean:
     iki _c = __asli_timbali_c(s_alpn_cb, ctx, __asli_cb_trampolin(6), muat(reg, 24))
     mbalekake bener
 
-# ALPN sing ditawakake klien ing ClientHello ngemot jeneng iki?
-# Diwaca saka ekstensi ALPN (jinis 16) nalika callback SNI,
-# supaya sambungan validasi acme-tls/1 bisa dialihake menyang
-# ctx tantangan sadurunge ALPN dipilih. Yen OpenSSL ora
-# nyedhiyakake data ClientHello ing kene, bali salah lan
-# callback ALPN tetep nolak acme-tls/1 tanpa tantangan.
-upomo lay_tls_klien_nawakake_alpn(ssl: utuh, jeneng: tulisan) -> bolean:
+# ALPN yang ditawakake klien di ClientHello memuat nama ini?
+# Dibaca dari ekstensi ALPN (jenis 16) ketika callback SNI,
+# agar sambungan validasi acme-tls/1 bisa dialihake ke
+# ctx tantangan sebelum ALPN dipilih. Jika OpenSSL tidak
+# menyediakan data ClientHello di sini, kembali salah dan
+# callback ALPN tetap menolak acme-tls/1 tanpa tantangan.
+fungsi lay_tls_klien_nawakake_alpn(ssl: utuh, jeneng: tulisan) -> bolean:
     iki lib = lay_libssl()
     iki simbol = lay_simbol(lib, "SSL_client_hello_get0_ext")
     yen simbol == 0:
@@ -556,9 +556,9 @@ upomo lay_tls_klien_nawakake_alpn(ssl: utuh, jeneng: tulisan) -> bolean:
     lay_bebas_buf(buf, 32)
     yen ptr == 0 utawa dawa_kabeh < 2 utawa dawa_kabeh > 65536:
         mbalekake salah
-    # Isi ekstensi: dawa dhaptar 2 bita, banjur saben protokol
-    # dawa 1 bita + bita jeneng. Diwaca bita langsung saka ptr
-    # amarga bita pisanan bisa 0 (lay_teks_buf mandheg ing NUL).
+    # Isi ekstensi: panjang daftar 2 bita, lalu setiap protokol
+    # panjang 1 bita + bita nama. Dibaca bita langsung dari ptr
+    # karena bita pertama bisa 0 (lay_teks_buf berhenti di NUL).
     iki i = 2
     nalika i < dawa_kabeh:
         iki d = __asli_muat_bita(ptr, i)
@@ -574,20 +574,20 @@ upomo lay_tls_klien_nawakake_alpn(ssl: utuh, jeneng: tulisan) -> bolean:
         i = i + 1 + d
     mbalekake salah
 
-# Callback SNI OpenSSL liwat trampolin 3. Handler nampa
-# (data, ssl, ad, ...) saka dispatcher cb_bali_jalan.
-# Bali SSL_TLSEXT_ERR_OK 0, utawa ALERT_FATAL 2 kanthi
-# *ad = SSL_AD_UNRECOGNIZED_NAME 112 yen SNI ora dikenal lan
-# ora ana sertifikat bawaan.
-upomo lay_cb_sni(data: utuh, ssl: utuh, ad: utuh, c: utuh, d: utuh) -> utuh:
+# Callback SNI OpenSSL melalui trampolin 3. Handler menerima
+# (data, ssl, ad, ...) dari dispatcher cb_bali_jalan.
+# Kembali SSL_TLSEXT_ERR_OK 0, atau ALERT_FATAL 2 dengan
+# *ad = SSL_AD_UNRECOGNIZED_NAME 112 jika SNI tidak dikenal dan
+# tidak ada sertifikat bawaan.
+fungsi lay_cb_sni(data: utuh, ssl: utuh, ad: utuh, c: utuh, d: utuh) -> utuh:
     iki lib = lay_libssl()
     iki s_jeneng = lay_simbol(lib, "SSL_get_servername")
     iki s_ganti_ctx = lay_simbol(lib, "SSL_set_SSL_CTX")
     yen ssl == 0 utawa s_jeneng == 0 utawa s_ganti_ctx == 0:
         mbalekake 2
-    # Ctx tantangan TLS-ALPN-01 sauntara (pendengar dhewe ing
-    # anak proses, dudu registry): SNI apa wae ditampa, sing
-    # mriksa domain iku validator marang SAN sertifikat.
+    # Ctx tantangan TLS-ALPN-01 sementara (pendengar sendiri di
+    # anak proses, bukan registry): SNI apa saja diterima, yang
+    # memeriksa domain itu validator kepada SAN sertifikat.
     iki s_ctx_saiki = lay_simbol(lib, "SSL_get_SSL_CTX")
     yen s_ctx_saiki != 0 lan muat(lay_tls_reg(), 168) != 0 lan __asli_timbali_c(s_ctx_saiki, ssl) == muat(lay_tls_reg(), 168):
         mbalekake 0
@@ -596,8 +596,8 @@ upomo lay_cb_sni(data: utuh, ssl: utuh, ad: utuh, c: utuh, d: utuh) -> utuh:
     yen ptr != 0:
         inang = lay_tls_inang_resik(lay_cstr_teks(ptr))
     yen dawa(inang) > 0:
-        # Validasi TLS-ALPN-01: klien nawakake acme-tls/1 lan
-        # ana ctx tantangan kanggo inang iki.
+        # Validasi TLS-ALPN-01: klien nawakake acme-tls/1 dan
+        # ada ctx tantangan untuk inang ini.
         yen lay_tls_klien_nawakake_alpn(ssl, "acme-tls/1"):
             iki indeks_t = lay_tls_golek(inang, bener)
             yen indeks_t >= 0:
@@ -614,14 +614,14 @@ upomo lay_cb_sni(data: utuh, ssl: utuh, ad: utuh, c: utuh, d: utuh) -> utuh:
         lay_simpan32(ad, 0, 112)
     mbalekake 2
 
-# Callback ALPN OpenSSL liwat trampolin 6. Handler nampa
-# (data, ssl, out, outlen, in, inlen, arg?) saka dispatcher;
-# arg pungkasan ora dienggo. Pilihan server: acme-tls/1 mung
-# yen tantangan kanggo SNI aktif, banjur h2, banjur http/1.1.
-# Klien mung nawakake protokol liya ditolak ALERT_FATAL kanthi
-# alert no_application_protocol (OpenSSL ngirim dhewe nalika
-# callback mbalekake SSL_TLSEXT_ERR_ALERT_FATAL kanggo ALPN).
-upomo lay_cb_alpn(data: utuh, ssl: utuh, metu_ptr: utuh, metu_dawa: utuh, mlebu_ptr: utuh, mlebu_dawa: utuh, arg_cb: utuh) -> utuh:
+# Callback ALPN OpenSSL melalui trampolin 6. Handler menerima
+# (data, ssl, out, outlen, in, inlen, arg?) dari dispatcher;
+# arg akhir tidak dipakai. Pilihan server: acme-tls/1 hanya
+# jika tantangan untuk SNI aktif, lalu h2, lalu http/1.1.
+# Klien hanya nawakake protokol lain ditolak ALERT_FATAL dengan
+# alert no_application_protocol (OpenSSL mengirim sendiri ketika
+# callback mengembalikan SSL_TLSEXT_ERR_ALERT_FATAL untuk ALPN).
+fungsi lay_cb_alpn(data: utuh, ssl: utuh, metu_ptr: utuh, metu_dawa: utuh, mlebu_ptr: utuh, mlebu_dawa: utuh, arg_cb: utuh) -> utuh:
     yen ssl == 0 utawa metu_ptr == 0 utawa metu_dawa == 0 utawa mlebu_ptr == 0 utawa mlebu_dawa <= 0 utawa mlebu_dawa > 65536:
         mbalekake 3
     iki data_alpn = lay_teks_buf(mlebu_ptr, 0, mlebu_dawa)
@@ -668,11 +668,11 @@ upomo lay_cb_alpn(data: utuh, ssl: utuh, metu_ptr: utuh, metu_dawa: utuh, mlebu_
         yen indeks_t >= 0:
             kapilih_posisi = posisi_acme
             kapilih_dawa = 10
-            # Ganti ctx ing kene uga: maca ekstensi ALPN saka
-            # ClientHello nalika callback SNI ora mesthi kasedhiya
-            # (SSL_client_hello_get0_ext bisa bali tanpa data ing
-            # sawetara OpenSSL), lan sertifikat durung dipilih
-            # nalika callback ALPN mlaku.
+            # Ganti ctx di sini juga: membaca ekstensi ALPN dari
+            # ClientHello ketika callback SNI tidak pasti tersedia
+            # (SSL_client_hello_get0_ext bisa kembali tanpa data di
+            # beberapa OpenSSL), dan sertifikat belum dipilih
+            # ketika callback ALPN berjalan.
             iki s_ganti_ctx = lay_simbol(lib, "SSL_set_SSL_CTX")
             yen s_ganti_ctx != 0:
                 iki _lawas_t = __asli_timbali_c(s_ganti_ctx, ssl, muat(lay_tls_mlebu(indeks_t), 0))
@@ -683,26 +683,26 @@ upomo lay_cb_alpn(data: utuh, ssl: utuh, metu_ptr: utuh, metu_dawa: utuh, mlebu_
         kapilih_posisi = posisi_http11
         kapilih_dawa = 8
     yen kapilih_posisi < 0:
-        # Penolakan sadar: ora ana protokol sing didhukung.
+        # Penolakan sadar: tidak ada protokol yang didhukung.
         mbalekake 2
     lay_simpan_ptr(metu_ptr, 0, mlebu_ptr + kapilih_posisi)
     lay_simpan8(metu_dawa, 0, kapilih_dawa)
     mbalekake 0
 
-# Gawe ctx server anyar saka berkas; callback SNI/ALPN dipasang
-# ing lay_ssl_ctx_server. Bali (ctx, galat).
-upomo lay_tls_ctx_saka_berkas(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
+# Buat ctx server baru dari berkas; callback SNI/ALPN dipasang
+# di lay_ssl_ctx_server. Kembali (ctx, galat).
+fungsi lay_tls_ctx_saka_berkas(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
     mbalekake lay_ssl_ctx_server(sertifikat, kunci)
 
-upomo lay_tls_bebas_ctx(ctx: utuh) -> kosong:
+fungsi lay_tls_bebas_ctx(ctx: utuh) -> kosong:
     yen ctx != 0 lan ora lay_windows():
         iki simbol = lay_simbol(lay_libssl(), "SSL_CTX_free")
         yen simbol != 0:
             iki _kosong = __asli_timbali_c(simbol, ctx)
 
-# Lebokake/ganti mlebu registry. Ctx anyar digawe dhisik;
-# kegagalan ora ngowahi mlebu lawas. Bali (sah, galat, cacah).
-upomo lay_tls_daftar_mlebu(jeneng: tulisan, sertifikat: tulisan, kunci: tulisan, gendera: utuh) -> (bolean, tulisan, utuh):
+# Masukkan/ganti masuk registry. Ctx baru dibuat dulu;
+# kegagalan tidak mengubah masuk lama. Kembali (sah, galat, jumlah).
+fungsi lay_tls_daftar_mlebu(jeneng: tulisan, sertifikat: tulisan, kunci: tulisan, gendera: utuh) -> (bolean, tulisan, utuh):
     iki reg = lay_tls_reg()
     iki indeks = lay_tls_golek_jeneng(jeneng)
     yen indeks < 0 lan muat(reg, 0) >= 64:
@@ -734,9 +734,9 @@ upomo lay_tls_daftar_mlebu(jeneng: tulisan, sertifikat: tulisan, kunci: tulisan,
         lay_tls_bebas_ctx(ctx_lawas)
     mbalekake (bener, "", muat(reg, 0))
 
-# Mlebu tantangan ACME: berkas oleh durung ana (ctx 0), polling
-# sing nguripake nalika berkas tantangan ditulis pengawas.
-upomo lay_tls_daftar_tantangan(domain: tulisan, sertifikat: tulisan, kunci: tulisan) -> kosong:
+# Masuk tantangan ACME: berkas oleh belum ada (ctx 0), polling
+# yang menghidupkan ketika berkas tantangan ditulis pengawas.
+fungsi lay_tls_daftar_tantangan(domain: tulisan, sertifikat: tulisan, kunci: tulisan) -> kosong:
     iki reg = lay_tls_reg()
     iki jeneng = domain + "#acme"
     iki indeks = lay_tls_golek_jeneng(jeneng)
@@ -753,10 +753,10 @@ upomo lay_tls_daftar_tantangan(domain: tulisan, sertifikat: tulisan, kunci: tuli
     simpen(mlebu, 24, 0 - 1)
     simpen(mlebu, 32, 0 - 1)
 
-# Priksa siji mlebu marang berkase. Bali 1 yen ctx diganti,
-# 0 yen ora owah, -1 yen berkas anyar rusak (ctx lawas tetep
-# urip) utawa tantangan ilang (ctx tantangan dicopot).
-upomo lay_tls_priksa_mlebu(indeks: utuh, peksa: bolean) -> utuh:
+# Periksa satu masuk kepada berkasnya. Kembali 1 jika ctx diganti,
+# 0 jika tidak berubah, -1 jika berkas anyar rusak (ctx lama tetap
+# hidup) atau tantangan hilang (ctx tantangan dicopot).
+fungsi lay_tls_priksa_mlebu(indeks: utuh, peksa: bolean) -> utuh:
     iki mlebu = lay_tls_mlebu(indeks)
     iki sertifikat = web_teks_mlebu(mlebu, 56)
     iki kunci = web_teks_mlebu(mlebu, 64)
@@ -777,9 +777,9 @@ upomo lay_tls_priksa_mlebu(indeks: utuh, peksa: bolean) -> utuh:
         mbalekake 0
     yen ora peksa lan m_sert == muat(mlebu, 24) lan m_kunci == muat(mlebu, 32):
         mbalekake 0
-    # Peksa (https_muat_maneh) mung ngliwati cache sing wis
-    # dicoba supaya berkas rusak sing wis didandani dicoba
-    # maneh; berkas sing ora owah saka sing urip tetep 0.
+    # Peksa (https_muat_maneh) hanya melewati cache yang sudah
+    # dicoba agar berkas rusak yang sudah diperbaiki dicoba
+    # lagi; berkas yang tidak berubah dari yang hidup tetap 0.
     yen muat(mlebu, 0) != 0 lan m_sert == muat(mlebu, 8) lan m_kunci == muat(mlebu, 16):
         simpen(mlebu, 24, m_sert)
         simpen(mlebu, 32, m_kunci)
@@ -802,10 +802,10 @@ upomo lay_tls_priksa_mlebu(indeks: utuh, peksa: bolean) -> utuh:
         lay_tls_bebas_ctx(ctx_lawas)
     mbalekake 1
 
-# Polling rotasi saben worker, paling kerep sepisan saben
-# detik; dipeksa yen peksa bener (https_muat_maneh). Bali
-# (cacah diganti, cacah gagal).
-upomo lay_tls_poll_rotasi(peksa: bolean) -> (utuh, utuh):
+# Polling rotasi setiap worker, paling sering sekali setiap
+# detik; dipeksa jika peksa bener (https_muat_maneh). Kembali
+# (jumlah diganti, jumlah gagal).
+fungsi lay_tls_poll_rotasi(peksa: bolean) -> (utuh, utuh):
     yen lay_windows():
         mbalekake (0, 0)
     iki reg = lay_tls_reg()
@@ -823,10 +823,10 @@ upomo lay_tls_poll_rotasi(peksa: bolean) -> (utuh, utuh):
             gagal = gagal + 1
     mbalekake (diganti, gagal)
 
-# Ctx wiwitan kanggo SSL_new: bawaan yen ana, yen ora mlebu
-# pisanan sing siyap (callback SNI sing mutusake pungkasane;
-# SNI ora dikenal/tanpa SNI tanpa bawaan gagal ing callback).
-upomo lay_tls_ctx_wiwitan() -> utuh:
+# Ctx awal untuk SSL_new: bawaan jika ada, jika tidak masuk
+# pertama yang siap (callback SNI yang memutuskan akhirnya;
+# SNI tidak dikenal/tanpa SNI tanpa bawaan gagal di callback).
+fungsi lay_tls_ctx_wiwitan() -> utuh:
     iki reg = lay_tls_reg()
     yen muat(reg, 8) != 0:
         mbalekake muat(reg, 8)
@@ -836,7 +836,7 @@ upomo lay_tls_ctx_wiwitan() -> utuh:
             mbalekake muat(mlebu, 0)
     mbalekake 0
 
-upomo lay_https_tambah_inang(inang: tulisan, sertifikat: tulisan, kunci: tulisan, desk: utuh) -> utuh:
+fungsi lay_https_tambah_inang(inang: tulisan, sertifikat: tulisan, kunci: tulisan, desk: utuh) -> utuh:
     yen lay_windows():
         mbalekake lay_galat("https_tambah_inang: SNI akeh sertifikat ora didhukung Windows Schannel ing rilis iki; enggonen https_atur_bawaan utawa layani_https kanggo siji sertifikat http/1.1", desk)
     iki resik = lay_tls_inang_resik(inang)
@@ -853,12 +853,12 @@ upomo lay_https_tambah_inang(inang: tulisan, sertifikat: tulisan, kunci: tulisan
     simpen(lay_tls_reg(), 48, 1)
     mbalekake lay_kasil_utuh(cacah, desk)
 
-upomo lay_https_atur_bawaan(sertifikat: tulisan, kunci: tulisan, desk: utuh) -> utuh:
+fungsi lay_https_atur_bawaan(sertifikat: tulisan, kunci: tulisan, desk: utuh) -> utuh:
     yen lay_ana_nul(sertifikat) utawa lay_ana_nul(kunci) utawa dawa(lay_trim(sertifikat)) == 0 utawa dawa(lay_trim(kunci)) == 0:
         mbalekake lay_galat("https_atur_bawaan: dalan sertifikat/kunci kosong utawa ora bener", desk)
     yen lay_windows():
-        # Fallback jujur Schannel: siji sertifikat http/1.1,
-        # dienggo layani_https* kanthi sertifikat/kunci kosong.
+        # Fallback jujur Schannel: satu sertifikat http/1.1,
+        # dipakai layani_https* dengan sertifikat/kunci kosong.
         web_simpen_teks_mlebu(lay_tls_reg(), 128, sertifikat)
         web_simpen_teks_mlebu(lay_tls_reg(), 136, kunci)
         simpen(lay_tls_reg(), 48, 1)
@@ -869,7 +869,7 @@ upomo lay_https_atur_bawaan(sertifikat: tulisan, kunci: tulisan, desk: utuh) -> 
     simpen(lay_tls_reg(), 48, 1)
     mbalekake lay_kasil_utuh(cacah, desk)
 
-upomo lay_https_muat_maneh(desk: utuh) -> utuh:
+fungsi lay_https_muat_maneh(desk: utuh) -> utuh:
     yen lay_windows():
         mbalekake lay_galat("https_muat_maneh: rotasi sertifikat ora didhukung Windows Schannel ing rilis iki; wiwiti maneh server kanggo sertifikat anyar", desk)
     yen lay_tls_cacah() == 0:
@@ -879,10 +879,10 @@ upomo lay_https_muat_maneh(desk: utuh) -> utuh:
         mbalekake lay_galat("https_muat_maneh: " + utuh_dadi_teks(gagal) + " sertifikat gagal dimuat maneh; sing lawas tetep dienggo (rincian ing cathetan galat)", desk)
     mbalekake lay_kasil_utuh(diganti, desk)
 
-# Jabat tangan klien OpenSSL ing fd mblokir. Verifikasi rantai +
-# jeneng inang tansah urip, SNI mung jeneng DNS. Bali
-# (sah, ssl, ctx, sisa_teks, galat); sisa tansah kosong ing Linux.
-upomo lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat: utuh, mlebu: utuh) -> (bolean, utuh, utuh, tulisan, tulisan):
+# Jabat tangan klien OpenSSL di fd memblokir. Verifikasi rantai +
+# nama inang selalu hidup, SNI hanya nama DNS. Kembali
+# (sah, ssl, ctx, sisa_teks, galat); sisa selalu kosong di Linux.
+fungsi lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat: utuh, mlebu: utuh) -> (bolean, utuh, utuh, tulisan, tulisan):
     iki (ctx, galat_ctx) = lay_ssl_ctx_klien(ca_berkas)
     yen ctx == 0:
         mbalekake (salah, 0, 0, "", galat_ctx)
@@ -916,7 +916,7 @@ upomo lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat:
         yen s_ctx_bebas != 0:
             iki _kosong4 = __asli_timbali_c(s_ctx_bebas, ctx)
         mbalekake (salah, 0, 0, "", "jeneng inang rusak")
-    # SSL_VERIFY_PEER = 1, tanpa callback sing bisa ngidini galat.
+    # SSL_VERIFY_PEER = 1, tanpa callback yang bisa ngidini galat.
     iki _verify = __asli_timbali_c(s_set_verify, ssl, 1, 0)
     yen __asli_timbali_c(s_set_host, ssl, inang_c) != 1:
         lay_bebas_cstr(inang_c, inang)
@@ -926,11 +926,11 @@ upomo lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat:
             iki _kosong6 = __asli_timbali_c(s_ctx_bebas, ctx)
         mbalekake (salah, 0, 0, "", "ora bisa nyetel pamriksan jeneng inang TLS")
     yen ora lay_ipv4_sah(inang) lan web_golek(inang, ":", 0) < 0 lan s_ctrl != 0:
-        # SNI: SSL_CTRL_SET_TLSEXT_HOSTNAME 55, jinis jeneng 0.
+        # SNI: SSL_CTRL_SET_TLSEXT_HOSTNAME 55, jenis nama 0.
         iki _sni = __asli_timbali_c(s_ctrl, ssl, 55, 0, inang_c)
     lay_bebas_cstr(inang_c, inang)
-    # Klien HTTP/WebSocket/OAuth2 ing kene mung http/1.1; tawakna
-    # kanthi cetha supaya server sing milih ALPN ora menehi h2.
+    # Klien HTTP/WebSocket/OAuth2 di sini hanya http/1.1; tawakna
+    # dengan jelas agar server yang memilih ALPN tidak memberi h2.
     iki s_alpn_klien = lay_simbol(lib, "SSL_set_alpn_protos")
     yen s_alpn_klien != 0:
         iki alpn_buf = lay_buf(16)
@@ -945,10 +945,10 @@ upomo lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat:
             iki _kosong8 = __asli_timbali_c(s_ctx_bebas, ctx)
         mbalekake (salah, 0, 0, "", "ora bisa masang soket TLS: " + sebab2)
     lay_resik_galat_openssl()
-    # Ing njero tugas bebarengan: jabat tangan nonblok,
-    # parkir fiber ngenteni fd (WANT_READ/WANT_WRITE OpenSSL)
-    # nganti tenggat (0 = 10 detik). Ing njaba tugas dalan
-    # mblokir lawas persis (fd mblokir + wates soket).
+    # Di dalam tugas bersamaan: jabat tangan nonblok,
+    # parkir fiber menunggu fd (WANT_READ/WANT_WRITE OpenSSL)
+    # sampai tenggat (0 = 10 detik). Di luar tugas jalur
+    # memblokir lama persis (fd memblokir + batas soket).
     iki jabat_sah = salah
     yen intine_tugas_saiki_ana():
         iki s_galat_jabat = lay_simbol(lib, "SSL_get_error")
@@ -994,13 +994,13 @@ upomo lay_ssl_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat:
         mbalekake (salah, 0, 0, "", "verifikasi sertifikat TLS " + inang + " gagal")
     mbalekake (bener, ssl, ctx, "", "")
 
-# Gawe objek SSL server saka ctx wiwitan registry lan pasang fd
-# (nonblok utawa mblokir, sing nimbali sing ngatur). Bali
-# (ssl, galat); ssl 0 yen gagal.
-upomo lay_ssl_server_anyar(fd: utuh) -> (utuh, tulisan):
+# Buat objek SSL server dari ctx awal registry dan pasang fd
+# (nonblok atau memblokir, yang memanggil yang mengatur). Kembali
+# (ssl, galat); ssl 0 jika gagal.
+fungsi lay_ssl_server_anyar(fd: utuh) -> (utuh, tulisan):
     mbalekake lay_ssl_server_anyar_ctx(lay_tls_ctx_wiwitan(), fd)
 
-upomo lay_ssl_server_anyar_ctx(ctx: utuh, fd: utuh) -> (utuh, tulisan):
+fungsi lay_ssl_server_anyar_ctx(ctx: utuh, fd: utuh) -> (utuh, tulisan):
     yen ctx == 0:
         mbalekake (0, "konteks TLS server ora siyap (durung ana sertifikat kadhaptar)")
     iki lib = lay_libssl()
@@ -1023,10 +1023,10 @@ upomo lay_ssl_server_anyar_ctx(ctx: utuh, fd: utuh) -> (utuh, tulisan):
         mbalekake (0, "ora bisa masang soket TLS")
     mbalekake (ssl, "")
 
-# Siji langkah jabat tangan server nonblok. Bali 1 rampung,
-# 0 ngenteni waca, 2 ngenteni nulis, -1 gagal (alert wis
-# dikirim OpenSSL yen perlu, tuladhane SNI/ALPN ditolak).
-upomo lay_ssl_jabat_langkah(ssl: utuh) -> utuh:
+# Satu langkah jabat tangan server nonblok. Kembali 1 selesai,
+# 0 menunggu baca, 2 menunggu menulis, -1 gagal (alert sudah
+# dikirim OpenSSL jika perlu, contohnya SNI/ALPN ditolak).
+fungsi lay_ssl_jabat_langkah(ssl: utuh) -> utuh:
     iki lib = lay_libssl()
     iki s_nampa = lay_simbol(lib, "SSL_accept")
     iki s_galat = lay_simbol(lib, "SSL_get_error")
@@ -1044,9 +1044,9 @@ upomo lay_ssl_jabat_langkah(ssl: utuh) -> utuh:
         mbalekake 2
     mbalekake 0 - 1
 
-# Kode ALPN sing kapilih sawise jabat tangan: 0 ora ana,
+# Kode ALPN yang terpilih setelah jabat tangan: 0 tidak ada,
 # 1 http/1.1, 2 h2, 3 acme-tls/1.
-upomo lay_ssl_alpn_kode(ssl: utuh) -> utuh:
+fungsi lay_ssl_alpn_kode(ssl: utuh) -> utuh:
     iki simbol = lay_simbol(lay_libssl(), "SSL_get0_alpn_selected")
     yen simbol == 0 utawa ssl == 0:
         mbalekake 0
@@ -1066,9 +1066,9 @@ upomo lay_ssl_alpn_kode(ssl: utuh) -> utuh:
         mbalekake 3
     mbalekake 0
 
-# SNI sing dikirim klien (cilik) utawa "" yen ora ana; kanggo
-# cathetan lan pamriksan tantangan, dudu kanggo otorisasi.
-upomo lay_ssl_sni(ssl: utuh) -> tulisan:
+# SNI yang dikirim klien (kecil) atau "" jika tidak ada; untuk
+# catatan dan pemeriksaan tantangan, bukan untuk otorisasi.
+fungsi lay_ssl_sni(ssl: utuh) -> tulisan:
     iki simbol = lay_simbol(lay_libssl(), "SSL_get_servername")
     yen simbol == 0 utawa ssl == 0:
         mbalekake ""
@@ -1077,11 +1077,11 @@ upomo lay_ssl_sni(ssl: utuh) -> tulisan:
         mbalekake ""
     mbalekake lay_tls_inang_resik(lay_cstr_teks(ptr))
 
-# Jabat tangan server sinkron kanthi tenggat kanggo jalur
-# penolakan (lay_transport_tolak) lan pendengar tantangan ACME
-# sauntara: soket digawe nonblok ing kene, langkah dienteni
-# poll nganti tenggat. Bali (sah, ssl, 0, "", galat).
-upomo lay_ssl_jabat_server(fd: utuh) -> (bolean, utuh, utuh, tulisan, tulisan):
+# Jabat tangan server sinkron dengan tenggat untuk jalur
+# penolakan (lay_transport_tolak) dan pendengar tantangan ACME
+# sauntara: soket dibuat nonblok di sini, langkah ditunggu
+# poll sampai tenggat. Kembali (sah, ssl, 0, "", galat).
+fungsi lay_ssl_jabat_server(fd: utuh) -> (bolean, utuh, utuh, tulisan, tulisan):
     iki (ssl, galat) = lay_ssl_server_anyar(fd)
     yen ssl == 0:
         mbalekake (salah, 0, 0, "", galat)
@@ -1109,9 +1109,9 @@ upomo lay_ssl_jabat_server(fd: utuh) -> (bolean, utuh, utuh, tulisan, tulisan):
         mbalekake (salah, 0, 0, "", "jabat tangan TLS gagal")
     mbalekake (bener, ssl, 0, "", "")
 
-# Waca TLS Linux: (data, n) n>0, 0 tutup rapi/EOF, -1
+# Baca TLS Linux: (data, n) n>0, 0 tutup rapi/EOF, -1
 # would-block/timeout soket, -2 galat.
-upomo lay_ssl_waca(ssl: utuh, akeh: utuh) -> (tulisan, utuh):
+fungsi lay_ssl_waca(ssl: utuh, akeh: utuh) -> (tulisan, utuh):
     yen akeh < 1:
         akeh = 1
     yen akeh > 262144:
@@ -1131,17 +1131,17 @@ upomo lay_ssl_waca(ssl: utuh, akeh: utuh) -> (tulisan, utuh):
     lay_bebas_buf(buf, akeh)
     iki jinis = lay_i32(__asli_timbali_c(s_galat, ssl, n))
     lay_resik_galat_openssl()
-    # WANT_READ 2 / WANT_WRITE 3 ing soket nonblok utawa timeout.
+    # WANT_READ 2 / WANT_WRITE 3 di soket nonblok atau timeout.
     yen jinis == 2 utawa jinis == 3:
         mbalekake ("", 0 - 1)
-    # ZERO_RETURN 6 = close_notify; SYSCALL 5 kanthi n=0 = EOF.
+    # ZERO_RETURN 6 = close_notify; SYSCALL 5 dengan n=0 = EOF.
     yen jinis == 6 utawa (jinis == 5 lan n == 0):
         mbalekake ("", 0)
     mbalekake ("", 0 - 2)
 
-# Kirim TLS Linux siji potongan: n>0 kekirim, -1 would-block,
-# -2 galat. Mode partial-write wis disetel ing ctx.
-upomo lay_ssl_kirim(ssl: utuh, data: tulisan) -> utuh:
+# Kirim TLS Linux satu potongan: n>0 terkirim, -1 would-block,
+# -2 galat. Mode partial-write sudah disetel di ctx.
+fungsi lay_ssl_kirim(ssl: utuh, data: tulisan) -> utuh:
     yen dawa(data) == 0:
         mbalekake 0
     iki akeh = dawa(data)
@@ -1165,16 +1165,16 @@ upomo lay_ssl_kirim(ssl: utuh, data: tulisan) -> utuh:
         mbalekake 0 - 1
     mbalekake 0 - 2
 
-upomo lay_ssl_siyap(ssl: utuh) -> bolean:
+fungsi lay_ssl_siyap(ssl: utuh) -> bolean:
     iki simbol = lay_simbol(lay_libssl(), "SSL_pending")
     yen simbol == 0:
         mbalekake salah
     mbalekake lay_i32(__asli_timbali_c(simbol, ssl)) > 0
 
-# Tutup TLS Linux: close_notify sepisan kanthi wates 2 detik
-# kaya native, banjur SSL_free (+ ctx klien yen duweke dhewe).
-# fd ditutup mung yen tutup_fd bener (tolak: sing nimbali nutup).
-upomo lay_ssl_tutup(ssl: utuh, ctx: utuh, fd: utuh, tutup_fd: bolean) -> kosong:
+# Tutup TLS Linux: close_notify sekali dengan batas 2 detik
+# seperti native, lalu SSL_free (+ ctx klien jika miliknya sendiri).
+# fd ditutup hanya jika tutup_fd bener (tolak: yang memanggil menutup).
+fungsi lay_ssl_tutup(ssl: utuh, ctx: utuh, fd: utuh, tutup_fd: bolean) -> kosong:
     iki lib = lay_libssl()
     yen ssl != 0:
         iki s_mandheg = lay_simbol(lib, "SSL_shutdown")
@@ -1196,91 +1196,91 @@ upomo lay_ssl_tutup(ssl: utuh, ctx: utuh, fd: utuh, tutup_fd: bolean) -> kosong:
 
 # ===== Schannel Windows (secur32 SSPI + crypt32) =====
 #
-# Buffer kahanan obj (lay_buf 131328 bita):
+# Buffer keadaan obj (lay_buf 131328 bita):
 #   0 CtxtHandle (16)        16 CredHandle (16)
 #   32 cbHeader u32          36 cbTrailer u32
-#   40 cbMaximumMessage u32  44 tandha u32 (1 server,
-#      2 close_notify ditampa, 4 kredensial duweke dhewe,
-#      8 shutdown wis dikirim)
-#   48 dawa sisa terenkripsi mlebu u32
-#   52 dawa sisa terenkripsi metu u32 (durung kekirim)
-#   56 penunjuk store CA tambahan klien (0 yen ora ana)
-#   256 sisa terenkripsi mlebu, kapasitas 65536
-#   65792 sisa terenkripsi metu, kapasitas 65536
+#   40 cbMaximumMessage u32  44 tanda u32 (1 server,
+#      2 close_notify diterima, 4 kredensial miliknya sendiri,
+#      8 shutdown sudah dikirim)
+#   48 panjang sisa terenkripsi masuk u32
+#   52 panjang sisa terenkripsi keluar u32 (belum terkirim)
+#   56 penunjuk store CA tambahan klien (0 jika tidak ada)
+#   256 sisa terenkripsi masuk, kapasitas 65536
+#   65792 sisa terenkripsi keluar, kapasitas 65536
 
-upomo lay_libsecur32() -> utuh:
+fungsi lay_libsecur32() -> utuh:
     mbalekake lay_bukak_lib(128, "", "secur32.dll")
 
-upomo lay_libcrypt32() -> utuh:
+fungsi lay_libcrypt32() -> utuh:
     mbalekake lay_bukak_lib(136, "", "crypt32.dll")
 
-upomo lay_libncrypt() -> utuh:
+fungsi lay_libncrypt() -> utuh:
     mbalekake lay_bukak_lib(200, "", "ncrypt.dll")
 
-upomo lay_libadvapi32() -> utuh:
+fungsi lay_libadvapi32() -> utuh:
     mbalekake lay_bukak_lib(208, "", "advapi32.dll")
 
-upomo lay_schannel_state_anyar(server: bolean) -> utuh:
+fungsi lay_schannel_state_anyar(server: bolean) -> utuh:
     iki obj = lay_buf(131328)
     yen server:
         lay_simpan32(obj, 44, 1)
     mbalekake obj
 
-upomo lay_schannel_tandha(obj: utuh) -> utuh:
+fungsi lay_schannel_tandha(obj: utuh) -> utuh:
     mbalekake lay_muat32(obj, 44)
 
-upomo lay_schannel_atur_tandha(obj: utuh, tandha: utuh) -> kosong:
+fungsi lay_schannel_atur_tandha(obj: utuh, tandha: utuh) -> kosong:
     lay_simpan32(obj, 44, tandha)
 
-# SecBufferDesc + dhaptar SecBuffer ing siji buffer:
-# desc 16 bita (ulVersion, cBuffers, pBuffers), saben buffer
-# 16 bita (cbBuffer, BufferType, pvBuffer). Bebas nganggo
-# lay_bebas_buf(ptr, 16 + cacah * 16).
-upomo lay_sec_desc_anyar(cacah: utuh) -> utuh:
+# SecBufferDesc + daftar SecBuffer di satu buffer:
+# desc 16 bita (ulVersion, cBuffers, pBuffers), setiap buffer
+# 16 bita (cbBuffer, BufferType, pvBuffer). Bebas memakai
+# lay_bebas_buf(ptr, 16 + jumlah * 16).
+fungsi lay_sec_desc_anyar(cacah: utuh) -> utuh:
     iki ptr = lay_buf(16 + cacah * 16)
     lay_simpan32(ptr, 0, 0)
     lay_simpan32(ptr, 4, cacah)
     lay_simpan_ptr(ptr, 8, ptr + 16)
     mbalekake ptr
 
-upomo lay_sec_buf_atur(desc: utuh, indeks: utuh, jinis: utuh, ptr: utuh, dawa: utuh) -> kosong:
+fungsi lay_sec_buf_atur(desc: utuh, indeks: utuh, jinis: utuh, ptr: utuh, dawa: utuh) -> kosong:
     iki dhasar = 16 + indeks * 16
     lay_simpan32(desc, dhasar, dawa)
     lay_simpan32(desc, dhasar + 4, jinis)
     lay_simpan_ptr(desc, dhasar + 8, ptr)
 
-upomo lay_sec_buf_cb(desc: utuh, indeks: utuh) -> utuh:
+fungsi lay_sec_buf_cb(desc: utuh, indeks: utuh) -> utuh:
     mbalekake lay_muat32(desc, 16 + indeks * 16)
 
-upomo lay_sec_buf_jinis(desc: utuh, indeks: utuh) -> utuh:
+fungsi lay_sec_buf_jinis(desc: utuh, indeks: utuh) -> utuh:
     mbalekake lay_muat32(desc, 16 + indeks * 16 + 4)
 
-upomo lay_sec_buf_pv(desc: utuh, indeks: utuh) -> utuh:
+fungsi lay_sec_buf_pv(desc: utuh, indeks: utuh) -> utuh:
     mbalekake lay_muat_ptr(desc, 16 + indeks * 16 + 8)
 
-# Desc token metu kanthi buffer dhewe 65536 bita: Schannel
-# Wine ora ndhukung ALLOCATE_MEMORY kanggo token jabat tangan
-# (bali SEC_E_INSUFFICIENT_MEMORY), dene Windows asli uga nampa
-# buffer sing disedhiyakake sing nimbali. Bebas nganggo
-# lay_sec_desc_token_bebas, dudu FreeContextBuffer.
-upomo lay_sec_desc_token_anyar() -> utuh:
+# Desc token keluar dengan buffer sendiri 65536 bita: Schannel
+# Wine tidak ndhukung ALLOCATE_MEMORY untuk token jabat tangan
+# (kembali SEC_E_INSUFFICIENT_MEMORY), sedangkan Windows asli juga menerima
+# buffer yang disediakan yang memanggil. Bebas memakai
+# lay_sec_desc_token_bebas, bukan FreeContextBuffer.
+fungsi lay_sec_desc_token_anyar() -> utuh:
     iki desc = lay_sec_desc_anyar(1)
     lay_sec_buf_atur(desc, 0, 2, lay_buf(65536), 65536)
     mbalekake desc
 
-upomo lay_sec_desc_token_bebas(desc: utuh) -> kosong:
+fungsi lay_sec_desc_token_bebas(desc: utuh) -> kosong:
     yen lay_sec_buf_pv(desc, 0) != 0:
         lay_bebas_buf(lay_sec_buf_pv(desc, 0), 65536)
     lay_bebas_buf(desc, 32)
 
-# Token metu wis dikirim utawa ora dienggo: kosongake dawane
-# wae, buffer tetep duweke desc nganti dibebasake sing nimbali.
-upomo lay_schannel_bebas_token(desc: utuh) -> kosong:
+# Token keluar sudah dikirim atau tidak dipakai: kosongake panjangnya
+# saja, buffer tetap miliknya desc sampai dibebaskan yang memanggil.
+fungsi lay_schannel_bebas_token(desc: utuh) -> kosong:
     lay_sec_buf_atur(desc, 0, 2, lay_sec_buf_pv(desc, 0), 0)
 
-# Kirim token jabat tangan metu yen ana, banjur bebasake.
-# Bali salah yen ora bisa ngirim.
-upomo lay_schannel_kirim_token(fd: utuh, desc: utuh) -> bolean:
+# Kirim token jabat tangan keluar jika ada, lalu bebaskan.
+# Kembali salah jika tidak bisa mengirim.
+fungsi lay_schannel_kirim_token(fd: utuh, desc: utuh) -> bolean:
     iki cb = lay_sec_buf_cb(desc, 0)
     iki pv = lay_sec_buf_pv(desc, 0)
     iki sukses = bener
@@ -1289,13 +1289,13 @@ upomo lay_schannel_kirim_token(fd: utuh, desc: utuh) -> bolean:
     lay_schannel_bebas_token(desc)
     mbalekake sukses
 
-# Kredensial klien Schannel: TLS 1.2/1.3 wae, validasi manual
-# (rantai + jeneng inang dipriksa dhewe sawise jabat tangan
-# nganggo crypt32, supaya CA tambahan saka berkas bisa melu),
-# tanpa kredensial gawan panganggo. ca_berkas kosong = CA
-# sistem; yen diisi, sertifikat CA saka berkas PEM iku
-# ditambahake ing store tambahan kanggo pamriksan rantai.
-upomo lay_schannel_cred_klien(obj: utuh, ca_berkas: tulisan) -> (bolean, tulisan):
+# Kredensial klien Schannel: TLS 1.2/1.3 saja, validasi manual
+# (rantai + nama inang diperiksa sendiri setelah jabat tangan
+# memakai crypt32, agar CA tambahan dari berkas bisa ikut),
+# tanpa kredensial bawaan pengguna. ca_berkas kosong = CA
+# sistem; jika diisi, sertifikat CA dari berkas PEM itu
+# ditambahkan di store tambahan untuk pemeriksaan rantai.
+fungsi lay_schannel_cred_klien(obj: utuh, ca_berkas: tulisan) -> (bolean, tulisan):
     yen dawa(lay_trim(ca_berkas)) > 0:
         iki (store, galat_ca) = lay_ca_store_windows(ca_berkas)
         yen store == 0:
@@ -1305,8 +1305,8 @@ upomo lay_schannel_cred_klien(obj: utuh, ca_berkas: tulisan) -> (bolean, tulisan
     yen simbol == 0:
         mbalekake (salah, "pustaka TLS sistem (secur32) ora kasedhiya")
     # SCHANNEL_CRED 80 bita: dwVersion SCH_CRED_VERSION 4,
-    # grbitEnabledProtocols ing geser 56 (TLS1_2_CLIENT 0x800 |
-    # TLS1_3_CLIENT 0x2000), dwFlags ing geser 72
+    # grbitEnabledProtocols di geser 56 (TLS1_2_CLIENT 0x800 |
+    # TLS1_3_CLIENT 0x2000), dwFlags di geser 72
     # (MANUAL_CRED_VALIDATION 8 | NO_DEFAULT_CREDS 16).
     iki cred = lay_buf(80)
     lay_simpan32(cred, 0, 4)
@@ -1322,9 +1322,9 @@ upomo lay_schannel_cred_klien(obj: utuh, ca_berkas: tulisan) -> (bolean, tulisan
     lay_schannel_atur_tandha(obj, __asli_utawa(lay_schannel_tandha(obj), 4))
     mbalekake (bener, "")
 
-# Apa sertifikat sing padha persis (DER) ana ing store.
+# Apa sertifikat yang sama persis (DER) ada di store.
 # CERT_CONTEXT: pbCertEncoded geser 8, cbCertEncoded geser 16.
-upomo lay_sert_ana_ing_store(store: utuh, sert: utuh) -> bolean:
+fungsi lay_sert_ana_ing_store(store: utuh, sert: utuh) -> bolean:
     iki s_enum = lay_simbol(lay_libcrypt32(), "CertEnumCertificatesInStore")
     iki s_bebas = lay_simbol(lay_libcrypt32(), "CertFreeCertificateContext")
     yen s_enum == 0 utawa store == 0 utawa sert == 0:
@@ -1335,8 +1335,8 @@ upomo lay_sert_ana_ing_store(store: utuh, sert: utuh) -> bolean:
     iki ketemu = salah
     iki rampung = salah
     nalika ora rampung:
-        # CertEnumCertificatesInStore mbebasake konteks
-        # sadurunge sing diwenehake.
+        # CertEnumCertificatesInStore membebaskan konteks
+        # sebelum yang diberikan.
         iki saiki = __asli_timbali_c(s_enum, store, sadurunge)
         yen saiki == 0:
             rampung = bener
@@ -1350,12 +1350,12 @@ upomo lay_sert_ana_ing_store(store: utuh, sert: utuh) -> bolean:
                 rampung = bener
     mbalekake ketemu
 
-# Apa oyot rantai sertifikat ana ing store CA tambahan saka
+# Apa akar rantai sertifikat ada di store CA tambahan dari
 # berkas (JOWO_BERKAS_CA). CERT_CHAIN_CONTEXT: TrustStatus
 # geser 4, cChain 12, rgpChain 16; CERT_SIMPLE_CHAIN:
 # cElement 12, rgpElement 16; CERT_CHAIN_ELEMENT:
 # pCertContext geser 8.
-upomo lay_rantai_oyot_ing_store(rantai: utuh, store: utuh) -> bolean:
+fungsi lay_rantai_oyot_ing_store(rantai: utuh, store: utuh) -> bolean:
     yen rantai == 0 utawa store == 0 utawa lay_muat32(rantai, 12) == 0:
         mbalekake salah
     iki prasaja = lay_muat_ptr(lay_muat_ptr(rantai, 16), 0)
@@ -1366,16 +1366,16 @@ upomo lay_rantai_oyot_ing_store(rantai: utuh, store: utuh) -> bolean:
         mbalekake salah
     mbalekake lay_sert_ana_ing_store(store, lay_muat_ptr(unsur, 8))
 
-# Priksa sertifikat server sawise jabat tangan klien: protokol
-# sing dirundingake kudu TLS 1.2/1.3, rantai kudu sah menyang CA
-# sistem (+ store tambahan yen ana), lan jeneng inang kudu cocog
+# Periksa sertifikat server setelah jabat tangan klien: protokol
+# yang dirundingake harus TLS 1.2/1.3, rantai harus sah ke CA
+# sistem (+ store tambahan jika ada), dan nama inang harus cocok
 # manut kabijakan SSL crypt32. Gagal = sambungan ditolak.
-upomo lay_schannel_priksa_sertifikat(obj: utuh, inang: tulisan) -> (bolean, tulisan):
+fungsi lay_schannel_priksa_sertifikat(obj: utuh, inang: tulisan) -> (bolean, tulisan):
     iki lib = lay_libsecur32()
     iki s_takon = lay_simbol(lib, "QueryContextAttributesW")
     yen s_takon == 0:
         mbalekake (salah, "pustaka TLS sistem (secur32) ora kasedhiya")
-    # SECPKG_ATTR_CONNECTION_INFO 0x5a: dwProtocol ing geser 0.
+    # SECPKG_ATTR_CONNECTION_INFO 0x5a: dwProtocol di geser 0.
     iki info = lay_buf(32)
     iki status = lay_i32(__asli_timbali_c(s_takon, obj, 90, info))
     iki protokol = lay_muat32(info, 0)
@@ -1424,17 +1424,17 @@ upomo lay_schannel_priksa_sertifikat(obj: utuh, inang: tulisan) -> (bolean, tuli
         yen s_bebas_sert != 0:
             iki _kosong2 = __asli_timbali_c(s_bebas_sert, sert)
         mbalekake (salah, "verifikasi sertifikat TLS " + inang + " gagal (rantai ora bisa dibangun)")
-    # CERT_CHAIN_CONTEXT: TrustStatus.dwErrorStatus ing geser 4.
+    # CERT_CHAIN_CONTEXT: TrustStatus.dwErrorStatus di geser 4.
     iki galat_rantai = lay_muat32(rantai, 4)
-    # Oyot rantai sing ana ing store CA tambahan saka berkas
-    # iku jangkar kapercayan sing dipilih panganggo dhewe
-    # (padha karo CA tambahan backend Rust), sanajan dudu
-    # oyot sistem: mung galat untrusted-root sing oleh
-    # diabaikan, jeneng inang/tanggal/panggunaan tetep dipriksa.
+    # Akar rantai yang ada di store CA tambahan dari berkas
+    # itu jangkar kapercayan yang dipilih pengguna sendiri
+    # (sama dengan CA tambahan backend Rust), meskipun bukan
+    # akar sistem: hanya galat untrusted-root yang oleh
+    # diabaikan, nama inang/tanggal/panggunaan tetap diperiksa.
     iki oyot_tambahan = lay_rantai_oyot_ing_store(rantai, store_tambahan)
     # HTTPSPolicyCallbackData 24 bita: cbSize, dwAuthType
     # AUTHTYPE_SERVER 2, fdwChecks (SECURITY_FLAG_IGNORE_
-    # UNKNOWN_CA 256 mung yen oyot saka berkas CA), jeneng inang.
+    # UNKNOWN_CA 256 hanya jika akar dari berkas CA), nama inang.
     iki inang_w = lay_wstr(inang)
     iki data_kabijakan = lay_buf(24)
     lay_simpan32(data_kabijakan, 0, 24)
@@ -1442,7 +1442,7 @@ upomo lay_schannel_priksa_sertifikat(obj: utuh, inang: tulisan) -> (bolean, tuli
     yen oyot_tambahan:
         lay_simpan32(data_kabijakan, 8, 256)
     lay_simpan_ptr(data_kabijakan, 16, inang_w)
-    # CERT_CHAIN_POLICY_PARA 16 bita lan STATUS 24 bita.
+    # CERT_CHAIN_POLICY_PARA 16 bita dan STATUS 24 bita.
     iki para_kabijakan = lay_buf(16)
     lay_simpan32(para_kabijakan, 0, 16)
     lay_simpan32(para_kabijakan, 4, 0)
@@ -1460,20 +1460,20 @@ upomo lay_schannel_priksa_sertifikat(obj: utuh, inang: tulisan) -> (bolean, tuli
         iki _kosong3 = __asli_timbali_c(s_bebas_rantai, rantai)
     yen s_bebas_sert != 0:
         iki _kosong4 = __asli_timbali_c(s_bebas_sert, sert)
-    # CERT_TRUST_IS_UNTRUSTED_ROOT 32 oleh mung yen oyot rantai
-    # ana ing berkas CA tambahan; galat rantai liya tetep gagal.
+    # CERT_TRUST_IS_UNTRUSTED_ROOT 32 oleh hanya jika akar rantai
+    # ada di berkas CA tambahan; galat rantai lain tetap gagal.
     iki rantai_sah = galat_rantai == 0 utawa (oyot_tambahan lan galat_rantai == 32)
     yen asil_kabijakan == 0 utawa galat_kabijakan != 0 utawa ora rantai_sah:
         mbalekake (salah, "verifikasi sertifikat TLS " + inang + " gagal (rantai utawa jeneng inang ora sah)")
     mbalekake (bener, "")
 
-# Ukuran aliran Schannel kanggo EncryptMessage/DecryptMessage.
-upomo lay_schannel_ukuran_aliran(obj: utuh) -> (bolean, tulisan):
+# Ukuran aliran Schannel untuk EncryptMessage/DecryptMessage.
+fungsi lay_schannel_ukuran_aliran(obj: utuh) -> (bolean, tulisan):
     iki simbol = lay_simbol(lay_libsecur32(), "QueryContextAttributesW")
     yen simbol == 0:
         mbalekake (salah, "pustaka TLS sistem (secur32) ora kasedhiya")
     # SECPKG_ATTR_STREAM_SIZES = 4: cbHeader, cbTrailer,
-    # cbMaximumMessage, cBuffers, cbBlockSize (u32 saben).
+    # cbMaximumMessage, cBuffers, cbBlockSize (u32 setiap).
     iki ukuran = lay_buf(20)
     iki status = lay_i32(__asli_timbali_c(simbol, obj, 4, ukuran))
     yen status != 0:
@@ -1487,8 +1487,8 @@ upomo lay_schannel_ukuran_aliran(obj: utuh) -> (bolean, tulisan):
         lay_simpan32(obj, 40, 16384)
     mbalekake (bener, "")
 
-# Olah status jabat tangan SSPI (dipisah saka lay_schannel_jabat).
-upomo lay_schannel_olah_status_jabat(obj: utuh, fd: utuh, desc_metu: utuh, status: utuh, sisa: tulisan, mlebu: tulisan, sukses: bolean, galat: tulisan) -> (bolean, bolean, tulisan, tulisan):
+# Olah status jabat tangan SSPI (dipisah dari lay_schannel_jabat).
+fungsi lay_schannel_olah_status_jabat(obj: utuh, fd: utuh, desc_metu: utuh, status: utuh, sisa: tulisan, mlebu: tulisan, sukses: bolean, galat: tulisan) -> (bolean, bolean, tulisan, tulisan):
     iki rampung = salah
     yen status == 0:
         yen lay_schannel_kirim_token(fd, desc_metu):
@@ -1516,7 +1516,7 @@ upomo lay_schannel_olah_status_jabat(obj: utuh, fd: utuh, desc_metu: utuh, statu
                         mlebu = data2
         liyane:
             yen status == 0 - 2146893032:
-                # SEC_E_INCOMPLETE_MESSAGE: waca maneh.
+                # SEC_E_INCOMPLETE_MESSAGE: baca lagi.
                 lay_schannel_bebas_token(desc_metu)
                 yen dawa(mlebu) > 262144:
                     galat = "jabat tangan TLS gagal (pesen kegedhen)"
@@ -1535,16 +1535,16 @@ upomo lay_schannel_olah_status_jabat(obj: utuh, fd: utuh, desc_metu: utuh, statu
     mbalekake (rampung, sukses, galat, mlebu)
 
 # Putaran jabat tangan SSPI (klien InitializeSecurityContextW,
-# server AcceptSecurityContext) ing fd mblokir kanthi wates
-# wektu soket. mlebu_awal iku bita terenkripsi sing wis ditampa
-# (renegosiasi); anyar bener kanggo jabat tangan sepisanan.
-# Sisa bita aplikasi terenkripsi sawise rampung disimpen ing
-# buffer sisa mlebu obj. Bali (sah, galat).
-upomo lay_schannel_jabat(obj: utuh, fd: utuh, inang: tulisan, mlebu_awal: tulisan, anyar: bolean) -> (bolean, tulisan):
+# server AcceptSecurityContext) di fd memblokir dengan batas
+# waktu soket. mlebu_awal itu bita terenkripsi yang sudah diterima
+# (renegosiasi); baru bener untuk jabat tangan sepisanan.
+# Sisa bita aplikasi terenkripsi setelah selesai disimpan di
+# buffer sisa masuk obj. Kembali (sah, galat).
+fungsi lay_schannel_jabat(obj: utuh, fd: utuh, inang: tulisan, mlebu_awal: tulisan, anyar: bolean) -> (bolean, tulisan):
     iki server = __asli_lan(lay_schannel_tandha(obj), 1) != 0
-    # Renegosiasi: jeneng inang dijupuk saka salinan ing kahanan
-    # (geser 64 penunjuk, 72 dawa) supaya sertifikat dipriksa
-    # maneh nganggo jeneng sing padha.
+    # Renegosiasi: nama inang diambil dari salinan di keadaan
+    # (geser 64 penunjuk, 72 panjang) agar sertifikat diperiksa
+    # lagi memakai nama yang sama.
     yen ora server lan dawa(inang) == 0 lan lay_muat_ptr(obj, 64) != 0:
         inang = lay_teks_buf(lay_muat_ptr(obj, 64), 0, lay_muat32(obj, 72))
     iki lib = lay_libsecur32()
@@ -1575,9 +1575,9 @@ upomo lay_schannel_jabat(obj: utuh, fd: utuh, inang: tulisan, mlebu_awal: tulisa
                 liyane:
                     mlebu = data_waca
             yen ora rampung:
-                # Buffer mlebu: [TOKEN bita ditampa][EMPTY kanggo
-                # SECBUFFER_EXTRA]. Buffer metu: [TOKEN kanthi
-                # buffer dhewe, deleng lay_sec_desc_token_anyar].
+                # Buffer masuk: [TOKEN bita diterima][EMPTY untuk
+                # SECBUFFER_EXTRA]. Buffer metu: [TOKEN dengan
+                # buffer sendiri, lihat lay_sec_desc_token_anyar].
                 iki buf_mlebu = lay_buf(dawa(mlebu))
                 lay_salin_buf(buf_mlebu, 0, mlebu)
                 iki desc_mlebu = lay_sec_desc_anyar(2)
@@ -1606,7 +1606,7 @@ upomo lay_schannel_jabat(obj: utuh, fd: utuh, inang: tulisan, mlebu_awal: tulisa
                         desc_arg = 0
                     status = lay_i32(__asli_timbali_c(s_klien, obj + 16, ctxt_mlebu2, inang_w, 573468, 0, 16, desc_arg, 0, obj, desc_metu, tandha_metu, 0))
                 lay_bebas_buf(tandha_metu, 4)
-                # Sisa bita sing ora dikonsumsi SSPI.
+                # Sisa bita yang tidak dikonsumsi SSPI.
                 iki sisa = ""
                 yen lay_sec_buf_jinis(desc_mlebu, 1) == 5:
                     iki dawa_sisa = lay_sec_buf_cb(desc_mlebu, 1)
@@ -1634,9 +1634,9 @@ upomo lay_schannel_jabat(obj: utuh, fd: utuh, inang: tulisan, mlebu_awal: tulisa
         mbalekake (salah, galat_ukuran)
     mbalekake (bener, "")
 
-# Tambah bita terenkripsi menyang sisa mlebu obj. Bali salah
-# yen ngluwihi kapasitas (rekaman TLS kegedhen).
-upomo lay_schannel_sisa_tambah(obj: utuh, data: tulisan) -> bolean:
+# Tambah bita terenkripsi ke sisa masuk obj. Kembali salah
+# jika melebihi kapasitas (rekaman TLS kegedhen).
+fungsi lay_schannel_sisa_tambah(obj: utuh, data: tulisan) -> bolean:
     iki dawa_saiki = lay_muat32(obj, 48)
     yen dawa_saiki + dawa(data) > 65536:
         mbalekake salah
@@ -1644,9 +1644,9 @@ upomo lay_schannel_sisa_tambah(obj: utuh, data: tulisan) -> bolean:
     lay_simpan32(obj, 48, dawa_saiki + dawa(data))
     mbalekake bener
 
-# Jabat tangan klien Schannel: gawe kahanan + kredensial, banjur
-# putaran SSPI. Bali (sah, obj, sisa_teks, galat).
-upomo lay_schannel_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan) -> (bolean, utuh, tulisan, tulisan):
+# Jabat tangan klien Schannel: buat keadaan + kredensial, lalu
+# putaran SSPI. Kembali (sah, obj, sisa_teks, galat).
+fungsi lay_schannel_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan) -> (bolean, utuh, tulisan, tulisan):
     iki obj = lay_schannel_state_anyar(salah)
     iki buf_inang = lay_buf(dawa(inang))
     lay_salin_buf(buf_inang, 0, inang)
@@ -1662,10 +1662,10 @@ upomo lay_schannel_jabat_klien(fd: utuh, inang: tulisan, ca_berkas: tulisan) -> 
         mbalekake (salah, 0, "", "jabat tangan TLS menyang " + inang + " gagal (sertifikat/jeneng ora sah utawa server nolak): " + galat)
     mbalekake (bener, obj, "", "")
 
-# Jabat tangan server Schannel: kredensial bareng saka
-# lay_cfg(8) (buffer kahanan server), disalin menyang kahanan
-# sambungan iki (ora dibebasake saben sambungan).
-upomo lay_schannel_jabat_server(fd: utuh) -> (bolean, utuh, tulisan, tulisan):
+# Jabat tangan server Schannel: kredensial bersama dari
+# lay_cfg(8) (buffer keadaan server), disalin ke keadaan
+# sambungan ini (tidak dibebaskan setiap sambungan).
+fungsi lay_schannel_jabat_server(fd: utuh) -> (bolean, utuh, tulisan, tulisan):
     iki server_state = lay_cfg(8)
     yen server_state == 0:
         mbalekake (salah, 0, "", "konteks TLS server ora siyap")
@@ -1679,9 +1679,9 @@ upomo lay_schannel_jabat_server(fd: utuh) -> (bolean, utuh, tulisan, tulisan):
         mbalekake (salah, 0, "", galat)
     mbalekake (bener, obj, "", "")
 
-# Kirim sisa terenkripsi metu sing durung kekirim. Bali bener
-# yen wis kosong.
-upomo lay_schannel_siram_metu(obj: utuh, fd: utuh) -> bolean:
+# Kirim sisa terenkripsi keluar yang belum terkirim. Kembali bener
+# jika sudah kosong.
+fungsi lay_schannel_siram_metu(obj: utuh, fd: utuh) -> bolean:
     iki dawa_saiki = lay_muat32(obj, 52)
     yen dawa_saiki == 0:
         mbalekake bener
@@ -1705,11 +1705,11 @@ upomo lay_schannel_siram_metu(obj: utuh, fd: utuh) -> bolean:
         lay_simpan32(obj, 52, dawa(sisa))
     mbalekake lay_muat32(obj, 52) == 0
 
-# Kirim TLS Windows siji potongan: n>0 bita polos sing ditampa
-# (dienkripsi; yen soket kebak, bita terenkripsi disimpen lan
-# disiram ing panggilan sabanjure), -1 would-block amarga sisa
-# metu durung kekirim, -2 galat.
-upomo lay_schannel_kirim(obj: utuh, fd: utuh, data: tulisan) -> utuh:
+# Kirim TLS Windows satu potongan: n>0 bita polos yang diterima
+# (dienkripsi; jika soket penuh, bita terenkripsi disimpan dan
+# disiram di panggilan selanjutnya), -1 would-block karena sisa
+# keluar belum terkirim, -2 galat.
+fungsi lay_schannel_kirim(obj: utuh, fd: utuh, data: tulisan) -> utuh:
     yen dawa(data) == 0:
         mbalekake 0
     yen ora lay_schannel_siram_metu(obj, fd):
@@ -1749,11 +1749,11 @@ upomo lay_schannel_kirim(obj: utuh, fd: utuh, data: tulisan) -> utuh:
     iki _siram = lay_schannel_siram_metu(obj, fd)
     mbalekake akeh
 
-# Olah status DecryptMessage (dipisah saka lay_schannel_waca).
-upomo lay_schannel_olah_status_waca(obj: utuh, fd: utuh, akeh: utuh, status: utuh, teks_polos: tulisan, sisa_enc: tulisan, asil_data: tulisan, asil_n: utuh, asil_sisa: tulisan) -> (bolean, tulisan, utuh, tulisan):
+# Olah status DecryptMessage (dipisah dari lay_schannel_waca).
+fungsi lay_schannel_olah_status_waca(obj: utuh, fd: utuh, akeh: utuh, status: utuh, teks_polos: tulisan, sisa_enc: tulisan, asil_data: tulisan, asil_n: utuh, asil_sisa: tulisan) -> (bolean, tulisan, utuh, tulisan):
     iki rampung = salah
     yen status == 0 - 2146893032:
-        # SEC_E_INCOMPLETE_MESSAGE: butuh bita maneh.
+        # SEC_E_INCOMPLETE_MESSAGE: butuh bita lagi.
         iki (data2, n2) = web_os_waca(fd, 16384)
         yen n2 == 0:
             asil_n = 0
@@ -1767,13 +1767,13 @@ upomo lay_schannel_olah_status_waca(obj: utuh, fd: utuh, akeh: utuh, status: utu
                     asil_n = 0 - 2
                     rampung = bener
     liyane:
-        # Rekaman iki dikonsumsi; sisa EXTRA dadi
-        # sisa mlebu anyar.
+        # Rekaman ini dikonsumsi; sisa EXTRA jadi
+        # sisa masuk baru.
         lay_simpan32(obj, 48, 0)
         yen dawa(sisa_enc) > 0:
             iki _tambah = lay_schannel_sisa_tambah(obj, sisa_enc)
         yen status == 0 utawa status == 590615:
-            # SEC_E_OK utawa SEC_I_CONTEXT_EXPIRED
+            # SEC_E_OK atau SEC_I_CONTEXT_EXPIRED
             # (close_notify).
             yen status == 590615:
                 lay_schannel_atur_tandha(obj, __asli_utawa(lay_schannel_tandha(obj), 2))
@@ -1791,11 +1791,11 @@ upomo lay_schannel_olah_status_waca(obj: utuh, fd: utuh, akeh: utuh, status: utu
                 yen status == 590615:
                     asil_n = 0
                     rampung = bener
-                # Rekaman kosong: putaran maneh.
+                # Rekaman kosong: putaran lagi.
         liyane:
             yen status == 590625:
-                # SEC_I_RENEGOTIATE: jabat tangan maneh
-                # nganggo sisa EXTRA minangka mlebu.
+                # SEC_I_RENEGOTIATE: jabat tangan lagi
+                # memakai sisa EXTRA sebagai masuk.
                 iki mlebu_renego = sisa_enc
                 lay_simpan32(obj, 48, 0)
                 iki _nonblok = web_os_nonblok(fd, salah)
@@ -1810,11 +1810,11 @@ upomo lay_schannel_olah_status_waca(obj: utuh, fd: utuh, akeh: utuh, status: utu
                 rampung = bener
     mbalekake (rampung, asil_data, asil_n, asil_sisa)
 
-# Waca TLS Windows: (data, n, sisa_teks_anyar). Sisa teks polos
-# saka DecryptMessage sadurunge diwaca dhisik; bita terenkripsi
-# sing durung jangkep disimpen ing obj nganti rekaman rampung.
+# Baca TLS Windows: (data, n, sisa_teks_anyar). Sisa teks polos
+# dari DecryptMessage sebelum dibaca dulu; bita terenkripsi
+# yang belum jangkep disimpan di obj sampai rekaman selesai.
 # n>0 data, 0 tutup rapi/EOF, -1 would-block, -2 galat.
-upomo lay_schannel_waca(obj: utuh, fd: utuh, akeh: utuh, sisa: tulisan) -> (tulisan, utuh, tulisan):
+fungsi lay_schannel_waca(obj: utuh, fd: utuh, akeh: utuh, sisa: tulisan) -> (tulisan, utuh, tulisan):
     iki _siram = lay_schannel_siram_metu(obj, fd)
     yen dawa(sisa) > 0:
         iki jupuk = akeh
@@ -1862,8 +1862,8 @@ upomo lay_schannel_waca(obj: utuh, fd: utuh, akeh: utuh, sisa: tulisan) -> (tuli
                 lay_sec_buf_atur(desc, 2, 0, 0, 0)
                 lay_sec_buf_atur(desc, 3, 0, 0, 0)
                 iki status = lay_i32(__asli_timbali_c(simbol, obj, desc, 0, 0))
-                # Goleki buffer DATA (teks polos) lan EXTRA
-                # (sisa terenkripsi) ing asil.
+                # Cari buffer DATA (teks polos) dan EXTRA
+                # (sisa terenkripsi) di hasil.
                 iki teks_polos = ""
                 iki sisa_enc = ""
                 kanggo i ing 0 nganti 3:
@@ -1883,12 +1883,12 @@ upomo lay_schannel_waca(obj: utuh, fd: utuh, akeh: utuh, sisa: tulisan) -> (tuli
                 asil_sisa = asil_sisa_anyar
     mbalekake (asil_data, asil_n, asil_sisa)
 
-upomo lay_schannel_siyap(obj: utuh) -> bolean:
+fungsi lay_schannel_siyap(obj: utuh) -> bolean:
     mbalekake lay_muat32(obj, 48) > 0
 
-# Bebasake buffer kahanan Schannel (store CA tambahan ditutup;
-# kredensial/kontenks kudu wis dibebasake sing nimbali yen perlu).
-upomo lay_schannel_bebas_state(obj: utuh) -> kosong:
+# Bebaskan buffer keadaan Schannel (store CA tambahan ditutup;
+# kredensial/kontenks harus sudah dibebaskan yang memanggil jika perlu).
+fungsi lay_schannel_bebas_state(obj: utuh) -> kosong:
     yen obj == 0:
         mbalekake
     iki store = lay_muat_ptr(obj, 56)
@@ -1901,10 +1901,10 @@ upomo lay_schannel_bebas_state(obj: utuh) -> kosong:
     lay_bebas_buf(obj, 131328)
 
 # Tutup sambungan Schannel: kirim close_notify (ApplyControlToken
-# SCHANNEL_SHUTDOWN banjur siji putaran SSPI) kanthi upaya
-# paling apik, DeleteSecurityContext, FreeCredentialsHandle yen
-# kredensial duweke dhewe, bebas state, tutup fd yen dijaluk.
-upomo lay_schannel_tutup_state(obj: utuh, fd: utuh, tutup_fd: bolean, kirim_mandheg: bolean) -> kosong:
+# SCHANNEL_SHUTDOWN lalu satu putaran SSPI) dengan upaya
+# paling bagus, DeleteSecurityContext, FreeCredentialsHandle jika
+# kredensial miliknya sendiri, bebas state, tutup fd jika diminta.
+fungsi lay_schannel_tutup_state(obj: utuh, fd: utuh, tutup_fd: bolean, kirim_mandheg: bolean) -> kosong:
     yen obj != 0:
         iki lib = lay_libsecur32()
         yen kirim_mandheg lan fd >= 0 lan __asli_lan(lay_schannel_tandha(obj), 8) == 0:
@@ -1949,9 +1949,9 @@ upomo lay_schannel_tutup_state(obj: utuh, fd: utuh, tutup_fd: bolean, kirim_mand
 
 # ===== PEM / store sertifikat Windows =====
 
-# Kabeh blok PEM kanthi label tartamtu (tuladhane CERTIFICATE),
-# kalebu baris BEGIN/END.
-upomo lay_pem_blok(teks: tulisan, label: tulisan) -> dhaptar<tulisan>:
+# Semua blok PEM dengan label tertentu (contohnya CERTIFICATE),
+# termasuk baris BEGIN/END.
+fungsi lay_pem_blok(teks: tulisan, label: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki wiwitan = "-----BEGIN " + label + "-----"
     iki pungkasan = "-----END " + label + "-----"
@@ -1970,9 +1970,9 @@ upomo lay_pem_blok(teks: tulisan, label: tulisan) -> dhaptar<tulisan>:
                 i = akhir + dawa(pungkasan)
     mbalekake asil
 
-# Dekode siji blok PEM dadi DER nganggo CryptStringToBinaryA
-# (CRYPT_STRING_BASE64HEADER). "" yen gagal.
-upomo lay_pem_der(blok: tulisan) -> tulisan:
+# Dekode satu blok PEM jadi DER memakai CryptStringToBinaryA
+# (CRYPT_STRING_BASE64HEADER). "" jika gagal.
+fungsi lay_pem_der(blok: tulisan) -> tulisan:
     iki simbol = lay_simbol(lay_libcrypt32(), "CryptStringToBinaryA")
     yen simbol == 0:
         mbalekake ""
@@ -1998,9 +1998,9 @@ upomo lay_pem_der(blok: tulisan) -> tulisan:
     lay_bebas_buf(buf, dawa_der)
     mbalekake der
 
-# Store memori isi sertifikat CA saka berkas PEM, kanggo
-# pamriksan rantai klien. Bali (store, galat).
-upomo lay_ca_store_windows(ca_berkas: tulisan) -> (utuh, tulisan):
+# Store memori isi sertifikat CA dari berkas PEM, untuk
+# pemeriksaan rantai klien. Kembali (store, galat).
+fungsi lay_ca_store_windows(ca_berkas: tulisan) -> (utuh, tulisan):
     yen lay_ana_nul(ca_berkas):
         mbalekake (0, "berkas CA ora bener: " + ca_berkas)
     iki isi = waca_berkas(ca_berkas)
@@ -2018,8 +2018,8 @@ upomo lay_ca_store_windows(ca_berkas: tulisan) -> (utuh, tulisan):
     yen s_bukak == 0 utawa s_gawe == 0 utawa s_tambah == 0:
         mbalekake (0, "pustaka sertifikat sistem (crypt32) ora kasedhiya")
     # CERT_STORE_PROV_MEMORY = 2 (penunjuk nilai), encoding
-    # X509_ASN_ENCODING = 1 (DER X.509; Schannel Wine nolak
-    # gabungan X509|PKCS7 65537 ing konteks sertifikat).
+    # X509_ASN_ENCODING = 1 (DER X.509; Schannel Wine menolak
+    # gabungan X509|PKCS7 65537 di konteks sertifikat).
     iki store = __asli_timbali_c(s_bukak, 2, 1, 0, 0, 0)
     yen store == 0:
         mbalekake (0, "ora bisa gawe store CA Windows")
@@ -2047,9 +2047,9 @@ upomo lay_ca_store_windows(ca_berkas: tulisan) -> (utuh, tulisan):
             mbalekake (0, "ora bisa muat CA saka berkas '" + ca_berkas + "': ora bisa disimpen ing store")
     mbalekake (store, "")
 
-# Pengkodean dawa DER (mung kanggo mbungkus kunci PKCS#1/SEC1
-# dadi PKCS#8; iki pengkodean, dudu kripto).
-upomo lay_der_dawa(n: utuh) -> tulisan:
+# Pengkodean panjang DER (hanya untuk membungkus kunci PKCS#1/SEC1
+# jadi PKCS#8; ini pengkodean, bukan kripto).
+fungsi lay_der_dawa(n: utuh) -> tulisan:
     yen n < 128:
         mbalekake tulisan_saka_bita([n])
     yen n < 256:
@@ -2058,12 +2058,12 @@ upomo lay_der_dawa(n: utuh) -> tulisan:
         mbalekake tulisan_saka_bita([130, n / 256, n % 256])
     mbalekake tulisan_saka_bita([131, n / 65536, (n / 256) % 256, n % 256])
 
-upomo lay_der_tlv(tag: utuh, isi: tulisan) -> tulisan:
+fungsi lay_der_tlv(tag: utuh, isi: tulisan) -> tulisan:
     mbalekake tulisan_saka_bita([tag]) + lay_der_dawa(dawa(isi)) + isi
 
-# Waca siji TLV DER ing posisi i: (sah, tag, wiwit_isi,
+# Baca satu TLV DER di posisi i: (sah, tag, wiwit_isi,
 # dawa_isi, posisi_sabanjure).
-upomo lay_der_waca(t: tulisan, i: utuh) -> (bolean, utuh, utuh, utuh, utuh):
+fungsi lay_der_waca(t: tulisan, i: utuh) -> (bolean, utuh, utuh, utuh, utuh):
     yen i + 2 > dawa(t):
         mbalekake (salah, 0, 0, 0, i)
     iki tag = aksara(t, i)
@@ -2082,9 +2082,9 @@ upomo lay_der_waca(t: tulisan, i: utuh) -> (bolean, utuh, utuh, utuh, utuh):
         mbalekake (salah, 0, 0, 0, i)
     mbalekake (bener, tag, wiwit_isi, dawa_isi, wiwit_isi + dawa_isi)
 
-# Bungkus kunci RSA PKCS#1 utawa EC SEC1 dadi PKCS#8
-# PrivateKeyInfo. "" yen wangun ora didhukung/rusak.
-upomo lay_kunci_dadi_pkcs8(label: tulisan, der: tulisan) -> tulisan:
+# Bungkus kunci RSA PKCS#1 atau EC SEC1 jadi PKCS#8
+# PrivateKeyInfo. "" jika wangun tidak didhukung/rusak.
+fungsi lay_kunci_dadi_pkcs8(label: tulisan, der: tulisan) -> tulisan:
     iki versi = tulisan_saka_bita([2, 1, 0])
     yen label == "RSA PRIVATE KEY":
         # AlgorithmIdentifier rsaEncryption + NULL.
@@ -2122,9 +2122,9 @@ upomo lay_kunci_dadi_pkcs8(label: tulisan, der: tulisan) -> tulisan:
         mbalekake lay_der_tlv(48, versi + alg2 + lay_der_tlv(4, der))
     mbalekake ""
 
-# Waca INTEGER DER ing posisi: (sah, isi tanpa nol ing ngarep,
-# posisi sabanjure). INTEGER negatif ditolak.
-upomo lay_rsa_int(t: tulisan, posisi: utuh) -> (bolean, tulisan, utuh):
+# Baca INTEGER DER di posisi: (sah, isi tanpa nol di depan,
+# posisi selanjutnya). INTEGER negatif ditolak.
+fungsi lay_rsa_int(t: tulisan, posisi: utuh) -> (bolean, tulisan, utuh):
     iki (sah, tag, wiwit, dawa_isi, sab) = lay_der_waca(t, posisi)
     yen ora sah utawa tag != 2 utawa dawa_isi == 0:
         mbalekake (salah, "", posisi)
@@ -2135,11 +2135,11 @@ upomo lay_rsa_int(t: tulisan, posisi: utuh) -> (bolean, tulisan, utuh):
         w = w + 1
     mbalekake (bener, web_potong(t, w, wiwit + dawa_isi), sab)
 
-# Komponen kunci RSA saka PKCS#8 PrivateKeyInfo (OID
-# rsaEncryption): dhaptar [n, e, d, p, q, dp, dq, qinv] isi
-# INTEGER big-endian tanpa nol ing ngarep. Dhaptar kosong yen
-# dudu RSA, multi-prime, utawa DER rusak.
-upomo lay_rsa_komponen_pkcs8(pkcs8: tulisan) -> dhaptar<tulisan>:
+# Komponen kunci RSA dari PKCS#8 PrivateKeyInfo (OID
+# rsaEncryption): daftar [n, e, d, p, q, dp, dq, qinv] isi
+# INTEGER big-endian tanpa nol di depan. Dhaptar kosong jika
+# bukan RSA, multi-prime, atau DER rusak.
+fungsi lay_rsa_komponen_pkcs8(pkcs8: tulisan) -> dhaptar<tulisan>:
     iki kosong: dhaptar<tulisan> = []
     iki (sah0, tag0, wiwit0, dawa0, sab0) = lay_der_waca(pkcs8, 0)
     yen ora sah0 utawa tag0 != 48 utawa sab0 != dawa(pkcs8):
@@ -2157,7 +2157,7 @@ upomo lay_rsa_komponen_pkcs8(pkcs8: tulisan) -> dhaptar<tulisan>:
     iki (sah3, tag3, wiwit3, dawa3, sab3) = lay_der_waca(pkcs8, sab1)
     yen ora sah3 utawa tag3 != 4 utawa sab3 != wiwit0 + dawa0:
         mbalekake kosong
-    # RSAPrivateKey PKCS#1 ing njero OCTET STRING.
+    # RSAPrivateKey PKCS#1 di dalam OCTET STRING.
     iki (sah4, tag4, wiwit4, dawa4, sab4) = lay_der_waca(pkcs8, wiwit3)
     yen ora sah4 utawa tag4 != 48 utawa sab4 != wiwit3 + dawa3:
         mbalekake kosong
@@ -2176,9 +2176,9 @@ upomo lay_rsa_komponen_pkcs8(pkcs8: tulisan) -> dhaptar<tulisan>:
         mbalekake kosong
     mbalekake komponen
 
-# Isi INTEGER big-endian dadi bita little-endian ukuran tetep
-# (dibalik, banjur nol ing mburi nganti ukuran).
-upomo lay_rsa_bita_walik(isi: tulisan, ukuran: utuh) -> tulisan:
+# Isi INTEGER big-endian jadi bita little-endian ukuran tetap
+# (dibalik, lalu nol di belakang sampai ukuran).
+fungsi lay_rsa_bita_walik(isi: tulisan, ukuran: utuh) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti ukuran - 1:
         yen i < dawa(isi):
@@ -2187,12 +2187,12 @@ upomo lay_rsa_bita_walik(isi: tulisan, ukuran: utuh) -> tulisan:
             asil = asil + tulisan_saka_bita([0])
     mbalekake asil
 
-# PRIVATEKEYBLOB CryptoAPI saka komponen RSA: BLOBHEADER
-# (jinis 7, versi 2, CALG_RSA_KEYX 0x0000A400), RSAPUBKEY
-# (magic 'RSA2', bitlen, pubexp), banjur modulus, prime1,
+# PRIVATEKEYBLOB CryptoAPI dari komponen RSA: BLOBHEADER
+# (jenis 7, versi 2, CALG_RSA_KEYX 0x0000A400), RSAPUBKEY
+# (magic 'RSA2', bitlen, pubexp), lalu modulus, prime1,
 # prime2, exponent1, exponent2, coefficient, privateExponent
-# little-endian ukuran tetep. "" yen komponen ora cocog.
-upomo lay_rsa_blob_lawas(komponen: dhaptar<tulisan>) -> tulisan:
+# little-endian ukuran tetap. "" jika komponen tidak cocok.
+fungsi lay_rsa_blob_lawas(komponen: dhaptar<tulisan>) -> tulisan:
     yen dawa(komponen) != 8:
         mbalekake ""
     iki dawa_mod = dawa(komponen[0])
@@ -2219,11 +2219,11 @@ upomo lay_rsa_blob_lawas(komponen: dhaptar<tulisan>) -> tulisan:
         blob = blob + lay_rsa_bita_walik(komponen[urutan[k]], ukuran[urutan[k]])
     mbalekake blob
 
-# Impor kunci RSA PKCS#8 liwat CryptoAPI lawas advapi32.dll
-# (cadangan yen NCryptImportKey gagal, tuladhane ing Wine).
-# Bali (hCryptProv, hKey); (0, 0) yen dudu RSA utawa gagal,
-# cekelan separo wis diresiki ing kene.
-upomo lay_schannel_impor_kunci_lawas(pkcs8: tulisan) -> (utuh, utuh):
+# Impor kunci RSA PKCS#8 melalui CryptoAPI lama advapi32.dll
+# (cadangan jika NCryptImportKey gagal, contohnya di Wine).
+# Kembali (hCryptProv, hKey); (0, 0) jika bukan RSA atau gagal,
+# cekelan separo sudah dibersihkan di sini.
+fungsi lay_schannel_impor_kunci_lawas(pkcs8: tulisan) -> (utuh, utuh):
     iki blob = lay_rsa_blob_lawas(lay_rsa_komponen_pkcs8(pkcs8))
     yen dawa(blob) == 0:
         mbalekake (0, 0)
@@ -2234,8 +2234,8 @@ upomo lay_schannel_impor_kunci_lawas(pkcs8: tulisan) -> (utuh, utuh):
         mbalekake (0, 0)
     iki jeneng = lay_wstr("Microsoft Enhanced RSA and AES Cryptographic Provider")
     iki wadhah_prov = lay_buf(8)
-    # PROV_RSA_AES 24, CRYPT_VERIFYCONTEXT 0xF0000000 (ora ana
-    # wadhah kunci sing disimpen ing disk).
+    # PROV_RSA_AES 24, CRYPT_VERIFYCONTEXT 0xF0000000 (tidak ada
+    # wadah kunci yang disimpan di disk).
     iki asil_bukak = lay_i32(__asli_timbali_c(s_bukak, wadhah_prov, 0, jeneng, 24, 4026531840))
     iki prov = lay_muat_ptr(wadhah_prov, 0)
     lay_bebas_buf(wadhah_prov, 8)
@@ -2245,9 +2245,9 @@ upomo lay_schannel_impor_kunci_lawas(pkcs8: tulisan) -> (utuh, utuh):
     iki buf_blob = lay_buf(dawa(blob))
     lay_salin_buf(buf_blob, 0, blob)
     iki wadhah_kunci = lay_buf(8)
-    # CRYPT_EXPORTABLE 1: Schannel Wine (GnuTLS) kudu bisa
-    # ngekspor kunci kanggo jabat tangan; kunci tetep mung ing
-    # proses iki, saka berkas PEM sing wis diwaca dhewe.
+    # CRYPT_EXPORTABLE 1: Schannel Wine (GnuTLS) harus bisa
+    # mengekspor kunci untuk jabat tangan; kunci tetap hanya di
+    # proses ini, dari berkas PEM yang sudah dibaca sendiri.
     iki asil_impor = lay_i32(__asli_timbali_c(s_impor, prov, buf_blob, dawa(blob), 0, 1, wadhah_kunci))
     iki kunci_lawas = lay_muat_ptr(wadhah_kunci, 0)
     lay_bebas_buf(wadhah_kunci, 8)
@@ -2257,9 +2257,9 @@ upomo lay_schannel_impor_kunci_lawas(pkcs8: tulisan) -> (utuh, utuh):
         mbalekake (0, 0)
     mbalekake (prov, kunci_lawas)
 
-# Bebasake cekelan kunci kredensial server, NCrypt utawa
-# CryptoAPI lawas, sing ora nol wae.
-upomo lay_schannel_bebas_kunci_cred(cekelan_kunci: utuh, panyedhiya: utuh, s_bebas_objek: utuh, prov_lawas: utuh, kunci_lawas: utuh) -> kosong:
+# Bebaskan cekelan kunci kredensial server, NCrypt atau
+# CryptoAPI lama, yang tidak nol saja.
+fungsi lay_schannel_bebas_kunci_cred(cekelan_kunci: utuh, panyedhiya: utuh, s_bebas_objek: utuh, prov_lawas: utuh, kunci_lawas: utuh) -> kosong:
     yen kunci_lawas != 0:
         iki s_rusak = lay_simbol(lay_libadvapi32(), "CryptDestroyKey")
         yen s_rusak != 0:
@@ -2274,13 +2274,13 @@ upomo lay_schannel_bebas_kunci_cred(cekelan_kunci: utuh, panyedhiya: utuh, s_beb
         yen panyedhiya != 0:
             iki _kosong4 = __asli_timbali_c(s_bebas_objek, panyedhiya)
 
-# Gawe kredensial Schannel saka sertifikat godhong sing wis
-# digathukake karo kunci (NCrypt utawa CryptoAPI lawas).
-# Yen gagal, kabeh cekelan diresiki ing kene.
-upomo lay_schannel_cred_saka_sert(kunci: tulisan, sertifikat: tulisan, godhong: utuh, store: utuh, cekelan_kunci: utuh, panyedhiya: utuh, prov_lawas: utuh, kunci_lawas: utuh, s_bebas_objek: utuh, s_bebas_sert: utuh, s_tutup_store: utuh, s_cred: utuh) -> (utuh, tulisan):
+# Buat kredensial Schannel dari sertifikat daun yang sudah
+# digathukake dengan kunci (NCrypt atau CryptoAPI lama).
+# Jika gagal, semua cekelan dibersihkan di sini.
+fungsi lay_schannel_cred_saka_sert(kunci: tulisan, sertifikat: tulisan, godhong: utuh, store: utuh, cekelan_kunci: utuh, panyedhiya: utuh, prov_lawas: utuh, kunci_lawas: utuh, s_bebas_objek: utuh, s_bebas_sert: utuh, s_tutup_store: utuh, s_cred: utuh) -> (utuh, tulisan):
     # SCHANNEL_CRED: cCreds 1, paCred, hRootStore store rantai,
-    # protokol server TLS1_2 0x400 | TLS1_3 0x1000 ing geser 56,
-    # dwFlags SCH_CRED_NO_SYSTEM_MAPPER 2 ing geser 72.
+    # protokol server TLS1_2 0x400 | TLS1_3 0x1000 di geser 56,
+    # dwFlags SCH_CRED_NO_SYSTEM_MAPPER 2 di geser 72.
     iki dhaptar_cred = lay_buf(8)
     lay_simpan_ptr(dhaptar_cred, 0, godhong)
     iki cred = lay_buf(80)
@@ -2314,11 +2314,11 @@ upomo lay_schannel_cred_saka_sert(kunci: tulisan, sertifikat: tulisan, godhong: 
     lay_simpan_ptr(state, 64, kunci_lawas)
     mbalekake (state, "")
 
-# Impor kunci PKCS#8 menyang panyedhiya NCrypt. Bali
-# (cekelan kunci, panyedhiya, status gagal, panyedhiya sing
-# gagal); yen gagal cekelan wis diresiki lan sing nimbali oleh
-# nyoba CryptoAPI lawas.
-upomo lay_schannel_impor_kunci_ncrypt(pkcs8: tulisan, s_bukak_panyedhiya: utuh, s_impor: utuh, s_bebas_objek: utuh) -> (utuh, utuh, utuh, bolean):
+# Impor kunci PKCS#8 ke penyedia NCrypt. Kembali
+# (cekelan kunci, penyedia, status gagal, penyedia yang
+# gagal); jika gagal cekelan sudah dibersihkan dan yang memanggil oleh
+# mencoba CryptoAPI lama.
+fungsi lay_schannel_impor_kunci_ncrypt(pkcs8: tulisan, s_bukak_panyedhiya: utuh, s_impor: utuh, s_bebas_objek: utuh) -> (utuh, utuh, utuh, bolean):
     yen s_bukak_panyedhiya == 0 utawa s_impor == 0:
         mbalekake (0, 0, 0 - 2147418071, bener)
     iki wadhah_panyedhiya = lay_buf(8)
@@ -2333,9 +2333,9 @@ upomo lay_schannel_impor_kunci_ncrypt(pkcs8: tulisan, s_bukak_panyedhiya: utuh, 
     lay_salin_buf(buf_kunci, 0, pkcs8)
     iki wadhah_kunci = lay_buf(8)
     iki jinis_blob = lay_wstr("PKCS8_PRIVATEKEY")
-    # NCryptImportKey PKCS#8 butuh jeneng kunci ing dhaptar
-    # parameter (NCRYPTBUFFER_PKCS_KEY_NAME = 42), yen ora
-    # bali NTE_BAD_KEY (0x80090027).
+    # NCryptImportKey PKCS#8 butuh nama kunci di daftar
+    # parameter (NCRYPTBUFFER_PKCS_KEY_NAME = 42), jika tidak
+    # kembali NTE_BAD_KEY (0x80090027).
     iki jeneng_kunci = lay_wstr("jowo-https")
     iki buf_parameter = lay_buf(16)
     lay_simpan32(buf_parameter, 0, 22)
@@ -2360,17 +2360,17 @@ upomo lay_schannel_impor_kunci_ncrypt(pkcs8: tulisan, s_bukak_panyedhiya: utuh, 
         mbalekake (0, 0, status_impor, salah)
     mbalekake (cekelan_kunci, panyedhiya, 0, salah)
 
-# Impor kunci (NCrypt dhisik, CryptoAPI lawas kanggo RSA yen
-# NCrypt gagal) lan gawe kredensial server Schannel (dipisah
-# saka lay_schannel_cred_server).
-upomo lay_schannel_impor_kunci_cred(pkcs8: tulisan, kunci: tulisan, sertifikat: tulisan, godhong: utuh, store: utuh, s_bukak_panyedhiya: utuh, s_impor: utuh, s_atur_properti_kunci: utuh, s_bebas_objek: utuh, s_atur_properti: utuh, s_bebas_sert: utuh, s_tutup_store: utuh, s_cred: utuh) -> (utuh, tulisan):
+# Impor kunci (NCrypt dulu, CryptoAPI lama untuk RSA jika
+# NCrypt gagal) dan buat kredensial server Schannel (dipisah
+# dari lay_schannel_cred_server).
+fungsi lay_schannel_impor_kunci_cred(pkcs8: tulisan, kunci: tulisan, sertifikat: tulisan, godhong: utuh, store: utuh, s_bukak_panyedhiya: utuh, s_impor: utuh, s_atur_properti_kunci: utuh, s_bebas_objek: utuh, s_atur_properti: utuh, s_bebas_sert: utuh, s_tutup_store: utuh, s_cred: utuh) -> (utuh, tulisan):
     iki (cekelan_kunci, panyedhiya, status_gagal, panyedhiya_gagal) = lay_schannel_impor_kunci_ncrypt(pkcs8, s_bukak_panyedhiya, s_impor, s_bebas_objek)
     iki prov_lawas = 0
     iki kunci_lawas = 0
     yen cekelan_kunci == 0:
-        # NCrypt gagal (tuladhane stub Wine): coba CryptoAPI
-        # lawas kanggo kunci RSA; kunci EC ora bisa nganggo
-        # dalan iki lan tetep galat cetha ing ngisor.
+        # NCrypt gagal (contohnya stub Wine): coba CryptoAPI
+        # lama untuk kunci RSA; kunci EC tidak bisa memakai
+        # jalur ini dan tetap galat jelas di bawah.
         iki (prov_coba, kunci_coba) = lay_schannel_impor_kunci_lawas(pkcs8)
         prov_lawas = prov_coba
         kunci_lawas = kunci_coba
@@ -2383,18 +2383,18 @@ upomo lay_schannel_impor_kunci_cred(pkcs8: tulisan, kunci: tulisan, sertifikat: 
                 mbalekake (0, "ora bisa muat kunci PEM " + kunci + ": panyedhiya kunci Windows gagal (0x" + lay_heksa32(status_gagal + 4294967296) + ")")
             mbalekake (0, "ora bisa muat kunci PEM " + kunci + ": impor kunci Windows gagal (0x" + lay_heksa32(status_gagal + 4294967296) + ")")
     yen cekelan_kunci != 0 lan s_atur_properti_kunci != 0:
-        # Key Usage: dekripsi 1 | tandha tangan 2; upaya paling
-        # apik, Schannel sing mutusake pungkasane.
+        # Key Usage: dekripsi 1 | tanda tangan 2; upaya paling
+        # bagus, Schannel yang memutuskan akhirnya.
         iki buf_nilai = lay_buf(4)
         lay_simpan32(buf_nilai, 0, 3)
         iki jeneng_properti = lay_wstr("Key Usage")
         iki _status_properti = lay_i32(__asli_timbali_c(s_atur_properti_kunci, cekelan_kunci, jeneng_properti, buf_nilai, 4, 0))
         lay_bebas_wstr(jeneng_properti, "Key Usage")
         lay_bebas_buf(buf_nilai, 4)
-    # Gathukake kunci karo sertifikat godhong:
+    # Gathukake kunci dengan sertifikat godhong:
     # CERT_KEY_CONTEXT_PROP_ID 5, CERT_KEY_CONTEXT 24 bita:
     # NCrypt (hNCryptKey, dwKeySpec CERT_NCRYPT_KEY_SPEC
-    # 0xFFFFFFFF) utawa CryptoAPI lawas (hCryptProv, dwKeySpec
+    # 0xFFFFFFFF) atau CryptoAPI lama (hCryptProv, dwKeySpec
     # AT_KEYEXCHANGE 1).
     iki konteks_kunci = lay_buf(24)
     lay_simpan32(konteks_kunci, 0, 24)
@@ -2415,14 +2415,14 @@ upomo lay_schannel_impor_kunci_cred(pkcs8: tulisan, kunci: tulisan, sertifikat: 
         mbalekake (0, "ora bisa nggathukake kunci " + kunci + " karo sertifikat " + sertifikat + " ing Windows")
     mbalekake lay_schannel_cred_saka_sert(kunci, sertifikat, godhong, store, cekelan_kunci, panyedhiya, prov_lawas, kunci_lawas, s_bebas_objek, s_bebas_sert, s_tutup_store, s_cred)
 
-# Kredensial server Schannel saka sertifikat rantai PEM + kunci
-# PEM. Bali (state, galat): state buffer 256 bita isi
-# CredHandle (0), sertifikat godhong ing store (16), store (24),
-# kunci NCrypt (32), panyedhiya NCrypt (40), dhaptar paCred
-# (48), hCryptProv CryptoAPI lawas (56), hKey lawas (64);
-# pasangan NCrypt utawa lawas sing ora nol, ora loro-lorone.
-# Yen gagal, galat cetha lan server ora mlaku tanpa TLS.
-upomo lay_schannel_cred_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
+# Kredensial server Schannel dari sertifikat rantai PEM + kunci
+# PEM. Kembali (state, galat): state buffer 256 bita isi
+# CredHandle (0), sertifikat daun di store (16), store (24),
+# kunci NCrypt (32), penyedia NCrypt (40), daftar paCred
+# (48), hCryptProv CryptoAPI lama (56), hKey lama (64);
+# pasangan NCrypt atau lama yang tidak nol, tidak keduanya.
+# Jika gagal, galat jelas dan server tidak berjalan tanpa TLS.
+fungsi lay_schannel_cred_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tulisan):
     yen lay_ana_nul(sertifikat):
         mbalekake (0, "jalur sertifikat ora bener: " + sertifikat)
     yen lay_ana_nul(kunci):
@@ -2468,8 +2468,8 @@ upomo lay_schannel_cred_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tu
     iki s_cred = lay_simbol(lay_libsecur32(), "AcquireCredentialsHandleW")
     yen s_bukak == 0 utawa s_gawe == 0 utawa s_tambah == 0 utawa s_atur_properti == 0 utawa s_bukak_panyedhiya == 0 utawa s_impor == 0 utawa s_cred == 0:
         mbalekake (0, "pustaka TLS sistem Windows (crypt32/ncrypt/secur32) ora kasedhiya")
-    # Store memori, encoding X509_ASN_ENCODING 1 (deleng
-    # lay_ca_store_windows bab Schannel Wine).
+    # Store memori, encoding X509_ASN_ENCODING 1 (lihat
+    # lay_ca_store_windows tentang Schannel Wine).
     iki store = __asli_timbali_c(s_bukak, 2, 1, 0, 0, 0)
     yen store == 0:
         mbalekake (0, "ora bisa gawe store sertifikat Windows")
@@ -2505,7 +2505,7 @@ upomo lay_schannel_cred_server(sertifikat: tulisan, kunci: tulisan) -> (utuh, tu
                 iki _kosong5 = __asli_timbali_c(s_bebas_sert, sert_store)
     mbalekake lay_schannel_impor_kunci_cred(pkcs8, kunci, sertifikat, godhong, store, s_bukak_panyedhiya, s_impor, s_atur_properti_kunci, s_bebas_objek, s_atur_properti, s_bebas_sert, s_tutup_store, s_cred)
 
-upomo lay_schannel_bebas_cred_server(state: utuh) -> kosong:
+fungsi lay_schannel_bebas_cred_server(state: utuh) -> kosong:
     yen state == 0:
         mbalekake
     iki s_bebas_cred = lay_simbol(lay_libsecur32(), "FreeCredentialsHandle")
@@ -2523,22 +2523,22 @@ upomo lay_schannel_bebas_cred_server(state: utuh) -> kosong:
         lay_bebas_buf(lay_muat_ptr(state, 48), 8)
     lay_bebas_buf(state, 256)
 
-# ===== Pancingan transport (nimpa gawan web/asli.jowo) =====
+# ===== Pancingan transport (menimpa bawaan web/asli.jowo) =====
 
-upomo lay_transport_tls_jinis(jinis: utuh) -> bolean:
-    # 10 = TLS server jabat tangan lagi mlaku (fase v0.22.0).
+fungsi lay_transport_tls_jinis(jinis: utuh) -> bolean:
+    # 10 = TLS server jabat tangan lagi berjalan (fase v0.22.0).
     mbalekake jinis == 3 utawa jinis == 5 utawa jinis == 7 utawa jinis == 9 utawa jinis == 10
 
-# Tabel transport ing layanan/asli.jowo v0.21.0 wis 12288 mlebu,
-# padha karo tabel pegangan web. Penjaga iki mung kanggo pegangan
-# rusak/stale sing indekse metu saka tabel.
-upomo lay_transport_indeks_aman(pegangan: utuh) -> bolean:
+# Tabel transport di layanan/asli.jowo v0.21.0 sudah 12288 masuk,
+# sama dengan tabel pegangan web. Penjaga ini hanya untuk pegangan
+# rusak/stale yang indekse keluar dari tabel.
+fungsi lay_transport_indeks_aman(pegangan: utuh) -> bolean:
     iki indeks = web_pegangan_indeks(pegangan)
     mbalekake indeks >= 0 lan indeks < 12288
 
-# Resikake mlebu transport sadurunge dienggo sambungan anyar.
-# Frag websocket (24/32/40) duweke sesi_asli.jowo, ora disentuh.
-upomo lay_transport_resik(mlebu: utuh) -> kosong:
+# Resikake masuk transport sebelum dipakai sambungan baru.
+# Frag websocket (24/32/40) miliknya sesi_asli.jowo, tidak disentuh.
+fungsi lay_transport_resik(mlebu: utuh) -> kosong:
     yen mlebu != 0:
         simpen(mlebu, 0, 0)
         simpen(mlebu, 8, 0)
@@ -2546,15 +2546,15 @@ upomo lay_transport_resik(mlebu: utuh) -> kosong:
         simpen(mlebu, 48, 0)
         simpen(mlebu, 56, 0)
 
-# Nampa sambungan anyar ing fd sing wis ditampa. Mode polos
-# bali 2. Mode HTTPS Linux: gawe SSL nonblok lan coba siji
-# langkah jabat tangan; bali 3 yen langsung rampung, 10 yen
-# isih ngenteni (fase khusus, digerakake lay_transport_waca/
-# siyap/kirim), -1 yen gagal (sing nimbali nutup fd). Klien
-# alon ora nahan worker: soket ora tau digawe mblokir ing kene.
-# Windows Schannel tetep sinkron kanthi wates soket 5 detik
-# lan bali 3 (http/1.1, tanpa SNI/ALPN).
-upomo lay_transport_daftar(pegangan: utuh, fd: utuh) -> utuh:
+# Menerima sambungan baru di fd yang sudah diterima. Mode polos
+# kembali 2. Mode HTTPS Linux: buat SSL nonblok dan coba satu
+# langkah jabat tangan; kembali 3 jika langsung selesai, 10 jika
+# masih menunggu (fase khusus, digerakake lay_transport_waca/
+# siyap/kirim), -1 jika gagal (yang memanggil menutup fd). Klien
+# pelan tidak menahan worker: soket tidak pernah dibuat memblokir di sini.
+# Windows Schannel tetap sinkron dengan batas soket 5 detik
+# dan kembali 3 (http/1.1, tanpa SNI/ALPN).
+fungsi lay_transport_daftar(pegangan: utuh, fd: utuh) -> utuh:
     yen ora lay_transport_indeks_aman(pegangan):
         yen lay_cfg(0) != 1:
             mbalekake 2
@@ -2565,9 +2565,9 @@ upomo lay_transport_daftar(pegangan: utuh, fd: utuh) -> utuh:
     lay_transport_resik(mlebu)
     yen lay_cfg(0) != 1:
         mbalekake 2
-    # Rotasi sertifikat lan tantangan ACME sing anyar ditulis
-    # pengawas dimuat sadurunge jabat tangan iki (polling
-    # diwatesi sepisan saben detik saben worker).
+    # Rotasi sertifikat dan tantangan ACME yang baru ditulis
+    # pengawas dimuat sebelum jabat tangan ini (polling
+    # dibatasi sekali setiap detik setiap worker).
     yen ora lay_windows():
         iki (_diganti, _gagal) = lay_tls_poll_rotasi(salah)
     yen lay_windows():
@@ -2581,7 +2581,7 @@ upomo lay_transport_daftar(pegangan: utuh, fd: utuh) -> utuh:
         simpen(mlebu, 0, obj_w)
         simpen(mlebu, 8, 0)
         web_simpen_teks_mlebu(mlebu, 16, sisa_w)
-        # ALPN http/1.1 (1) + jabat tangan rampung (16).
+        # ALPN http/1.1 (1) + jabat tangan selesai (16).
         simpen(mlebu, 48, 17)
         simpen(mlebu, 56, 0)
         mbalekake 3
@@ -2605,11 +2605,11 @@ upomo lay_transport_daftar(pegangan: utuh, fd: utuh) -> utuh:
         mbalekake 3
     mbalekake 10
 
-# Siji langkah jabat tangan kanggo mlebu transport jinis 10.
-# Bali 2 rampung (jinis diganti 3, ALPN dicathet geser 48),
-# 0 ngenteni waca, 1 ngenteni nulis, -1 gagal/tenggat entek
-# (SSL wis dibebasake lan mlebu diresiki ing kene).
-upomo lay_transport_jabat_langkah(pegangan: utuh, mlebu: utuh) -> utuh:
+# Satu langkah jabat tangan untuk masuk transport jenis 10.
+# Kembali 2 selesai (jenis diganti 3, ALPN dicatat geser 48),
+# 0 menunggu baca, 1 menunggu menulis, -1 gagal/tenggat habis
+# (SSL sudah dibebaskan dan masuk dibersihkan di sini).
+fungsi lay_transport_jabat_langkah(pegangan: utuh, mlebu: utuh) -> utuh:
     iki ssl = muat(mlebu, 0)
     yen ssl == 0:
         mbalekake 0 - 1
@@ -2646,8 +2646,8 @@ upomo lay_transport_jabat_langkah(pegangan: utuh, mlebu: utuh) -> utuh:
     lay_transport_resik(mlebu)
     mbalekake 0 - 1
 
-# Kontrak slice A: jeneng ALPN sing kapilih kanggo pegangan.
-upomo lay_transport_alpn(pegangan: utuh) -> tulisan:
+# Kontrak slice A: nama ALPN yang terpilih untuk pegangan.
+fungsi lay_transport_alpn(pegangan: utuh) -> tulisan:
     yen ora lay_transport_indeks_aman(pegangan):
         mbalekake ""
     iki mlebu = lay_transport_mlebu(pegangan)
@@ -2662,9 +2662,9 @@ upomo lay_transport_alpn(pegangan: utuh) -> tulisan:
         mbalekake "acme-tls/1"
     mbalekake ""
 
-# Kontrak slice A: 0 ngenteni waca, 1 ngenteni nulis,
-# 2 jabat tangan rampung, -1 dudu TLS server/gagal.
-upomo lay_transport_jabat_status(pegangan: utuh) -> utuh:
+# Kontrak slice A: 0 menunggu baca, 1 menunggu menulis,
+# 2 jabat tangan selesai, -1 bukan TLS server/gagal.
+fungsi lay_transport_jabat_status(pegangan: utuh) -> utuh:
     iki jinis = web_pegangan_jinis(pegangan)
     yen jinis == 3:
         mbalekake 2
@@ -2677,10 +2677,10 @@ upomo lay_transport_jabat_status(pegangan: utuh) -> utuh:
         mbalekake 1
     mbalekake 0
 
-# Tolak sambungan sing ngluwihi wates: ing mode HTTPS, jabat
-# tangan sauntara banjur wangsulan penolakan sing padha karo
-# web_tolak_mentah dikirim liwat TLS; fd ditutup sing nimbali.
-upomo lay_transport_tolak(fd: utuh, kode: utuh) -> kosong:
+# Tolak sambungan yang melebihi wates: di mode HTTPS, jabat
+# tangan sementara lalu jawaban penolakan yang sama dengan
+# web_tolak_mentah dikirim melalui TLS; fd ditutup yang memanggil.
+fungsi lay_transport_tolak(fd: utuh, kode: utuh) -> kosong:
     yen lay_cfg(0) != 1:
         web_tolak_mentah(fd, kode)
         mbalekake
@@ -2723,7 +2723,7 @@ upomo lay_transport_tolak(fd: utuh, kode: utuh) -> kosong:
     liyane:
         lay_ssl_tutup(obj, obj2, fd, salah)
 
-upomo lay_transport_waca(pegangan: utuh, fd: utuh, akeh: utuh) -> (tulisan, utuh):
+fungsi lay_transport_waca(pegangan: utuh, fd: utuh, akeh: utuh) -> (tulisan, utuh):
     iki jinis = web_pegangan_jinis(pegangan)
     yen ora lay_transport_tls_jinis(jinis):
         mbalekake web_os_waca(fd, akeh)
@@ -2738,7 +2738,7 @@ upomo lay_transport_waca(pegangan: utuh, fd: utuh, akeh: utuh) -> (tulisan, utuh
             mbalekake ("", 0 - 2)
         yen langkah != 2:
             mbalekake ("", 0 - 1)
-        # Rampung: terus waca data sing wis ana ing panggilan iki.
+        # Selesai: terus baca data yang sudah ada di panggilan ini.
     yen lay_windows():
         iki sisa = web_teks_mlebu(mlebu, 16)
         iki (data, n, sisa_anyar) = lay_schannel_waca(muat(mlebu, 0), fd, akeh, sisa)
@@ -2746,12 +2746,12 @@ upomo lay_transport_waca(pegangan: utuh, fd: utuh, akeh: utuh) -> (tulisan, utuh
         mbalekake (data, n)
     mbalekake lay_ssl_waca(muat(mlebu, 0), akeh)
 
-# Kirim sebagian aman kanggo antrean tulis web: OpenSSL
-# SSL_write mbalekake cacah sing ditampa utawa -1 WANT_WRITE
-# (antrean mbaleni penyangga sing padha persis), Schannel
-# EncryptMessage nampa nganti sak rekaman lan sisa terenkripsi
+# Kirim sebagian aman untuk antrean tulis web: OpenSSL
+# SSL_write mengembalikan jumlah yang diterima atau -1 WANT_WRITE
+# (antrean mengulang penyangga yang sama persis), Schannel
+# EncryptMessage menerima sampai satu rekaman dan sisa terenkripsi
 # disiram lay_transport_siram.
-upomo lay_transport_kirim(pegangan: utuh, fd: utuh, data: tulisan) -> utuh:
+fungsi lay_transport_kirim(pegangan: utuh, fd: utuh, data: tulisan) -> utuh:
     iki jinis = web_pegangan_jinis(pegangan)
     yen ora lay_transport_tls_jinis(jinis):
         mbalekake web_os_kirim(fd, data)
@@ -2770,9 +2770,9 @@ upomo lay_transport_kirim(pegangan: utuh, fd: utuh, data: tulisan) -> utuh:
         mbalekake lay_schannel_kirim(muat(mlebu, 0), fd, data)
     mbalekake lay_ssl_kirim(muat(mlebu, 0), data)
 
-# Siyap diwaca tanpa poll soket: sisa teks polos utawa bita TLS
-# sing wis ana ing njero pustaka/buffer.
-upomo lay_transport_siyap(pegangan: utuh) -> bolean:
+# Siap dibaca tanpa poll soket: sisa teks polos atau bita TLS
+# yang sudah ada di dalam pustaka/buffer.
+fungsi lay_transport_siyap(pegangan: utuh) -> bolean:
     iki jinis = web_pegangan_jinis(pegangan)
     yen ora lay_transport_tls_jinis(jinis):
         mbalekake salah
@@ -2782,8 +2782,8 @@ upomo lay_transport_siyap(pegangan: utuh) -> bolean:
     yen mlebu == 0 utawa muat(mlebu, 0) == 0:
         mbalekake salah
     yen jinis == 10:
-        # Ngenteni nulis utawa tenggat entek: putaran web kudu
-        # nglakokake langkah sabanjure liwat lay_transport_waca.
+        # Menunggu menulis atau tenggat habis: putaran web harus
+        # menjalankan langkah selanjutnya melalui lay_transport_waca.
         yen __asli_lan(muat(mlebu, 48), 32) != 0:
             mbalekake bener
         yen muat(mlebu, 56) != 0 lan pros_os_saiki_ms() > muat(mlebu, 56):
@@ -2795,9 +2795,9 @@ upomo lay_transport_siyap(pegangan: utuh) -> bolean:
         mbalekake lay_schannel_siyap(muat(mlebu, 0))
     mbalekake lay_ssl_siyap(muat(mlebu, 0))
 
-# Siram sisa terenkripsi Schannel sing durung kekirim; bali
-# bener yen wis kosong. OpenSSL ora nyimpen sisa kaya ngene.
-upomo lay_transport_siram(pegangan: utuh, fd: utuh) -> bolean:
+# Siram sisa terenkripsi Schannel yang belum terkirim; kembali
+# bener jika sudah kosong. OpenSSL tidak menyimpan sisa seperti ngene.
+fungsi lay_transport_siram(pegangan: utuh, fd: utuh) -> bolean:
     iki jinis = web_pegangan_jinis(pegangan)
     yen ora lay_transport_tls_jinis(jinis) utawa ora lay_windows():
         mbalekake bener
@@ -2808,7 +2808,7 @@ upomo lay_transport_siram(pegangan: utuh, fd: utuh) -> bolean:
         mbalekake bener
     mbalekake lay_schannel_siram_metu(muat(mlebu, 0), fd)
 
-upomo lay_transport_tutup(pegangan: utuh, fd: utuh) -> kosong:
+fungsi lay_transport_tutup(pegangan: utuh, fd: utuh) -> kosong:
     iki jinis = web_pegangan_jinis(pegangan)
     yen ora lay_transport_indeks_aman(pegangan):
         yen fd >= 0:
@@ -2820,14 +2820,14 @@ upomo lay_transport_tutup(pegangan: utuh, fd: utuh) -> kosong:
             lay_schannel_tutup_state(muat(mlebu, 0), fd, bener, bener)
         liyane:
             yen jinis == 10:
-                # Jabat tangan durung rampung: aja SSL_shutdown
-                # mblokir, langsung bebasake lan tutup fd.
+                # Jabat tangan belum selesai: jangan SSL_shutdown
+                # memblokir, langsung bebaskan dan tutup fd.
                 iki s_bebas = lay_simbol(lay_libssl(), "SSL_free")
                 yen s_bebas != 0:
                     iki _kosong = __asli_timbali_c(s_bebas, muat(mlebu, 0))
-                # obj2 ing jinis 10 server tansah 0; ing jabat
-                # tangan klien sing dibatalake obj2 iku ctx
-                # klien duweke dhewe lan kudu dibebasake.
+                # obj2 di jenis 10 server selalu 0; di jabat
+                # tangan klien yang dibatalkan obj2 itu ctx
+                # klien miliknya sendiri dan harus dibebaskan.
                 yen muat(mlebu, 8) != 0:
                     iki s_ctx_bebas = lay_simbol(lay_libssl(), "SSL_CTX_free")
                     yen s_ctx_bebas != 0:
@@ -2843,12 +2843,12 @@ upomo lay_transport_tutup(pegangan: utuh, fd: utuh) -> kosong:
     yen fd >= 0:
         web_os_tutup(fd)
 
-# Jabat tangan TLS klien ing pegangan sing wis didaftar (jinis
-# disetel sing nimbali dadi 7 utawa 9 sawise sukses). fd digawe
-# mblokir kanggo jabat tangan; mode sabanjure urusane sing
-# nimbali. Verifikasi CA + jeneng inang + SNI tansah urip,
-# TLS minimal 1.2. Bali (sah, galat).
-upomo lay_tls_nyambung(pegangan: utuh, fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat: utuh) -> (bolean, tulisan):
+# Jabat tangan TLS klien di pegangan yang sudah didaftar (jenis
+# disetel yang memanggil jadi 7 atau 9 setelah sukses). fd dibuat
+# memblokir untuk jabat tangan; mode selanjutnya urusane yang
+# memanggil. Verifikasi CA + nama inang + SNI selalu hidup,
+# TLS minimal 1.2. Kembali (sah, galat).
+fungsi lay_tls_nyambung(pegangan: utuh, fd: utuh, inang: tulisan, ca_berkas: tulisan, tenggat: utuh) -> (bolean, tulisan):
     yen ora lay_transport_indeks_aman(pegangan):
         mbalekake (salah, "tabel transport kebak (1024 sambungan TLS)")
     iki mlebu = lay_transport_mlebu(pegangan)
@@ -2858,10 +2858,10 @@ upomo lay_tls_nyambung(pegangan: utuh, fd: utuh, inang: tulisan, ca_berkas: tuli
         mbalekake (salah, "jeneng inang rusak")
     lay_transport_resik(mlebu)
     yen intine_tugas_saiki_ana() lan ora lay_windows():
-        # Tandhani jabat tangan mlaku: yen tugas dibatalake,
-        # resik tugas nutup liwat lay_transport_tutup jinis
-        # 10 (SSL_free + ctx + fd), dudu bocor. Sing nimbali
-        # ngganti jinis dadi 7/9 sawise sukses.
+        # Tandai jabat tangan mlaku: jika tugas dibatalkan,
+        # bersih tugas menutup melalui lay_transport_tutup jenis
+        # 10 (SSL_free + ctx + fd), bukan bocor. Yang memanggil
+        # mengganti jenis jadi 7/9 setelah sukses.
         web_pegangan_atur_jinis(pegangan, 10)
     iki _nonblok = web_os_nonblok(fd, salah)
     iki sah = salah
@@ -2892,18 +2892,18 @@ upomo lay_tls_nyambung(pegangan: utuh, fd: utuh, inang: tulisan, ca_berkas: tuli
 
 # ===== Server HTTPS =====
 
-upomo lay_layani_https(port: utuh, sertifikat: tulisan, kunci: tulisan, cekelan: upomo(utuh, __Panjaluk) -> kosong) -> kosong:
+fungsi lay_layani_https(port: utuh, sertifikat: tulisan, kunci: tulisan, cekelan: fungsi(utuh, __Panjaluk) -> kosong) -> kosong:
     lay_layani_https_alamat("0.0.0.0", port, sertifikat, kunci, cekelan)
 
-# Server HTTPS ing alamat pilihan. Port/sertifikat/kunci/alamat
-# rusak utawa ora bisa ngiket kabeh mandheg kanthi pesen cetha
-# lan kode weton 1, persis native; ora tau mlaku tanpa TLS.
-# v0.22.0: sertifikat+kunci diisi tegese sertifikat bawaan
-# (registry SNI sing wis kadhaptar tetep urip); kalorone kosong
-# tegese nglayani registry wae (https_tambah_inang/
-# https_atur_bawaan/layani_https_otomatis sadurunge). Windows:
-# kosong nganggo bawaan saka https_atur_bawaan yen ana.
-upomo lay_layani_https_alamat(alamat: tulisan, port: utuh, sertifikat: tulisan, kunci: tulisan, cekelan: upomo(utuh, __Panjaluk) -> kosong) -> kosong:
+# Server HTTPS di alamat pilihan. Port/sertifikat/kunci/alamat
+# rusak atau tidak bisa mengikat semua berhenti dengan pesan jelas
+# dan kode weton 1, persis native; tidak pernah berjalan tanpa TLS.
+# v0.22.0: sertifikat+kunci diisi artinya sertifikat bawaan
+# (registry SNI yang sudah terdaftar tetap hidup); keduanya kosong
+# artinya melayani registry saja (https_tambah_inang/
+# https_atur_bawaan/layani_https_otomatis sebelum). Windows:
+# kosong memakai bawaan dari https_atur_bawaan jika ada.
+fungsi lay_layani_https_alamat(alamat: tulisan, port: utuh, sertifikat: tulisan, kunci: tulisan, cekelan: fungsi(utuh, __Panjaluk) -> kosong) -> kosong:
     yen port < 1 utawa port > 65535:
         nulis_galat("galat: port HTTPS ora bener: " + utuh_dadi_teks(port) + " (kudu 1..65535)")
         metu(1)
@@ -2946,8 +2946,8 @@ upomo lay_layani_https_alamat(alamat: tulisan, port: utuh, sertifikat: tulisan, 
         yen lay_tls_ctx_wiwitan() == 0:
             nulis_galat("galat: durung ana sertifikat TLS kadhaptar; isi sertifikat/kunci layani_https utawa https_tambah_inang/https_atur_bawaan/layani_https_otomatis dhisik")
             metu(1)
-    # Konteks TLS digawe sadurunge cabang worker; anak warisan
-    # registry sing padha lan polling rotasi dhewe-dhewe.
+    # Konteks TLS dibuat sebelum cabang worker; anak warisan
+    # registry yang sama dan polling rotasi masing-masing.
     lay_atur_cfg(0, 1)
     web_simpen_alamat_server(alamat, port)
     yen web_cacah_worker() > 1:
@@ -2970,37 +2970,37 @@ upomo lay_layani_https_alamat(alamat: tulisan, port: utuh, sertifikat: tulisan, 
 
 # ===== ACME (v0.22.0): akun/sertifikat EC P-256, ES256 =====
 #
-# Klien ACME RFC 8555 liwat pustaka sistem OpenSSL (libcrypto)
-# kanggo kunci/tandha tangan/CSR/sertifikat tantangan; ora ana
-# kripto gawean dhewe ing kene. HTTP(S) nganggo lay_http_njero
-# sing padha karo klien HTTP aman (https kaverifikasi, http
-# mung loopback kanggo CA uji). Direktori baku Let's Encrypt
-# produksi; staging tuladhane
+# Klien ACME RFC 8555 melalui pustaka sistem OpenSSL (libcrypto)
+# untuk kunci/tanda tangan/CSR/sertifikat tantangan; tidak ada
+# kripto pekerjaan sendiri di sini. HTTP(S) memakai lay_http_njero
+# yang sama dengan klien HTTP aman (https kaverifikasi, http
+# hanya loopback untuk CA uji). Direktori baku Let's Encrypt
+# produksi; staging contohnya
 # https://acme-staging-v02.api.letsencrypt.org/directory diisi
-# liwat acme_atur_direktori. Windows: kabeh API ACME gagal
-# cetha ing rilis iki (Schannel ora duwe SNI/ALPN tantangan).
+# melalui acme_atur_direktori. Windows: semua API ACME gagal
+# jelas di rilis ini (Schannel tidak punya SNI/ALPN tantangan).
 #
-# Berkas ing wadhah (baku .jowo-acme, mode wadhah 0700):
+# Berkas di wadah (baku .jowo-acme, mode wadah 0700):
 #   akun.kunci.pem (0600)  akun.json (0600, kid+direktori)
 #   <domain>.sertifikat.pem (0600)  <domain>.kunci.pem (0600)
 #   <domain>.kahanan.json (0600)    kunci-anyari.lock
-#   tantangan-<domain>.sertifikat.pem/.kunci.pem (0600, sauntara)
-#   tantangan-http.json (0600, token tantangan http-01 sauntara)
-# Kabeh ditulis atomik (berkas sauntara + rename) mode 0600.
-# Sertifikat/kunci lawas mung diganti sawise rantai anyar
-# diunduh lan kabukten cocog karo kunci; kegagalan ing tengah
-# ora ngrusak sing lawas. Renewal siji pemilik liwat flock
-# nonblok ing kunci-anyari.lock: proses liya sing lagi anyari
-# ndadekake acme_priksa_anyari bali 0, acme_entekake Kliru.
+#   tantangan-<domain>.sertifikat.pem/.kunci.pem (0600, sementara)
+#   tantangan-http.json (0600, token tantangan http-01 sementara)
+# Semua ditulis atomik (berkas sementara + rename) mode 0600.
+# Sertifikat/kunci lama hanya diganti setelah rantai baru
+# diunduh dan terbukti cocok dengan kunci; kegagalan di tengah
+# tidak merusak yang lama. Renewal satu pemilik melalui flock
+# nonblok di kunci-anyari.lock: proses lain yang lagi perbarui
+# menjadikan acme_priksa_anyari kembali 0, acme_entekake Kliru.
 #
-# Port validasi: http-01 ngrungokake port 80 lan tls-alpn-01
-# port 443 kaya sing diarepake CA publik; CA uji (Pebble lan
-# sapiturute) oleh ngganti liwat sakubeng JOWO_ACME_PORT_HTTP
-# lan JOWO_ACME_PORT_TLS. Ing layani_https_otomatis tantangan
-# tls-alpn-01 dilayani server HTTPS dhewe (registry), dadi
-# port HTTPS kudu 443 kanggo CA publik.
+# Port validasi: http-01 mendengarkan port 80 dan tls-alpn-01
+# port 443 seperti yang diarepake CA publik; CA uji (Pebble dan
+# sapiturute) oleh mengganti melalui sekitar JOWO_ACME_PORT_HTTP
+# dan JOWO_ACME_PORT_TLS. Di layani_https_otomatis tantangan
+# tls-alpn-01 dilayani server HTTPS sendiri (registry), jadi
+# port HTTPS harus 443 untuk CA publik.
 
-upomo lay_acme_atur_direktori(url: tulisan) -> bolean:
+fungsi lay_acme_atur_direktori(url: tulisan) -> bolean:
     yen lay_windows():
         mbalekake salah
     iki (sah, _galat, _aman, _inang, _sirah, _port, _dalan, _loop) = lay_url_layanan(url)
@@ -3014,7 +3014,7 @@ upomo lay_acme_atur_direktori(url: tulisan) -> bolean:
         web_simpen_teks_mlebu(reg, 112, "")
     mbalekake bener
 
-upomo lay_acme_atur_kontak(email: tulisan) -> bolean:
+fungsi lay_acme_atur_kontak(email: tulisan) -> bolean:
     yen lay_windows():
         mbalekake salah
     iki resik = lay_trim(email)
@@ -3029,7 +3029,7 @@ upomo lay_acme_atur_kontak(email: tulisan) -> bolean:
     web_simpen_teks_mlebu(lay_tls_reg(), 72, resik)
     mbalekake bener
 
-upomo lay_acme_atur_wadhah(jalur: tulisan) -> bolean:
+fungsi lay_acme_atur_wadhah(jalur: tulisan) -> bolean:
     yen lay_windows():
         mbalekake salah
     yen dawa(lay_trim(jalur)) == 0 utawa lay_ana_nul(jalur):
@@ -3037,7 +3037,7 @@ upomo lay_acme_atur_wadhah(jalur: tulisan) -> bolean:
     web_simpen_teks_mlebu(lay_tls_reg(), 80, jalur)
     mbalekake bener
 
-upomo lay_acme_atur_tantangan(jinis: tulisan) -> bolean:
+fungsi lay_acme_atur_tantangan(jinis: tulisan) -> bolean:
     yen lay_windows():
         mbalekake salah
     yen jinis != "http-01" lan jinis != "tls-alpn-01":
@@ -3045,27 +3045,27 @@ upomo lay_acme_atur_tantangan(jinis: tulisan) -> bolean:
     web_simpen_teks_mlebu(lay_tls_reg(), 88, jinis)
     mbalekake bener
 
-upomo lay_acme_wadhah() -> tulisan:
+fungsi lay_acme_wadhah() -> tulisan:
     iki wadhah = web_teks_mlebu(lay_tls_reg(), 80)
     yen dawa(wadhah) == 0:
         mbalekake ".jowo-acme"
     mbalekake wadhah
 
-upomo lay_acme_dalan(jeneng: tulisan) -> tulisan:
+fungsi lay_acme_dalan(jeneng: tulisan) -> tulisan:
     iki wadhah = lay_acme_wadhah()
     yen aksara(wadhah, dawa(wadhah) - 1) == 47:
         mbalekake wadhah + jeneng
     mbalekake wadhah + "/" + jeneng
 
-upomo lay_acme_siyapake_wadhah() -> (bolean, tulisan):
+fungsi lay_acme_siyapake_wadhah() -> (bolean, tulisan):
     iki wadhah = lay_acme_wadhah()
     yen ora gawe_wadhah_induk(wadhah + "/x"):
         mbalekake (salah, "ora bisa gawe wadhah ACME " + wadhah)
     iki _mode = pros_os_setel_mode(wadhah, 448)
     mbalekake (bener, "")
 
-# Tulis berkas atomik mode 0600 (384) utawa mode sing diwenehake.
-upomo lay_acme_tulis_atomik(dalan: tulisan, isi: tulisan) -> (bolean, tulisan):
+# Tulis berkas atomik mode 0600 (384) atau mode yang diberikan.
+fungsi lay_acme_tulis_atomik(dalan: tulisan, isi: tulisan) -> (bolean, tulisan):
     iki (fd, sauntara) = atomik_miwiti(dalan, 384)
     yen fd < 0:
         mbalekake (salah, "ora bisa nulis " + dalan + ": " + pros_os_galat_teks(0 - fd))
@@ -3079,10 +3079,10 @@ upomo lay_acme_tulis_atomik(dalan: tulisan, isi: tulisan) -> (bolean, tulisan):
     iki _mode = pros_os_setel_mode(dalan, 384)
     mbalekake (bener, "")
 
-# Kunci siji pemilik renewal: flock LOCK_EX|LOCK_NB (2|4).
-# Bali fd sing nyekel kunci, -2 yen dicekel proses liya,
-# -1 yen galat liya. Tutup fd kanggo ngeculake.
-upomo lay_acme_kunci_pemilik() -> utuh:
+# Kunci satu pemilik renewal: flock LOCK_EX|LOCK_NB (2|4).
+# Kembali fd yang memegang kunci, -2 jika dipegang proses lain,
+# -1 jika galat lain. Tutup fd untuk melepaskan.
+fungsi lay_acme_kunci_pemilik() -> utuh:
     iki dalan = lay_acme_dalan("kunci-anyari.lock")
     iki fd = bukak_dalan(dalan, 65, 384)
     yen fd < 0:
@@ -3098,10 +3098,10 @@ upomo lay_acme_kunci_pemilik() -> utuh:
         mbalekake 0 - 2
     mbalekake fd
 
-# Domain sah kanggo ACME: jeneng DNS persis (wildcard butuh
-# DNS-01 sing ora didhukung ing kene), dudu IP/localhost kajaba
-# CA uji loopback sing nampa localhost.
-upomo lay_acme_domain_resik(domain: dhaptar<tulisan>) -> (bolean, dhaptar<tulisan>, tulisan):
+# Domain sah untuk ACME: nama DNS persis (wildcard butuh
+# DNS-01 yang tidak didhukung di sini), bukan IP/localhost kecuali
+# CA uji loopback yang menerima localhost.
+fungsi lay_acme_domain_resik(domain: dhaptar<tulisan>) -> (bolean, dhaptar<tulisan>, tulisan):
     iki kosong: dhaptar<tulisan> = []
     yen dawa(domain) < 1 utawa dawa(domain) > 100:
         mbalekake (salah, kosong, "cacah domain ACME kudu 1..100")
@@ -3120,13 +3120,13 @@ upomo lay_acme_domain_resik(domain: dhaptar<tulisan>) -> (bolean, dhaptar<tulisa
             tambah(asil, resik)
     mbalekake (bener, asil, "")
 
-# --- Kunci EC P-256 liwat OpenSSL ---
+# --- Kunci EC P-256 melalui OpenSSL ---
 
-upomo lay_acme_libcrypto_simbol(jeneng: tulisan) -> utuh:
+fungsi lay_acme_libcrypto_simbol(jeneng: tulisan) -> utuh:
     mbalekake lay_simbol(lay_libcrypto(), jeneng)
 
-# Gawe kunci EC P-256 anyar. Bali EVP_PKEY* utawa 0.
-upomo lay_acme_kunci_ec_anyar() -> utuh:
+# Buat kunci EC P-256 baru. Kembali EVP_PKEY* atau 0.
+fungsi lay_acme_kunci_ec_anyar() -> utuh:
     iki s_ec_gen = lay_acme_libcrypto_simbol("EVP_EC_gen")
     yen s_ec_gen != 0:
         iki jeneng = lay_cstr("prime256v1")
@@ -3138,7 +3138,7 @@ upomo lay_acme_kunci_ec_anyar() -> utuh:
         yen kunci != 0:
             mbalekake kunci
         lay_resik_galat_openssl()
-    # Dalane OpenSSL 1.1.1: EVP_PKEY_CTX_new_id(EVP_PKEY_EC=408).
+    # Jalurnya OpenSSL 1.1.1: EVP_PKEY_CTX_new_id(EVP_PKEY_EC=408).
     iki s_ctx_anyar = lay_acme_libcrypto_simbol("EVP_PKEY_CTX_new_id")
     iki s_init = lay_acme_libcrypto_simbol("EVP_PKEY_keygen_init")
     iki s_ctrl = lay_acme_libcrypto_simbol("EVP_PKEY_CTX_ctrl")
@@ -3161,14 +3161,14 @@ upomo lay_acme_kunci_ec_anyar() -> utuh:
     lay_resik_galat_openssl()
     mbalekake kunci2
 
-upomo lay_acme_bebas_kunci(kunci: utuh) -> kosong:
+fungsi lay_acme_bebas_kunci(kunci: utuh) -> kosong:
     yen kunci != 0:
         iki simbol = lay_acme_libcrypto_simbol("EVP_PKEY_free")
         yen simbol != 0:
             iki _kosong = __asli_timbali_c(simbol, kunci)
 
-# PEM kunci pribadi saka EVP_PKEY liwat BIO memori.
-upomo lay_acme_kunci_dadi_pem(kunci: utuh) -> tulisan:
+# PEM kunci pribadi dari EVP_PKEY melalui BIO memori.
+fungsi lay_acme_kunci_dadi_pem(kunci: utuh) -> tulisan:
     iki s_bio_anyar = lay_acme_libcrypto_simbol("BIO_new")
     iki s_bio_mem = lay_acme_libcrypto_simbol("BIO_s_mem")
     iki s_tulis = lay_acme_libcrypto_simbol("PEM_write_bio_PrivateKey")
@@ -3193,8 +3193,8 @@ upomo lay_acme_kunci_dadi_pem(kunci: utuh) -> tulisan:
         iki _kosong = __asli_timbali_c(s_bio_bebas, bio)
     mbalekake asil
 
-# EVP_PKEY saka PEM ing memori utawa 0.
-upomo lay_acme_kunci_saka_pem(pem: tulisan) -> utuh:
+# EVP_PKEY dari PEM di memori atau 0.
+fungsi lay_acme_kunci_saka_pem(pem: tulisan) -> utuh:
     iki s_bio_buf = lay_acme_libcrypto_simbol("BIO_new_mem_buf")
     iki s_waca = lay_acme_libcrypto_simbol("PEM_read_bio_PrivateKey")
     iki s_bio_bebas = lay_acme_libcrypto_simbol("BIO_free")
@@ -3214,8 +3214,8 @@ upomo lay_acme_kunci_saka_pem(pem: tulisan) -> utuh:
     lay_bebas_buf(buf, dawa(pem))
     mbalekake kunci
 
-# Titik publik EC ora dikompres 65 bita (04||x||y) utawa "".
-upomo lay_acme_titik_publik(kunci: utuh) -> tulisan:
+# Titik publik EC tidak dikompres 65 bita (04||x||y) atau "".
+fungsi lay_acme_titik_publik(kunci: utuh) -> tulisan:
     iki s_mentah = lay_acme_libcrypto_simbol("EVP_PKEY_get_raw_public_key")
     yen s_mentah != 0:
         iki buf = lay_buf(128)
@@ -3230,7 +3230,7 @@ upomo lay_acme_titik_publik(kunci: utuh) -> tulisan:
         lay_bebas_buf(buf, 128)
         yen dawa(titik) == 65:
             mbalekake titik
-    # Cadangan OpenSSL 1.1.1 liwat EC_KEY.
+    # Cadangan OpenSSL 1.1.1 melalui EC_KEY.
     iki s_ec_key = lay_acme_libcrypto_simbol("EVP_PKEY_get1_EC_KEY")
     iki s_grup = lay_acme_libcrypto_simbol("EC_KEY_get0_group")
     iki s_titik = lay_acme_libcrypto_simbol("EC_KEY_get0_public_key")
@@ -3254,8 +3254,8 @@ upomo lay_acme_titik_publik(kunci: utuh) -> tulisan:
     lay_resik_galat_openssl()
     mbalekake titik2
 
-# JWK publik + thumbprint RFC 7638 kanggo kunci akun.
-upomo lay_acme_jwk(kunci: utuh) -> (tulisan, tulisan):
+# JWK publik + thumbprint RFC 7638 untuk kunci akun.
+fungsi lay_acme_jwk(kunci: utuh) -> (tulisan, tulisan):
     iki titik = lay_acme_titik_publik(kunci)
     yen dawa(titik) != 65:
         mbalekake ("", "")
@@ -3265,9 +3265,9 @@ upomo lay_acme_jwk(kunci: utuh) -> (tulisan, tulisan):
     iki thumbprint = lay_base64url(lay_sha256_mentah(jwk))
     mbalekake (jwk, thumbprint)
 
-# Tandha tangan ES256: ECDSA P-256 + SHA-256 liwat OpenSSL,
-# asil DER diowahi dadi r||s 64 bita (pengkodean, dudu kripto).
-upomo lay_acme_tandha_es256(kunci: utuh, pesen: tulisan) -> tulisan:
+# Tanda tangan ES256: ECDSA P-256 + SHA-256 melalui OpenSSL,
+# hasil DER diubah jadi r||s 64 bita (pengkodean, bukan kripto).
+fungsi lay_acme_tandha_es256(kunci: utuh, pesen: tulisan) -> tulisan:
     iki s_ctx_anyar = lay_acme_libcrypto_simbol("EVP_MD_CTX_new")
     iki s_ctx_bebas = lay_acme_libcrypto_simbol("EVP_MD_CTX_free")
     iki s_sha256 = lay_acme_libcrypto_simbol("EVP_sha256")
@@ -3294,7 +3294,7 @@ upomo lay_acme_tandha_es256(kunci: utuh, pesen: tulisan) -> tulisan:
     lay_bebas_buf(buf_sig, 256)
     yen s_ctx_bebas != 0:
         iki _kosong = __asli_timbali_c(s_ctx_bebas, ctx)
-    # DER SEQUENCE { INTEGER r, INTEGER s } -> r||s saben 32.
+    # DER SEQUENCE { INTEGER r, INTEGER s } -> r||s setiap 32.
     yen dawa(der) < 8 utawa aksara(der, 0) != 48:
         mbalekake ""
     iki i = 2
@@ -3318,8 +3318,8 @@ upomo lay_acme_tandha_es256(kunci: utuh, pesen: tulisan) -> tulisan:
         mbalekake ""
     mbalekake asil
 
-# Lolos tulisan JSON (kanggo isian sing digawe ing kene).
-upomo lay_acme_json_lolos(t: tulisan) -> tulisan:
+# Lolos tulisan JSON (untuk isian yang dibuat di sini).
+fungsi lay_acme_json_lolos(t: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(t) - 1:
         iki b = aksara(t, i)
@@ -3337,13 +3337,13 @@ upomo lay_acme_json_lolos(t: tulisan) -> tulisan:
 
 # --- Klien ACME: direktori, nonce, JWS, akun, order ---
 
-upomo lay_acme_sirah(sirah: dhaptar<tulisan>, jeneng: tulisan) -> tulisan:
+fungsi lay_acme_sirah(sirah: dhaptar<tulisan>, jeneng: tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(sirah) / 2 - 1:
         yen sirah[i * 2] == jeneng:
             mbalekake sirah[i * 2 + 1]
     mbalekake ""
 
-upomo lay_acme_galat_problem(kode: utuh, isi: tulisan) -> tulisan:
+fungsi lay_acme_galat_problem(kode: utuh, isi: tulisan) -> tulisan:
     iki (sah, objek) = lay_json_objek(isi)
     yen sah:
         iki jinis = lay_json_teks_objek(objek, "type")
@@ -3352,9 +3352,9 @@ upomo lay_acme_galat_problem(kode: utuh, isi: tulisan) -> tulisan:
             mbalekake "ACME nolak (HTTP " + utuh_dadi_teks(kode) + ") " + jinis + ": " + rincian
     mbalekake "ACME nolak (HTTP " + utuh_dadi_teks(kode) + ")"
 
-# Njupuk direktori ACME lan nonce pisanan. URL newNonce/
-# newAccount/newOrder disimpen ing registry 144/152/160.
-upomo lay_acme_direktori() -> (bolean, tulisan):
+# Mengambil direktori ACME dan nonce pertama. URL newNonce/
+# newAccount/newOrder disimpan di registry 144/152/160.
+fungsi lay_acme_direktori() -> (bolean, tulisan):
     iki reg = lay_tls_reg()
     iki url = web_teks_mlebu(reg, 64)
     iki (kode, galat, _sirah, isi) = lay_http_njero("GET", url, [], "", "", 0)
@@ -3383,12 +3383,12 @@ upomo lay_acme_direktori() -> (bolean, tulisan):
         web_simpen_teks_mlebu(reg, 104, nonce)
     mbalekake (bener, "")
 
-# POST JWS ES256 menyang ACME. payload kosong + post_as_get
-# bener tegese POST-as-GET (payload JWS kosong). nganggo_jwk
-# kanggo newAccount, liyane nganggo kid akun. Nonce dianyari
-# saka saben Replay-Nonce; badNonce dicoba maneh sepisan.
-# Bali (kode, sirah, isi, galat); kode -1 yen galat jaringan.
-upomo lay_acme_post(kunci: utuh, url: tulisan, payload: tulisan, post_as_get: bolean, nganggo_jwk: bolean, nyoba_maneh: bolean) -> (utuh, dhaptar<tulisan>, tulisan, tulisan):
+# POST JWS ES256 ke ACME. payload kosong + post_as_get
+# bener artinya POST-as-GET (payload JWS kosong). nganggo_jwk
+# untuk newAccount, lainnya memakai kid akun. Nonce diperbarui
+# dari setiap Replay-Nonce; badNonce dicoba lagi sekali.
+# Kembali (kode, header, isi, galat); kode -1 jika galat jaringan.
+fungsi lay_acme_post(kunci: utuh, url: tulisan, payload: tulisan, post_as_get: bolean, nganggo_jwk: bolean, nyoba_maneh: bolean) -> (utuh, dhaptar<tulisan>, tulisan, tulisan):
     iki kosong: dhaptar<tulisan> = []
     iki reg = lay_tls_reg()
     iki nonce = web_teks_mlebu(reg, 104)
@@ -3429,9 +3429,9 @@ upomo lay_acme_post(kunci: utuh, url: tulisan, payload: tulisan, post_as_get: bo
         mbalekake lay_acme_post(kunci, url, payload, post_as_get, nganggo_jwk, salah)
     mbalekake (kode, sirah, isi, "")
 
-# Siyapake kunci akun + kid. Bali (kunci EVP_PKEY*, thumbprint,
-# galat); sing nimbali mbebasake kunci.
-upomo lay_acme_akun() -> (utuh, tulisan, tulisan):
+# Siapkan kunci akun + kid. Kembali (kunci EVP_PKEY*, thumbprint,
+# galat); yang memanggil membebaskan kunci.
+fungsi lay_acme_akun() -> (utuh, tulisan, tulisan):
     iki reg = lay_tls_reg()
     iki dalan_kunci = lay_acme_dalan("akun.kunci.pem")
     iki kunci = 0
@@ -3450,7 +3450,7 @@ upomo lay_acme_akun() -> (utuh, tulisan, tulisan):
         yen ora sah_tulis:
             lay_acme_bebas_kunci(kunci)
             mbalekake (0, "", galat_tulis)
-        # Kunci akun anyar tegese akun anyar.
+        # Kunci akun baru artinya akun baru.
         web_simpen_teks_mlebu(reg, 96, "")
         web_simpen_teks_mlebu(reg, 112, "")
     iki (jwk, thumbprint) = lay_acme_jwk(kunci)
@@ -3495,8 +3495,8 @@ upomo lay_acme_akun() -> (utuh, tulisan, tulisan):
             mbalekake (0, "", galat_tulis2)
     mbalekake (kunci, thumbprint, "")
 
-# Isian JSON saka objek; __Json.Nul yen ora ana.
-upomo lay_acme_json_isi(objek: __Json, jeneng: tulisan) -> __Json:
+# Isian JSON dari objek; __Json.Nul jika tidak ada.
+fungsi lay_acme_json_isi(objek: __Json, jeneng: tulisan) -> __Json:
     iki asil = __Json.Nul
     cocogake jsn_jupuk(objek, jeneng):
         Ana(v):
@@ -3505,7 +3505,7 @@ upomo lay_acme_json_isi(objek: __Json, jeneng: tulisan) -> __Json:
             asil = __Json.Nul
     mbalekake asil
 
-upomo lay_acme_json_dhaptar_teks(objek: __Json, jeneng: tulisan) -> dhaptar<tulisan>:
+fungsi lay_acme_json_dhaptar_teks(objek: __Json, jeneng: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     cocogake lay_acme_json_isi(objek, jeneng):
         Dhaptar(d):
@@ -3519,9 +3519,9 @@ upomo lay_acme_json_dhaptar_teks(objek: __Json, jeneng: tulisan) -> dhaptar<tuli
             asil = asil
     mbalekake asil
 
-# Polling authz nganti valid/invalid utawa tenggat 3 menit.
-# Bali (status, galat).
-upomo lay_acme_poll_authz(kunci: utuh, url: tulisan) -> (tulisan, tulisan):
+# Polling authz sampai valid/invalid atau tenggat 3 menit.
+# Kembali (status, galat).
+fungsi lay_acme_poll_authz(kunci: utuh, url: tulisan) -> (tulisan, tulisan):
     kanggo nyoba ing 0 nganti 89:
         iki (kode, sirah, isi, galat) = lay_acme_post(kunci, url, "", bener, salah, bener)
         yen kode < 0:
@@ -3554,9 +3554,9 @@ upomo lay_acme_poll_authz(kunci: utuh, url: tulisan) -> (tulisan, tulisan):
         turu(dadi_pecahan(tundha))
     mbalekake ("", "otorisasi ACME ora rampung sajrone tenggat 3 menit")
 
-# Polling order nganti status sing dikarepake utawa invalid.
-# Bali (objek order, status, galat).
-upomo lay_acme_poll_order(kunci: utuh, url: tulisan, arep: tulisan) -> (__Json, tulisan, tulisan):
+# Polling order sampai status yang dikarepake atau invalid.
+# Kembali (objek order, status, galat).
+fungsi lay_acme_poll_order(kunci: utuh, url: tulisan, arep: tulisan) -> (__Json, tulisan, tulisan):
     kanggo nyoba ing 0 nganti 89:
         iki (kode, sirah, isi, galat) = lay_acme_post(kunci, url, "", bener, salah, bener)
         yen kode < 0:
@@ -3579,8 +3579,8 @@ upomo lay_acme_poll_order(kunci: utuh, url: tulisan, arep: tulisan) -> (__Json, 
         turu(dadi_pecahan(tundha))
     mbalekake (__Json.Nul, "", "order ACME ora dadi " + arep + " sajrone tenggat 3 menit")
 
-# Port validasi saka sakubeng utawa baku CA publik.
-upomo lay_acme_port(jeneng_sakubeng: tulisan, baku: utuh) -> utuh:
+# Port validasi dari sekitar atau baku CA publik.
+fungsi lay_acme_port(jeneng_sakubeng: tulisan, baku: utuh) -> utuh:
     iki nilai = lingkungan(jeneng_sakubeng)
     yen dawa(lay_trim(nilai)) == 0:
         mbalekake baku
@@ -3589,10 +3589,10 @@ upomo lay_acme_port(jeneng_sakubeng: tulisan, baku: utuh) -> utuh:
         mbalekake baku
     mbalekake port
 
-# Anak proses peladen tantangan HTTP-01: maca token saka
-# tantangan-http.json saben panjaluk, mangsuli keyAuthorization
-# kanggo dalan /.well-known/acme-challenge/<token>.
-upomo lay_acme_layani_tantangan_http(fd_pendengar: utuh) -> kosong:
+# Anak proses peladen tantangan HTTP-01: membaca token dari
+# tantangan-http.json setiap permintaan, menjawab keyAuthorization
+# untuk jalur /.well-known/acme-challenge/<token>.
+fungsi lay_acme_layani_tantangan_http(fd_pendengar: utuh) -> kosong:
     iki _rungu_maneh = __asli_syscall(31, fd_pendengar, 128)
     iki rampung = salah
     iki galat_nampa = 0
@@ -3648,10 +3648,10 @@ upomo lay_acme_layani_tantangan_http(fd_pendengar: utuh) -> kosong:
                     iki _kirim = lay_kirim_kabeh_fd(anyar, wangsulan)
                     web_os_tutup(anyar)
 
-# Anak proses peladen tantangan TLS-ALPN-01 sauntara: mung
-# jabat tangan nganggo ctx tantangan, banjur tutup. Validator
-# mung mriksa sertifikat lan ALPN acme-tls/1.
-upomo lay_acme_layani_tantangan_tls(fd_pendengar: utuh, sertifikat: tulisan, kunci: tulisan) -> kosong:
+# Anak proses peladen tantangan TLS-ALPN-01 sauntara: hanya
+# jabat tangan memakai ctx tantangan, lalu tutup. Validator
+# hanya memeriksa sertifikat dan ALPN acme-tls/1.
+fungsi lay_acme_layani_tantangan_tls(fd_pendengar: utuh, sertifikat: tulisan, kunci: tulisan) -> kosong:
     iki (ctx, _galat) = lay_tls_ctx_saka_berkas(sertifikat, kunci)
     yen ctx == 0:
         mbalekake
@@ -3695,10 +3695,10 @@ upomo lay_acme_layani_tantangan_tls(fd_pendengar: utuh, sertifikat: tulisan, kun
                     web_os_tutup(anyar)
     lay_tls_bebas_ctx(ctx)
 
-# Cabang anak peladen tantangan; bali pid anak utawa -1.
-# Pendengar wis digawe sing nimbali supaya galat ngiket cetha
-# sadurunge cabang. Anak ora tau bali menyang kode pangguna.
-upomo lay_acme_cabang_tantangan(fd_pendengar: utuh, jinis: tulisan, sertifikat: tulisan, kunci: tulisan) -> utuh:
+# Cabang anak peladen tantangan; kembali pid anak atau -1.
+# Pendengar sudah dibuat yang memanggil agar galat mengikat jelas
+# sebelum cabang. Anak tidak pernah kembali ke kode pengguna.
+fungsi lay_acme_cabang_tantangan(fd_pendengar: utuh, jinis: tulisan, sertifikat: tulisan, kunci: tulisan) -> utuh:
     iki pid = web_os_cabang()
     yen pid == 0:
         yen jinis == "tls-alpn-01":
@@ -3708,7 +3708,7 @@ upomo lay_acme_cabang_tantangan(fd_pendengar: utuh, jinis: tulisan, sertifikat: 
         metu(0)
     mbalekake pid
 
-upomo lay_acme_pateni_anak(pid: utuh) -> kosong:
+fungsi lay_acme_pateni_anak(pid: utuh) -> kosong:
     yen pid > 0:
         iki _pateni = web_os_pateni_pid(pid, 15)
         iki (pid_mati, _kode_mati) = web_os_enti_anak(pid, bener)
@@ -3719,9 +3719,9 @@ upomo lay_acme_pateni_anak(pid: utuh) -> kosong:
 
 # --- CSR, sertifikat tantangan, info sertifikat ---
 
-# Ekstensi SAN DNS kanggo dhaptar domain; bali X509_EXTENSION*
-# utawa 0. Sing nimbali mbebasake nganggo X509_EXTENSION_free.
-upomo lay_acme_ekstensi_san(domain: dhaptar<tulisan>) -> utuh:
+# Ekstensi SAN DNS untuk daftar domain; kembali X509_EXTENSION*
+# atau 0. Yang memanggil membebaskan memakai X509_EXTENSION_free.
+fungsi lay_acme_ekstensi_san(domain: dhaptar<tulisan>) -> utuh:
     iki s_gawe = lay_acme_libcrypto_simbol("X509V3_EXT_conf_nid")
     yen s_gawe == 0:
         mbalekake 0
@@ -3740,15 +3740,15 @@ upomo lay_acme_ekstensi_san(domain: dhaptar<tulisan>) -> utuh:
     lay_resik_galat_openssl()
     mbalekake ekstensi
 
-upomo lay_acme_bebas_ekstensi(ekstensi: utuh) -> kosong:
+fungsi lay_acme_bebas_ekstensi(ekstensi: utuh) -> kosong:
     yen ekstensi != 0:
         iki simbol = lay_acme_libcrypto_simbol("X509_EXTENSION_free")
         yen simbol != 0:
             iki _kosong = __asli_timbali_c(simbol, ekstensi)
 
-# CSR DER base64url kanthi SAN kabeh domain, ditandhatangani
-# kunci server EC P-256. Bali "" yen gagal.
-upomo lay_acme_csr(kunci: utuh, domain: dhaptar<tulisan>) -> tulisan:
+# CSR DER base64url dengan SAN semua domain, ditandhatangani
+# kunci server EC P-256. Kembali "" jika gagal.
+fungsi lay_acme_csr(kunci: utuh, domain: dhaptar<tulisan>) -> tulisan:
     iki s_req_anyar = lay_acme_libcrypto_simbol("X509_REQ_new")
     iki s_req_bebas = lay_acme_libcrypto_simbol("X509_REQ_free")
     iki s_versi = lay_acme_libcrypto_simbol("X509_REQ_set_version")
@@ -3803,9 +3803,9 @@ upomo lay_acme_csr(kunci: utuh, domain: dhaptar<tulisan>) -> tulisan:
 
 # Sertifikat tantangan TLS-ALPN-01: self-signed EC P-256,
 # SAN domain, ekstensi kritis acmeIdentifier
-# (1.3.6.1.5.5.7.1.31) isine SHA-256 keyAuthorization.
-# Berkas ditulis atomik 0600 ing wadhah.
-upomo lay_acme_sert_tantangan(domain: tulisan, key_authorization: tulisan) -> (bolean, tulisan):
+# (1.3.6.1.5.5.7.1.31) isinya SHA-256 keyAuthorization.
+# Berkas ditulis atomik 0600 di wadah.
+fungsi lay_acme_sert_tantangan(domain: tulisan, key_authorization: tulisan) -> (bolean, tulisan):
     iki kunci = lay_acme_kunci_ec_anyar()
     yen kunci == 0:
         mbalekake (salah, "ora bisa gawe kunci tantangan TLS-ALPN-01")
@@ -3880,9 +3880,9 @@ upomo lay_acme_sert_tantangan(domain: tulisan, key_authorization: tulisan) -> (b
     liyane:
         iki oid_c = lay_cstr("1.3.6.1.5.5.7.1.31")
         iki jeneng_c = lay_cstr("acmeIdentifier")
-        # OBJ_create gagal yen OID wis kadhaptar ing proses iki
-        # (umpamane pengawas renewal cabang saka induk sing wis
-        # gawe tantangan pisanan); enggonen nid sing wis ana.
+        # OBJ_create gagal jika OID sudah terdaftar di proses ini
+        # (umpamane pengawas renewal cabang dari induk yang sudah
+        # buat tantangan pertama); enggonen nid yang sudah ada.
         iki s_obj_golek = lay_acme_libcrypto_simbol("OBJ_txt2nid")
         iki nid = 0
         yen s_obj_golek != 0:
@@ -3937,9 +3937,9 @@ upomo lay_acme_sert_tantangan(domain: tulisan, key_authorization: tulisan) -> (b
         mbalekake (salah, galat_tulis2)
     mbalekake (bener, "")
 
-# Dina saka epoch kanggo tanggal sipil (algoritma kalender,
-# dudu kripto).
-upomo lay_acme_dina_epoch(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
+# Hari dari epoch untuk tanggal sipil (algoritma kalender,
+# bukan kripto).
+fungsi lay_acme_dina_epoch(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
     iki y = taun
     yen sasi <= 2:
         y = y - 1
@@ -3954,8 +3954,8 @@ upomo lay_acme_dina_epoch(taun: utuh, sasi: utuh, dina: utuh) -> utuh:
     iki doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
     mbalekake era * 146097 + doe - 719468
 
-# Info sertifikat pisanan ing PEM: (sah, entek epoch, SAN DNS).
-upomo lay_acme_info_sert(pem: tulisan) -> (bolean, utuh, dhaptar<tulisan>):
+# Info sertifikat pertama di PEM: (sah, habis epoch, SAN DNS).
+fungsi lay_acme_info_sert(pem: tulisan) -> (bolean, utuh, dhaptar<tulisan>):
     iki kosong: dhaptar<tulisan> = []
     iki s_bio_buf = lay_acme_libcrypto_simbol("BIO_new_mem_buf")
     iki s_waca = lay_acme_libcrypto_simbol("PEM_read_bio_X509")
@@ -4016,7 +4016,7 @@ upomo lay_acme_info_sert(pem: tulisan) -> (bolean, utuh, dhaptar<tulisan>):
             sah = sah lan sah_sasi lan sah_dina lan sah_jam lan sah_menit lan sah_detik
             yen sah:
                 entek = lay_acme_dina_epoch(taun, sasi, dina) * 86400 + jam * 3600 + menit * 60 + detik
-    # SAN DNS liwat X509_get_ext_d2i(NID_subject_alt_name=85).
+    # SAN DNS melalui X509_get_ext_d2i(NID_subject_alt_name=85).
     iki san: dhaptar<tulisan> = []
     iki s_ext_d2i = lay_acme_libcrypto_simbol("X509_get_ext_d2i")
     iki s_sk_cacah = lay_acme_libcrypto_simbol("OPENSSL_sk_num")
@@ -4049,18 +4049,18 @@ upomo lay_acme_info_sert(pem: tulisan) -> (bolean, utuh, dhaptar<tulisan>):
         iki _kosong3 = __asli_timbali_c(s_x509_bebas, x509)
     mbalekake (sah, entek, san)
 
-# Epoch detik saiki saka libc time(). pros_os_saiki_ms iku
-# monotonik (dudu epoch), ora oleh dibandhingake karo entek
+# Epoch detik sekarang dari libc time(). pros_os_saiki_ms itu
+# monotonik (bukan epoch), tidak boleh dibandingkan dengan habis
 # sertifikat.
-upomo lay_acme_saiki_epoch() -> utuh:
+fungsi lay_acme_saiki_epoch() -> utuh:
     iki lib = lay_bukak_lib(152, "libc.so.6", "")
     iki s_time = lay_simbol(lib, "time")
     yen s_time == 0:
         mbalekake 0
     mbalekake __asli_timbali_c(s_time, 0)
 
-# Sertifikat lawas isih siyap kanggo domain iki? (ana, entek)
-upomo lay_acme_sert_lawas_siyap(domain: dhaptar<tulisan>) -> (bolean, utuh):
+# Sertifikat lama masih siap untuk domain ini? (ada, habis)
+fungsi lay_acme_sert_lawas_siyap(domain: dhaptar<tulisan>) -> (bolean, utuh):
     iki (pem, ana) = lay_waca_berkas_bita(lay_acme_dalan(domain[0] + ".sertifikat.pem"), 262144)
     yen ora ana utawa dawa(pem) == 0:
         mbalekake (salah, 0)
@@ -4079,13 +4079,13 @@ upomo lay_acme_sert_lawas_siyap(domain: dhaptar<tulisan>) -> (bolean, utuh):
             mbalekake (salah, entek)
     mbalekake (bener, entek)
 
-# --- Alur njaluk sertifikat anyar ---
+# --- Alur meminta sertifikat baru ---
 
-# Njaluk sertifikat kanggo domain (wis resik) menyang CA.
-# Kunci pemilik renewal wis dicekel sing nimbali. Bali
+# Meminta sertifikat untuk domain (sudah bersih) ke CA.
+# Kunci pemilik renewal sudah dipegang yang memanggil. Kembali
 # (sah, pem_sertifikat, pem_kunci_server, galat); berkas lawas
-# durung disentuh ing kene.
-upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tulisan):
+# belum disentuh di sini.
+fungsi lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tulisan):
     iki (sah_wadhah, galat_wadhah) = lay_acme_siyapake_wadhah()
     yen ora sah_wadhah:
         mbalekake (salah, "", "", galat_wadhah)
@@ -4097,7 +4097,7 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
         mbalekake (salah, "", "", galat_akun)
     iki reg = lay_tls_reg()
     iki jinis_tantangan = web_teks_mlebu(reg, 88)
-    # Order anyar.
+    # Order baru.
     iki payload_order = "{\"identifiers\":["
     kanggo i ing 0 nganti dawa(domain) - 1:
         yen i > 0:
@@ -4121,7 +4121,7 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
     yen dawa(url_authz) == 0 utawa dawa(url_finalize) == 0:
         lay_acme_bebas_kunci(kunci_akun)
         mbalekake (salah, "", "", "order ACME ora ngemot authorizations/finalize")
-    # Kumpulake tantangan sing isih pending.
+    # Kumpulkan tantangan yang masih pending.
     iki pend_domain: dhaptar<tulisan> = []
     iki pend_authz: dhaptar<tulisan> = []
     iki pend_tantangan: dhaptar<tulisan> = []
@@ -4159,7 +4159,7 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
             tambah(pend_tantangan, url_tantangan)
             tambah(pend_token, token)
             tambah(pend_keyauth, token + "." + thumbprint)
-    # Lakokake tantangan.
+    # Jalankan tantangan.
     iki galat_tantangan = ""
     yen dawa(pend_domain) > 0 lan jinis_tantangan == "http-01":
         iki isi_token = "{"
@@ -4238,7 +4238,7 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
     yen dawa(galat_tantangan) > 0:
         lay_acme_bebas_kunci(kunci_akun)
         mbalekake (salah, "", "", galat_tantangan)
-    # Order kudu ready, banjur finalize nganggo CSR.
+    # Order harus siap, lalu finalize memakai CSR.
     iki (objek_ready, _status_ready, galat_ready) = lay_acme_poll_order(kunci_akun, url_order, "ready")
     yen dawa(galat_ready) > 0:
         lay_acme_bebas_kunci(kunci_akun)
@@ -4287,9 +4287,9 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
         yen kode_c < 0:
             mbalekake (salah, "", "", "ora bisa ngunduh sertifikat ACME: " + galat_c)
         mbalekake (salah, "", "", lay_acme_galat_problem(kode_c, isi_c))
-    # Priksa rantai sing diunduh sadurunge ngganti sing lawas:
-    # kudu ana sertifikat godhong sing SAN-e nyakup domain lan
-    # durung entek.
+    # Periksa rantai yang diunduh sebelum mengganti yang lawas:
+    # harus ada sertifikat daun yang SAN-e nyakup domain dan
+    # belum habis.
     iki (sah_info, entek_info, san_info) = lay_acme_info_sert(isi_c)
     iki nyakup = sah_info lan entek_info > lay_acme_saiki_epoch()
     kanggo i2 ing 0 nganti dawa(domain) - 1:
@@ -4304,8 +4304,8 @@ upomo lay_acme_jaluk(domain: dhaptar<tulisan>) -> (bolean, tulisan, tulisan, tul
         mbalekake (salah, "", "", "rantai sertifikat saka CA ora nyakup domain sing dijaluk utawa wis entek; sertifikat lawas ora diganti")
     mbalekake (bener, isi_c, pem_kunci_server, "")
 
-# Tulis asil penerbitan atomik 0600 lan cathet kahanane.
-upomo lay_acme_simpen(domain: dhaptar<tulisan>, pem_sert: tulisan, pem_kunci: tulisan) -> (bolean, tulisan):
+# Tulis hasil penerbitan atomik 0600 dan catat keadaannya.
+fungsi lay_acme_simpen(domain: dhaptar<tulisan>, pem_sert: tulisan, pem_kunci: tulisan) -> (bolean, tulisan):
     iki dalan_kunci = lay_acme_dalan(domain[0] + ".kunci.pem")
     iki dalan_sert = lay_acme_dalan(domain[0] + ".sertifikat.pem")
     iki (sah1, galat1) = lay_acme_tulis_atomik(dalan_kunci, pem_kunci)
@@ -4324,11 +4324,11 @@ upomo lay_acme_simpen(domain: dhaptar<tulisan>, pem_sert: tulisan, pem_kunci: tu
     iki (sah3, galat3) = lay_acme_tulis_atomik(lay_acme_dalan(domain[0] + ".kahanan.json"), isi_kahanan)
     yen ora sah3:
         mbalekake (salah, galat3)
-    # Server ing proses iki (yen ana) langsung muat maneh.
+    # Server di proses ini (jika ada) langsung muat lagi.
     iki (_diganti, _gagal) = lay_tls_poll_rotasi(bener)
     mbalekake (bener, dalan_sert)
 
-upomo lay_acme_entekake(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
+fungsi lay_acme_entekake(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
     yen lay_windows():
         mbalekake lay_galat("acme_entekake: ACME ora didhukung Windows Schannel ing rilis iki; enggonen Linux kanggo sertifikat otomatis", desk)
     iki (sah_domain, resik, galat_domain) = lay_acme_domain_resik(domain)
@@ -4355,9 +4355,9 @@ upomo lay_acme_entekake(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
     __asli_syscall(4, fd_kunci)
     mbalekake asil
 
-# Bali 1 yen sertifikat anyar digawe, 0 yen sing lawas isih
-# luwih saka 30 dina utawa lagi dianyari proses liya.
-upomo lay_acme_priksa_anyari(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
+# Kembali 1 jika sertifikat baru dibuat, 0 jika yang lama masih
+# lebih dari 30 hari atau lagi diperbarui proses lain.
+fungsi lay_acme_priksa_anyari(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
     yen lay_windows():
         mbalekake lay_galat("acme_priksa_anyari: ACME ora didhukung Windows Schannel ing rilis iki; enggonen Linux kanggo sertifikat otomatis", desk)
     iki (sah_domain, resik, galat_domain) = lay_acme_domain_resik(domain)
@@ -4391,10 +4391,10 @@ upomo lay_acme_priksa_anyari(domain: dhaptar<tulisan>, desk: utuh) -> utuh:
     __asli_syscall(4, fd_kunci)
     mbalekake asil
 
-# Anak pengawas renewal layani_https_otomatis: mriksa kanthi
-# kala, anyari liwat berkas (server muat maneh liwat polling
-# mtime), mandheg yen induk mati. Ora tau bali.
-upomo lay_acme_pengawas(domain: dhaptar<tulisan>, kala_detik: utuh) -> kosong:
+# Anak pengawas renewal layani_https_otomatis: memeriksa dengan
+# kala, perbarui melalui berkas (server muat lagi melalui polling
+# mtime), berhenti jika induk mati. Tidak pernah kembali.
+fungsi lay_acme_pengawas(domain: dhaptar<tulisan>, kala_detik: utuh) -> kosong:
     iki lib = lay_bukak_lib(152, "libc.so.6", "")
     iki s_induk = lay_simbol(lib, "getppid")
     iki rampung = salah
@@ -4420,11 +4420,11 @@ upomo lay_acme_pengawas(domain: dhaptar<tulisan>, kala_detik: utuh) -> kosong:
                             nulis_galat("galat: acme anyari sertifikat " + resik[0] + " gagal; sing lawas tetep dienggo: " + galat)
                         __asli_syscall(4, fd_kunci)
 
-# HTTPS otomatis: njupuk/anyari sertifikat ACME dhisik, daftar
-# SNI + bawaan + tantangan, cabang pengawas renewal, banjur
-# nglayani kaya layani_https_alamat registry. Gagal wiwitan
-# tanpa sertifikat lawas mandheg cetha kode 1.
-upomo lay_layani_https_otomatis(alamat: tulisan, port: utuh, domain: dhaptar<tulisan>, cekelan: upomo(utuh, __Panjaluk) -> kosong) -> kosong:
+# HTTPS otomatis: mengambil/perbarui sertifikat ACME dulu, daftar
+# SNI + bawaan + tantangan, cabang pengawas renewal, lalu
+# melayani seperti layani_https_alamat registry. Gagal awal
+# tanpa sertifikat lama berhenti jelas kode 1.
+fungsi lay_layani_https_otomatis(alamat: tulisan, port: utuh, domain: dhaptar<tulisan>, cekelan: fungsi(utuh, __Panjaluk) -> kosong) -> kosong:
     yen lay_windows():
         nulis_galat("galat: layani_https_otomatis: ACME ora didhukung Windows Schannel ing rilis iki; enggonen Linux utawa layani_https nganggo sertifikat dhewe")
         metu(1)
@@ -4443,8 +4443,8 @@ upomo lay_layani_https_otomatis(alamat: tulisan, port: utuh, domain: dhaptar<tul
             gabungan = gabungan + ","
         gabungan = gabungan + resik[i]
     web_simpen_teks_mlebu(reg, 120, gabungan)
-    # Priksa/anyari sadurunge nglayani; asil diwaca liwat
-    # kahanan berkas supaya pesen galat tetep cetha.
+    # Priksa/perbarui sebelum melayani; hasil dibaca melalui
+    # keadaan berkas agar pesan galat tetap jelas.
     iki (siyap_awal, entek_awal) = lay_acme_sert_lawas_siyap(resik)
     yen ora siyap_awal utawa entek_awal - lay_acme_saiki_epoch() <= 2592000:
         iki fd_kunci = 0 - 1
@@ -4481,12 +4481,12 @@ upomo lay_layani_https_otomatis(alamat: tulisan, port: utuh, domain: dhaptar<tul
     yen ora sah_bawaan:
         nulis_galat("galat: layani_https_otomatis: " + galat_bawaan)
         metu(1)
-    # Wiwit saiki server HTTPS dhewe sing nglayani tantangan
-    # tls-alpn-01 liwat registry (pengawas mung nulis berkas
-    # tantangan, polling rotasi sing nguripake ctx-ne).
+    # Sejak sekarang server HTTPS sendiri yang melayani tantangan
+    # tls-alpn-01 melalui registry (pengawas hanya menulis berkas
+    # tantangan, polling rotasi yang menghidupkan ctx-ne).
     simpen(reg, 48, __asli_utawa(muat(reg, 48), 2))
-    # Pengawas renewal ing anak proses; kala baku 6 jam, oleh
-    # dicekakake CA uji liwat JOWO_ACME_PRIKSA_DETIK.
+    # Pengawas renewal di anak proses; kala baku 6 jam, oleh
+    # dicekakake CA uji melalui JOWO_ACME_PRIKSA_DETIK.
     iki kala = lay_acme_port("JOWO_ACME_PRIKSA_DETIK", 21600)
     iki pid_pengawas = web_os_cabang()
     yen pid_pengawas == 0:
@@ -4503,11 +4503,11 @@ upomo lay_layani_https_otomatis(alamat: tulisan, port: utuh, domain: dhaptar<tul
 
 # ===== URL =====
 
-# Priksa alamat IPv6 (tanpa kurung) kanthi tata bahasa dhasar:
-# grup heksa 1..4 digit dipisah ':', '::' paling akeh sepisan,
-# IPv4 ing pungkasan oleh. Kanggo nampa URL wae; nyambung IPv6
-# dhewe durung didhukung backend asli.
-upomo lay_ipv6_sah(t: tulisan) -> bolean:
+# Periksa alamat IPv6 (tanpa kurung) dengan tata bahasa dhasar:
+# grup heksa 1..4 digit dipisah ':', '::' paling banyak sekali,
+# IPv4 pada akhir oleh. Untuk menerima URL saja; menyambung IPv6
+# sendiri belum didhukung backend asli.
+fungsi lay_ipv6_sah(t: tulisan) -> bolean:
     yen dawa(t) == 0:
         mbalekake salah
     iki ganda = web_golek(t, "::", 0)
@@ -4518,8 +4518,8 @@ upomo lay_ipv6_sah(t: tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(perangan) - 1:
         iki siji = perangan[i]
         yen dawa(siji) == 0:
-            # Perangan kosong mung saka '::' utawa ':' pinggir
-            # sing jejer '::'.
+            # Bagian kosong hanya dari '::' atau ':' pinggir
+            # yang bersebelahan '::'.
             yen ganda < 0:
                 mbalekake salah
         liyane:
@@ -4538,11 +4538,11 @@ upomo lay_ipv6_sah(t: tulisan) -> bolean:
         mbalekake cacah <= 7
     mbalekake cacah == 8
 
-# Urai URL kanthi ketat persis native kanggo skema https/http:
-# panganggo/sandi, fragment, spasi/kontrol, lan backslash
-# ditolak. Bali (sah, galat, aman, inang, inang_sirah, port,
-# dalan, loopback); dalan tansah diwiwiti '/'.
-upomo lay_urai_url(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisan, utuh, tulisan, bolean):
+# Urai URL dengan ketat persis native untuk skema https/http:
+# panganggo/sandi, fragment, spasi/kontrol, dan backslash
+# ditolak. Kembali (sah, galat, aman, inang, inang_sirah, port,
+# jalur, loopback); jalur selalu dimulai '/'.
+fungsi lay_urai_url(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisan, utuh, tulisan, bolean):
     yen dawa(url) > 8192 utawa web_golek(url, "#", 0) >= 0 utawa web_golek(url, "\\", 0) >= 0:
         mbalekake (salah, "URL rusak: kegedhen, ana spasi/kontrol, fragment, utawa backslash", salah, "", "", 0, "/", salah)
     kanggo i ing 0 nganti dawa(url) - 1:
@@ -4640,8 +4640,8 @@ upomo lay_urai_url(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisan, 
         inang_sirah = inang_sirah + ":" + utuh_dadi_teks(port)
     mbalekake (bener, "", aman, inang, inang_sirah, port, dalan, lay_inang_loopback(inang))
 
-# URL titik layanan: https, utawa http loopback wae.
-upomo lay_url_layanan(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisan, utuh, tulisan, bolean):
+# URL titik layanan: https, atau http loopback saja.
+fungsi lay_url_layanan(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisan, utuh, tulisan, bolean):
     iki (sah, galat, aman, inang, inang_sirah, port, dalan, loopback) = lay_urai_url(url)
     yen ora sah:
         mbalekake (salah, galat, salah, "", "", 0, "/", salah)
@@ -4649,8 +4649,8 @@ upomo lay_url_layanan(url: tulisan) -> (bolean, tulisan, bolean, tulisan, tulisa
         mbalekake (salah, "URL kudu https (http mung oleh menyang loopback kanggo pangembangan lokal)", salah, "", "", 0, "/", salah)
     mbalekake (bener, "", aman, inang, inang_sirah, port, dalan, loopback)
 
-# Kode persen RFC 3986: mung unreserved sing ora dikode.
-upomo lay_persen_kode(teks: tulisan) -> tulisan:
+# Kode persen RFC 3986: hanya unreserved yang tidak dikode.
+fungsi lay_persen_kode(teks: tulisan) -> tulisan:
     iki heksa = "0123456789ABCDEF"
     iki asil = ""
     kanggo i ing 0 nganti dawa(teks) - 1:
@@ -4670,8 +4670,8 @@ upomo lay_persen_kode(teks: tulisan) -> tulisan:
             asil = asil + "%" + web_potong(heksa, b / 16, b / 16 + 1) + web_potong(heksa, b % 16, b % 16 + 1)
     mbalekake asil
 
-# Bukak kode persen + '+' dadi spasi; asil kudu UTF-8 sah.
-upomo lay_persen_bukak(teks: tulisan) -> (bolean, tulisan):
+# Buka kode persen + '+' jadi spasi; hasil harus UTF-8 sah.
+fungsi lay_persen_bukak(teks: tulisan) -> (bolean, tulisan):
     iki asil = ""
     iki i = 0
     nalika i < dawa(teks):
@@ -4696,12 +4696,12 @@ upomo lay_persen_bukak(teks: tulisan) -> (bolean, tulisan):
         mbalekake (salah, "asil bukak persen dudu UTF-8")
     mbalekake (bener, asil)
 
-# ===== DNS lan nyambung klien =====
+# ===== DNS dan menyambung klien =====
 
-# Rampungake jeneng inang dadi dhaptar alamat IPv4 nganggo
-# getaddrinfo sistem (libc Linux / ws2_32 Windows). Bali
+# Selesaikan nama inang jadi daftar alamat IPv4 memakai
+# getaddrinfo sistem (libc Linux / ws2_32 Windows). Kembali
 # (sah, dhaptar_ip, galat).
-upomo lay_dns_ipv4(inang: tulisan) -> (bolean, dhaptar<tulisan>, tulisan):
+fungsi lay_dns_ipv4(inang: tulisan) -> (bolean, dhaptar<tulisan>, tulisan):
     iki asil: dhaptar<tulisan> = []
     iki lib = lay_bukak_lib(152, "libc.so.6", "ws2_32.dll")
     yen lib == 0:
@@ -4713,8 +4713,8 @@ upomo lay_dns_ipv4(inang: tulisan) -> (bolean, dhaptar<tulisan>, tulisan):
     iki inang_c = lay_cstr(inang)
     yen inang_c == 0:
         mbalekake (salah, asil, "ora bisa ngrampungake inang '" + inang + "': jeneng rusak")
-    # addrinfo hints 48 bita: ai_family AF_INET 2 ing geser 4,
-    # ai_socktype SOCK_STREAM 1 ing geser 8.
+    # addrinfo hints 48 bita: ai_family AF_INET 2 di geser 4,
+    # ai_socktype SOCK_STREAM 1 di geser 8.
     iki hints = lay_buf(48)
     lay_simpan32(hints, 4, 2)
     lay_simpan32(hints, 8, 1)
@@ -4760,13 +4760,13 @@ upomo lay_dns_ipv4(inang: tulisan) -> (bolean, dhaptar<tulisan>, tulisan):
 
 # ===== Klien HTTP aman =====
 
-# Resik sambungan klien nalika tugas bebarengan dibatalake
-# utawa panik ing tengah operasi (dhaptaran intine_daftar_
-# resik): data blok 2 tembung (32 pegangan utawa 0, 40 fd).
-# Nutup transport (TLS kalebu) lan mbebasake pegangan, utawa
-# mung fd yen pegangan durung kadhaftar. Tepat sepisan:
-# sing nimbali nyopot dhaptaran yen rampung normal.
-upomo lay_klien_resik(data: utuh) -> kosong:
+# Bersih sambungan klien ketika tugas bersamaan dibatalkan
+# atau panik di tengah operasi (dhaptaran intine_daftar_
+# bersih): data blok 2 kata (32 pegangan atau 0, 40 fd).
+# Menutup transport (TLS termasuk) dan membebaskan pegangan, atau
+# hanya fd jika pegangan belum terdaftar. Tepat sekali:
+# yang memanggil mencopot dhaptaran jika selesai normal.
+fungsi lay_klien_resik(data: utuh) -> kosong:
     yen data == 0:
         mbalekake
     iki pegangan = muat(data, 32)
@@ -4779,7 +4779,7 @@ upomo lay_klien_resik(data: utuh) -> kosong:
         yen fd >= 0:
             web_os_tutup(fd)
 
-upomo lay_klien_daftar_resik(pegangan: utuh, fd: utuh) -> utuh:
+fungsi lay_klien_daftar_resik(pegangan: utuh, fd: utuh) -> utuh:
     yen ora intine_tugas_saiki_ana():
         mbalekake 0
     iki data = intine_blok_data(2)
@@ -4790,21 +4790,21 @@ upomo lay_klien_daftar_resik(pegangan: utuh, fd: utuh) -> utuh:
         bebas_blok(data, 48)
     mbalekake simpul
 
-upomo lay_klien_copot_resik(simpul: utuh) -> kosong:
+fungsi lay_klien_copot_resik(simpul: utuh) -> kosong:
     yen simpul == 0:
         mbalekake
     iki data = muat(simpul, 40)
     yen intine_copot_resik(simpul):
         bebas_blok(data, 48)
 
-# Nyambung TCP menyang siji literal IPv4/localhost. Ing
-# njero tugas bebarengan connect nonblok lan parkir fiber
-# ngenteni fd bisa nulis nganti tenggat epoch ms (0 = 10
-# detik); batal nutup fd liwat resik tugas. Ing njaba tugas
-# web_os_sambung lawas persis. DNS ora ing kene: sing
-# nimbali ngrampungake jeneng dhisik (getaddrinfo mblokir,
-# deleng lay_dns_ipv4).
-upomo lay_sambung_klien(ip: tulisan, port: utuh, tenggat: utuh) -> (utuh, tulisan):
+# Menyambung TCP ke satu literal IPv4/localhost. Di
+# dalam tugas bersamaan connect nonblok dan parkir fiber
+# menunggu fd bisa menulis sampai tenggat epoch ms (0 = 10
+# detik); batal menutup fd melalui bersih tugas. Di luar tugas
+# web_os_sambung lama persis. DNS tidak di sini: yang
+# memanggil menyelesaikan nama dulu (getaddrinfo memblokir,
+# lihat lay_dns_ipv4).
+fungsi lay_sambung_klien(ip: tulisan, port: utuh, tenggat: utuh) -> (utuh, tulisan):
     yen ora intine_tugas_saiki_ana():
         mbalekake web_os_sambung(ip, port)
     iki (alamat, famili, dawa_alamat) = sok_alamat_anyar(ip, port)
@@ -4850,13 +4850,13 @@ upomo lay_sambung_klien(ip: tulisan, port: utuh, tenggat: utuh) -> (utuh, tulisa
     iki _blokir = web_os_nonblok(fd, salah)
     mbalekake (fd, "")
 
-# Waca siji potongan wangsulan. Tenggat epoch ms wutuh
-# (0 = wates lawas 10 detik ngenteni data sabanjure saben
-# potongan). Ing njero tugas bebarengan ngenteni data iku
-# parkir fiber ing fd; ing njaba tugas poll sinkron lawas.
-# Bali (data, kode, galat): kode 1 data, 0 EOF,
+# Baca satu potongan jawaban. Tenggat epoch ms utuh
+# (0 = batas lama 10 detik menunggu data selanjutnya setiap
+# potongan). Di dalam tugas bersamaan menunggu data itu
+# parkir fiber di fd; di luar tugas poll sinkron lama.
+# Kembali (data, kode, galat): kode 1 data, 0 EOF,
 # -1 galat/timeout.
-upomo lay_http_waca_potongan(pegangan: utuh, fd: utuh, tenggat: utuh) -> (tulisan, utuh, tulisan):
+fungsi lay_http_waca_potongan(pegangan: utuh, fd: utuh, tenggat: utuh) -> (tulisan, utuh, tulisan):
     iki wiwit = pros_os_saiki_ms()
     yen tenggat == 0:
         tenggat = wiwit + 10000
@@ -4893,7 +4893,7 @@ upomo lay_http_waca_potongan(pegangan: utuh, fd: utuh, tenggat: utuh) -> (tulisa
     mbalekake (asil_data, asil_kode, asil_galat)
 
 # Pecah baris status manut spasi/tab.
-upomo lay_pecah_spasi(t: tulisan) -> dhaptar<tulisan>:
+fungsi lay_pecah_spasi(t: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki i = 0
     nalika i < dawa(t):
@@ -4906,8 +4906,8 @@ upomo lay_pecah_spasi(t: tulisan) -> dhaptar<tulisan>:
             tambah(asil, web_potong(t, wiwit, i))
     mbalekake asil
 
-# Waca isi wangsulan HTTP (dipisah saka lay_http_lakokake).
-upomo lay_http_waca_isi_wangsulan(pegangan: utuh, fd: utuh, kode: utuh, sirah_wangsulan: dhaptar<tulisan>, isi_wangsulan: tulisan, chunked: bolean, dawa_isi_dhaptar: dhaptar<tulisan>, tenggat: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
+# Baca isi jawaban HTTP (dipisah dari lay_http_lakokake).
+fungsi lay_http_waca_isi_wangsulan(pegangan: utuh, fd: utuh, kode: utuh, sirah_wangsulan: dhaptar<tulisan>, isi_wangsulan: tulisan, chunked: bolean, dawa_isi_dhaptar: dhaptar<tulisan>, tenggat: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
     iki kosong: dhaptar<tulisan> = []
     yen chunked lan dawa(dawa_isi_dhaptar) > 0:
         mbalekake (0 - 1, "wangsulan HTTP ngemot Content-Length lan Transfer-Encoding bebarengan, ditolak", kosong, "")
@@ -4973,8 +4973,8 @@ upomo lay_http_waca_isi_wangsulan(pegangan: utuh, fd: utuh, kode: utuh, sirah_wa
     yen dawa(dawa_isi_dhaptar) > 0:
         iki (sah_dawa, dawa_isi) = lay_urai_utuh(lay_trim(dawa_isi_dhaptar[0]), 1048576)
         yen ora sah_dawa:
-            # Bedakake kegedhen saka rusak kanggo pesen sing padha
-            # karo native: angka sah sing kegedhen.
+            # Bedakake kegedhen dari rusak untuk pesan yang sama
+            # dengan native: angka sah yang kegedhen.
             iki (sah_gedhe, _nilai_gedhe) = lay_urai_utuh(lay_trim(dawa_isi_dhaptar[0]), 9007199254740991)
             yen sah_gedhe:
                 mbalekake (0 - 1, "isi wangsulan HTTP kegedhen (wates 1 MiB)", kosong, "")
@@ -5002,10 +5002,10 @@ upomo lay_http_waca_isi_wangsulan(pegangan: utuh, fd: utuh, kode: utuh, sirah_wa
         mbalekake (0 - 1, "isi wangsulan HTTP kegedhen (wates 1 MiB)", kosong, "")
     mbalekake (kode, "", sirah_wangsulan, isi_wangsulan)
 
-# Lakokake panjaluk ing sambungan sing wis siyap (polos/TLS).
-# Bali (kode, galat, sirah_gantian, isi); kode -1 yen galat.
-# Sirah wangsulan jeneng cilik gantian karo nilai.
-upomo lay_http_lakokake(pegangan: utuh, fd: utuh, cara: tulisan, dalan: tulisan, inang_sirah: tulisan, sirah_resik: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, tenggat: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
+# Jalankan permintaan di sambungan yang sudah siap (polos/TLS).
+# Kembali (kode, galat, sirah_gantian, isi); kode -1 jika galat.
+# Header jawaban nama kecil gantian dengan nilai.
+fungsi lay_http_lakokake(pegangan: utuh, fd: utuh, cara: tulisan, dalan: tulisan, inang_sirah: tulisan, sirah_resik: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, tenggat: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
     iki kosong: dhaptar<tulisan> = []
     iki panjaluk = cara + " " + dalan + " HTTP/1.1" + web_crlf()
     panjaluk = panjaluk + "Host: " + inang_sirah + web_crlf()
@@ -5084,17 +5084,17 @@ upomo lay_http_lakokake(pegangan: utuh, fd: utuh, cara: tulisan, dalan: tulisan,
             tambah(dawa_isi_dhaptar, sirah_wangsulan[m * 2 + 1])
     mbalekake lay_http_waca_isi_wangsulan(pegangan, fd, kode, sirah_wangsulan, isi_wangsulan, chunked, dawa_isi_dhaptar, tenggat)
 
-# Kirim siji panjaluk HTTP klien lan waca wangsulane wutuh.
-# Bali (kode, galat, sirah_gantian, isi_bita); kode -1 yen galat.
-# Alihan ora ditututi. https tansah TLS kaverifikasi; http mung
-# loopback. CA tambahan saka JOWO_BERKAS_CA yen diisi.
-# wates_ms 0 = wates lawas saben langkah (sambung 10 detik
-# saben alamat, waca 10 detik saben potongan); wates_ms > 0
-# iku tenggat wutuh sambung+TLS+kirim+waca. Ing njero tugas
-# bebarengan kabeh ngenteni fd parkir fiber lan batal nutup
-# soket resik; DNS jeneng inang (getaddrinfo) tetep mblokir
-# executor, literal IP/localhost ora butuh DNS.
-upomo lay_http_njero(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
+# Kirim satu permintaan HTTP klien dan baca jawabannya utuh.
+# Kembali (kode, galat, sirah_gantian, isi_bita); kode -1 jika galat.
+# Alihan tidak ditututi. https selalu TLS kaverifikasi; http hanya
+# loopback. CA tambahan dari JOWO_BERKAS_CA jika diisi.
+# wates_ms 0 = batas lama setiap langkah (sambung 10 detik
+# setiap alamat, baca 10 detik setiap potongan); wates_ms > 0
+# itu tenggat utuh sambung+TLS+kirim+baca. Di dalam tugas
+# bersamaan semua menunggu fd parkir fiber dan batal menutup
+# soket bersih; DNS nama inang (getaddrinfo) tetap memblokir
+# executor, literal IP/localhost tidak butuh DNS.
+fungsi lay_http_njero(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh) -> (utuh, tulisan, dhaptar<tulisan>, tulisan):
     iki kosong: dhaptar<tulisan> = []
     iki tenggat = 0
     yen wates_ms > 0:
@@ -5187,9 +5187,9 @@ upomo lay_http_njero(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: 
     web_pegangan_bebas(pegangan)
     mbalekake (kode, galat, sirah_wangsulan, isi_wangsulan)
 
-# API publik http_kirim: simpen isi/sirah pungkasan ing kahanan
-# (geser 16 status, 24 isi, 32 sirah gantian tab/baris anyar).
-upomo lay_http_kirim(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, desk: utuh) -> utuh:
+# API publik http_kirim: simpan isi/sirah akhir di keadaan
+# (geser 16 status, 24 isi, 32 header gantian tab/baris baru).
+fungsi lay_http_kirim(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, desk: utuh) -> utuh:
     iki (kode, galat, sirah_wangsulan, isi_wangsulan) = lay_http_njero(cara, url, sirah, isi, jinis_isi, 0)
     yen kode < 0:
         lay_atur_cfg(16, 0)
@@ -5211,16 +5211,16 @@ upomo lay_http_kirim(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: 
     lay_simpen_teks_st(32, sirah_teks)
     mbalekake lay_kasil_utuh(kode, desk)
 
-# Klien HTTP kanggo tugas bebarengan (v0.26.0, dienggo
-# pustaka/layanan/async.jowo): padha lay_http_njero mawa
-# tenggat wutuh wates_ms (100..600000), nanging balene
-# dhaptar [kode_teks, isi, jeneng_sirah, nilai_sirah, ...]
-# supaya ora gumantung kahanan *_pungkasan sing ora aman
-# kanggo akeh panggilan bebarengan. Isi kudu UTF-8 kaya
-# http_kirim. Ing njaba tugas tumindak sinkron mawa tenggat
-# sing padha; ing njero tugas ngenteni fd parkir fiber lan
-# batal nutup soket resik.
-upomo lay_http_kirim_bebarengan_njero(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh, desk: utuh) -> utuh:
+# Klien HTTP untuk tugas bersamaan (v0.26.0, dipakai
+# pustaka/layanan/async.jowo): sama lay_http_njero dengan
+# tenggat utuh wates_ms (100..600000), tetapi kembaliannya
+# daftar [kode_teks, isi, jeneng_sirah, nilai_sirah, ...]
+# agar tidak bergantung keadaan *_pungkasan yang tidak aman
+# untuk banyak panggilan bersamaan. Isi harus UTF-8 seperti
+# http_kirim. Di luar tugas tindakan sinkron dengan tenggat
+# yang sama; di dalam tugas menunggu fd parkir fiber dan
+# batal menutup soket bersih.
+fungsi lay_http_kirim_bebarengan_njero(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh, desk: utuh) -> utuh:
     yen wates_ms < 100 utawa wates_ms > 600000:
         mbalekake lay_galat("wates wektu klien HTTP kudu 100..600000 milidhetik", desk)
     iki (kode, galat, sirah_wangsulan, isi_wangsulan) = lay_http_njero(cara, url, sirah, isi, jinis_isi, wates_ms)
@@ -5233,12 +5233,12 @@ upomo lay_http_kirim_bebarengan_njero(cara: tulisan, url: tulisan, sirah: dhapta
         tambah(metu, sirah_wangsulan[i])
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(metu)))
 
-upomo lay_http_isi_pungkasan() -> tulisan:
+fungsi lay_http_isi_pungkasan() -> tulisan:
     mbalekake lay_teks_st(24)
 
-# Nilai sirah wangsulan pungkasan; jeneng ora preduli aksara
-# gedhe/cilik, sirah ganda digabung ", ".
-upomo lay_http_sirah_pungkasan(jeneng: tulisan) -> tulisan:
+# Nilai header jawaban akhir; nama tidak preduli aksara
+# gedhe/cilik, header ganda digabung ", ".
+fungsi lay_http_sirah_pungkasan(jeneng: tulisan) -> tulisan:
     iki jeneng_cilik = web_cilik(jeneng)
     iki sirah_teks = lay_teks_st(32)
     yen dawa(sirah_teks) == 0:
@@ -5253,9 +5253,9 @@ upomo lay_http_sirah_pungkasan(jeneng: tulisan) -> tulisan:
             asil = asil + web_potong(baris[i], tab + 1, dawa(baris[i]))
     mbalekake asil
 
-# Isi formulir application/x-www-form-urlencoded saka dhaptar
-# gantian kunci, nilai. Bali (sah, isi utawa galat).
-upomo lay_http_form_njero(pasangan: dhaptar<tulisan>) -> (bolean, tulisan):
+# Isi formulir application/x-www-form-urlencoded dari daftar
+# gantian kunci, nilai. Kembali (sah, isi atau galat).
+fungsi lay_http_form_njero(pasangan: dhaptar<tulisan>) -> (bolean, tulisan):
     yen dawa(pasangan) % 2 != 0:
         mbalekake (salah, "http_form: dhaptar kudu gantian kunci lan nilai (cacah genep)")
     yen dawa(pasangan) > 128:
@@ -5271,19 +5271,19 @@ upomo lay_http_form_njero(pasangan: dhaptar<tulisan>) -> (bolean, tulisan):
         asil = asil + lay_persen_kode(kunci) + "=" + lay_persen_kode(nilai)
     mbalekake (bener, asil)
 
-upomo lay_http_form(pasangan: dhaptar<tulisan>, desk: utuh) -> utuh:
+fungsi lay_http_form(pasangan: dhaptar<tulisan>, desk: utuh) -> utuh:
     iki (sah, asil) = lay_http_form_njero(pasangan)
     yen ora sah:
         mbalekake lay_galat(asil, desk)
     mbalekake lay_kasil_teks(asil, desk)
 
-# ===== JSON kanggo OAuth2 =====
+# ===== JSON untuk OAuth2 =====
 #
-# Nganggo pengurai JSON data/asli.jowo (jsn_urai_nilai); wangsulan
-# kudu objek JSON wutuh tanpa isian turahan. Kunci ganda ing
-# objek sing padha ditolak pengurai iku.
+# Memakai pengurai JSON data/asli.jowo (jsn_urai_nilai); jawaban
+# harus objek JSON utuh tanpa isian turahan. Kunci ganda di
+# objek yang sama ditolak pengurai itu.
 
-upomo lay_json_objek(teks: tulisan) -> (bolean, __Json):
+fungsi lay_json_objek(teks: tulisan) -> (bolean, __Json):
     yen dawa(teks) > 8388608:
         mbalekake (salah, __Json.Nul)
     iki posisi: dhaptar<utuh> = [0]
@@ -5303,9 +5303,9 @@ upomo lay_json_objek(teks: tulisan) -> (bolean, __Json):
             sah = salah
     mbalekake (sah, v)
 
-# Isian tulisan ora kosong saka objek JSON; "" yen ora ana,
-# dudu tulisan, utawa kosong (persis native).
-upomo lay_json_teks_objek(objek: __Json, jeneng: tulisan) -> tulisan:
+# Isian tulisan tidak kosong dari objek JSON; "" jika tidak ada,
+# bukan tulisan, atau kosong (persis native).
+fungsi lay_json_teks_objek(objek: __Json, jeneng: tulisan) -> tulisan:
     iki indeks = jsn_indeks_kunci(objek, jeneng)
     yen indeks < 0:
         mbalekake ""
@@ -5321,14 +5321,14 @@ upomo lay_json_teks_objek(objek: __Json, jeneng: tulisan) -> tulisan:
             asil = ""
     mbalekake asil
 
-upomo lay_oauth2_isi(json: tulisan, jeneng: tulisan) -> tulisan:
+fungsi lay_oauth2_isi(json: tulisan, jeneng: tulisan) -> tulisan:
     iki (sah, objek) = lay_json_objek(json)
     yen ora sah:
         mbalekake ""
     mbalekake lay_json_teks_objek(objek, jeneng)
 
-# Isian utuh saka JSON; -1 yen ora ana utawa dudu angka utuh.
-upomo lay_oauth2_isi_utuh(json: tulisan, jeneng: tulisan) -> utuh:
+# Isian utuh dari JSON; -1 jika tidak ada atau bukan angka utuh.
+fungsi lay_oauth2_isi_utuh(json: tulisan, jeneng: tulisan) -> utuh:
     iki (sah, objek) = lay_json_objek(json)
     yen ora sah:
         mbalekake 0 - 1
@@ -5360,20 +5360,20 @@ upomo lay_oauth2_isi_utuh(json: tulisan, jeneng: tulisan) -> utuh:
 # ===== OAuth2 klien =====
 #
 # Authorization Code + PKCE S256, Device Flow, Client
-# Credentials, anyari/cabut, state/nonce, panemu, info panganggo.
-# Titik layanan kudu https (http mung loopback), alihan kudu
-# https utawa http loopback tanpa fragment/panganggo, rahasia
-# mung ing awak formulir, lan rahasia/token ora tau ing pesen
-# galat. Ora ana verifikasi JWT/id_token.
+# Credentials, perbarui/cabut, state/nonce, panemu, info pengguna.
+# Titik layanan harus https (http hanya loopback), alihan harus
+# https atau http loopback tanpa fragment/panganggo, rahasia
+# hanya di isi formulir, dan rahasia/token tidak pernah di pesan
+# galat. Tidak ada verifikasi JWT/id_token.
 
-upomo lay_oauth2_priksa_teks(nilai: tulisan, apa: tulisan, wajib: bolean, maks: utuh) -> (bolean, tulisan):
+fungsi lay_oauth2_priksa_teks(nilai: tulisan, apa: tulisan, wajib: bolean, maks: utuh) -> (bolean, tulisan):
     yen wajib lan dawa(nilai) == 0:
         mbalekake (salah, "oauth2: " + apa + " kudu diisi")
     yen dawa(nilai) > maks utawa lay_ana_kontrol(nilai):
         mbalekake (salah, "oauth2: " + apa + " rusak utawa kegedhen")
     mbalekake (bener, "")
 
-upomo lay_oauth2_priksa_ruang(ruang: tulisan) -> (bolean, tulisan):
+fungsi lay_oauth2_priksa_ruang(ruang: tulisan) -> (bolean, tulisan):
     iki (sah, galat) = lay_oauth2_priksa_teks(ruang, "ruang (scope)", salah, 1024)
     yen ora sah:
         mbalekake (salah, galat)
@@ -5381,7 +5381,7 @@ upomo lay_oauth2_priksa_ruang(ruang: tulisan) -> (bolean, tulisan):
         mbalekake (salah, "oauth2: ruang (scope) rusak")
     mbalekake (bener, "")
 
-upomo lay_oauth2_url_alih(alih: tulisan) -> (bolean, tulisan):
+fungsi lay_oauth2_url_alih(alih: tulisan) -> (bolean, tulisan):
     iki (sah, galat, aman, _inang, _sirah, _port, _dalan, loopback) = lay_urai_url(alih)
     yen ora sah:
         mbalekake (salah, "oauth2: alih (redirect_uri) rusak: " + galat)
@@ -5389,9 +5389,9 @@ upomo lay_oauth2_url_alih(alih: tulisan) -> (bolean, tulisan):
         mbalekake (salah, "oauth2: alih (redirect_uri) kudu https, utawa http loopback kanggo pangembangan lokal")
     mbalekake (bener, "")
 
-# Resikake kode galat OAuth: mung alfanumerik, '_', '-', '.',
-# paling akeh 64 aksara.
-upomo lay_oauth2_resik_kode_galat(galat: tulisan) -> tulisan:
+# Resikake kode galat OAuth: hanya alfanumerik, '_', '-', '.',
+# paling banyak 64 aksara.
+fungsi lay_oauth2_resik_kode_galat(galat: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(galat) - 1:
         yen dawa(asil) < 64:
@@ -5409,15 +5409,15 @@ upomo lay_oauth2_resik_kode_galat(galat: tulisan) -> tulisan:
                 asil = asil + tulisan_saka_bita([b])
     mbalekake asil
 
-# Resikake katrangan galat: buwang aksara kontrol, paling akeh
+# Resikake keterangan galat: buang aksara kontrol, paling banyak
 # 200 titik kode.
-upomo lay_oauth2_resik_katrangan(katrangan: tulisan) -> tulisan:
+fungsi lay_oauth2_resik_katrangan(katrangan: tulisan) -> tulisan:
     iki asil = ""
     iki cacah = 0
     kanggo i ing 0 nganti dawa(katrangan) - 1:
         iki b = aksara(katrangan, i)
         yen b >= 128 lan b <= 191:
-            # Bita terusan UTF-8: melu titik kode sadurunge.
+            # Bita terusan UTF-8: ikut titik kode sebelum.
             yen cacah <= 200:
                 asil = asil + tulisan_saka_bita([b])
         liyane:
@@ -5426,10 +5426,10 @@ upomo lay_oauth2_resik_katrangan(katrangan: tulisan) -> tulisan:
                 asil = asil + tulisan_saka_bita([b])
     mbalekake asil
 
-# Galat OAuth saka wangsulan: mung kode `error` lan katrangan
-# sing diresiki, diwiwiti kode galat persis supaya sing nimbali
-# bisa mbedakake authorization_pending/slow_down.
-upomo lay_oauth2_galat(kode_http: utuh, isi: tulisan) -> tulisan:
+# Galat OAuth dari wangsulan: hanya kode `error` dan keterangan
+# yang dibersihkan, dimulai kode galat persis agar yang memanggil
+# bisa membedakan authorization_pending/slow_down.
+fungsi lay_oauth2_galat(kode_http: utuh, isi: tulisan) -> tulisan:
     iki teks = web_lossy(isi)
     iki (sah, objek) = lay_json_objek(teks)
     yen sah:
@@ -5443,9 +5443,9 @@ upomo lay_oauth2_galat(kode_http: utuh, isi: tulisan) -> tulisan:
                 mbalekake galat + ": " + katrangan + " (HTTP " + utuh_dadi_teks(kode_http) + ")"
     mbalekake "oauth2 gagal (HTTP " + utuh_dadi_teks(kode_http) + ")"
 
-# POST formulir menyang titik OAuth2. Bali (sah, JSON utawa
-# galat). Wangsulan kudu objek JSON tanpa isian error.
-upomo lay_oauth2_post_form(titik: tulisan, pasangan: dhaptar<tulisan>) -> (bolean, tulisan):
+# POST formulir ke titik OAuth2. Kembali (sah, JSON atau
+# galat). Jawaban harus objek JSON tanpa isian error.
+fungsi lay_oauth2_post_form(titik: tulisan, pasangan: dhaptar<tulisan>) -> (bolean, tulisan):
     iki (sah_url, galat_url, _aman, _inang, _sirah, _port, _dalan, _loopback) = lay_url_layanan(titik)
     yen ora sah_url:
         mbalekake (salah, "oauth2: titik layanan rusak: " + galat_url)
@@ -5467,7 +5467,7 @@ upomo lay_oauth2_post_form(titik: tulisan, pasangan: dhaptar<tulisan>) -> (bolea
         mbalekake (salah, lay_oauth2_galat(kode, wangsulan))
     mbalekake (bener, wangsulan)
 
-upomo lay_oauth2_wangsulan_token(teks: tulisan) -> (bolean, tulisan):
+fungsi lay_oauth2_wangsulan_token(teks: tulisan) -> (bolean, tulisan):
     iki (sah, objek) = lay_json_objek(teks)
     yen ora sah:
         mbalekake (salah, "oauth2: wangsulan server dudu objek JSON")
@@ -5475,9 +5475,9 @@ upomo lay_oauth2_wangsulan_token(teks: tulisan) -> (bolean, tulisan):
         mbalekake (salah, "oauth2: wangsulan token ora ngemot access_token")
     mbalekake (bener, teks)
 
-# Tambah client_id (+ client_secret yen diisi) menyang pasangan
-# formulir. Rahasia mung ing awak formulir liwat https/loopback.
-upomo lay_oauth2_tambah_klien(pasangan: dhaptar<tulisan>, klien_id: tulisan, rahasia: tulisan) -> dhaptar<tulisan>:
+# Tambah client_id (+ client_secret jika diisi) ke pasangan
+# formulir. Rahasia hanya di isi formulir melalui https/loopback.
+fungsi lay_oauth2_tambah_klien(pasangan: dhaptar<tulisan>, klien_id: tulisan, rahasia: tulisan) -> dhaptar<tulisan>:
     tambah(pasangan, "client_id")
     tambah(pasangan, klien_id)
     yen dawa(rahasia) > 0:
@@ -5485,23 +5485,23 @@ upomo lay_oauth2_tambah_klien(pasangan: dhaptar<tulisan>, klien_id: tulisan, rah
         tambah(pasangan, rahasia)
     mbalekake pasangan
 
-upomo lay_oauth2_acak32(desk: utuh) -> utuh:
+fungsi lay_oauth2_acak32(desk: utuh) -> utuh:
     iki bita = lay_acak_mentah(32)
     yen dawa(bita) != 32:
         mbalekake lay_galat(lay_pesen_acak_gagal(), desk)
     mbalekake lay_kasil_teks(lay_base64url(bita), desk)
 
-upomo lay_oauth2_pkce_verifier_anyar(desk: utuh) -> utuh:
+fungsi lay_oauth2_pkce_verifier_anyar(desk: utuh) -> utuh:
     mbalekake lay_oauth2_acak32(desk)
 
-upomo lay_oauth2_kahanan_anyar(desk: utuh) -> utuh:
+fungsi lay_oauth2_kahanan_anyar(desk: utuh) -> utuh:
     mbalekake lay_oauth2_acak32(desk)
 
-upomo lay_oauth2_nonce_anyar(desk: utuh) -> utuh:
+fungsi lay_oauth2_nonce_anyar(desk: utuh) -> utuh:
     mbalekake lay_oauth2_acak32(desk)
 
 # Tantangan PKCE S256: base64url(SHA-256(verifier)).
-upomo lay_oauth2_pkce_tantangan(verifier: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_pkce_tantangan(verifier: tulisan, desk: utuh) -> utuh:
     iki sah = dawa(verifier) >= 43 lan dawa(verifier) <= 128
     kanggo i ing 0 nganti dawa(verifier) - 1:
         iki b = aksara(verifier, i)
@@ -5523,7 +5523,7 @@ upomo lay_oauth2_pkce_tantangan(verifier: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("cithakan SHA-256 gagal", desk)
     mbalekake lay_kasil_teks(lay_base64url(cithakan), desk)
 
-upomo lay_oauth2_url_idin(titik_idin: tulisan, klien_id: tulisan, alih: tulisan, ruang: tulisan, kahanan: tulisan, tantangan: tulisan, nonce: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_url_idin(titik_idin: tulisan, klien_id: tulisan, alih: tulisan, ruang: tulisan, kahanan: tulisan, tantangan: tulisan, nonce: tulisan, desk: utuh) -> utuh:
     iki (sah_url, galat_url, _aman, _inang, _sirah, _port, _dalan, _loopback) = lay_url_layanan(titik_idin)
     yen ora sah_url:
         mbalekake lay_galat("oauth2: titik idin rusak: " + galat_url, desk)
@@ -5562,9 +5562,9 @@ upomo lay_oauth2_url_idin(titik_idin: tulisan, klien_id: tulisan, alih: tulisan,
         pamisah = "&"
     mbalekake lay_kasil_teks(titik_idin + pamisah + pitakon, desk)
 
-# Urai URL alihan: priksa kahanan kanthi wektu-ajeg, tolak
-# parameter error lan ganda, balekake kode idin.
-upomo lay_oauth2_urai_alih(url: tulisan, kahanan_diarep: tulisan, desk: utuh) -> utuh:
+# Urai URL alihan: periksa keadaan dengan wektu-ajeg, tolak
+# parameter galat dan ganda, kembalikan kode idin.
+fungsi lay_oauth2_urai_alih(url: tulisan, kahanan_diarep: tulisan, desk: utuh) -> utuh:
     iki (sah0, galat0) = lay_oauth2_priksa_teks(kahanan_diarep, "kahanan (state)", bener, 512)
     yen ora sah0:
         mbalekake lay_galat(galat0, desk)
@@ -5621,7 +5621,7 @@ upomo lay_oauth2_urai_alih(url: tulisan, kahanan_diarep: tulisan, desk: utuh) ->
         mbalekake lay_galat("oauth2: alihan ora ngemot kode idin", desk)
     mbalekake lay_kasil_teks(kode, desk)
 
-upomo lay_oauth2_tukar_kode(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, kode: tulisan, alih: tulisan, verifier: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_tukar_kode(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, kode: tulisan, alih: tulisan, verifier: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5634,8 +5634,8 @@ upomo lay_oauth2_tukar_kode(titik_token: tulisan, klien_id: tulisan, rahasia: tu
     iki (sah_alih, galat_alih) = lay_oauth2_url_alih(alih)
     yen ora sah_alih:
         mbalekake lay_galat(galat_alih, desk)
-    # Priksa wangun verifier sadurunge ngirim apa-apa; asil
-    # tantangan dhewe ora dibutuhake ing kene.
+    # Periksa wangun verifier sebelum mengirim apa-apa; hasil
+    # tantangan sendiri tidak dibutuhkan di sini.
     iki sah_verifier = dawa(verifier) >= 43 lan dawa(verifier) <= 128
     kanggo i ing 0 nganti dawa(verifier) - 1:
         iki b = aksara(verifier, i)
@@ -5662,7 +5662,7 @@ upomo lay_oauth2_tukar_kode(titik_token: tulisan, klien_id: tulisan, rahasia: tu
         mbalekake lay_galat(asil_token, desk)
     mbalekake lay_kasil_teks(asil_token, desk)
 
-upomo lay_oauth2_kredensial_klien(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, ruang: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_kredensial_klien(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, ruang: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5685,7 +5685,7 @@ upomo lay_oauth2_kredensial_klien(titik_token: tulisan, klien_id: tulisan, rahas
         mbalekake lay_galat(asil_token, desk)
     mbalekake lay_kasil_teks(asil_token, desk)
 
-upomo lay_oauth2_piranti_wiwit(titik_piranti: tulisan, klien_id: tulisan, rahasia: tulisan, ruang: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_piranti_wiwit(titik_piranti: tulisan, klien_id: tulisan, rahasia: tulisan, ruang: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5708,7 +5708,7 @@ upomo lay_oauth2_piranti_wiwit(titik_piranti: tulisan, klien_id: tulisan, rahasi
         mbalekake lay_galat("oauth2: wangsulan piranti ora ngemot device_code/user_code/verification_uri", desk)
     mbalekake lay_kasil_teks(asil, desk)
 
-upomo lay_oauth2_piranti_takon(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, kode_piranti: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_piranti_takon(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, kode_piranti: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5728,7 +5728,7 @@ upomo lay_oauth2_piranti_takon(titik_token: tulisan, klien_id: tulisan, rahasia:
         mbalekake lay_galat(asil_token, desk)
     mbalekake lay_kasil_teks(asil_token, desk)
 
-upomo lay_oauth2_anyari(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, tandha_anyari: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_anyari(titik_token: tulisan, klien_id: tulisan, rahasia: tulisan, tandha_anyari: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5748,7 +5748,7 @@ upomo lay_oauth2_anyari(titik_token: tulisan, klien_id: tulisan, rahasia: tulisa
         mbalekake lay_galat(asil_token, desk)
     mbalekake lay_kasil_teks(asil_token, desk)
 
-upomo lay_oauth2_cabut(titik_cabut: tulisan, klien_id: tulisan, rahasia: tulisan, tandha: tulisan, jinis_tandha: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_cabut(titik_cabut: tulisan, klien_id: tulisan, rahasia: tulisan, tandha: tulisan, jinis_tandha: tulisan, desk: utuh) -> utuh:
     iki (sah1, galat1) = lay_oauth2_priksa_teks(klien_id, "klien_id", bener, 512)
     yen ora sah1:
         mbalekake lay_galat(galat1, desk)
@@ -5779,7 +5779,7 @@ upomo lay_oauth2_cabut(titik_cabut: tulisan, klien_id: tulisan, rahasia: tulisan
         mbalekake lay_kasil_utuh(1, desk)
     mbalekake lay_galat(lay_oauth2_galat(kode, wangsulan), desk)
 
-upomo lay_oauth2_info_panganggo(titik: tulisan, tandha_akses: tulisan, desk: utuh) -> utuh:
+fungsi lay_oauth2_info_panganggo(titik: tulisan, tandha_akses: tulisan, desk: utuh) -> utuh:
     iki (sah_url, galat_url, _aman, _inang, _sirah, _port, _dalan, _loopback) = lay_url_layanan(titik)
     yen ora sah_url:
         mbalekake lay_galat("oauth2: titik info panganggo rusak: " + galat_url, desk)
@@ -5803,10 +5803,10 @@ upomo lay_oauth2_info_panganggo(titik: tulisan, tandha_akses: tulisan, desk: utu
         mbalekake lay_galat("oauth2: wangsulan server dudu objek JSON", desk)
     mbalekake lay_kasil_teks(wangsulan, desk)
 
-# Panemu OIDC: issuer kudu padha persis karo penerbit sing
-# dijaluk (saliyane '/' pungkasan), titik idin/token kudu ana
-# lan https/loopback.
-upomo lay_oauth2_panemu(penerbit: tulisan, desk: utuh) -> utuh:
+# Panemu OIDC: issuer harus sama persis dengan penerbit yang
+# diminta (selain '/' akhir), titik idin/token harus ada
+# dan https/loopback.
+fungsi lay_oauth2_panemu(penerbit: tulisan, desk: utuh) -> utuh:
     iki penerbit_resik = penerbit
     yen dawa(penerbit_resik) > 0 lan aksara(penerbit_resik, dawa(penerbit_resik) - 1) == 47:
         penerbit_resik = web_potong(penerbit_resik, 0, dawa(penerbit_resik) - 1)

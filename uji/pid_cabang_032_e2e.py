@@ -43,7 +43,7 @@ nganggo sistem
 
 iki jalur = sakubeng("UJI_DB_CABANG")
 
-upomo pangolah(klien: sambungan, p: panjaluk):
+fungsi pangolah(klien: sambungan, p: panjaluk):
     iki nilai = "?"
     cocogake layanan.takon_panyimpen_typed(sakubeng("UJI_DB_CABANG"), "SELECT nilai FROM sel WHERE id = ?", [data.json_saka_utuh(1)]):
         Kasil(baris):

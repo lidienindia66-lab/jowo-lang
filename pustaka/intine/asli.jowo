@@ -2,33 +2,33 @@
 #
 # Berkas ini BUKAN modul pengguna dan tidak di-`nganggo`:
 # backend asli memuatnya sebagai runtime internal (ctx.rt=true)
-# bila program memakai async (bebarengan/ngenteni/tembe/API
-# bebarengan) atau web/layanan. Laras hanya framework di atas
+# bila program memakai async (bersamaan/menunggu/baru saja/API
+# bersamaan) atau web/layanan. Laras hanya framework di atas
 # inti ini; async bisa dipakai tanpa `nganggo laras`.
 #
 # Model: fiber stackful kooperatif satu ulir per proses.
-# Badan `bebarengan upomo`/cekelan async dikompile seperti
-# upomo biasa dan dijalankan di tumpukan fiber sendiri
+# Badan `bebarengan fungsi`/cekelan async dikompilasi seperti
+# fungsi biasa dan dijalankan di tumpukan fiber sendiri
 # (mmap/VirtualAlloc + halaman jaga). Panggilan async
-# membuat obyek `tembe` tanpa menjalankan badan; `ngenteni`
+# membuat objek `tembe` tanpa menjalankan badan; `ngenteni`
 # menyerahkan fiber ke scheduler. Karena tumpukan fiber utuh,
 # lokal, pinjaman, dan drop scope yang dihasilkan backend
-# tetap berlaku di seberang titik ngenteni.
+# tetap berlaku di seberang titik menunggu.
 #
 # Batal/timeout: tugas ditandai batal lalu dibangunkan; titik
-# ngenteni berikutnya melempar trap batal khusus, handler
+# menunggu berikutnya melempar trap batal khusus, handler
 # backend di titik itu decref lokal fungsi saat ini, lalu
-# trampolin tugas menandai tembe galat dan membersihkan
+# trampolin tugas menandai baru saja galat dan membersihkan
 # argumen/data tepat sekali. Tumpukan fiber yang parkir tidak
 # pernah dibebaskan tanpa unwind itu. Panik tugas menjadi
-# Kliru untuk gaweyan; panik akar diteruskan lakokake.
+# Kliru untuk pekerjaan; panik akar diteruskan jalankan.
 #
-# Batas jujur tahap 1:
+# Keterbatasan tahap 1:
 # - Satu ulir: arena/refcount tidak aman antar-ulir, tidak ada
 #   klaim multithread. Kode memblokir tetap memblokir executor.
 # - Trap di pembantu sinkron yang dipanggil badan async di
-#   luar titik ngenteni langsung ke trampolin; lokal frame
-#   async bisa bocor (cleanup penuh hanya di titik ngenteni).
+#   luar titik menunggu langsung ke trampolin; lokal frame
+#   async bisa bocor (cleanup penuh hanya di titik menunggu).
 # - Argumen async paling banyak 24 (switch trampolin).
 # - Tugas hidup paling banyak 65536; tumpukan fiber 512 KiB
 #   virtual per tugas (pool dipakai ulang sampai 512/worker,
@@ -38,82 +38,82 @@
 #   simbolis 57, ditunda sampai scheduler jalan lagi karena
 #   trampolin masih di atas tumpukan yang dibebaskan).
 #
-# Layout obyek (payload sesudah sirah 32 bita; tembung kapisan
-# payload selalu alamat glue bebas jinising persis, dibaca
+# Layout objek (payload sesudah header 32 bita; kata pertama
+# payload selalu alamat glue bebas tipe persis, dibaca
 # bebas/salin_jero runtime tertanam lewat deskriptor 13
-# subkind: 1 tembe, 2 gaweyan, 3 pangirim, 4 panampa,
-# 5 bareng, 6 pangrungu_bebarengan, 7 sambungan_bebarengan):
-# tembe (27 tembung): 32 bebas_fn, 40 sumber, 48 kahanan,
+# subkind: 1 baru saja, 2 pekerjaan, 3 pengirim, 4 penerima,
+# 5 bersama, 6 pangrungu_bebarengan, 7 sambungan_bebarengan):
+# baru saja (27 kata): 32 bebas_fn, 40 sumber, 48 keadaan,
 #   56 fn/cekelan/data1, 64 nargs/data2, 72 blok_args/data3,
-#   80 asil, 88 galat, 96 sp_fiber, 104 dhasar_tumpukan,
+#   80 hasil, 88 galat, 96 sp_fiber, 104 dhasar_tumpukan,
 #   112 ukuran_tumpukan, 120 tandha_batal, 128 dhaptar_tunggu,
 #   136 handler_sp, 144 handler_frame, 152 handler_label,
 #   160 sabanjure_antre, 168 tenggat, 176 jinis_parkir,
 #   184 data_parkir, 192 arg_diduweni, 200 blok_data
-#   (sumber 0/1: kata konteks tugas, tuladhane pola rute web),
+#   (sumber 0/1: kata konteks tugas, contohnya pola rute web),
 #   208 id, 216 jinis_galat (0 panik, 1 batal),
-#   224 sirah dhaptar resik tugas (v0.26.0: simpul
-#   fn/data/sabanjure, dilakokake sepisan nalika tugas
-#   rampung/batal/panik; kanggo nutup soket klien, mbatalake
-#   takon DB, lan resik liya sing ora bisa nganggo drop
-#   amarga parkir ing njero pembantu sinkron runtime),
+#   224 header daftar bersih tugas (v0.26.0: simpul
+#   fn/data/selanjutnya, dijalankan sekali ketika tugas
+#   selesai/batal/panik; untuk menutup soket klien, mbatalake
+#   tanya DB, dan bersih lain yang tidak bisa memakai drop
+#   karena parkir di dalam pembantu sinkron runtime),
 #   240 handler_wates (batas tumpukan konteks cekelan
 #   trap A-09, ditukar bersama handler_sp/frame/label),
-#   232 indeks ing dhaptar_urip (-1 yen durung diwiwiti;
-#   v0.32 putaran 2: copot saka dhaptar urip O(1) ing
-#   trampolin, ora mindhai kabeh tugas urip saben tugas
-#   rampung -- ing tunggu 250 tugas/worker pindai lawas
-#   rata-rata 125 langkah saben panjaluk).
-# gaweyan (4): 32 bebas_fn, 40 tembe, 48 asil_dijupuk, 56 -.
-# pangirim/panampa (4): 32 bebas_fn, 40 salin_fn,
+#   232 indeks di dhaptar_urip (-1 jika belum dimulai;
+#   v0.32 putaran 2: copot dari daftar hidup O(1) di
+#   trampolin, tidak memindai semua tugas hidup setiap tugas
+#   selesai -- di tunggu 250 tugas/worker pindai lama
+#   rata-rata 125 langkah setiap permintaan).
+# pekerjaan (4): 32 bebas_fn, 40 baru saja, 48 asil_dijupuk, 56 -.
+# pengirim/penerima (4): 32 bebas_fn, 40 salin_fn,
 #   48 kahanan_saluran, 56 ditutup_handle.
-# bareng (6): 32 bebas_fn, 40 isi, 48 glue_isi, 56 desk_isi,
+# bersama (6): 32 bebas_fn, 40 isi, 48 glue_isi, 56 desk_isi,
 #   64 mlebu_maneh, 72 -.
 # pangrungu/sambungan (4): 32 bebas_fn, 40 fd, 48 port/ditutup,
 #   56 ditutup/-.
-# kahanan saluran (8): 32 antrian, 40 cacah_pangirim,
+# keadaan saluran (8): 32 antrian, 40 cacah_pangirim,
 #   48 cacah_panampa, 56 glue_isi, 64 desk_isi,
-#   72 dhaptar_tunggu, 80 tandha resik, 88 sirah antrian
-#   (indeks unsur sabanjure sing dijupuk; jupuk saluran
+#   72 dhaptar_tunggu, 80 tanda bersih, 88 header antrian
+#   (indeks unsur selanjutnya yang diambil; ambil saluran
 #   O(1), ora geser kabeh antrian saben tampa).
-# Tabel scheduler di jembar 28 (30 tembung): 32 aktif,
+# Tabel scheduler di luas 28 (30 kata): 32 aktif,
 #   40 tugas_saiki, 48 sirah_antre, 56 buntut_antre,
 #   64 cacah_urip, 72 pool_tumpukan, 80 epoll_fd,
 #   88 kata_pesen, 96 tandha_batal_trap, 104 id_sabanjure,
-#   112 tembe_oyod, 120 mandheg, 128 dhaptar_fd,
+#   112 tembe_oyod, 120 berhenti, 128 dhaptar_fd,
 #   136 heap_timer, 144 dhaptar_urip, 152 sp_scheduler,
 #   160 handler_sp, 168 handler_frame, 176 handler_label,
 #   184 cacah_pool, 192 wates_tugas, 200 kata konteks tugas
-#   sing lagi mlaku (ora diduweni tabel), 208 dhasar tumpukan
-#   ngenteni dibebasake munmap (0 = ora ana), 216 ukurane,
-#   224 wektu ms pungkasan nyusutake pool (v0.31.0),
-#   232 alamat trampolin ka-cache (0 = durung), 240 mesin
-#   ka-cache + 1 (0 = durung), 248 cacah panggilan susut
-#   pool wiwit priksa jam pungkasan (throttle clock),
-#   256 saiki ms pungkasan diwaca intine (cache kanggo
-#   ana_siap; delengen ing kono wates sah-e),
-#   264 handler_wates scheduler (pasangan tembe 240).
-# Sumber tembe: 0 upomo, 1 cekelan, 2 turu, 3 ngalah,
-#   4 wates, 5 tampa, 6 nampa, 7 waca, 8 kirim, 9 sambung,
+#   yang lagi berjalan (tidak dimiliki tabel), 208 dasar tumpukan
+#   menunggu dibebaskan munmap (0 = tidak ada), 216 ukurannya,
+#   224 waktu ms akhir nyusutake pool (v0.31.0),
+#   232 alamat trampolin ka-cache (0 = belum), 240 mesin
+#   ka-cache + 1 (0 = belum), 248 jumlah panggilan susut
+#   pool sejak periksa jam akhir (throttle clock),
+#   256 sekarang ms akhir dibaca intinya (cache untuk
+#   ana_siap; lihat di situ batas sah-e),
+#   264 handler_wates scheduler (pasangan baru saja 240).
+# Sumber baru saja: 0 fungsi, 1 cekelan, 2 tidur, 3 ngalah,
+#   4 batas, 5 terima, 6 menerima, 7 baca, 8 kirim, 9 sambung,
 #   10 gabung, 11 balapan, 12 jadwal.
-# Kahanan tembe: 0 durung mlaku, 1 siap/mlaku/parkir,
-#   2 rampung asil, 3 rampung galat, 4 asil wis dijupuk.
-# Jinis parkir: 0 ora parkir, 1 timer, 2 saluran, 3 fd waca,
-#   4 fd nulis, 5 tembe, 6 gaweyan, 7 gabung/balapan,
-#   8 ngalah, 99 ing antrean siap.
-# Kolom dhaptar_tunggu (tembe 128, kahanan saluran 72):
-# 0 = ora ana penunggu, ganjil = siji penunggu (alamat
-# tembe + 1, rujukan diduweni kolom), genep liyane =
-# dhaptar penunggu. Sing paling kerep mung siji penunggu
-# (ngenteni tembe/gabung/saluran), dadi ora perlu alokasi
-# dhaptar saben ngenteni. Alamat kata tansah genep
-# (arena sejajar 8), tandha bit ngisor aman.
+# Kahanan baru saja: 0 belum berjalan, 1 siap/mlaku/parkir,
+#   2 selesai hasil, 3 selesai galat, 4 hasil sudah diambil.
+# Jenis parkir: 0 tidak parkir, 1 timer, 2 saluran, 3 fd baca,
+#   4 fd menulis, 5 baru saja, 6 pekerjaan, 7 gabung/balapan,
+#   8 ngalah, 99 di antrean siap.
+# Kolom dhaptar_tunggu (baru saja 128, keadaan saluran 72):
+# 0 = tidak ada penunggu, ganjil = satu penunggu (alamat
+# baru saja + 1, rujukan dimiliki kolom), genap lainnya =
+# daftar penunggu. Yang paling sering hanya satu penunggu
+# (menunggu baru saja/gabung/saluran), jadi tidak perlu alokasi
+# daftar setiap menunggu. Alamat kata selalu genap
+# (arena sejajar 8), tanda bit bawah aman.
 
-upomo intine_dhaptar_kosong() -> utuh:
+fungsi intine_dhaptar_kosong() -> utuh:
     iki d: dhaptar<utuh> = []
     mbalekake __asli_incref(__asli_kata(d))
 
-upomo intine_tabel() -> utuh:
+fungsi intine_tabel() -> utuh:
     iki tabel = __asli_wadah(28)
     yen tabel != 0:
         mbalekake tabel
@@ -130,22 +130,22 @@ upomo intine_tabel() -> utuh:
     __asli_simpen_wadah(28, tabel)
     mbalekake tabel
 
-upomo intine_obyek_anyar(bebas_fn: utuh, desk: utuh, cap: utuh) -> utuh:
+fungsi intine_obyek_anyar(bebas_fn: utuh, desk: utuh, cap: utuh) -> utuh:
     iki kata = alokasi(32 + 8 * cap, desk)
     simpen(kata, 16, cap)
     simpen(kata, 24, cap)
     simpen(kata, 32, bebas_fn)
     mbalekake kata
 
-upomo intine_blok_data(cacah: utuh) -> utuh:
+fungsi intine_blok_data(cacah: utuh) -> utuh:
     iki blok = alokasi(32 + 8 * cacah, 0)
     simpen(blok, 16, cacah)
     simpen(blok, 24, cacah)
     mbalekake blok
 
-# Decref nilai isi liwat glue jinising yen ana (ora-salin),
-# yen ora decref generik liwat deskriptor heap.
-upomo intine_decref_isi(nilai: utuh, glue: utuh, desk: utuh) -> kosong:
+# Decref nilai isi melalui glue tipe jika ada (tanpa-salin),
+# jika tidak decref generik melalui deskriptor heap.
+fungsi intine_decref_isi(nilai: utuh, glue: utuh, desk: utuh) -> kosong:
     yen nilai == 0:
         mbalekake
     yen glue != 0:
@@ -154,13 +154,13 @@ upomo intine_decref_isi(nilai: utuh, glue: utuh, desk: utuh) -> kosong:
     yen desk != 0:
         decref(nilai)
 
-upomo intine_kata_teks(teks: tulisan) -> utuh:
+fungsi intine_kata_teks(teks: tulisan) -> utuh:
     mbalekake __asli_incref(__asli_kata(teks))
 
-# Mbuwang panik kanthi pesen tulisan: yen ana handler trap,
-# pesen disimpen ing tabel (siji rujukan) lan trap siap
-# dilempar; yen ora, pesen dicithak lan proses metu 101.
-upomo intine_mbuwang_kata(kata: utuh) -> kosong:
+# Membuang panik dengan pesan tulisan: jika ada handler trap,
+# pesan disimpan di tabel (satu rujukan) dan trap siap
+# dilempar; jika tidak, pesan dicetak dan proses keluar 101.
+fungsi intine_mbuwang_kata(kata: utuh) -> kosong:
     iki tabel = intine_tabel()
     iki lawas = muat(tabel, 88)
     yen lawas != 0:
@@ -170,13 +170,13 @@ upomo intine_mbuwang_kata(kata: utuh) -> kosong:
     __asli_simpen_wadah(30, muat(kata, 16))
     iki _asil = __asli_trap_siap()
 
-upomo intine_panik(pesen: tulisan) -> kosong:
+fungsi intine_panik(pesen: tulisan) -> kosong:
     yen __asli_wadah(20) == 0:
         metu_karo(pesen)
         mbalekake
     intine_mbuwang_kata(intine_kata_teks(pesen))
 
-upomo intine_mbuwang_batal() -> kosong:
+fungsi intine_mbuwang_batal() -> kosong:
     iki tabel = intine_tabel()
     simpen(tabel, 96, 1)
     intine_panik("gaweyan dibatalake\n")
@@ -184,22 +184,22 @@ upomo intine_mbuwang_batal() -> kosong:
 
 # --- Dhaptar mentah (kata dhaptar<utuh>) ----------------------
 
-upomo intine_dhaptar_dawa(kata: utuh) -> utuh:
+fungsi intine_dhaptar_dawa(kata: utuh) -> utuh:
     yen kata == 0:
         mbalekake 0
     mbalekake muat(kata, 16)
 
-upomo intine_dhaptar_jupuk(kata: utuh, i: utuh) -> utuh:
+fungsi intine_dhaptar_jupuk(kata: utuh, i: utuh) -> utuh:
     mbalekake muat(kata, 32 + 8 * i)
 
-upomo intine_dhaptar_pasang(kata: utuh, i: utuh, nilai: utuh) -> kosong:
+fungsi intine_dhaptar_pasang(kata: utuh, i: utuh, nilai: utuh) -> kosong:
     simpen(kata, 32 + 8 * i, nilai)
 
-upomo intine_dhaptar_tambah(kata: utuh, nilai: utuh) -> utuh:
+fungsi intine_dhaptar_tambah(kata: utuh, nilai: utuh) -> utuh:
     mbalekake dhaptar_tambah(kata, nilai)
 
-# Busak unsur i kanthi geser kiwa; bali kata (ora owah alamat).
-upomo intine_dhaptar_busak(kata: utuh, i: utuh) -> kosong:
+# Hapus unsur i dengan geser kiri; kembali kata (tidak berubah alamat).
+fungsi intine_dhaptar_busak(kata: utuh, i: utuh) -> kosong:
     iki n = muat(kata, 16)
     iki j = i
     nalika j + 1 < n:
@@ -208,24 +208,24 @@ upomo intine_dhaptar_busak(kata: utuh, i: utuh) -> kosong:
     simpen(kata, 16, n - 1)
 
 # --- Antrean siap FIFO ---------------------------------------
-# Antrean nyekel siji rujukan saben tugas ing njerone.
+# Antrean memegang satu rujukan setiap tugas di dalamnya.
 
-# Tabel sing wis ana tanpa rangka intine_tabel; mung kanggo
-# dalan sing mesthi sawise tabel digawe (tugas mlaku/diwiti).
-# Yen durung ana, gawe kaya intine_tabel.
-upomo intine_tabel_ana() -> utuh:
+# Tabel yang sudah ada tanpa rangka intine_tabel; hanya untuk
+# jalur yang pasti setelah tabel dibuat (tugas mlaku/diwiti).
+# Jika belum ada, buat seperti intine_tabel.
+fungsi intine_tabel_ana() -> utuh:
     iki tabel = __asli_wadah(28)
     yen tabel != 0:
         mbalekake tabel
     mbalekake intine_tabel()
 
-# Lebokake tembe menyang antrean siap kanthi mindhahake
-# rujukan sing diduweni sing nimbali (ora incref/decref
-# pasangan). Bali bener yen mlebu antrean (rujukan saiki
-# diduweni antrean); salah yen ora mlebu (wis rampung, wis
-# ing antrean, utawa lagi mlaku) lan sing nimbali isih
-# duwe rujukane, kudu decref dhewe yen ora dienggo maneh.
-upomo intine_bangun_pindhah(tembe: utuh) -> bolean:
+# Masukkan baru saja ke antrean siap dengan mindhahake
+# rujukan yang dimiliki yang memanggil (tidak incref/decref
+# pasangan). Kembali bener jika masuk antrean (rujukan sekarang
+# dimiliki antrean); salah jika tidak masuk (sudah selesai, sudah
+# di antrean, atau lagi berjalan) dan yang memanggil masih
+# punya rujukane, harus decref sendiri jika tidak dipakai lagi.
+fungsi intine_bangun_pindhah(tembe: utuh) -> bolean:
     yen tembe == 0:
         mbalekake salah
     yen muat(tembe, 48) >= 2:
@@ -246,17 +246,17 @@ upomo intine_bangun_pindhah(tembe: utuh) -> bolean:
     simpen(tabel, 56, tembe)
     mbalekake bener
 
-upomo intine_bangun(tembe: utuh) -> kosong:
+fungsi intine_bangun(tembe: utuh) -> kosong:
     yen tembe == 0:
         mbalekake
     __asli_incref(tembe)
     yen ora intine_bangun_pindhah(tembe):
         decref(tembe)
 
-# Bangun ing ngarep antrean: tembe sing lagi wae diwiwiti
-# ngenteni mlaku sadurunge tugas siap liyane, niru urutan
-# poll bersarang oracle kanggo awalan sinkron awak.
-upomo intine_bangun_ngarep(tembe: utuh) -> kosong:
+# Bangun di depan antrean: baru saja yang lagi saja dimulai
+# menunggu berjalan sebelum tugas siap lainnya, niru urutan
+# poll bersarang oracle untuk awalan sinkron isi.
+fungsi intine_bangun_ngarep(tembe: utuh) -> kosong:
     yen tembe == 0:
         mbalekake
     yen muat(tembe, 48) >= 2 utawa muat(tembe, 176) == 99:
@@ -272,7 +272,7 @@ upomo intine_bangun_ngarep(tembe: utuh) -> kosong:
     yen muat(tabel, 56) == 0:
         simpen(tabel, 56, tembe)
 
-upomo intine_antre_jupuk() -> utuh:
+fungsi intine_antre_jupuk() -> utuh:
     iki tabel = intine_tabel_ana()
     iki sirah = muat(tabel, 48)
     yen sirah == 0:
@@ -284,12 +284,12 @@ upomo intine_antre_jupuk() -> utuh:
     simpen(sirah, 176, 0)
     mbalekake sirah
 
-# Bangunake kabeh penunggu ing kolom dhaptar_tunggu
-# tembe/saluran; kolom dikosongake dhisik. Wujud kolom
-# delengen sirah berkas (0 / siji ganjil / dhaptar).
-# Rujukan penunggu dipindhah menyang antrean siap, ora
-# incref/decref pasangan saben penunggu.
-upomo intine_bangun_penunggu(alamat_kolom: utuh) -> kosong:
+# Bangunake semua penunggu di kolom dhaptar_tunggu
+# baru saja/saluran; kolom dikosongake dulu. Wujud kolom
+# lihat header berkas (0 / satu ganjil / daftar).
+# Rujukan penunggu dipindah ke antrean siap, tidak
+# incref/decref pasangan setiap penunggu.
+fungsi intine_bangun_penunggu(alamat_kolom: utuh) -> kosong:
     iki kolom = muat(alamat_kolom, 0)
     yen kolom == 0:
         mbalekake
@@ -308,12 +308,12 @@ upomo intine_bangun_penunggu(alamat_kolom: utuh) -> kosong:
     simpen(kolom, 16, 0)
     decref(kolom)
 
-upomo intine_dhaftar_penunggu(alamat_kolom: utuh, tembe: utuh) -> kosong:
+fungsi intine_dhaftar_penunggu(alamat_kolom: utuh, tembe: utuh) -> kosong:
     iki kolom = muat(alamat_kolom, 0)
     __asli_incref(tembe)
     yen kolom == 0:
-        # Penunggu kapisan (paling kerep mung siji): simpen
-        # langsung ing kolom, tanpa alokasi dhaptar.
+        # Penunggu pertama (paling sering hanya satu): simpan
+        # langsung di kolom, tanpa alokasi daftar.
         simpen(alamat_kolom, 0, tembe + 1)
         mbalekake
     yen __asli_lan(kolom, 1) != 0:
@@ -326,13 +326,13 @@ upomo intine_dhaftar_penunggu(alamat_kolom: utuh, tembe: utuh) -> kosong:
     simpen(alamat_kolom, 0, kolom)
 
 # --- Timer heap (pasangan tenggat, tugas) --------------------
-# Heap nyekel rujukan tugas; entri basi (tugas wis ora parkir
-# timer utawa tenggate owah) dibuwang malas nalika dijupuk.
-# Dalan panas nganggo muat/simpen langsung (dudu pembungkus
-# intine_dhaptar_* saben akses) lan sift cara bolongan
-# (siji simpen saben tingkat, dudu ijolan enem simpen).
+# Heap memegang rujukan tugas; entri basi (tugas sudah tidak parkir
+# timer atau tenggate berubah) dibuang malas ketika diambil.
+# Jalur panas memakai muat/simpen langsung (bukan pembungkus
+# intine_dhaptar_* setiap akses) dan sift cara bolongan
+# (satu simpan setiap tingkat, bukan ijolan enam simpan).
 
-upomo intine_timer_dorong(tenggat: utuh, tembe: utuh) -> kosong:
+fungsi intine_timer_dorong(tenggat: utuh, tembe: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     iki heap = muat(tabel, 136)
     __asli_incref(tembe)
@@ -360,9 +360,9 @@ upomo intine_timer_dorong(tenggat: utuh, tembe: utuh) -> kosong:
     simpen(heap, 32 + 16 * i, tenggat)
     simpen(heap, 40 + 16 * i, tembe)
 
-# Jupuk entri sirah heap; rujukan tugase dipindhah menyang
-# sing nimbali (ora decref ing kene kaya biyen).
-upomo intine_timer_jupuk() -> utuh:
+# Ambil entri header heap; rujukan tugase dipindah ke
+# yang memanggil (tidak decref di sini seperti dahulu).
+fungsi intine_timer_jupuk() -> utuh:
     iki tabel = intine_tabel_ana()
     iki heap = muat(tabel, 136)
     iki n = muat(heap, 16) / 2
@@ -393,9 +393,9 @@ upomo intine_timer_jupuk() -> utuh:
             i = cilik
     mbalekake tugas
 
-# Tenggat timer sah paling cedhak, utawa -1 yen ora ana.
-# Entri basi ing sirah dibuwang.
-upomo intine_timer_tenggat() -> utuh:
+# Tenggat timer sah paling dekat, atau -1 jika tidak ada.
+# Entri basi di header dibuang.
+fungsi intine_timer_tenggat() -> utuh:
     iki tabel = intine_tabel_ana()
     iki heap = muat(tabel, 136)
     nalika muat(heap, 16) >= 2:
@@ -407,14 +407,14 @@ upomo intine_timer_tenggat() -> utuh:
         heap = muat(tabel, 136)
     mbalekake 0 - 1
 
-# Bangunake tugas timer sing wis tenggat. Jam mung diwaca
-# yen pancen ana timer (v0.32.0): sadurunge saben panggilan
-# mbayar clock_gettime sanajan heap timer kosong, lan
-# intine_jalan_sedhela nimbali iki saben ganti fiber
-# (~1,09 clock_gettime saben tugas turu ing profil v0.31).
-# Kabeh sing wis tenggat dibangunake ing siji puteran mawa
-# siji waca jam; rujukan heap dipindhah menyang antrean.
-upomo intine_timer_bangun() -> kosong:
+# Bangunake tugas timer yang sudah tenggat. Jam hanya dibaca
+# jika memang ada timer (v0.32.0): sebelum setiap panggilan
+# membayar clock_gettime meskipun heap timer kosong, dan
+# intine_jalan_sedhela memanggil ini setiap ganti fiber
+# (~1,09 clock_gettime setiap tugas tidur di profil v0.31).
+# Semua yang sudah tenggat dibangun di satu putaran dengan
+# satu baca jam; rujukan heap dipindah ke antrean.
+fungsi intine_timer_bangun() -> kosong:
     iki tenggat = intine_timer_tenggat()
     yen tenggat < 0:
         mbalekake
@@ -426,47 +426,47 @@ upomo intine_timer_bangun() -> kosong:
             decref(tugas)
         tenggat = intine_timer_tenggat()
 
-# --- Ganti tumpukan lan parkir -------------------------------
+# --- Ganti tumpukan dan parkir -------------------------------
 
 # Handler trap ditukar per konteks, termasuk batas
-# tumpukan cekelan di state bersama offset 80 (A-09):
+# tumpukan cekelan di keadaan bersama offset 80 (A-09):
 # tanpa ditukar, cekelan fiber lain menimpa batas
 # cekelan fiber ini dan trap batal/panik memulihkan
 # batas konteks asing sehingga prolog berikutnya trap
-# palsu. State ditunjuk jembar 8 dan sudah dibuat
-# ffi_kahanan sejak wiwitan runtime.
-upomo intine_simpan_handler(alamat_sp: utuh, alamat_frame: utuh, alamat_label: utuh, alamat_wates: utuh) -> kosong:
+# palsu. State ditunjuk luas 8 dan sudah dibuat
+# ffi_kahanan sejak awal runtime.
+fungsi intine_simpan_handler(alamat_sp: utuh, alamat_frame: utuh, alamat_label: utuh, alamat_wates: utuh) -> kosong:
     simpen(alamat_sp, 0, __asli_wadah(18))
     simpen(alamat_frame, 0, __asli_wadah(19))
     simpen(alamat_label, 0, __asli_wadah(20))
     simpen(alamat_wates, 0, muat(__asli_wadah(8), 80))
 
-upomo intine_mulihake_handler(sp: utuh, frame: utuh, label: utuh, wates: utuh) -> kosong:
+fungsi intine_mulihake_handler(sp: utuh, frame: utuh, label: utuh, wates: utuh) -> kosong:
     __asli_simpen_wadah(18, sp)
     __asli_simpen_wadah(19, frame)
     __asli_simpen_wadah(20, label)
     simpen(__asli_wadah(8), 80, wates)
 
-# Saka fiber menyang scheduler: handler fiber disimpen ing
-# tembe, handler scheduler dipulihake, SP ditukar. Nalika
-# fiber diterusake maneh, eksekusi bali ing kene kanthi
-# handler fiber sing wis dipulihake scheduler.
-# Pembungkus cilik op ganti tumpukan: sawise ganti, eksekusi
-# nerusake ing epilog upomo iki ing tumpukan tujuan, mula
-# ora oleh ana lokal sing diwaca sawise op. Kanggo fiber anyar
-# frame pointer nuduh [0, trampolin], dadi epilog bali
-# menyang trampolin.
-upomo intine_ganti(alamat_simpan: utuh, sp_anyar: utuh) -> utuh:
+# Dari fiber ke scheduler: handler fiber disimpan di
+# baru saja, handler scheduler dipulihake, SP ditukar. Ketika
+# fiber diteruskan lagi, eksekusi kembali di sini dengan
+# handler fiber yang sudah dipulihake scheduler.
+# Pembungkus kecil op ganti tumpukan: setelah ganti, eksekusi
+# meneruskan di epilog fungsi ini di tumpukan tujuan, maka
+# tidak boleh ada lokal yang dibaca setelah op. Untuk fiber baru
+# frame pointer menunjuk [0, trampolin], jadi epilog kembali
+# ke trampolin.
+fungsi intine_ganti(alamat_simpan: utuh, sp_anyar: utuh) -> utuh:
     mbalekake __asli_ganti_tumpukan(alamat_simpan, sp_anyar)
 
-upomo intine_menyang_scheduler(tembe: utuh) -> kosong:
+fungsi intine_menyang_scheduler(tembe: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     simpen(tabel, 200, 0)
     intine_simpan_handler(__asli_tambah_bungkus(tembe, 136), __asli_tambah_bungkus(tembe, 144), __asli_tambah_bungkus(tembe, 152), __asli_tambah_bungkus(tembe, 240))
     intine_mulihake_handler(muat(tabel, 160), muat(tabel, 168), muat(tabel, 176), muat(tabel, 264))
     iki _asil = intine_ganti(__asli_tambah_bungkus(tembe, 96), muat(tabel, 152))
 
-upomo intine_menyang_fiber(tembe: utuh) -> kosong:
+fungsi intine_menyang_fiber(tembe: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     intine_simpan_handler(__asli_tambah_bungkus(tabel, 160), __asli_tambah_bungkus(tabel, 168), __asli_tambah_bungkus(tabel, 176), __asli_tambah_bungkus(tabel, 264))
     intine_mulihake_handler(muat(tembe, 136), muat(tembe, 144), muat(tembe, 152), muat(tembe, 240))
@@ -477,7 +477,7 @@ upomo intine_menyang_fiber(tembe: utuh) -> kosong:
         simpen(tabel, 200, 0)
     # Batas tumpukan A-09 milik fiber ini: dasar mapping
     # ditambah halaman jaga 4 KiB dan margin 64 KiB untuk
-    # rangka upomo terakhir serta panggilan asing
+    # rangka fungsi terakhir serta panggilan asing
     # (SQLite/OpenSSL) sesudah prolog terakhir. Batas
     # konteks pemanggil disimpan di lokal rangka scheduler
     # ini dan dipulihkan begitu ganti kembali, jadi
@@ -491,8 +491,8 @@ upomo intine_menyang_fiber(tembe: utuh) -> kosong:
     iki dhasar_tumpukan = muat(tembe, 104)
     yen dhasar_tumpukan != 0:
         __asli_simpen_wadah(33, dhasar_tumpukan + 4096 + 65536)
-        # Register cadangan scheduler tetep batas lama
-        # sampai ganti tumpukan: batas fiber di jembar 33
+        # Register cadangan scheduler tetap batas lama
+        # sampai ganti tumpukan: batas fiber di luas 33
         # dimuat trampolin fiber pertama kali, dan rangka
         # ganti memulihkannya pada lanjut berikutnya.
         # Tanpa ini prolog panggilan ganti sendiri trap
@@ -503,19 +503,19 @@ upomo intine_menyang_fiber(tembe: utuh) -> kosong:
     __asli_simpen_wadah(33, wates_lawas)
     simpen(tabel, 40, 0)
     simpen(tabel, 200, 0)
-    # Bali ing tumpukan scheduler: tumpukan fiber sing rampung
-    # lan ora mlebu pool saiki aman dibebasake (munmap), ora
-    # maneh dieksekusi sapa-sapa. Priksa cathetane dhisik ing
-    # kene supaya ganti fiber lumrah ora mbayar rangka
-    # upomo pembantu saben ganti.
+    # Kembali di tumpukan scheduler: tumpukan fiber yang selesai
+    # dan tidak masuk pool sekarang aman dibebaskan (munmap), tidak
+    # lagi dieksekusi sapa-sapa. Periksa catatannya dulu di
+    # sini agar ganti fiber wajar tidak membayar rangka
+    # fungsi pembantu setiap ganti.
     yen muat(tabel, 208) != 0:
         intine_bebas_tumpukan_ngenteni()
 
-# Parkir tugas saiki. Bali bener yen dibangunake amarga
-# batal lan oleh_batal bener; yen batal lan ora oleh, trap
-# batal dilempar saka kene (handler backend titik ngenteni
-# sing ngresiki lokal).
-upomo intine_parkir(jinis: utuh, data: utuh, oleh_batal: bolean) -> bolean:
+# Parkir tugas sekarang. Kembali bener jika dibangun karena
+# batal dan oleh_batal bener; jika batal dan tidak boleh, trap
+# batal dilempar dari sini (handler backend titik menunggu
+# yang membersihkan lokal).
+fungsi intine_parkir(jinis: utuh, data: utuh, oleh_batal: bolean) -> bolean:
     iki tabel = intine_tabel_ana()
     iki tembe = muat(tabel, 40)
     yen tembe == 0:
@@ -532,7 +532,7 @@ upomo intine_parkir(jinis: utuh, data: utuh, oleh_batal: bolean) -> bolean:
         intine_mbuwang_batal()
     mbalekake salah
 
-upomo intine_parkir_timer(tenggat: utuh, oleh_batal: bolean) -> bolean:
+fungsi intine_parkir_timer(tenggat: utuh, oleh_batal: bolean) -> bolean:
     iki tabel = intine_tabel_ana()
     iki tembe = muat(tabel, 40)
     simpen(tembe, 168, tenggat)
@@ -540,35 +540,35 @@ upomo intine_parkir_timer(tenggat: utuh, oleh_batal: bolean) -> bolean:
     mbalekake intine_parkir(1, tenggat, oleh_batal)
 
 # --- Tumpukan fiber ------------------------------------------
-# 512 KiB virtual saben fiber; halaman kapisan dijaga
-# (mprotect PROT_NONE ing Linux, VirtualProtect PAGE_NOACCESS
-# ing Windows, liwat syscall simbolis 56) supaya kebak
-# tumpukan trap cetha, dudu ngrusak arena. Pool nyimpen nganti
-# 512 tumpukan saben worker kanggo dienggo maneh (v0.31.0:
-# gelombang 250 fiber/worker ing tunggu 1000 sambungan ora
-# maneh kena mmap+mprotect+munmap saben panjaluk; pool mung
-# tuwuh nalika tumpukan bali, dadi worker sepi ora mbayar.
-# Virtual 512*512KiB saben worker, fisik mung kaca sing
-# disentuh; Windows commit demand-zero). Nalika scheduler
-# idle, pool ndhuwur 128 disusutake alon-alon
-# (intine_tumpukan_susut: paling akeh 16 saben detik) supaya
-# RSS/commit surut sawise burst tanpa ngalahake panganggone
-# maneh gelombang sabanjure. Sing ora mlebu pool dibebasake
-# menyang OS nganggo syscall simbolis
+# 512 KiB virtual setiap fiber; halaman pertama dijaga
+# (mprotect PROT_NONE di Linux, VirtualProtect PAGE_NOACCESS
+# di Windows, melalui syscall simbolis 56) agar penuh
+# tumpukan trap jelas, bukan merusak arena. Pool menyimpan sampai
+# 512 tumpukan setiap worker untuk dipakai lagi (v0.31.0:
+# gelombang 250 fiber/worker di tunggu 1000 sambungan tidak
+# lagi kena mmap+mprotect+munmap setiap permintaan; pool hanya
+# tumbuh ketika tumpukan kembali, jadi worker sepi tidak membayar.
+# Virtual 512*512KiB setiap worker, fisik hanya halaman yang
+# disentuh; Windows commit demand-zero). Ketika scheduler
+# idle, pool atas 128 disusutake alon-alon
+# (intine_tumpukan_susut: paling banyak 16 setiap detik) agar
+# RSS/commit surut setelah burst tanpa ngalahake penggunaannya
+# lagi gelombang selanjutnya. Yang tidak masuk pool dibebaskan
+# ke OS memakai syscall simbolis
 # 57 (munmap Linux x86_64/aarch64, VirtualFree MEM_RELEASE
-# Windows), dadi RSS surut sawise burst tugas. Pembebasan
-# ditunda: intine_tumpukan_bali ditimbali trampolin sing isih
-# mlaku ing tumpukan kuwi dhewe, mula mung nyathet dhasar/
-# ukuran ing tabel (208/216); scheduler sing nglakokake
-# munmap sawise bali ing tumpukane dhewe
-# (intine_bebas_tumpukan_ngenteni saka intine_menyang_fiber).
-# Siji slot cukup amarga saben tugas rampung mesthi liwat
-# ganti menyang scheduler lan slot dikuras sadurunge tugas
-# sabanjure mlaku; yen slot kebak (ora kudune kedadeyan),
-# mapping dibocorake kaya biyen tinimbang munmap tumpukan
-# sing isih dieksekusi.
+# Windows), jadi RSS surut setelah burst tugas. Pembebasan
+# ditunda: intine_tumpukan_bali dipanggil trampolin yang masih
+# berjalan di tumpukan itu sendiri, maka hanya mencatat dhasar/
+# ukuran di tabel (208/216); scheduler yang menjalankan
+# munmap setelah kembali di tumpukane sendiri
+# (intine_bebas_tumpukan_ngenteni dari intine_menyang_fiber).
+# Satu slot cukup karena setiap tugas selesai pasti melalui
+# ganti ke scheduler dan slot dikuras sebelum tugas
+# selanjutnya berjalan; jika slot penuh (tidak harusnya kejadian),
+# mapping dibocorake seperti dahulu daripada munmap tumpukan
+# yang masih dieksekusi.
 
-upomo intine_tumpukan_anyar() -> (utuh, utuh):
+fungsi intine_tumpukan_anyar() -> (utuh, utuh):
     iki tabel = intine_tabel_ana()
     iki pool = muat(tabel, 72)
     iki n = muat(pool, 16)
@@ -586,14 +586,14 @@ upomo intine_tumpukan_anyar() -> (utuh, utuh):
     iki _jaga = __asli_syscall(56, dhasar_anyar, 4096, 0)
     mbalekake (dhasar_anyar, ukuran_anyar)
 
-upomo intine_tumpukan_bali(dhasar: utuh, ukuran: utuh) -> kosong:
+fungsi intine_tumpukan_bali(dhasar: utuh, ukuran: utuh) -> kosong:
     yen dhasar == 0:
         mbalekake
     iki tabel = intine_tabel()
     yen muat(tabel, 184) >= 512:
-        # Pool kebak: cathet kanggo dibebasake scheduler
-        # (delengen sirah bageyan iki; aja munmap saka kene,
-        # trampolin isih mlaku ing tumpukan iki).
+        # Pool kebak: catat untuk dibebaskan scheduler
+        # (lihat header bagian ini; jangan munmap dari sini,
+        # trampolin masih berjalan di tumpukan ini).
         yen muat(tabel, 208) == 0:
             simpen(tabel, 208, dhasar)
             simpen(tabel, 216, ukuran)
@@ -612,12 +612,12 @@ upomo intine_tumpukan_bali(dhasar: utuh, ukuran: utuh) -> kosong:
         simpen(tabel, 72, pool)
     simpen(tabel, 184, muat(tabel, 184) + 1)
 
-# Bebasake tumpukan sing dicathet intine_tumpukan_bali.
-# Mung oleh ditimbali saka tumpukan scheduler (dudu fiber
-# sing tumpukane dibebasake). Gagal munmap/VirtualFree
-# diabaikan: mapping bocor kaya sadurunge ana syscall 57,
-# ora ngrusak apa-apa liyane.
-upomo intine_bebas_tumpukan_ngenteni() -> kosong:
+# Bebaskan tumpukan yang dicatat intine_tumpukan_bali.
+# Hanya oleh dipanggil dari tumpukan scheduler (bukan fiber
+# yang tumpukane dibebaskan). Gagal munmap/VirtualFree
+# diabaikan: mapping bocor seperti sebelum ada syscall 57,
+# tidak merusak apa-apa lainnya.
+fungsi intine_bebas_tumpukan_ngenteni() -> kosong:
     iki tabel = intine_tabel()
     iki dhasar = muat(tabel, 208)
     yen dhasar == 0:
@@ -627,17 +627,17 @@ upomo intine_bebas_tumpukan_ngenteni() -> kosong:
     simpen(tabel, 216, 0)
     iki _asil = __asli_syscall(57, dhasar, ukuran)
 
-# Susutake pool tumpukan menyang 128 kanthi alon-alon nalika
-# scheduler idle (v0.31.0). Mung oleh ditimbali saka tumpukan
-# scheduler, dudu fiber. Paling akeh 16 tumpukan saben detik
-# (munmap batch ing kene), dadi gelombang tugas periodik
-# (tuladhane tunggu 50ms) meh ora kelangan tumpukan pool,
-# nanging worker sing tau burst banjur sepi RSS/commit-e
-# surut menyang wates lawas 128 sajroning puluhan detik.
-# Jam mung diwaca yen pool pancen ndhuwur 128.
-upomo intine_tumpukan_susut() -> kosong:
+# Susutake pool tumpukan ke 128 dengan alon-alon ketika
+# scheduler idle (v0.31.0). Hanya oleh dipanggil dari tumpukan
+# scheduler, bukan fiber. Paling banyak 16 tumpukan setiap detik
+# (munmap batch di sini), jadi gelombang tugas periodik
+# (contohnya tunggu 50ms) meh tidak kelangan tumpukan pool,
+# tetapi worker yang pernah burst lalu sepi RSS/commit-e
+# surut ke batas lama 128 selama puluhan detik.
+# Jam hanya dibaca jika pool memang atas 128.
+fungsi intine_tumpukan_susut() -> kosong:
     # Kembalikan halaman fisik tumpukan pool ke sistem operasi
-    # saat scheduler menganggur (v0.44.0). Pemetaan virtual dan
+    # saat scheduler diam (v0.44.0). Pemetaan virtual dan
     # halaman penjaga dipertahankan, jadi gelombang berikutnya
     # tidak perlu mmap/mprotect ulang; halaman yang dipakai lagi
     # akan dibuat ulang oleh kernel. Hanya boleh dipanggil dari
@@ -659,7 +659,7 @@ upomo intine_tumpukan_susut() -> kosong:
     simpen(tabel, 224, saiki)
     iki pool = muat(tabel, 72)
     # Sapu bergilir paling banyak 128 tumpukan per detik. Indeks
-    # disimpan di kolom 272 supaya pool besar tidak disapu dari
+    # disimpan di kolom 272 agar pool besar tidak disapu dari
     # awal terus dan kerja idle tetap terbatas.
     iki cacah = muat(tabel, 184)
     iki wiwit = muat(tabel, 272)
@@ -705,17 +705,17 @@ upomo intine_tumpukan_susut() -> kosong:
         iki _asil = __asli_syscall(57, dhasar2, ukuran2)
         dibuwang = dibuwang + 1
 
-# Rangka wiwitan fiber niru rangka sing disimpen op ganti
-# tumpukan (77), kanthi frame pointer nuduh [0, trampolin]
-# supaya epilog pembungkus bali menyang trampolin.
-upomo intine_tumpukan_siap(tembe: utuh) -> kosong:
+# Rangka awal fiber niru rangka yang disimpan op ganti
+# tumpukan (77), dengan frame pointer menunjuk [0, trampolin]
+# agar epilog pembungkus kembali ke trampolin.
+fungsi intine_tumpukan_siap(tembe: utuh) -> kosong:
     iki (dhasar, ukuran) = intine_tumpukan_anyar()
     simpen(tembe, 104, dhasar)
     simpen(tembe, 112, ukuran)
     iki ndhuwur = __asli_tambah_bungkus(dhasar, ukuran)
-    # Alamat trampolin lan jinis mesin ajeg sak proses
-    # (anak cabang ngwarisi kalorone); golek jeneng runtime
-    # lan priksa mesin mung sepisan, dudu saben tugas digawe.
+    # Alamat trampolin dan jenis mesin tetap satu proses
+    # (anak cabang ngwarisi keduanya); cari nama runtime
+    # dan periksa mesin hanya sekali, bukan setiap tugas dibuat.
     iki tabel = intine_tabel_ana()
     iki alamat_trampolin = muat(tabel, 232)
     yen alamat_trampolin == 0:
@@ -745,9 +745,9 @@ upomo intine_tumpukan_siap(tembe: utuh) -> kosong:
     simpen(tembe, 152, 0)
     simpen(tembe, 240, 0)
 
-# --- Obyek tembe lan resik -----------------------------------
+# --- Objek baru saja dan bersih -----------------------------------
 
-upomo intine_tembe_anyar(bebas_fn: utuh, desk: utuh, sumber: utuh, fn_utawa_cekelan: utuh, nargs: utuh, blok_args: utuh, total_args: utuh) -> utuh:
+fungsi intine_tembe_anyar(bebas_fn: utuh, desk: utuh, sumber: utuh, fn_utawa_cekelan: utuh, nargs: utuh, blok_args: utuh, total_args: utuh) -> utuh:
     iki tembe = intine_obyek_anyar(bebas_fn, desk, 27)
     simpen(tembe, 40, sumber)
     simpen(tembe, 48, 0)
@@ -761,16 +761,16 @@ upomo intine_tembe_anyar(bebas_fn: utuh, desk: utuh, sumber: utuh, fn_utawa_ceke
     simpen(tembe, 232, 0 - 1)
     mbalekake tembe
 
-upomo intine_tembe_composite(bebas_fn: utuh, desk: utuh, sumber: utuh, blok_data: utuh) -> utuh:
+fungsi intine_tembe_composite(bebas_fn: utuh, desk: utuh, sumber: utuh, blok_data: utuh) -> utuh:
     iki tembe = intine_tembe_anyar(bebas_fn, desk, sumber, 0, 0, 0, 0)
     simpen(tembe, 192, 0)
     simpen(tembe, 200, blok_data)
     mbalekake tembe
 
-# Resik argumen sing isih diduweni tembe (durung mlaku utawa
-# batal sadurunge awak njupuk kepemilikan). Tepat sepisan:
-# tandha arg_diduweni dikosongake sadurunge decref.
-upomo intine_resik_args(tembe: utuh) -> kosong:
+# Bersih argumen yang masih dimiliki baru saja (belum berjalan atau
+# batal sebelum isi mengambil kepemilikan). Tepat sekali:
+# tanda arg_diduweni dikosongake sebelum decref.
+fungsi intine_resik_args(tembe: utuh) -> kosong:
     yen muat(tembe, 192) == 0:
         mbalekake
     simpen(tembe, 192, 0)
@@ -786,17 +786,17 @@ upomo intine_resik_args(tembe: utuh) -> kosong:
         intine_decref_isi(nilai, glue, desk)
     bebas_blok(blok, 32 + 24 * total)
 
-# Resik blok_data composite: decref rujukan sing isih ana,
-# kolom dikosongake dhisik supaya idempoten.
-upomo intine_resik_data(tembe: utuh) -> kosong:
+# Bersih blok_data composite: decref rujukan yang masih ada,
+# kolom dikosongake dulu agar idempoten.
+fungsi intine_resik_data(tembe: utuh) -> kosong:
     iki blok = muat(tembe, 200)
     yen blok == 0:
         mbalekake
     simpen(tembe, 200, 0)
     iki sumber = muat(tembe, 40)
     yen sumber == 0 utawa sumber == 1:
-        # Blok_data sumber upomo/cekelan iku kata konteks
-        # tugas (intine_atur_konteks_tembe), dudu blok data.
+        # Blok_data sumber fungsi/cekelan itu kata konteks
+        # tugas (intine_atur_konteks_tembe), bukan blok data.
         decref(blok)
         mbalekake
     yen sumber == 4 utawa sumber == 5 utawa sumber == 6 utawa sumber == 7 utawa sumber == 8 utawa sumber == 9 utawa sumber == 10 utawa sumber == 11:
@@ -819,7 +819,7 @@ upomo intine_resik_data(tembe: utuh) -> kosong:
             decref(cekelan)
     bebas_blok(blok, 32 + 8 * muat(blok, 24))
 
-upomo intine_batalake_tembe(tembe: utuh) -> kosong:
+fungsi intine_batalake_tembe(tembe: utuh) -> kosong:
     yen tembe == 0 utawa muat(tembe, 48) >= 2:
         mbalekake
     simpen(tembe, 120, 1)
@@ -834,7 +834,7 @@ upomo intine_batalake_tembe(tembe: utuh) -> kosong:
         mbalekake
     intine_bangun(tembe)
 
-upomo intine_wiwiti_tembe(tembe: utuh, ngarep: bolean) -> kosong:
+fungsi intine_wiwiti_tembe(tembe: utuh, ngarep: bolean) -> kosong:
     yen muat(tembe, 48) != 0:
         mbalekake
     iki tabel = intine_tabel()
@@ -842,8 +842,8 @@ upomo intine_wiwiti_tembe(tembe: utuh, ngarep: bolean) -> kosong:
         intine_batalake_tembe(tembe)
         intine_panik("galat: gaweyan bebarengan kakehan (wates 65536 tugas urip)\n")
         mbalekake
-    # Tugas anak marisi konteks tugas sing miwiti (tuladhane
-    # pola rute handler web), kajaba wis diwenehi konteks dhewe.
+    # Tugas anak marisi konteks tugas yang memulai (contohnya
+    # pola rute handler web), kecuali sudah diberi konteks sendiri.
     yen (muat(tembe, 40) == 0 utawa muat(tembe, 40) == 1) lan muat(tembe, 200) == 0:
         iki saiki_konteks = muat(tabel, 40)
         yen saiki_konteks != 0 lan (muat(saiki_konteks, 40) == 0 utawa muat(saiki_konteks, 40) == 1) lan muat(saiki_konteks, 200) != 0:
@@ -868,21 +868,21 @@ upomo intine_wiwiti_tembe(tembe: utuh, ngarep: bolean) -> kosong:
     liyane:
         intine_bangun(tembe)
 
-# Glue bebas obyek async (alamat ing payload kapisan, uga
-# ditimbali decref generik runtime tertanam). Cacah rujukan
-# wis mudhun tekan 0 utawa sentinel glue; ing kene mung
-# ngresiki isi lan mbebasake blok, ora decref awake dhewe.
-upomo intine_bebas_obyek(kata: utuh, subkind: utuh, glue_isi: utuh, desk_isi: utuh) -> kosong:
+# Glue bebas objek async (alamat di payload pertama, juga
+# dipanggil decref generik runtime tertanam). Jumlah rujukan
+# sudah turun sampai 0 atau sentinel glue; di sini hanya
+# membersihkan isi dan membebaskan blok, tidak decref isinya sendiri.
+fungsi intine_bebas_obyek(kata: utuh, subkind: utuh, glue_isi: utuh, desk_isi: utuh) -> kosong:
     yen kata == 0:
         mbalekake
     yen subkind == 1:
         iki kahanan = muat(kata, 48)
         yen kahanan == 1:
-            # Scheduler isih nyekel rujukan dhewe; tekan kene
-            # tegese rujukan pangguna pungkasan ilang nalika
-            # tugas urip. Batalake lan aja mbebasake blok:
-            # trampolin sing ngrampungake, blok bocor siji
-            # tinimbang use-after-free.
+            # Scheduler masih memegang rujukan sendiri; sampai sini
+            # artinya rujukan pengguna akhir hilang ketika
+            # tugas hidup. Batalake dan jangan membebaskan blok:
+            # trampolin yang menyelesaikan, blok bocor satu
+            # daripada use-after-free.
             intine_batalake_tembe(kata)
             mbalekake
         yen kahanan == 0:
@@ -931,7 +931,7 @@ upomo intine_bebas_obyek(kata: utuh, subkind: utuh, glue_isi: utuh, desk_isi: ut
         mbalekake
     bebas_blok(kata, 64)
 
-upomo intine_salin_saluran(kata: utuh, subkind: utuh) -> utuh:
+fungsi intine_salin_saluran(kata: utuh, subkind: utuh) -> utuh:
     iki anyar = intine_obyek_anyar(muat(kata, 32), muat(kata, 8), 4)
     simpen(anyar, 40, muat(kata, 40))
     iki kahanan = muat(kata, 48)
@@ -944,9 +944,9 @@ upomo intine_salin_saluran(kata: utuh, subkind: utuh) -> utuh:
         simpen(kahanan, 48, muat(kahanan, 48) + 1)
     mbalekake anyar
 
-# --- Awak lan trampolin --------------------------------------
+# --- Isi dan trampolin --------------------------------------
 
-upomo intine_timbali_awak(fn: utuh, blok: utuh, nargs: utuh) -> utuh:
+fungsi intine_timbali_awak(fn: utuh, blok: utuh, nargs: utuh) -> utuh:
     yen nargs == 0:
         mbalekake __asli_timbali_alamat(fn)
     yen nargs == 1:
@@ -1000,7 +1000,7 @@ upomo intine_timbali_awak(fn: utuh, blok: utuh, nargs: utuh) -> utuh:
     intine_panik("galat: panggilan bebarengan argumene kakehan (wates 24)\n")
     mbalekake 0
 
-upomo intine_awak_bungkus(tembe: utuh) -> utuh:
+fungsi intine_awak_bungkus(tembe: utuh) -> utuh:
     iki sumber = muat(tembe, 40)
     iki asil = 0
     yen sumber == 0 utawa sumber == 1:
@@ -1038,9 +1038,9 @@ upomo intine_awak_bungkus(tembe: utuh) -> utuh:
     simpen(tembe, 80, asil)
     mbalekake 1
 
-upomo intine_trampolin() -> kosong:
+fungsi intine_trampolin() -> kosong:
     # Segarkan register cadangan batas tumpukan A-09
-    # (rbx/x26) dari jembar 33 yang dipasang scheduler:
+    # (rbx/x26) dari luas 33 yang dipasang scheduler:
     # rangka awal fiber hasil rakitan belum tentu memuat
     # batas fiber ini. Parkir/lanjut berikutnya register
     # itu disimpan/dipulihkan ganti tumpukan per fiber.
@@ -1080,10 +1080,10 @@ upomo intine_trampolin() -> kosong:
     iki n = muat(urip, 16)
     iki indeks_urip = muat(tembe, 232)
     yen indeks_urip < 0 utawa indeks_urip >= n utawa muat(urip, 32 + 8 * indeks_urip) != tembe:
-        # Cadangan pindai: invarian indeks kudune tansah
-        # bener, nanging yen ana dalan sing ngowahi dhaptar
-        # urip tanpa nganyari indeks, tugas tetep dicopot
-        # persis kaya biyen tinimbang bocor ing dhaptar.
+        # Cadangan pindai: invarian indeks harusnya selalu
+        # bener, tetapi jika ada jalur yang mengubah daftar
+        # hidup tanpa memperbarui indeks, tugas tetap dicopot
+        # persis seperti dahulu daripada bocor di daftar.
         indeks_urip = 0 - 1
         kanggo i ing 0 nganti n - 1:
             yen indeks_urip < 0 lan muat(urip, 32 + 8 * i) == tembe:
@@ -1101,22 +1101,22 @@ upomo intine_trampolin() -> kosong:
     intine_menyang_scheduler(tembe)
     metu_karo("galat njero: trampolin gaweyan diterusake sawise rampung\n")
 
-# --- Resik tugas lan parkir kanggo runtime (v0.26.0) ----------
-# Pembantu sinkron runtime (layanan/web) sing parkir fiber
-# ing tengah operasi (klien HTTP, takon PostgreSQL, lsp.)
-# ndhaftarake resik ing kene sadurunge parkir: yen tugas
-# dibatalake utawa panik, trap ngliwati rangka pembantu
-# tanpa drop, lan trampolin nglakokake resik iki tepat
-# sepisan (urutan LIFO) sadurunge tugas ditandhani rampung
-# menyang penunggu. Yen operasi rampung normal, sing
-# nimbali nyopot dhaptarane dhewe nganggo intine_copot_resik
-# banjur ngresiki dhewe. Ing njaba tugas intine_daftar_resik
-# bali 0 lan ora ndhaftar apa-apa (dalan sinkron lawas).
-# Fungsi resik nampa siji tembung data lan ora oleh panik/
-# parkir; trap ing njerone ditelan supaya resik liya tetep
-# mlaku. Data diduweni simpul: fungsi resik sing mbebasake.
+# --- Bersih tugas dan parkir untuk runtime (v0.26.0) ----------
+# Pembantu sinkron runtime (layanan/web) yang parkir fiber
+# di tengah operasi (klien HTTP, tanya PostgreSQL, lsp.)
+# mendaftarkan bersih di sini sebelum parkir: jika tugas
+# dibatalkan atau panik, trap melewati rangka pembantu
+# tanpa drop, dan trampolin menjalankan bersih ini tepat
+# sekali (urutan LIFO) sebelum tugas ditandai selesai
+# ke penunggu. Jika operasi selesai normal, yang
+# memanggil mencopot dhaptarane sendiri memakai intine_copot_resik
+# lalu membersihkan sendiri. Di luar tugas intine_daftar_resik
+# kembali 0 dan tidak mendaftar apa-apa (jalur sinkron lama).
+# Fungsi bersih menerima satu kata data dan tidak boleh panik/
+# parkir; trap di dalamnya ditelan agar bersih lain tetap
+# berjalan. Data dimiliki simpul: fungsi bersih yang membebaskan.
 
-upomo intine_daftar_resik(fn: utuh, data: utuh) -> utuh:
+fungsi intine_daftar_resik(fn: utuh, data: utuh) -> utuh:
     iki tabel = intine_tabel()
     iki tembe = muat(tabel, 40)
     yen tembe == 0 utawa fn == 0:
@@ -1128,11 +1128,11 @@ upomo intine_daftar_resik(fn: utuh, data: utuh) -> utuh:
     simpen(tembe, 224, simpul)
     mbalekake simpul
 
-# Copot siji dhaptaran resik tanpa nglakokake; bali bener
-# yen ketemu (data bali menyang sing nimbali, sing kudu
-# mbebasake dhewe), salah yen wis ora ana (wis dilakokake
-# trampolin utawa ora tau kadhaftar).
-upomo intine_copot_resik(simpul: utuh) -> bolean:
+# Copot satu dhaptaran bersih tanpa menjalankan; kembali bener
+# jika ditemukan (data kembali ke yang memanggil, yang harus
+# membebaskan sendiri), salah jika sudah tidak ada (sudah dijalankan
+# trampolin atau tidak pernah terdaftar).
+fungsi intine_copot_resik(simpul: utuh) -> bolean:
     yen simpul == 0:
         mbalekake salah
     iki tabel = intine_tabel()
@@ -1153,7 +1153,7 @@ upomo intine_copot_resik(simpul: utuh) -> bolean:
         saiki = muat(saiki, 48)
     mbalekake salah
 
-upomo intine_lakokake_resik(tembe: utuh) -> kosong:
+fungsi intine_lakokake_resik(tembe: utuh) -> kosong:
     yen tembe == 0:
         mbalekake
     iki simpul = muat(tembe, 224)
@@ -1167,11 +1167,11 @@ upomo intine_lakokake_resik(tembe: utuh) -> kosong:
             iki _ok = __asli_timbali_alamat_aman(fn, data)
         simpul = sabanjure
 
-# Parkir fiber saiki ing timer suwene ms saka njero pembantu
-# sinkron runtime (tunggu pool/antrean). Bali salah yen ora
-# ing njero tugas, supaya sing nimbali nganggo turu sinkron
-# lawas. Batal mbuwang trap batal saka kene.
-upomo intine_turu_ms(ms: utuh) -> bolean:
+# Parkir fiber sekarang di timer lamanya ms dari dalam pembantu
+# sinkron runtime (tunggu pool/antrean). Kembali salah jika tidak
+# di dalam tugas, agar yang memanggil memakai tidur sinkron
+# lama. Batal membuang trap batal dari sini.
+fungsi intine_turu_ms(ms: utuh) -> bolean:
     iki tabel = intine_tabel()
     yen muat(tabel, 40) == 0:
         mbalekake salah
@@ -1179,25 +1179,25 @@ upomo intine_turu_ms(ms: utuh) -> bolean:
         iki _batal = intine_parkir_timer(intine_tenggat_saka(ms), salah)
     mbalekake bener
 
-# Tembe tugas sing lagi mlaku, utawa 0 ing njaba tugas.
-# Kanggo dhaptar penunggu runtime (antrean kerja): sing
-# nimbali nyimpen tembe mawa rujukan liwat
-# intine_dhaftar_penunggu lan mbangunake nganggo
+# Baru saja tugas yang lagi berjalan, atau 0 di luar tugas.
+# Untuk daftar penunggu runtime (antrean kerja): yang
+# memanggil menyimpan baru saja dengan rujukan melalui
+# intine_dhaftar_penunggu dan membangun memakai
 # intine_bangun_penunggu/intine_bangun_tugas.
-upomo intine_tugas_saiki() -> utuh:
+fungsi intine_tugas_saiki() -> utuh:
     mbalekake muat(intine_tabel(), 40)
 
-upomo intine_bangun_tugas(tembe: utuh) -> kosong:
+fungsi intine_bangun_tugas(tembe: utuh) -> kosong:
     intine_bangun(tembe)
 
 # --- Executor ------------------------------------------------
 
-# Copot kabeh entri fd tugas iki (sadurunge parkir maneh,
-# supaya entri basi saka tenggat ora numpuk).
-# Copot entri fd telung tembung ing indeks i kanthi siji
-# geseran kiwa (biyen intine_dhaptar_busak kaping telu,
-# saben geser kabeh buntut: O(3n) saben entri dicopot).
-upomo intine_fd_busak_ing(dhaptar: utuh, i: utuh) -> kosong:
+# Copot semua entri fd tugas ini (sebelum parkir lagi,
+# agar entri basi dari tenggat tidak numpuk).
+# Copot entri fd tiga kata di indeks i dengan satu
+# geseran kiri (dahulu intine_dhaptar_busak tiga kali,
+# setiap geser semua buntut: O(3n) setiap entri dicopot).
+fungsi intine_fd_busak_ing(dhaptar: utuh, i: utuh) -> kosong:
     iki n = muat(dhaptar, 16)
     iki j = i
     nalika j + 3 < n:
@@ -1207,7 +1207,7 @@ upomo intine_fd_busak_ing(dhaptar: utuh, i: utuh) -> kosong:
         j = j + 3
     simpen(dhaptar, 16, n - 3)
 
-upomo intine_fd_copot_tugas(tembe: utuh) -> kosong:
+fungsi intine_fd_copot_tugas(tembe: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     iki dhaptar = muat(tabel, 128)
     iki i = 0
@@ -1218,7 +1218,7 @@ upomo intine_fd_copot_tugas(tembe: utuh) -> kosong:
         liyane:
             i = i + 3
 
-upomo intine_fd_resik() -> kosong:
+fungsi intine_fd_resik() -> kosong:
     iki tabel = intine_tabel_ana()
     iki dhaptar = muat(tabel, 128)
     iki i = 0
@@ -1232,15 +1232,15 @@ upomo intine_fd_resik() -> kosong:
             decref(tugas)
             intine_fd_busak_ing(dhaptar, i)
 
-upomo intine_fd_bangun(fd: utuh, tandha: utuh) -> kosong:
+fungsi intine_fd_bangun(fd: utuh, tandha: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     iki dhaptar = muat(tabel, 128)
     iki i = 0
     nalika i + 2 < muat(dhaptar, 16):
         iki fd_i = muat(dhaptar, 32 + 8 * i)
         iki tugas = muat(dhaptar, 40 + 8 * i)
-        # Tembung katelu: bit ngisor arep_nulis, bit kapindho
-        # wis kadhaptar epoll (delengen ngenteni_kedadeyan).
+        # Kata katelu: bit bawah arep_nulis, bit kedua
+        # sudah terdaftar epoll (lihat ngenteni_kedadeyan).
         iki arep_nulis = __asli_lan(muat(dhaptar, 48 + 8 * i), 1)
         iki cocog = fd_i == fd lan ((arep_nulis != 0 lan __asli_lan(tandha, 12) != 0) utawa (arep_nulis == 0 lan __asli_lan(tandha, 9) != 0))
         yen cocog:
@@ -1250,7 +1250,7 @@ upomo intine_fd_bangun(fd: utuh, tandha: utuh) -> kosong:
         liyane:
             i = i + 3
 
-upomo intine_ngenteni_kedadeyan(wates_ms: utuh) -> kosong:
+fungsi intine_ngenteni_kedadeyan(wates_ms: utuh) -> kosong:
     iki tabel = intine_tabel_ana()
     intine_fd_resik()
     iki dhaptar = muat(tabel, 128)
@@ -1271,13 +1271,13 @@ upomo intine_ngenteni_kedadeyan(wates_ms: utuh) -> kosong:
         nalika i + 2 < muat(dhaptar, 16):
             iki fd = muat(dhaptar, 32 + 8 * i)
             iki arep_kata = muat(dhaptar, 48 + 8 * i)
-            # Entri sing wis kadhaptar ing epoll kanggo
-            # parkir iki ora di-atur maneh saben puteran
-            # reactor (biyen epoll_ctl saben entri saben
-            # ngenteni_kedadeyan, O(n) syscall). Entri anyar
-            # saben parkir miwiti tanpa tandha, dadi fd sing
-            # dienggo maneh tetep di-atur (ADD gagal -> MOD)
-            # ing parkir sabanjure.
+            # Entri yang sudah terdaftar di epoll untuk
+            # parkir ini tidak di-atur lagi setiap putaran
+            # reactor (dahulu epoll_ctl setiap entri setiap
+            # ngenteni_kedadeyan, O(n) syscall). Entri baru
+            # setiap parkir memulai tanpa tanda, jadi fd yang
+            # dipakai lagi tetap di-atur (ADD gagal -> MOD)
+            # di parkir selanjutnya.
             yen arep_kata < 2:
                 yen ora web_os_epoll_atur(epoll_fd, 1, fd, fd, arep_kata != 0):
                     iki _owah = web_os_epoll_atur(epoll_fd, 2, fd, fd, arep_kata != 0)
@@ -1299,9 +1299,9 @@ upomo intine_ngenteni_kedadeyan(wates_ms: utuh) -> kosong:
         yen tandha[j2] != 0:
             intine_fd_bangun(fds[j2], tandha[j2])
 
-# Jalanake scheduler nganti oyod rampung (mode 1) utawa kabeh
-# tugas urip rampung (mode 0, shutdown).
-upomo intine_jalan(mode: utuh) -> kosong:
+# Jalanake scheduler sampai akar selesai (mode 1) atau semua
+# tugas hidup selesai (mode 0, shutdown).
+fungsi intine_jalan(mode: utuh) -> kosong:
     iki tabel = intine_tabel()
     iki puteran_mandheg = 0
     nalika bener:
@@ -1342,17 +1342,17 @@ upomo intine_jalan(mode: utuh) -> kosong:
                 intine_ngenteni_kedadeyan(wates_ms)
                 intine_timer_bangun()
 
-# --- Hook reactor njaba (web/layanan, v0.26.0 tahap 2) -------
-# Server web iku reactor njaba sing nggabungake epoll/poll
-# sambungan karo scheduler inti iki ing siji putaran saben
-# worker: ora ana scheduler kapindho khusus web/Laras.
-# Primitif ing ngisor iki umum, uga kanggo layanan tahap
-# sabanjure (DB/klien HTTP async/Laras minangka konsumen).
+# --- Hook reactor luar (web/layanan, v0.26.0 tahap 2) -------
+# Server web itu reactor luar yang menggabungkan epoll/poll
+# sambungan dengan scheduler inti ini di satu putaran setiap
+# worker: tidak ada scheduler kedua khusus web/Laras.
+# Primitif di bawah ini umum, juga untuk layanan tahap
+# selanjutnya (DB/klien HTTP async/Laras sebagai konsumen).
 
-# Wenehi konteks kata marang tembe upomo/cekelan (tuladhane
-# pola rute web). Konteks dipulihake saben fiber diterusake,
-# diwarisi tugas anak, lan diresiki tepat sepisan bareng tembe.
-upomo intine_atur_konteks_tembe(tembe: utuh, kata_konteks: utuh) -> kosong:
+# Beri konteks kata kepada baru saja fungsi/cekelan (contohnya
+# pola rute web). Konteks dipulihake setiap fiber diteruskan,
+# diwarisi tugas anak, dan dibersihkan tepat sekali bersama baru saja.
+fungsi intine_atur_konteks_tembe(tembe: utuh, kata_konteks: utuh) -> kosong:
     yen tembe == 0 utawa kata_konteks == 0:
         mbalekake
     yen muat(tembe, 40) != 0 lan muat(tembe, 40) != 1:
@@ -1361,21 +1361,21 @@ upomo intine_atur_konteks_tembe(tembe: utuh, kata_konteks: utuh) -> kosong:
         decref(muat(tembe, 200))
     simpen(tembe, 200, __asli_incref(kata_konteks))
 
-# Kata konteks tugas sing lagi mlaku, utawa 0 ing njaba tugas.
-upomo intine_konteks_saiki() -> utuh:
+# Kata konteks tugas yang lagi berjalan, atau 0 di luar tugas.
+fungsi intine_konteks_saiki() -> utuh:
     mbalekake muat(intine_tabel(), 200)
 
-upomo intine_tugas_saiki_ana() -> bolean:
+fungsi intine_tugas_saiki_ana() -> bolean:
     mbalekake muat(intine_tabel(), 40) != 0
 
-upomo intine_cacah_urip() -> utuh:
+fungsi intine_cacah_urip() -> utuh:
     mbalekake muat(intine_tabel(), 64)
 
-# Miwiti executor kanggo reactor njaba. Bali bener yen sing
-# nimbali sing duwe executor (kudu dirampungake dhewe), salah
-# yen executor wis mlaku (tuladhane server ing njero
-# lakokake_bebarengan; reactor mung melu nglakokake tugas).
-upomo intine_miwiti_executor_njaba() -> bolean:
+# Memulai executor untuk reactor luar. Kembali bener jika yang
+# memanggil yang punya executor (harus diselesaikan sendiri), salah
+# jika executor sudah berjalan (contohnya server di dalam
+# lakokake_bebarengan; reactor hanya ikut menjalankan tugas).
+fungsi intine_miwiti_executor_njaba() -> bolean:
     iki tabel = intine_tabel()
     yen muat(tabel, 32) != 0:
         mbalekake salah
@@ -1383,36 +1383,36 @@ upomo intine_miwiti_executor_njaba() -> bolean:
     simpen(tabel, 112, 0)
     mbalekake bener
 
-# Tenggat timer sah paling cedhak (ms epoch monoton), utawa -1.
-upomo intine_tenggat_timer_sabanjure() -> utuh:
+# Tenggat timer sah paling dekat (ms epoch monoton), atau -1.
+fungsi intine_tenggat_timer_sabanjure() -> utuh:
     mbalekake intine_timer_tenggat()
 
-# Ana tugas parkir ngenteni fd? Reactor njaba nyepetake wates
-# epoll/poll-e nalika ana, amarga fd tugas ora kadhaptar ing
-# epoll reactor (fd sing padha ora oleh kadhaptar kaping pindho
-# ing siji epoll kanthi data beda).
-upomo intine_ana_fd_ngenteni() -> bolean:
+# Ada tugas parkir menunggu fd? Reactor luar nyepetake batas
+# epoll/poll-e ketika ada, karena fd tugas tidak terdaftar di
+# epoll reactor (fd yang sama tidak boleh terdaftar dua kali
+# di satu epoll dengan data beda).
+fungsi intine_ana_fd_ngenteni() -> bolean:
     intine_fd_resik()
     mbalekake intine_dhaptar_dawa(muat(intine_tabel(), 128)) > 0
 
-upomo intine_ana_siap() -> bolean:
-    # Antrean wis isi: wangsulane bener tanpa maca jam
-    # timer (tugas timer sing tenggat mung nambah antrean
-    # sing wis ora kosong; dibangunake ing jalan_sedhela
-    # sabanjure kanthi wates batch 64 ganti sing padha).
+fungsi intine_ana_siap() -> bolean:
+    # Antrean sudah isi: jawabannya bener tanpa membaca jam
+    # timer (tugas timer yang tenggat hanya menambah antrean
+    # yang sudah tidak kosong; dibangun di jalan_sedhela
+    # selanjutnya dengan batas batch 64 ganti yang sama).
     iki tabel = intine_tabel_ana()
     yen muat(tabel, 48) != 0:
         mbalekake bener
-    # Tenggat sabanjure isih adoh saka saiki pungkasan sing
-    # diwaca intine (timer_bangun/tenggat_saka ing puteran
-    # reactor iki dhewe, sadurunge ana_siap ditimbali):
-    # ora perlu maca jam maneh. Sing nimbali kudu tetep
-    # ngitung wates ngenteni saka intine_tenggat_timer_
-    # sabanjure nganggo jam anyar dhewe (reactor web
-    # nglakokake persis iku), dadi yen tenggat wis liwat
-    # wates-e 0 lan jalan_sedhela sabanjure sing mbangunake
-    # mawa jam anyar -- ora ana tugas sing telat dibangunake
-    # ngluwihi siji puteran reactor tanpa ngenteni.
+    # Tenggat selanjutnya masih jauh dari sekarang akhir yang
+    # dibaca intinya (timer_bangun/tenggat_saka di putaran
+    # reactor ini sendiri, sebelum ana_siap dipanggil):
+    # tidak perlu membaca jam lagi. Yang memanggil harus tetap
+    # menghitung batas menunggu dari intine_tenggat_timer_
+    # selanjutnya memakai jam baru sendiri (reactor web
+    # menjalankan persis itu), jadi jika tenggat sudah melalui
+    # wates-e 0 dan jalan_sedhela selanjutnya yang membangun
+    # dengan jam baru -- tidak ada tugas yang telat dibangun
+    # melebihi satu putaran reactor tanpa menunggu.
     iki tenggat = intine_timer_tenggat()
     yen tenggat < 0:
         mbalekake salah
@@ -1422,27 +1422,27 @@ upomo intine_ana_siap() -> bolean:
     intine_timer_bangun()
     mbalekake muat(tabel, 48) != 0
 
-# Jalanake tugas siap nganti antrean kosong utawa wates ganti
-# fiber entek (adil marang kedadeyan reactor). Timer sing wis
-# tenggat lan fd sing wis siap (poll tanpa ngenteni) dibangunake
-# dhisik. Bali bener yen isih ana tugas siap sawise wates.
-# Ora tau mblokir lan ora tau nganggep deadlock: tugas parkir
-# saluran/fd bisa dibangunake kedadeyan reactor sabanjure.
-upomo intine_jalan_sedhela(wates_ganti: utuh) -> bolean:
+# Jalanake tugas siap sampai antrean kosong atau batas ganti
+# fiber habis (adil kepada kejadian reactor). Timer yang sudah
+# tenggat dan fd yang sudah siap (poll tanpa menunggu) dibangun
+# dulu. Kembali bener jika masih ada tugas siap setelah batas.
+# Tidak pernah memblokir dan tidak pernah menganggap deadlock: tugas parkir
+# saluran/fd bisa dibangun kejadian reactor selanjutnya.
+fungsi intine_jalan_sedhela(wates_ganti: utuh) -> bolean:
     iki tabel = intine_tabel()
     iki ganti = 0
-    # Timer dipriksa ing wiwitan batch yen antrean kosong,
-    # saben 64 ganti fiber, lan saben antrean siap kosong
-    # (v0.32.0), dudu saben ganti: tugas turu sing tenggat
-    # nalika antrean siap rame dibangunake paling telat 64
-    # ganti fiber sabanjure, lan dalan tunggu lumrah
-    # (antrean kosong nalika kabeh parkir turu) tetep
-    # langsung. Yen antrean wis isi ing wiwitan, priksa
-    # awal mung maca jam (clock_gettime saben puteran
-    # reactor ing profil tunggu) tanpa ngowahi urutan:
-    # tugas siap mlaku dhisik, timer nyusul ing wates
-    # batch sing padha. Jam uga ora diwaca babar pisan yen
-    # ora ana timer (intine_timer_bangun).
+    # Timer diperiksa pada awal batch jika antrean kosong,
+    # setiap 64 ganti fiber, dan setiap antrean siap kosong
+    # (v0.32.0), bukan setiap ganti: tugas tidur yang tenggat
+    # ketika antrean siap rame dibangun paling telat 64
+    # ganti fiber selanjutnya, dan jalur tunggu wajar
+    # (antrean kosong ketika semua parkir tidur) tetap
+    # langsung. Jika antrean sudah isi pada awal, periksa
+    # awal hanya membaca jam (clock_gettime setiap putaran
+    # reactor di profil tunggu) tanpa mengubah urutan:
+    # tugas siap berjalan dulu, timer nyusul di batas
+    # batch yang sama. Jam juga tidak dibaca sama sekali sekali jika
+    # tidak ada timer (intine_timer_bangun).
     yen muat(tabel, 48) == 0:
         intine_timer_bangun()
     nalika ganti < wates_ganti:
@@ -1450,17 +1450,17 @@ upomo intine_jalan_sedhela(wates_ganti: utuh) -> bolean:
             intine_timer_bangun()
         iki tembe = intine_antre_jupuk()
         yen tembe == 0:
-            # Mung priksa fd yen pancen ana tugas parkir fd;
-            # dalan tunggu timer ora mbayar pindai resik fd
-            # saben puteran reactor.
+            # Hanya periksa fd jika memang ada tugas parkir fd;
+            # jalur tunggu timer tidak membayar pindai bersih fd
+            # setiap putaran reactor.
             yen muat(muat(tabel, 128), 16) > 0:
                 intine_ngenteni_kedadeyan(0)
-            # Timer wis dipriksa ing wiwitan batch; yen durung
-            # ana fiber mlaku wiwit iku, priksa maneh mung
-            # maca jam tanpa asil anyar sing migunani (tenggat
-            # sing liwat ing tengah poll tanpa ngenteni bakal
-            # katon ing puteran reactor sabanjure, sing wates
-            # epoll-e diitung saka tenggat sing padha).
+            # Timer sudah diperiksa pada awal batch; jika belum
+            # ada fiber berjalan sejak itu, periksa lagi hanya
+            # membaca jam tanpa hasil baru yang migunani (tenggat
+            # yang melalui di tengah poll tanpa menunggu akan
+            # terlihat di putaran reactor selanjutnya, yang batas
+            # epoll-e dihitung dari tenggat yang sama).
             yen ganti > 0:
                 intine_timer_bangun()
             tembe = intine_antre_jupuk()
@@ -1473,21 +1473,21 @@ upomo intine_jalan_sedhela(wates_ganti: utuh) -> bolean:
     intine_timer_bangun()
     mbalekake muat(tabel, 48) != 0
 
-# Batalake kabeh tugas urip (shutdown reactor). Tugas dibangunake
-# lan trap batal ing ngenteni sabanjure; sing nimbali banjur
-# nglakokake intine_jalan_sedhela nganti cacah urip entek utawa
-# wates dhewe, supaya shutdown ora nggantung.
-upomo intine_batalake_kabeh_urip() -> kosong:
+# Batalake semua tugas hidup (shutdown reactor). Tugas dibangun
+# dan trap batal di menunggu selanjutnya; yang memanggil lalu
+# menjalankan intine_jalan_sedhela sampai jumlah hidup habis atau
+# batas sendiri, agar shutdown tidak menggantung.
+fungsi intine_batalake_kabeh_urip() -> kosong:
     iki urip = muat(intine_tabel(), 144)
     kanggo i ing 0 nganti intine_dhaptar_dawa(urip) - 1:
         intine_batalake_tembe(intine_dhaptar_jupuk(urip, i))
 
-# Rampungake executor duweke reactor njaba: batalake kabeh,
-# jalanake nganti entek (wates ganti gedhe nanging tetep
-# terbatas), banjur mateni tandha aktif. Bali cacah tugas sing
-# isih urip (0 lumrah; >0 tegese tugas ora gelem mandheg ing
-# titik ngenteni, dicathet sing nimbali).
-upomo intine_rampung_executor_njaba() -> utuh:
+# Selesaikan executor miliknya reactor luar: batalake semua,
+# jalanake sampai habis (batas ganti besar tetapi tetap
+# terbatas), lalu mematikan tanda aktif. Kembali jumlah tugas yang
+# masih hidup (0 wajar; >0 artinya tugas tidak mau berhenti di
+# titik menunggu, dicatat yang memanggil).
+fungsi intine_rampung_executor_njaba() -> utuh:
     iki tabel = intine_tabel()
     intine_batalake_kabeh_urip()
     iki puteran = 0
@@ -1498,11 +1498,11 @@ upomo intine_rampung_executor_njaba() -> utuh:
     simpen(tabel, 32, 0)
     mbalekake muat(tabel, 64)
 
-# Ngenteni fd siap saka njero tugas (backpressure/layanan).
-# Bali salah yen ora ing njero tugas, supaya sing nimbali
-# nganggo dalan poll sinkron lawas. wates_ms 0 = tanpa tenggat.
-# Batal mbuwang trap batal saka kene.
-upomo intine_enteni_fd(fd: utuh, arep_nulis: bolean, wates_ms: utuh) -> bolean:
+# Menunggu fd siap dari dalam tugas (backpressure/layanan).
+# Kembali salah jika tidak di dalam tugas, agar yang memanggil
+# memakai jalur poll sinkron lama. wates_ms 0 = tanpa tenggat.
+# Batal membuang trap batal dari sini.
+fungsi intine_enteni_fd(fd: utuh, arep_nulis: bolean, wates_ms: utuh) -> bolean:
     yen muat(intine_tabel(), 40) == 0:
         mbalekake salah
     iki tenggat = 0
@@ -1511,7 +1511,7 @@ upomo intine_enteni_fd(fd: utuh, arep_nulis: bolean, wates_ms: utuh) -> bolean:
     intine_parkir_fd_wates(fd, arep_nulis, tenggat)
     mbalekake bener
 
-upomo intine_lakokake(tembe: utuh, desk_hasil: utuh) -> utuh:
+fungsi intine_lakokake(tembe: utuh, desk_hasil: utuh) -> utuh:
     iki tabel = intine_tabel()
     yen muat(tabel, 32) != 0:
         decref(tembe)
@@ -1541,7 +1541,7 @@ upomo intine_lakokake(tembe: utuh, desk_hasil: utuh) -> utuh:
     intine_mbuwang_kata(galat)
     mbalekake 0
 
-upomo intine_wiwit(tembe: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
+fungsi intine_wiwit(tembe: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
     iki tabel = intine_tabel()
     yen muat(tabel, 32) == 0:
         decref(tembe)
@@ -1553,13 +1553,13 @@ upomo intine_wiwit(tembe: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh
     intine_wiwiti_tembe(tembe, salah)
     mbalekake gaweyan
 
-upomo intine_batalake(gaweyan: utuh) -> kosong:
+fungsi intine_batalake(gaweyan: utuh) -> kosong:
     yen gaweyan != 0:
         intine_batalake_tembe(muat(gaweyan, 40))
 
-# --- Ngenteni ------------------------------------------------
+# --- Menunggu ------------------------------------------------
 
-upomo intine_ngenteni_tembe(tembe: utuh, desk_hasil: utuh) -> utuh:
+fungsi intine_ngenteni_tembe(tembe: utuh, desk_hasil: utuh) -> utuh:
     iki tabel = intine_tabel()
     iki saiki = muat(tabel, 40)
     yen saiki == 0:
@@ -1577,13 +1577,13 @@ upomo intine_ngenteni_tembe(tembe: utuh, desk_hasil: utuh) -> utuh:
         decref(tembe)
         intine_panik("galat: tembe sing padha dienteni saka njero awake dhewe\n")
         mbalekake 0
-    # Dalan cepet turu: tembe timer sing durung diwiwiti ora
-    # perlu fiber dhewe. Parkir fiber sing ngenteni langsung
-    # ing heap timer (padha intine_turu_ms kanggo pembantu
-    # runtime): siji tumpukan saben handler sing ngenteni,
-    # dudu loro, lan ora ana ganti fiber menyang awak_turu.
-    # Batal nalika parkir: tembe dibuwang dhisik banjur trap
-    # batal, padha urutan resik dalan umum ing ngisor.
+    # Jalur cepat tidur: baru saja timer yang belum dimulai tidak
+    # perlu fiber sendiri. Parkir fiber yang menunggu langsung
+    # di heap timer (sama intine_turu_ms untuk pembantu
+    # runtime): satu tumpukan setiap handler yang menunggu,
+    # bukan dua, dan tidak ada ganti fiber ke awak_turu.
+    # Batal ketika parkir: baru saja dibuang dulu lalu trap
+    # batal, sama urutan bersih jalur umum di bawah.
     yen muat(tembe, 40) == 2 lan muat(tembe, 48) == 0:
         iki blok_turu = muat(tembe, 200)
         iki ms_turu = 0
@@ -1633,7 +1633,7 @@ upomo intine_ngenteni_tembe(tembe: utuh, desk_hasil: utuh) -> utuh:
             intine_mbuwang_batal()
             mbalekake 0
 
-upomo intine_ngenteni_gaweyan(gaweyan: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_ngenteni_gaweyan(gaweyan: utuh, desk_asil: utuh) -> utuh:
     iki tabel = intine_tabel()
     iki saiki = muat(tabel, 40)
     iki tembe = muat(gaweyan, 40)
@@ -1668,26 +1668,26 @@ upomo intine_ngenteni_gaweyan(gaweyan: utuh, desk_asil: utuh) -> utuh:
             intine_mbuwang_batal()
             mbalekake 0
 
-# --- Awak composite ------------------------------------------
-# Saben awak mlaku ing fiber tembe composite dhewe lan bali
-# nilai asil tembe. Blok_data diresiki trampolin/resik_data;
-# awak mung maca isine.
+# --- Isi composite ------------------------------------------
+# Setiap isi berjalan di fiber baru saja composite sendiri dan kembali
+# nilai hasil baru saja. Blok_data dibersihkan trampolin/resik_data;
+# isi hanya membaca isinya.
 
-upomo intine_tenggat_saka(ms: utuh) -> utuh:
+fungsi intine_tenggat_saka(ms: utuh) -> utuh:
     iki saiki = pros_os_saiki_ms()
     simpen(intine_tabel_ana(), 256, saiki)
     yen ms > 1000000000000000:
         ms = 1000000000000000
     mbalekake saiki + ms
 
-upomo intine_awak_turu(tembe: utuh) -> utuh:
+fungsi intine_awak_turu(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki ms = muat(blok, 32)
     yen ms > 0:
         iki _batal = intine_parkir_timer(intine_tenggat_saka(ms), salah)
     mbalekake 0
 
-upomo intine_awak_ngalah(tembe: utuh) -> utuh:
+fungsi intine_awak_ngalah(tembe: utuh) -> utuh:
     iki tabel = intine_tabel()
     simpen(tembe, 176, 99)
     simpen(tembe, 160, 0)
@@ -1704,10 +1704,10 @@ upomo intine_awak_ngalah(tembe: utuh) -> utuh:
         intine_mbuwang_batal()
     mbalekake 0
 
-# Enteni tembe njero nganti rampung utawa tenggat; bali 1 yen
-# rampung, 0 yen tenggat entek. Batal njaba: batalake njero,
-# enteni resike, banjur trap batal.
-upomo intine_enteni_utawa_tenggat(tembe_njero: utuh, tenggat: utuh) -> utuh:
+# Tunggu baru saja dalam sampai selesai atau tenggat; kembali 1 jika
+# selesai, 0 jika tenggat habis. Batal luar: batalake dalam,
+# tunggu resike, lalu trap batal.
+fungsi intine_enteni_utawa_tenggat(tembe_njero: utuh, tenggat: utuh) -> utuh:
     iki tabel = intine_tabel()
     iki saiki = muat(tabel, 40)
     nalika muat(tembe_njero, 48) < 2:
@@ -1726,7 +1726,7 @@ upomo intine_enteni_utawa_tenggat(tembe_njero: utuh, tenggat: utuh) -> utuh:
             mbalekake 0
     mbalekake 1
 
-upomo intine_awak_wates(tembe: utuh) -> utuh:
+fungsi intine_awak_wates(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki njero = muat(blok, 32)
     iki ms = muat(blok, 40)
@@ -1755,7 +1755,7 @@ upomo intine_awak_wates(tembe: utuh) -> utuh:
     intine_mbuwang_kata(galat)
     mbalekake 0
 
-upomo intine_saluran_jupuk(kahanan: utuh, desk_mbok: utuh) -> utuh:
+fungsi intine_saluran_jupuk(kahanan: utuh, desk_mbok: utuh) -> utuh:
     iki antrian = muat(kahanan, 32)
     yen antrian == 0:
         mbalekake 0 - 1
@@ -1773,7 +1773,7 @@ upomo intine_saluran_jupuk(kahanan: utuh, desk_mbok: utuh) -> utuh:
         mbalekake gawe_kasil(desk_mbok, 0, nilai)
     mbalekake 0 - 1
 
-upomo intine_awak_tampa(tembe: utuh) -> utuh:
+fungsi intine_awak_tampa(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki panampa = muat(blok, 32)
     iki desk_mbok = muat(blok, 40)
@@ -1789,15 +1789,15 @@ upomo intine_awak_tampa(tembe: utuh) -> utuh:
         intine_dhaftar_penunggu(__asli_tambah_bungkus(kahanan, 72), saiki)
         iki _batal = intine_parkir(2, kahanan, salah)
 
-upomo intine_parkir_fd(fd: utuh, arep_nulis: bolean) -> kosong:
+fungsi intine_parkir_fd(fd: utuh, arep_nulis: bolean) -> kosong:
     intine_parkir_fd_wates(fd, arep_nulis, 0)
 
-# Parkir ngenteni fd siap, kanthi tenggat timer pilihan
-# (0 = tanpa tenggat): sing teka dhisik, fd utawa timer,
-# nggugah tugas; entri sijine dadi basi lan diresiki malas.
-# Dienggo backpressure web/layanan supaya wates tulis tetep
-# mlaku tanpa mblokir worker. Batal mbuwang trap batal.
-upomo intine_parkir_fd_wates(fd: utuh, arep_nulis: bolean, tenggat: utuh) -> kosong:
+# Parkir menunggu fd siap, dengan tenggat timer pilihan
+# (0 = tanpa tenggat): yang datang dulu, fd atau timer,
+# nggugah tugas; entri sijine jadi basi dan dibersihkan malas.
+# Dipakai backpressure web/layanan agar batas tulis tetap
+# berjalan tanpa memblokir worker. Batal membuang trap batal.
+fungsi intine_parkir_fd_wates(fd: utuh, arep_nulis: bolean, tenggat: utuh) -> kosong:
     iki tabel = intine_tabel()
     iki saiki = muat(tabel, 40)
     intine_fd_copot_tugas(saiki)
@@ -1830,7 +1830,7 @@ upomo intine_parkir_fd_wates(fd: utuh, arep_nulis: bolean, tenggat: utuh) -> kos
         jinis = 4
     iki _batal = intine_parkir(jinis, fd, salah)
 
-upomo intine_awak_nampa(tembe: utuh) -> utuh:
+fungsi intine_awak_nampa(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki pangrungu = muat(blok, 32)
     iki desk_asil = muat(blok, 56)
@@ -1849,7 +1849,7 @@ upomo intine_awak_nampa(tembe: utuh) -> utuh:
         liyane:
             mbalekake gawe_kasil(desk_asil, 1, intine_kata_teks(sebab))
 
-upomo intine_awak_waca(tembe: utuh) -> utuh:
+fungsi intine_awak_waca(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki sambungan = muat(blok, 32)
     iki maks = muat(blok, 40)
@@ -1867,7 +1867,7 @@ upomo intine_awak_waca(tembe: utuh) -> utuh:
         liyane:
             mbalekake gawe_kasil(desk_asil, 1, intine_kata_teks("galat maca sambungan"))
 
-upomo intine_awak_kirim(tembe: utuh) -> utuh:
+fungsi intine_awak_kirim(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki sambungan = muat(blok, 32)
     iki isi_kata = muat(blok, 40)
@@ -1891,7 +1891,7 @@ upomo intine_awak_kirim(tembe: utuh) -> utuh:
                     mbalekake gawe_kasil(desk_asil, 1, intine_kata_teks("galat ngirim sambungan"))
     mbalekake gawe_kasil(desk_asil, 0, geser)
 
-upomo intine_awak_sambung(tembe: utuh) -> utuh:
+fungsi intine_awak_sambung(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki alamat_kata = muat(blok, 32)
     iki port = muat(blok, 40)
@@ -1934,10 +1934,10 @@ upomo intine_awak_sambung(tembe: utuh) -> utuh:
     simpen(sambungan, 56, 0)
     mbalekake gawe_kasil(desk_asil, 0, sambungan)
 
-# Wiwiti kabeh tembe ing dhaptar dadi gaweyan; bali dhaptar
-# mentah gaweyan. Unsur dhaptar asal dikosongake (kepemilikan
-# pindhah menyang gaweyan).
-upomo intine_wiwiti_kabeh(dhaptar: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
+# Wiwiti semua baru saja di daftar jadi pekerjaan; kembali daftar
+# mentah pekerjaan. Unsur daftar asal dikosongake (kepemilikan
+# pindah ke pekerjaan).
+fungsi intine_wiwiti_kabeh(dhaptar: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
     iki gaweyan_kabeh = intine_dhaptar_kosong()
     kanggo i ing 0 nganti intine_dhaptar_dawa(dhaptar) - 1:
         iki tembe = intine_dhaptar_jupuk(dhaptar, i)
@@ -1949,13 +1949,13 @@ upomo intine_wiwiti_kabeh(dhaptar: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh
         gaweyan_kabeh = intine_dhaptar_tambah(gaweyan_kabeh, gaweyan)
     mbalekake gaweyan_kabeh
 
-upomo intine_batalake_kabeh(gaweyan_kabeh: utuh) -> kosong:
+fungsi intine_batalake_kabeh(gaweyan_kabeh: utuh) -> kosong:
     kanggo i ing 0 nganti intine_dhaptar_dawa(gaweyan_kabeh) - 1:
         iki gaweyan = intine_dhaptar_jupuk(gaweyan_kabeh, i)
         yen gaweyan != 0:
             intine_batalake_tembe(muat(gaweyan, 40))
 
-upomo intine_enteni_kabeh_rampung(gaweyan_kabeh: utuh) -> kosong:
+fungsi intine_enteni_kabeh_rampung(gaweyan_kabeh: utuh) -> kosong:
     iki tabel = intine_tabel()
     iki saiki = muat(tabel, 40)
     iki rampung_kabeh = salah
@@ -1969,7 +1969,7 @@ upomo intine_enteni_kabeh_rampung(gaweyan_kabeh: utuh) -> kosong:
         yen ora rampung_kabeh:
             iki _batal = intine_parkir(7, 0, bener)
 
-upomo intine_resik_gaweyan_kabeh(gaweyan_kabeh: utuh) -> kosong:
+fungsi intine_resik_gaweyan_kabeh(gaweyan_kabeh: utuh) -> kosong:
     kanggo i ing 0 nganti intine_dhaptar_dawa(gaweyan_kabeh) - 1:
         iki gaweyan = intine_dhaptar_jupuk(gaweyan_kabeh, i)
         yen gaweyan != 0:
@@ -1977,7 +1977,7 @@ upomo intine_resik_gaweyan_kabeh(gaweyan_kabeh: utuh) -> kosong:
     simpen(gaweyan_kabeh, 16, 0)
     decref(gaweyan_kabeh)
 
-upomo intine_awak_gabung(tembe: utuh) -> utuh:
+fungsi intine_awak_gabung(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki dhaptar = muat(blok, 32)
     iki desk_dhaptar = muat(blok, 40)
@@ -2018,7 +2018,7 @@ upomo intine_awak_gabung(tembe: utuh) -> utuh:
     intine_resik_gaweyan_kabeh(gaweyan_kabeh)
     mbalekake asil_dhaptar
 
-upomo intine_awak_balapan(tembe: utuh) -> utuh:
+fungsi intine_awak_balapan(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki dhaptar = muat(blok, 32)
     yen intine_dhaptar_dawa(dhaptar) == 0:
@@ -2062,27 +2062,27 @@ upomo intine_awak_balapan(tembe: utuh) -> utuh:
     intine_mbuwang_kata(galat_menang)
     mbalekake 0
 
-upomo intine_awak_jadwal(tembe: utuh) -> utuh:
+fungsi intine_awak_jadwal(tembe: utuh) -> utuh:
     iki blok = muat(tembe, 200)
     iki saben_ms = muat(blok, 32)
     iki cekelan = muat(blok, 40)
     nalika bener:
         yen saben_ms > 0:
             iki _batal = intine_parkir_timer(intine_tenggat_saka(saben_ms), salah)
-        # Cekelan async ora ditimbali langsung: gawe tembe
-        # sumber cekelan saben puteran, awak mlaku ing fiber
-        # tembe njero dhewe.
+        # Cekelan async tidak dipanggil langsung: buat baru saja
+        # sumber cekelan setiap putaran, isi berjalan di fiber
+        # baru saja dalam sendiri.
         __asli_incref(cekelan)
         iki njero = intine_tembe_anyar(muat(blok, 48), muat(blok, 56), 1, cekelan, 0, 0, 0)
         iki _asil = intine_ngenteni_tembe(njero, 0)
 
 # --- API async inti ------------------------------------------
-# Tandha tangan ing kene kontrak backend (kompiler/backend.jowo
-# lan mirror src/asli.rs): bebas_fn/desk jinising persis
-# diwenehake situs panggilan, wadhah disilih kajaba disebut
+# Tanda tangan di sini kontrak backend (kompiler/backend.jowo
+# dan mirror src/asli.rs): bebas_fn/desk tipe persis
+# diberikan situs panggilan, wadah dipinjam kecuali disebut
 # dikonsumsi.
 
-upomo intine_turu(bebas_fn: utuh, desk: utuh, ms: utuh) -> utuh:
+fungsi intine_turu(bebas_fn: utuh, desk: utuh, ms: utuh) -> utuh:
     yen ms < 0:
         intine_panik("galat: turu_milidhetik ora oleh negatif (" + dadi_tulisan(ms) + " milidhetik)\n")
         mbalekake 0
@@ -2090,10 +2090,10 @@ upomo intine_turu(bebas_fn: utuh, desk: utuh, ms: utuh) -> utuh:
     simpen(blok, 32, ms)
     mbalekake intine_tembe_composite(bebas_fn, desk, 2, blok)
 
-upomo intine_ngalah(bebas_fn: utuh, desk: utuh) -> utuh:
+fungsi intine_ngalah(bebas_fn: utuh, desk: utuh) -> utuh:
     mbalekake intine_tembe_composite(bebas_fn, desk, 3, intine_blok_data(0))
 
-upomo intine_wates(tembe: utuh, ms: utuh, bebas_fn: utuh, desk: utuh, desk_mbok: utuh) -> utuh:
+fungsi intine_wates(tembe: utuh, ms: utuh, bebas_fn: utuh, desk: utuh, desk_mbok: utuh) -> utuh:
     yen ms < 0:
         decref(tembe)
         intine_panik("galat: wates_wektu ora oleh negatif (" + dadi_tulisan(ms) + " milidhetik)\n")
@@ -2104,7 +2104,7 @@ upomo intine_wates(tembe: utuh, ms: utuh, bebas_fn: utuh, desk: utuh, desk_mbok:
     simpen(blok, 48, desk_mbok)
     mbalekake intine_tembe_composite(bebas_fn, desk, 4, blok)
 
-upomo intine_gawe_saluran(bebas_pangirim: utuh, desk_pangirim: utuh, salin_pangirim: utuh, bebas_panampa: utuh, desk_panampa: utuh, salin_panampa: utuh, glue_isi: utuh, desk_isi: utuh, alamat_panampa: utuh) -> utuh:
+fungsi intine_gawe_saluran(bebas_pangirim: utuh, desk_pangirim: utuh, salin_pangirim: utuh, bebas_panampa: utuh, desk_panampa: utuh, salin_panampa: utuh, glue_isi: utuh, desk_isi: utuh, alamat_panampa: utuh) -> utuh:
     iki kahanan = alokasi(96, 0)
     simpen(kahanan, 16, 8)
     simpen(kahanan, 24, 8)
@@ -2127,15 +2127,15 @@ upomo intine_gawe_saluran(bebas_pangirim: utuh, desk_pangirim: utuh, salin_pangi
     simpen(alamat_panampa, 0, panampa)
     mbalekake pangirim
 
-upomo intine_kirim_saluran(pangirim: utuh, nilai: utuh, glue_isi: utuh, desk_isi: utuh) -> utuh:
+fungsi intine_kirim_saluran(pangirim: utuh, nilai: utuh, glue_isi: utuh, desk_isi: utuh) -> utuh:
     iki kahanan = muat(pangirim, 48)
     yen muat(pangirim, 56) != 0 utawa muat(kahanan, 48) == 0:
         intine_decref_isi(nilai, glue_isi, desk_isi)
         mbalekake 0
     iki antrian = muat(kahanan, 32)
-    # Sirah sing wis adoh digeser bali menyang ngarep
-    # sepisan supaya kapasitas antrian ora tuwuh tanpa
-    # wates ing saluran sing urip suwe (amortisasi O(1)).
+    # Header yang sudah jauh digeser kembali ke depan
+    # sekali agar kapasitas antrian tidak tumbuh tanpa
+    # batas di saluran yang hidup lama (amortisasi O(1)).
     iki sirah = muat(kahanan, 88)
     yen sirah >= 1024:
         iki n = muat(antrian, 16)
@@ -2150,7 +2150,7 @@ upomo intine_kirim_saluran(pangirim: utuh, nilai: utuh, glue_isi: utuh, desk_isi
     intine_bangun_penunggu(__asli_tambah_bungkus(kahanan, 72))
     mbalekake 1
 
-upomo intine_tampa_saluran(panampa: utuh, desk_mbok: utuh) -> utuh:
+fungsi intine_tampa_saluran(panampa: utuh, desk_mbok: utuh) -> utuh:
     iki kahanan = muat(panampa, 48)
     iki asil = intine_saluran_jupuk(kahanan, desk_mbok)
     yen asil >= 0:
@@ -2171,14 +2171,14 @@ upomo intine_tampa_saluran(panampa: utuh, desk_mbok: utuh) -> utuh:
         yen muat(kahanan, 40) == 0 utawa muat(panampa, 56) != 0:
             mbalekake gawe_kasil(desk_mbok, 1, 0)
 
-upomo intine_tampa_bebarengan(panampa: utuh, bebas_fn: utuh, desk: utuh, desk_mbok: utuh) -> utuh:
+fungsi intine_tampa_bebarengan(panampa: utuh, bebas_fn: utuh, desk: utuh, desk_mbok: utuh) -> utuh:
     iki blok = intine_blok_data(2)
     __asli_incref(panampa)
     simpen(blok, 32, panampa)
     simpen(blok, 40, desk_mbok)
     mbalekake intine_tembe_composite(bebas_fn, desk, 5, blok)
 
-upomo intine_tutup_saluran(handle: utuh, subkind: utuh) -> kosong:
+fungsi intine_tutup_saluran(handle: utuh, subkind: utuh) -> kosong:
     yen handle == 0 utawa muat(handle, 56) != 0:
         mbalekake
     simpen(handle, 56, 1)
@@ -2191,9 +2191,9 @@ upomo intine_tutup_saluran(handle: utuh, subkind: utuh) -> kosong:
             intine_bangun_penunggu(__asli_tambah_bungkus(kahanan, 72))
     liyane:
         simpen(kahanan, 48, muat(kahanan, 48) - 1)
-    # Kahanan dhewe diduweni cacah rujukan handle: blok mung
-    # dibebasake decref handle pungkasan ing intine_bebas_obyek,
-    # dudu ing kene, supaya handle liya ora nuduh memori bebas.
+    # Kahanan sendiri dimiliki jumlah rujukan handle: blok hanya
+    # dibebaskan decref handle akhir di intine_bebas_obyek,
+    # bukan di sini, agar handle lain tidak menunjuk memori bebas.
     yen muat(kahanan, 40) == 0 lan muat(kahanan, 48) == 0 lan muat(kahanan, 80) == 0:
         simpen(kahanan, 80, 1)
         iki antrian = muat(kahanan, 32)
@@ -2205,7 +2205,7 @@ upomo intine_tutup_saluran(handle: utuh, subkind: utuh) -> kosong:
         yen muat(kahanan, 72) != 0:
             intine_bangun_penunggu(__asli_tambah_bungkus(kahanan, 72))
 
-upomo intine_gawe_bareng(nilai: utuh, bebas_fn: utuh, desk: utuh, glue_isi: utuh, desk_isi: utuh) -> utuh:
+fungsi intine_gawe_bareng(nilai: utuh, bebas_fn: utuh, desk: utuh, glue_isi: utuh, desk_isi: utuh) -> utuh:
     iki bareng = intine_obyek_anyar(bebas_fn, desk, 6)
     simpen(bareng, 40, nilai)
     simpen(bareng, 48, glue_isi)
@@ -2213,13 +2213,13 @@ upomo intine_gawe_bareng(nilai: utuh, bebas_fn: utuh, desk: utuh, glue_isi: utuh
     simpen(bareng, 64, 0)
     mbalekake bareng
 
-# Kunci bareng tidak reentrant, sama seperti owah_njero dan
-# kunci_waca: selama upomo owahi_bareng berjalan (tanda
+# Kunci bersama tidak reentrant, sama seperti owah_njero dan
+# kunci_waca: selama fungsi owahi_bareng berjalan (tanda
 # mlebu_maneh di kolom 64), membaca, memasang, atau mengubah
-# bareng yang sama lewat pegangan alias mana pun adalah trap
+# bersama yang sama lewat pegangan alias mana pun adalah trap
 # yang jelas, bukan membaca nilai lama atau menimpa diam-diam.
-# Bareng lain tetap boleh diakses dari upomo itu.
-upomo intine_waca_bareng(bareng: utuh, desk_isi: utuh) -> utuh:
+# Bersama lain tetap boleh diakses dari fungsi itu.
+fungsi intine_waca_bareng(bareng: utuh, desk_isi: utuh) -> utuh:
     yen muat(bareng, 64) != 0:
         intine_panik("galat: bareng diwaca maneh nalika owahi_bareng isih mlaku (ora oleh mlebu maneh); simpenen nilai sing dibutuhake sadurunge owahi_bareng\n")
         mbalekake 0
@@ -2228,19 +2228,19 @@ upomo intine_waca_bareng(bareng: utuh, desk_isi: utuh) -> utuh:
         mbalekake salin_jero(isi, desk_isi)
     mbalekake isi
 
-upomo intine_pasang_bareng(bareng: utuh, nilai: utuh) -> utuh:
+fungsi intine_pasang_bareng(bareng: utuh, nilai: utuh) -> utuh:
     yen muat(bareng, 64) != 0:
         # Nilai yang ditolak tidak di-drop di sini: trap memang
-        # tidak menjalankan Pungkasan, dan hook-nya bisa masuk
-        # lagi ke bareng yang sedang dikunci ini.
-        intine_panik("galat: bareng dipasang maneh nalika owahi_bareng isih mlaku (ora oleh mlebu maneh); balekna nilai anyar saka upomo owahi_bareng\n")
+        # tidak menjalankan Akhir, dan hook-nya bisa masuk
+        # lagi ke bersama yang sedang dikunci ini.
+        intine_panik("galat: bareng dipasang maneh nalika owahi_bareng isih mlaku (ora oleh mlebu maneh); balekna nilai anyar saka fungsi owahi_bareng\n")
         mbalekake 0
     iki lawas = muat(bareng, 40)
     simpen(bareng, 40, nilai)
     intine_decref_isi(lawas, muat(bareng, 48), muat(bareng, 56))
     mbalekake 0
 
-upomo intine_owahi_bareng(bareng: utuh, cekelan: utuh, desk_isi: utuh) -> utuh:
+fungsi intine_owahi_bareng(bareng: utuh, cekelan: utuh, desk_isi: utuh) -> utuh:
     yen muat(bareng, 64) != 0:
         decref(cekelan)
         intine_panik("galat: bareng diowahi maneh nalika owahi_bareng isih mlaku (ora oleh mlebu maneh)\n")
@@ -2279,7 +2279,7 @@ upomo intine_owahi_bareng(bareng: utuh, cekelan: utuh, desk_isi: utuh) -> utuh:
         mbalekake salin_jero(asil, desk_isi)
     mbalekake asil
 
-upomo intine_ngrungokake(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_ngrungokake(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
     iki alamat = tulisan_saka_rodata(__asli_tambah_bungkus(alamat_kata, 32), muat(alamat_kata, 16))
     yen dawa(alamat) == 0:
         mbalekake gawe_kasil(desk_asil, 1, intine_kata_teks("alamat kosong; tulisen tuladhane \"127.0.0.1\""))
@@ -2302,10 +2302,10 @@ upomo intine_ngrungokake(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: ut
     simpen(pangrungu, 56, 0)
     mbalekake gawe_kasil(desk_asil, 0, pangrungu)
 
-upomo intine_port(pangrungu: utuh) -> utuh:
+fungsi intine_port(pangrungu: utuh) -> utuh:
     mbalekake muat(pangrungu, 48)
 
-upomo intine_nampa(pangrungu: utuh, bebas_fn: utuh, desk: utuh, bebas_sambungan: utuh, desk_sambungan: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_nampa(pangrungu: utuh, bebas_fn: utuh, desk: utuh, bebas_sambungan: utuh, desk_sambungan: utuh, desk_asil: utuh) -> utuh:
     iki blok = intine_blok_data(4)
     __asli_incref(pangrungu)
     simpen(blok, 32, pangrungu)
@@ -2314,7 +2314,7 @@ upomo intine_nampa(pangrungu: utuh, bebas_fn: utuh, desk: utuh, bebas_sambungan:
     simpen(blok, 56, desk_asil)
     mbalekake intine_tembe_composite(bebas_fn, desk, 6, blok)
 
-upomo intine_waca(sambungan: utuh, maks: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_waca(sambungan: utuh, maks: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
     iki blok = intine_blok_data(3)
     __asli_incref(sambungan)
     simpen(blok, 32, sambungan)
@@ -2322,7 +2322,7 @@ upomo intine_waca(sambungan: utuh, maks: utuh, bebas_fn: utuh, desk: utuh, desk_
     simpen(blok, 48, desk_asil)
     mbalekake intine_tembe_composite(bebas_fn, desk, 7, blok)
 
-upomo intine_kirim(sambungan: utuh, isi_kata: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_kirim(sambungan: utuh, isi_kata: utuh, bebas_fn: utuh, desk: utuh, desk_asil: utuh) -> utuh:
     iki blok = intine_blok_data(3)
     __asli_incref(sambungan)
     simpen(blok, 32, sambungan)
@@ -2331,7 +2331,7 @@ upomo intine_kirim(sambungan: utuh, isi_kata: utuh, bebas_fn: utuh, desk: utuh, 
     simpen(blok, 48, desk_asil)
     mbalekake intine_tembe_composite(bebas_fn, desk, 8, blok)
 
-upomo intine_tutup_tcp(handle: utuh, subkind: utuh) -> utuh:
+fungsi intine_tutup_tcp(handle: utuh, subkind: utuh) -> utuh:
     yen handle != 0 lan muat(handle, 40) >= 0:
         iki _asil = __asli_syscall(40, muat(handle, 40), 2)
         yen subkind == 6:
@@ -2340,7 +2340,7 @@ upomo intine_tutup_tcp(handle: utuh, subkind: utuh) -> utuh:
             simpen(handle, 48, 1)
     mbalekake 0
 
-upomo intine_sambung(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: utuh, bebas_sambungan: utuh, desk_sambungan: utuh, desk_asil: utuh) -> utuh:
+fungsi intine_sambung(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: utuh, bebas_sambungan: utuh, desk_sambungan: utuh, desk_asil: utuh) -> utuh:
     iki blok = intine_blok_data(5)
     __asli_incref(alamat_kata)
     simpen(blok, 32, alamat_kata)
@@ -2350,7 +2350,7 @@ upomo intine_sambung(alamat_kata: utuh, port: utuh, bebas_fn: utuh, desk: utuh, 
     simpen(blok, 64, desk_asil)
     mbalekake intine_tembe_composite(bebas_fn, desk, 9, blok)
 
-upomo intine_gabung(dhaptar: utuh, bebas_fn: utuh, desk: utuh, desk_dhaptar: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
+fungsi intine_gabung(dhaptar: utuh, bebas_fn: utuh, desk: utuh, desk_dhaptar: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
     iki blok = intine_blok_data(4)
     simpen(blok, 32, dhaptar)
     simpen(blok, 40, desk_dhaptar)
@@ -2358,14 +2358,14 @@ upomo intine_gabung(dhaptar: utuh, bebas_fn: utuh, desk: utuh, desk_dhaptar: utu
     simpen(blok, 56, desk_gaweyan)
     mbalekake intine_tembe_composite(bebas_fn, desk, 10, blok)
 
-upomo intine_balapan(dhaptar: utuh, bebas_fn: utuh, desk: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
+fungsi intine_balapan(dhaptar: utuh, bebas_fn: utuh, desk: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
     iki blok = intine_blok_data(3)
     simpen(blok, 32, dhaptar)
     simpen(blok, 40, bebas_gaweyan)
     simpen(blok, 48, desk_gaweyan)
     mbalekake intine_tembe_composite(bebas_fn, desk, 11, blok)
 
-upomo intine_jadwal(saben_ms: utuh, cekelan: utuh, bebas_fn: utuh, desk: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
+fungsi intine_jadwal(saben_ms: utuh, cekelan: utuh, bebas_fn: utuh, desk: utuh, bebas_gaweyan: utuh, desk_gaweyan: utuh) -> utuh:
     yen saben_ms < 0:
         decref(cekelan)
         intine_panik("galat: jadwal_saben ora oleh negatif (" + dadi_tulisan(saben_ms) + " milidhetik)\n")

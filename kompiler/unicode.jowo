@@ -1,21 +1,21 @@
-# unicode.jowo — klasifikasi aksara jeneng (identifier) front-end Jowo.
-# Lexer Rust nganggo char::is_alphabetic kanggo wiwitan jeneng lan
-# char::is_alphanumeric kanggo teruse. Jowo ora nyedhiyakake
-# klasifikasi Unicode iku, mula tabel rentang titik kode ing ngisor
-# iki digawe saka klasifikasi rustc dhewe (char::is_alphabetic lan
-# char::is_numeric; alfanumerik = alfabetik utawa numerik) lan
-# disimpen minangka tulisan "wiwit-pungkasan,..." sing diurai sepisan
-# saben berkas ditokenisasi. Yen rustc/Unicode munggah versi, tabel
-# iki kudu digawe maneh nganggo program Rust cilik sing ngetung
-# rentang 0..=0x10FFFF kanggo loro predikat iku; uji Tahap 4A
-# mbandhingake conto titik kode karo kompiler Rust.
+# unicode.jowo — klasifikasi aksara nama (identifier) front-end Jowo.
+# Lexer Rust memakai char::is_alphabetic untuk awal nama dan
+# char::is_alphanumeric untuk teruse. Jowo tidak menyediakan
+# klasifikasi Unicode itu, maka tabel rentang titik kode di bawah
+# ini dibuat dari klasifikasi rustc sendiri (char::is_alphabetic dan
+# char::is_numeric; alfanumerik = alfabetik atau numerik) dan
+# disimpan sebagai tulisan "wiwit-pungkasan,..." yang diurai sekali
+# setiap berkas ditokenisasi. Jika rustc/Unicode naik versi, tabel
+# ini harus dibuat lagi memakai program Rust kecil yang menghitung
+# rentang 0..=0x10FFFF untuk dua predikat itu; uji Tahap 4A
+# membandingkan conto titik kode dengan kompiler Rust.
 # Rentang alfabetik: 775 rentang. Rentang numerik: 148 rentang.
 
 wangun TabelAksara:
     alfabetik: dhaptar<utuh>
     numerik: dhaptar<utuh>
 
-upomo tabel_alfabetik() -> tulisan:
+fungsi tabel_alfabetik() -> tulisan:
     iki asil = "65-90,97-122,170-170,181-181,186-186,192-214,216-246,248-705,710-721,736-740,748-748,750-750,"
     asil = asil + "837-837,867-884,886-887,890-893,895-895,902-902,904-906,908-908,910-929,931-1013,1015-1153,"
     asil = asil + "1162-1327,1329-1366,1368-1369,1376-1416,1419-1420,1456-1469,1471-1471,1473-1474,1476-1477,"
@@ -116,7 +116,7 @@ upomo tabel_alfabetik() -> tulisan:
     asil = asil + "249856-261183"
     mbalekake asil
 
-upomo tabel_numerik() -> tulisan:
+fungsi tabel_numerik() -> tulisan:
     iki asil = "48-57,178-179,185-185,188-190,1632-1641,1776-1785,1984-1993,2406-2415,2534-2543,2548-2553,"
     asil = asil + "2662-2671,2790-2799,2918-2927,2930-2935,3046-3058,3174-3183,3192-3198,3302-3311,3416-3422,"
     asil = asil + "3430-3448,3558-3567,3664-3673,3792-3801,3872-3891,4160-4169,4240-4249,4969-4988,5870-5872,"
@@ -138,9 +138,9 @@ upomo tabel_numerik() -> tulisan:
     asil = asil + "126255-126269,127232-127244,130032-130041"
     mbalekake asil
 
-# Urai tabel "wiwit-pungkasan,..." dadi dhaptar rata
-# [wiwit, pungkasan, wiwit, pungkasan, ...] kanggo telusuran biner.
-upomo urai_tabel(teks: &tulisan) -> dhaptar<utuh>:
+# Urai tabel "wiwit-pungkasan,..." jadi daftar rata
+# [sejak, akhir, sejak, akhir, ...] untuk telusuran biner.
+fungsi urai_tabel(teks: &tulisan) -> dhaptar<utuh>:
     iki asil: dhaptar<utuh> = []
     iki angka = 0
     kanggo i ing 0 nganti dawa(teks) - 1:
@@ -153,11 +153,11 @@ upomo urai_tabel(teks: &tulisan) -> dhaptar<utuh>:
     tambah(asil, angka)
     mbalekake asil
 
-upomo gawe_tabel() -> TabelAksara:
+fungsi gawe_tabel() -> TabelAksara:
     mbalekake TabelAksara { alfabetik: urai_tabel(tabel_alfabetik()), numerik: urai_tabel(tabel_numerik()) }
 
-# Apa kode ana ing rentang tabel rata (telusuran biner)?
-upomo ing_rentang(tabel: &dhaptar<utuh>, kode: utuh) -> bolean:
+# Apa kode ada di rentang tabel rata (telusuran biner)?
+fungsi ing_rentang(tabel: &dhaptar<utuh>, kode: utuh) -> bolean:
     iki ngisor = 0
     iki ndhuwur = dawa(tabel) / 2 - 1
     nalika ngisor <= ndhuwur:
@@ -171,15 +171,15 @@ upomo ing_rentang(tabel: &dhaptar<utuh>, kode: utuh) -> bolean:
                 mbalekake bener
     mbalekake salah
 
-# Wiwitan jeneng: aksara alfabetik utawa garis ngisor (sing nimbali
-# sing nangani garis ngisor).
-upomo alfabetik(tabel: &TabelAksara, kode: utuh) -> bolean:
+# Awal jeneng: aksara alfabetik atau garis bawah (yang memanggil
+# yang menangani garis bawah).
+fungsi alfabetik(tabel: &TabelAksara, kode: utuh) -> bolean:
     yen kode < 128:
         mbalekake (kode >= 65 lan kode <= 90) utawa (kode >= 97 lan kode <= 122)
     mbalekake ing_rentang(&tabel.alfabetik, kode)
 
-# Terusan jeneng: alfanumerik utawa garis ngisor.
-upomo alfanumerik(tabel: &TabelAksara, kode: utuh) -> bolean:
+# Terusan jeneng: alfanumerik atau garis bawah.
+fungsi alfanumerik(tabel: &TabelAksara, kode: utuh) -> bolean:
     yen kode < 128:
         mbalekake (kode >= 65 lan kode <= 90) utawa (kode >= 97 lan kode <= 122) utawa (kode >= 48 lan kode <= 57)
     mbalekake ing_rentang(&tabel.alfabetik, kode) utawa ing_rentang(&tabel.numerik, kode)

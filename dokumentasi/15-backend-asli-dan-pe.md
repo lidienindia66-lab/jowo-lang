@@ -12,8 +12,8 @@
 
 ## Tujuan
 
-Setelah bab ini kamu paham backend Jowo v0.34.0: backend asli
-adalah **satu-satunya** backend, kapan `--backend=asli` ditulis,
+Setelah bab ini kamu paham backend Jowo v0.34.0: backend asli adalah
+satu-satunya backend, kapan `--backend=asli` ditulis,
 target apa saja yang didukung, dan apa yang ditolak jelas.
 
 ## Konsep: satu backend, tanpa Rust
@@ -122,7 +122,7 @@ modul, async inti, dan `dinamis` sudah jalan di backend asli
 (lihat catatan v0.34.0 di atas dan bab 24–28).
 
 Bahasa inti: `utuh`, `pecahan`, `bolean`, `tulisan`, `dhaptar`,
-`peta`, `gandhengan`, `kosong`, upomo dan rekursi, `yen`/`liyane`,
+`peta`, `gandhengan`, `kosong`, fungsi dan rekursi, `yen`/`liyane`,
 `nalika`, `kanggo`, `wangun` + cara, `watak` + `nglakoni`, `pamilih`/
 `cocogake`, `asil`/`mbokmenawa`/`?`, generik monomorf, cekelan, modul
 berkas lokal, `wadah`, silihan `&`/`&owah`, `salinan`. Aritmetika utuh
@@ -139,7 +139,7 @@ argumen, lingkungan, `takon`, `nulis_galat`, `metu`, `turu`,
 Runtime subset tambahan:
 
 - Data/papan, JSON bertipe, Unicode, dan tanggal (Tahap 3A v0.6.0):
-  upomo terlihat di pustaka `.jowo`, logika backend asli di
+  fungsi terlihat di pustaka `.jowo`, logika backend asli di
   `pustaka/data/asli.jowo` dan `pustaka/sistem/asli.jowo`. Unicode
   titik kode dengan kasus/spasi penuh sama backend Rust.
 - Tanggal/waktu ISO 8601; zona lokal dari `/etc/localtime` atau jalur TZ
@@ -159,14 +159,14 @@ Runtime subset tambahan:
   belum ada; contoh GTK FFI langsung bukan `nganggo gui` penuh.
 
 Mengimpor pustaka baku `.jowo` sendiri tidak otomatis ditolak: hanya
-upomo yang tercapai dari program utama yang dikompile. Program yang
+fungsi yang tercapai dari program utama yang dikompile. Program yang
 `nganggo web` tetapi tidak memakai API-nya tetap bisa dikompile backend
 asli; panggilan yang mencapai extension yang belum pindah ditolak.
 
 ## Yang ditolak jelas
 
 - Ulir sungguhan (dihapus v0.34.0; migrasi ke async inti
-  `bebarengan`/`ngenteni`), upomo/holder/cara berlifetime
+  `bebarengan`/`ngenteni`), fungsi/holder/cara berlifetime
   bernama yang belum didukung, dan modul di platform yang
   salah: `webkit` di Windows (mengarah `webview2`),
   `webview2` di Linux (mengarah `webkit`), `gui`+`webview2`,
@@ -184,11 +184,12 @@ asli; panggilan yang mencapai extension yang belum pindah ditolak.
 Pesan penolakan menyebut sebab dan cara memperbaikinya; tidak
 ada backend lain yang disarankan untuk beralih.
 
-## Bentuk binari dan perbedaan jujur
+## Bentuk binari dan perbedaannya
 
-- ELF statis (tanpa FFI): non-PIE basis tetap, segmen RX/R/RW, tanpa
-  segmen W+X, tanpa interpreter, deterministik byte-for-byte, hanya
-  syscall Linux. ELF dinamis (dengan FFI `njero "soname":`): DT_NEEDED,
+- ELF statis (tanpa FFI): PIE basis 0 tanpa interpreter, stub
+  relokasi mandiri menerapkan relokasi RELATIVE lalu rodata
+  menjadi hanya-baca, segmen RX/RW/RW, tanpa segmen W+X,
+  deterministik byte-for-byte, hanya syscall Linux. ELF dinamis (dengan FFI `njero "soname":`): DT_NEEDED,
   interpreter glibc baku, W^X, deterministik; musl murni tidak menemukan
   interpreter itu.
 - PE32+ x86_64: section `.text` RX, `.rdata` R (import + unwind),
@@ -210,8 +211,9 @@ itu bacaan lanjutan, bukan syarat memakai backend asli.
 Bukti VM (riwayat): korpus diferensial backend Rust lama lawan asli, kompile dengan PATH
 jebakan `rustc`/`cc`/`as`/`ld` untuk membuktikan tidak dipanggil, uji PE
 di Wine termasuk `jowo.exe` mengompile di Wine tanpa `rustc.exe`, dan
-aarch64 lewat qemu-aarch64. Pengguna melaporkan kompile backend asli di
-Kompile di perangkat pengguna berhasil dan FFI konsol keluar `42 9 true` (19 Des 2026);
+aarch64 lewat qemu-aarch64. Pengguna melaporkan kompile backend asli dan
+FFI konsol berhasil di perangkatnya, keluarannya `42 9 true`
+(19 Des 2026);
 perbaikan DLL v0.5.1 dan satuan batas waktu v0.5.2 sesudahnya baru
 terbukti Wine/VM/qemu. HP ARM64 untuk
 backend asli dan PC Windows sungguhan belum dilaporkan. Jangan klaim

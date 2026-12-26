@@ -68,11 +68,11 @@ nulis tulisan_dadi_pecahan("inf"), tulisan_dadi_pecahan("abc")
 nulis rakit_tulisan("{:.2} {:.0} {:.0} {:08.3} {:<6}|{:^7}|{:>5}", 2.675, 2.5, 3.5, 3.14159, "ab", "cd", 42)
 """, {}),
     ("fungsi-rekursi", """
-upomo fib(n: utuh) -> utuh:
+fungsi fib(n: utuh) -> utuh:
     yen n < 2:
         mbalekake n
     mbalekake fib(n - 1) + fib(n - 2)
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
 nulis fib(15), id(1), id("loro"), id(1.5), id(bener)
 """, {}),
@@ -87,9 +87,9 @@ d[1] = 99
 nulis d
 kanggo x ing d:
     nulis "x", x
-nulis owahi_saben([1, 2, 3], upomo (x: utuh) -> utuh: x * 10)
-nulis saring([1, 2, 3, 4], upomo (x: utuh) -> bolean: x % 2 == 0)
-nulis lipet([1, 2, 3], 100, upomo (a: utuh, x: utuh) -> utuh: a + x)
+nulis owahi_saben([1, 2, 3], fungsi (x: utuh) -> utuh: x * 10)
+nulis saring([1, 2, 3, 4], fungsi (x: utuh) -> bolean: x % 2 == 0)
+nulis lipet([1, 2, 3], 100, fungsi (a: utuh, x: utuh) -> utuh: a + x)
 """, {}),
     ("peta", """
 iki p = {"siji": 1, "loro": 2}
@@ -106,9 +106,9 @@ wangun Wong:
     jeneng: tulisan
     umur: utuh
 nglakoni Wong:
-    upomo sapa(awake) -> tulisan:
+    fungsi sapa(awake) -> tulisan:
         mbalekake "halo " + awake.jeneng
-    upomo ulang_tahun(&owah awake):
+    fungsi ulang_tahun(&owah awake):
         awake.umur = awake.umur + 1
 iki w = Wong { jeneng: "Arin", umur: 20 }
 w.ulang_tahun()
@@ -135,11 +135,11 @@ cocogake 3:
         nulis "liya"
 """, {}),
     ("asil-mbokmenawa", """
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
-upomo itung() -> asil<utuh, tulisan>:
+fungsi itung() -> asil<utuh, tulisan>:
     iki x = para(20, 4)?
     iki y = para(x, 0)?
     mbalekake Kasil(y)
@@ -159,20 +159,20 @@ nulis a, b
 """, {}),
     ("cekelan", """
 iki basis = 100
-iki g = upomo (x: utuh) -> utuh: x + basis
+iki g = fungsi (x: utuh) -> utuh: x + basis
 basis = 1
 nulis g(1), basis
-upomo tikel(x: utuh) -> utuh:
+fungsi tikel(x: utuh) -> utuh:
     mbalekake x * 2
 iki h = tikel
 nulis h(21)
-iki dhaptar_g = [upomo (x: utuh) -> utuh: x + 1, upomo (x: utuh) -> utuh: x + 2]
+iki dhaptar_g = [fungsi (x: utuh) -> utuh: x + 1, fungsi (x: utuh) -> utuh: x + 2]
 nulis dhaptar_g[0](10), dhaptar_g[1](10)
 """, {}),
     ("jembar-silihan", """
 wadah cacah: utuh = 40
 wadah jeneng: tulisan = "jowo"
-upomo nambah(x: &owah utuh):
+fungsi nambah(x: &owah utuh):
     *x = *x + 1
 iki n = 1
 nambah(n)
@@ -288,13 +288,13 @@ nulis s.jeneng
 """, {}),
     ("watak-gawan", """
 watak Sapa:
-    upomo jeneng(awake) -> tulisan
-    upomo sapa(awake) -> tulisan:
+    fungsi jeneng(awake) -> tulisan
+    fungsi sapa(awake) -> tulisan:
         mbalekake "halo " + awake.jeneng()
 wangun Wong:
     nama: tulisan
 nglakoni Sapa kanggo Wong:
-    upomo jeneng(awake) -> tulisan:
+    fungsi jeneng(awake) -> tulisan:
         mbalekake awake.nama
 iki w = Wong { nama: "Arin" }
 nulis w.sapa()
@@ -305,7 +305,7 @@ wangun Kothak<T>:
 pamilih Wit:
     Godhong(utuh)
     Pang(dhaptar<Wit>)
-upomo gunggung(w: Wit) -> utuh:
+fungsi gunggung(w: Wit) -> utuh:
     cocogake w:
         Wit.Godhong(n):
             mbalekake n
@@ -342,12 +342,12 @@ GALAT = [
     # Perbaikan A-09: rekursi sinkron 100 ribu kudu trap
     # terkendali kode 101, dudu segfault tumpukan.
     ("rekursi-jero-100k", """
-upomo jero(n: utuh) -> utuh:
+fungsi jero(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     mbalekake 1 + jero(n - 1)
 tulis(jero(100000))
-""", b"galat: panggilan upomo jero banget"),
+""", b"galat: panggilan fungsi jero banget"),
 ]
 
 
@@ -520,7 +520,7 @@ nulis sistem.lakokake("{sys.executable}", [], "", "", 1, 16777217)
             ("drop-jero-100k", """
 wangun Kothak:
     isi: mbokmenawa<dhaptar<Kothak>>
-upomo gawe() -> kosong:
+fungsi gawe() -> kosong:
     iki k = Kothak { isi: OraAna }
     kanggo i ing 0 nganti 99999:
         k = Kothak { isi: Ana([k]) }
@@ -529,7 +529,7 @@ gawe()
 tulis("rampung")
 """, b"rampung gawe\nrampung\n"),
             ("rekursi-normal-10000", """
-upomo jero(n: utuh) -> utuh:
+fungsi jero(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     mbalekake 1 + jero(n - 1)

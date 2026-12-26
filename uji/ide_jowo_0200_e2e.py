@@ -199,7 +199,7 @@ def main():
     cek("native debounce 230ms + breadcrumb struktur tersimpan",
         "gui.saben(\"priksa_semua\", 230" in inti
         and "anyarake_warna_struktur" in aksi
-        and "upomo_ing_baris(isi" not in aksi)
+        and "fungsi_ing_baris(isi" not in aksi)
     cek("JS hemat: masalah hanya berubah, simpan tak kotor dilewati",
         "masalah_owah" in js and "if (!tab.kotor && tab.dalan && !minangka)" in js
         and "tandhaniAsilAktif" in js)

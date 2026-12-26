@@ -114,7 +114,7 @@ def main():
         acak = td / "folder acak"
         (acak / "sub").mkdir(parents=True)
         (acak / "pitulung.jowo").write_text(
-            'upomo sapa() -> tulisan:\n    mbalekake "halo impor"\n',
+            'fungsi sapa() -> tulisan:\n    mbalekake "halo impor"\n',
             encoding="utf-8")
         (acak / "program.jowo").write_text(
             'nganggo "pitulung.jowo" dadi pitulung\nnulis pitulung.sapa()\n',

@@ -14,17 +14,17 @@
 
 Sesudah bab ini kamu bisa membuat aplikasi desktop yang
 tampilannya ditulis HTML/CSS/JavaScript lokal, sedangkan
-logika, validasi, dan penyimpanannya ditulis Jowo — dengan
-**satu kode yang sama persis untuk Linux dan Windows**. Itu
-modul **`trapan`**, modul utama ke-9 Jowo sejak **v0.18.0**:
+logika, validasi, dan penyimpanannya ditulis Jowo, dengan
+satu kode yang sama untuk Linux dan Windows. Itu modul
+`trapan`, modul utama ke-9 Jowo sejak v0.18.0:
 kamu cukup menulis `nganggo trapan`, tidak perlu memilih
 `webkit` di Linux dan `webview2` di Windows sendiri-sendiri.
 
 Modelnya jendela aplikasi tanpa toolbar browser,
 halaman lokal dari folder asetmu sendiri, dan jembatan perintah
 sempit antara JavaScript dan Jowo. Mesin WebView-nya bukan
-buatan Jowo: di Linux GTK3 + **WebKitGTK**, di Windows Win32 +
-**Microsoft Edge WebView2**. GUI native `nganggo gui` tetap ada
+buatan Jowo: di Linux GTK3 + WebKitGTK, di Windows Win32 +
+Microsoft Edge WebView2. GUI native `nganggo gui` tetap ada
 sebagai pilihan ringan terpisah (bab 10); trapan dipilih bila
 tampilanmu memang lebih enak ditulis sebagai halaman web lokal.
 Sejak v0.19.0 IDE Jowo Hitam Perak sendiri memakai pola ini:
@@ -77,18 +77,18 @@ window.jowo.rungokake("kasimpen", ...)   kejadian Jowo -> JavaScript
 
 - JavaScript hanya punya dua pintu: `window.jowo.timbali(jeneng,
   data)` untuk memanggil perintah Jowo (hasilnya Promise), dan
-  `window.jowo.rungokake(jeneng, upomo)` untuk mendengarkan
+  `window.jowo.rungokake(jeneng, fungsi)` untuk mendengarkan
   kejadian dari Jowo. Halaman internet jauh tidak mendapat
   `window.jowo` sama sekali.
-- Di sisi Jowo, setiap perintah adalah upomo biasa
-  `upomo(tulisan) -> tulisan`: JSON masuk sebagai tulisan,
+- Di sisi Jowo, setiap perintah adalah fungsi biasa
+  `fungsi(tulisan) -> tulisan`: JSON masuk sebagai tulisan,
   JSON keluar sebagai tulisan. Balasan `{"galat":"..."}` menolak
   Promise di JavaScript, jadi galat validasi tampil sebagai
   pesan, bukan halaman macet.
 - Tidak ada server, tidak ada toolbar browser, tidak ada CDN:
   semua aset dari folder aplikasimu sendiri.
 
-## API `trapan` (13 upomo)
+## API `trapan` (13 fungsi)
 
 Satu sumber kebenarannya `pustaka/trapan/utama.jowo`, blok
 `njero _trapan:`. Ukuran jendela `utuh` (bukan `pecahan` lawas
@@ -99,7 +99,7 @@ webkit). Kegagalan apa pun mengembalikan `salah` dan mengisi
 |---|---|---|
 | `kasedhiya` | `trapan.kasedhiya() -> bolean` | Mesin WebView siap? Periksa ini dulu sebelum apa pun |
 | `jendela` | `trapan.jendela(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean` | Buat jendela dari folder aset `wadhah` (harus ada `index.html`) |
-| `ndhaptarake_prentah` | `trapan.ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean` | Daftarkan perintah yang boleh dipanggil JavaScript |
+| `ndhaptarake_prentah` | `trapan.ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: fungsi(tulisan) -> tulisan) -> bolean` | Daftarkan perintah yang boleh dipanggil JavaScript |
 | `kirim_kadadeyan` | `trapan.kirim_kadadeyan(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean` | Kirim kejadian + JSON dari Jowo ke `rungokake` |
 | `isi_tulisan` | `trapan.isi_tulisan(data: &tulisan, jeneng: &tulisan) -> tulisan` | Baca kolom tulisan dari JSON perintah |
 | `isi_utuh` | `trapan.isi_utuh(data: &tulisan, jeneng: &tulisan) -> utuh` | Baca kolom bilangan bulat |
@@ -254,17 +254,17 @@ nganggo trapan
 # dialog basa Indonesia sing katon yen program diklik, banjur
 # metu(1). Program siap klik ora oleh mung ilang meneng-meneng.
 # Ora tau mbalek.
-upomo gagal(judhul: tulisan, pesen: tulisan):
+fungsi gagal(judhul: tulisan, pesen: tulisan):
     nulis_galat("Galat: " + pesen)
     trapan.dialog_pesen(judhul, pesen)
     metu(1)
 
 # Pesen gagal trapan mesthi nerangake prasyarat kalorone platform,
 # supaya sing maca ora ngira program-e crash tanpa sebab.
-upomo gagal_trapan(judhul: tulisan, sebab: tulisan):
+fungsi gagal_trapan(judhul: tulisan, sebab: tulisan):
     gagal(judhul, sebab + "\n\nPrasyarat aplikasi trapan iki:\n- Linux: desktop + layar lan WebKitGTK 4.1 (paket libwebkit2gtk-4.1-0). Di proot HP WebKitGTK berat RAM dan lambat.\n- Windows: Microsoft Edge WebView2 Runtime (Evergreen) resmi terpasang di Windows, dan WebView2Loader.dll di samping .exe (jangan dipisahkan). Runtime: https://developer.microsoft.com/en-us/microsoft-edge/webview2/\n- Tanpa WebView2 Runtime: belum didukung — ini bukan crash.\n\nDetail teknis: " + trapan.galat_pungkasan())
 
-upomo jalur_data() -> tulisan:
+fungsi jalur_data() -> tulisan:
     iki saka_sakubeng = sakubeng("ABSENSI_DESKTOP_DATA")
     yen saka_sakubeng != "":
         mbalekake saka_sakubeng
@@ -282,7 +282,7 @@ upomo jalur_data() -> tulisan:
         mbalekake lokal + "/absensi-jowo/absensi.json"
     mbalekake "absensi-jowo/absensi.json"
 
-upomo dhaptar(data: tulisan) -> tulisan:
+fungsi dhaptar(data: tulisan) -> tulisan:
     iki isi = waca_berkas(jalur_data())
     yen isi == "":
         mbalekake "[]"
@@ -290,7 +290,7 @@ upomo dhaptar(data: tulisan) -> tulisan:
 
 # JavaScript ngirim isian, Jowo sing mriksa, ngetung gunggung, lan
 # nyimpen. Wangsulan {"galat": ...} dadi Promise ditolak ing JS.
-upomo simpen(data: tulisan) -> tulisan:
+fungsi simpen(data: tulisan) -> tulisan:
     iki jeneng = trapan.isi_tulisan(data, "jeneng")
     iki tanggal = trapan.isi_tulisan(data, "tanggal")
     iki jam = trapan.isi_pecahan(data, "jam")
@@ -315,7 +315,7 @@ upomo simpen(data: tulisan) -> tulisan:
     trapan.kirim_kadadeyan("absensi", "kasimpen", cathetan)
     mbalekake anyar
 
-upomo resikake(data: tulisan) -> tulisan:
+fungsi resikake(data: tulisan) -> tulisan:
     yen ora nulis_berkas(jalur_data(), "[]"):
         mbalekake "{\"galat\":\"Ora bisa nulis berkas data\"}"
     mbalekake "[]"
@@ -775,7 +775,7 @@ absensi lama yang memakai `webkit.jendela_trapan` kini pindah ke
 
 ## Ringkasan
 
-`trapan` adalah modul utama ke-9: satu API 13 upomo untuk
+`trapan` adalah modul utama ke-9: satu API 13 fungsi untuk
 aplikasi desktop HTML/CSS/JavaScript lokal di Linux (WebKitGTK)
 dan Windows (WebView2), jembatan perintah allowlist
 `timbali`/`rungokake`, validasi dan data tetap di Jowo, aset
@@ -784,4 +784,4 @@ dialog Indonesia bila prasyarat belum ada, dan ingat batasnya:
 satu jendela Windows per proses di v0.18.0, aset belum ditanam,
 tanpa WebView2 Runtime belum didukung, proot berat. Rujukan API ringkasnya di
 [referensi-modul.md](referensi-modul.md); catatan rilisnya di
-[CATATAN-JOWO-0.18.0.md](../CATATAN-JOWO-0.18.0.md).
+catatan rilis versi itu.

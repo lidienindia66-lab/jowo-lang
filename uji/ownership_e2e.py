@@ -5,7 +5,7 @@ Silihan rampung ing panganggone pungkasan (liveness), dudu ing
 pungkasan blok: cabang yen/cocogake, puteran nganti titik tetap,
 reborrow &/&owah, two-phase borrow tambah/lebokake/cara &owah,
 perangan kapisah, pindhah(u.perangan) kanthi isi maneh, cekelan,
-lan balen silihan upomo. Maca perangan biasa tetep salinan kaya
+lan balen silihan fungsi. Maca perangan biasa tetep salinan kaya
 lawas; mung pindhah(...) sing mindhah metu.
 
 Kasus negatif nganggo $RUSTC palsu sing nulis tandha yen ditimbali:
@@ -113,7 +113,7 @@ nulis *s1, *s2
 ''', "20\nArin\nDien\n10 20\n99\nDien Dien\n")
 
         u.mlaku("nll-cabang", '''\
-upomo pilih(c: bolean) -> utuh:
+fungsi pilih(c: bolean) -> utuh:
     iki x = 10
     iki m = &owah x
     yen c:
@@ -121,7 +121,7 @@ upomo pilih(c: bolean) -> utuh:
     liyane:
         x = 30
     mbalekake x
-upomo jupuk(c: bolean, s: tulisan) -> tulisan:
+fungsi jupuk(c: bolean, s: tulisan) -> tulisan:
     yen c:
         mbalekake s
     mbalekake s + "!"
@@ -189,11 +189,11 @@ nulis d
 ''', "21 4\nArin 22\n[9, 2]\n")
 
         u.mlaku("reborrow", WANGUN + '''\
-upomo owahi(m: &owah utuh):
+fungsi owahi(m: &owah utuh):
     iki n = &owah *m
     *n = *n + 1
     *m = *m + 10
-upomo tambah_umur(u: &owah Panganggo):
+fungsi tambah_umur(u: &owah Panganggo):
     iki a = &owah u.umur
     iki j = &u.jeneng
     *a = *a + 1
@@ -215,7 +215,7 @@ nulis u.umur
 
         u.mlaku("two-phase", WANGUN + '''\
 nglakoni Panganggo:
-    upomo nambah(&owah awake, n: utuh):
+    fungsi nambah(&owah awake, n: utuh):
         awake.umur = awake.umur + n
 iki d = [1, 2]
 tambah(d, dawa(d))
@@ -237,7 +237,7 @@ wangun Panganggo:
     jeneng: tulisan
     umur: utuh
     alamat: Alamat
-upomo dawa_tulisan(s: tulisan) -> utuh:
+fungsi dawa_tulisan(s: tulisan) -> utuh:
     mbalekake dawa(s)
 iki u = Panganggo { jeneng: "Arin", umur: 20, alamat: Alamat { kutha: "Solo", nomer: 3 } }
 iki salinan = u.jeneng
@@ -264,17 +264,17 @@ nulis t.1
 iki x = 10
 iki m = &owah x
 *m = 20
-iki f = upomo () -> utuh: x + 1
+iki f = fungsi () -> utuh: x + 1
 x = 99
 nulis f(), x
-upomo pilih(r: &tulisan) -> &tulisan:
+fungsi pilih(r: &tulisan) -> &tulisan:
     mbalekake r
 iki s = "Arin"
 iki r = pilih(&s)
 nulis *r
 s = "Dien"
 nulis s
-iki g = upomo (p: &owah utuh) -> utuh:
+iki g = fungsi (p: &owah utuh) -> utuh:
     iki n = &owah *p
     *n = *n + 1
     mbalekake *p
@@ -293,7 +293,7 @@ yen bener:
     *m = 2
     nulis x
 nulis m, x
-upomo pindhah(n: utuh) -> utuh:
+fungsi pindhah(n: utuh) -> utuh:
     mbalekake n * 2
 nulis pindhah(21)
 ''', "b a\n2\n7 2\n42\n")
@@ -306,9 +306,9 @@ nulis *r
 s = "Dien"
 nulis s, alat.tikel(21)
 ''', "Arin\nDien 42\n", {"alat.jowo": '''\
-upomo pilih(r: &tulisan) -> &tulisan:
+fungsi pilih(r: &tulisan) -> &tulisan:
     mbalekake r
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     iki x = n
     iki m = &owah x
     *m = *m * 2
@@ -316,7 +316,7 @@ upomo tikel(n: utuh) -> utuh:
 '''})
 
         u.mlaku("pinggir", WANGUN + """\
-upomo owahi(m: &owah utuh) -> utuh:
+fungsi owahi(m: &owah utuh) -> utuh:
     *m = *m + 1
     mbalekake *m
 iki x = 1
@@ -334,7 +334,7 @@ nalika i < 2:
     u.jeneng = "b"
     i = i + 1
 iki r = &x
-iki f = upomo () -> utuh: x + 1
+iki f = fungsi () -> utuh: x + 1
 nulis *r, f()
 """, "5 3\n[2, 2, 2, 2]\na 1\nb 1\n3 4\n")
 
@@ -377,7 +377,7 @@ nulis *r, f()
              'iki x = 1\niki m = &owah x\niki n = &owah *m\n*m = 5\nnulis *n\n',
              4, "ora bisa ngowahi 'x'"),
             ("two-phase-ngowahi",
-             'upomo owahi(d: &owah dhaptar<utuh>) -> utuh:\n    mbalekake 1\n'
+             'fungsi owahi(d: &owah dhaptar<utuh>) -> utuh:\n    mbalekake 1\n'
              'iki d = [1]\ntambah(d, owahi(d))\n',
              4, "two-phase"),
             ("tambah-sakwise-biasa-urip",
@@ -401,7 +401,7 @@ nulis *r, f()
              7, "ora bisa mindhah 'u.jeneng'"),
             ("pindhah-saka-silihan",
              'wangun W:\n    jeneng: tulisan\n'
-             'upomo jupuk(u: &owah W) -> tulisan:\n    mbalekake pindhah(u.jeneng)\n',
+             'fungsi jupuk(u: &owah W) -> tulisan:\n    mbalekake pindhah(u.jeneng)\n',
              4, "metu saka silihan"),
             ("pindhah-indeks", 'iki d = ["a"]\niki s = pindhah(d[0])\n',
              2, "mung oleh perangan"),
@@ -413,31 +413,31 @@ nulis *r, f()
              'iki a = pindhah(u.alamat)\nu.alamat.kutha = "Yogya"\n',
              7, "indhuke dipindah"),
             ("cekelan-owah-urip",
-             'iki x = 1\niki m = &owah x\niki f = upomo () -> utuh: x\nnulis *m, f()\n',
+             'iki x = 1\niki m = &owah x\niki f = fungsi () -> utuh: x\nnulis *m, f()\n',
              3, "ora bisa ngenggo 'x'"),
             ("cekelan-dipindah",
-             'iki s = "a"\niki t = s\niki f = upomo () -> tulisan: s\nnulis f()\n',
+             'iki s = "a"\niki t = s\niki f = fungsi () -> tulisan: s\nnulis f()\n',
              3, "sawise dipindah"),
             ("balen-lokal",
-             'upomo k(r: &tulisan) -> &tulisan:\n    iki lokal = "a"\n    mbalekake &lokal\n',
+             'fungsi k(r: &tulisan) -> &tulisan:\n    iki lokal = "a"\n    mbalekake &lokal\n',
              3, "bakal nggantung"),
             ("balen-perangan-lokal", WANGUN +
-             'upomo k(r: &tulisan) -> &tulisan:\n'
+             'fungsi k(r: &tulisan) -> &tulisan:\n'
              '    iki u = Panganggo { jeneng: "a", umur: 1, biji: 2 }\n'
              '    mbalekake &u.jeneng\n',
              7, "bakal nggantung"),
             ("balen-sauntara",
-             'upomo k(r: &tulisan) -> &tulisan:\n    mbalekake &"a"\n',
+             'fungsi k(r: &tulisan) -> &tulisan:\n    mbalekake &"a"\n',
              2, "sauntara"),
             ("balen-silihan-diowahi",
-             'upomo pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n'
+             'fungsi pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n'
              'iki s = "a"\niki r = pilih(&s)\ns = "b"\nnulis *r\n',
              5, "ora bisa ngowahi 's'"),
             ("owah-dipindah",
              'iki x = 1\niki m = &owah x\niki n = m\nnulis *m, *n\n',
              4, "sawise dipindah"),
             ("isian-tabrakan",
-             'upomo f(a: &owah utuh, b: &utuh) -> utuh:\n    mbalekake *b\n'
+             'fungsi f(a: &owah utuh, b: &utuh) -> utuh:\n    mbalekake *b\n'
              'iki x = 1\nnulis f(&owah x, &x)\n',
              4, "lagi dienggo &owah"),
             ("indeks-loro-owah",
@@ -447,7 +447,7 @@ nulis *r, f()
              2, "simpenen indekse dhisik"),
             ("cara-owah-sakwise-biasa", WANGUN +
              'nglakoni Panganggo:\n'
-             '    upomo nambah(&owah awake):\n        awake.umur = awake.umur + 1\n'
+             '    fungsi nambah(&owah awake):\n        awake.umur = awake.umur + 1\n'
              'iki u = Panganggo { jeneng: "a", umur: 1, biji: 2 }\n'
              'iki r = &u.jeneng\nu.nambah()\nnulis *r\n',
              10, "ora bisa nyilih &owah 'u'"),
@@ -462,23 +462,23 @@ nulis *r, f()
              'wangun W:\n    isi: dhaptar<utuh>\niki d = [1]\niki u = W { isi: d }\nnulis d\n',
              5, "sawise dipindah"),
             ("isian-owah-lan-maca",
-             'upomo f(a: &owah utuh, b: utuh) -> utuh:\n    mbalekake b\n'
+             'fungsi f(a: &owah utuh, b: utuh) -> utuh:\n    mbalekake b\n'
              'iki x = 1\nnulis f(x, x)\n',
              4, "lagi dienggo &owah"),
-            ("dudu-two-phase-upomo",
-             'upomo f(d: &owah dhaptar<utuh>, n: utuh):\n    tambah(d, n)\n'
+            ("dudu-two-phase-fungsi",
+             'fungsi f(d: &owah dhaptar<utuh>, n: utuh):\n    tambah(d, n)\n'
              'iki d = [1]\nf(d, dawa(d))\n',
              4, "lagi dienggo &owah"),
             ("indeks-sakwise-biasa-urip",
              'iki d = [1]\niki r = &d\nd[0] = 9\nnulis dawa(r)\n',
              3, "ora bisa ngowahi"),
             ("cekelan-isian-tabrakan",
-             'iki f = upomo (a: &owah utuh, b: utuh) -> utuh: b\n'
+             'iki f = fungsi (a: &owah utuh, b: utuh) -> utuh: b\n'
              'iki x = 1\nnulis f(x, x)\n',
              3, "lagi dienggo &owah"),
             ("cara-isian-tabrakan",
              'wangun W:\n    umur: utuh\nnglakoni W:\n'
-             '    upomo atur(awake, m: &owah utuh) -> utuh:\n        mbalekake awake.umur\n'
+             '    fungsi atur(awake, m: &owah utuh) -> utuh:\n        mbalekake awake.umur\n'
              'iki u = W { umur: 1 }\nnulis u.atur(u.umur)\n',
              7, "ora bisa nyilih &owah 'u.umur'"),
             ("cocogake-dipindah",

@@ -1,17 +1,17 @@
 # asli.jowo — logika inti modul layanan backend asli (Tahap 3D
-# v0.9.0): kahanan bersama, helper FFI, encoding base64url/heksa,
+# v0.9.0): keadaan bersama, helper FFI, encoding base64url/heksa,
 # acak aman, cithakan SHA-1/SHA-256/SHA-512, HMAC-SHA256,
-# AES-256-GCM, banding wektu-ajeg, jembatan berkas base64url, lan
+# AES-256-GCM, banding wektu-ajeg, jembatan berkas base64url, dan
 # lolos HTML.
 #
 # Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
 # kompiler memuatnya sebagai runtime Jowo internal sesudah
 # data/sistem/media/web asli, hanya bila program memakai modul
 # layanan. Deklarasi API publiknya satu sumber kebenaran di
-# layanan/utama.jowo (101 upomo); berkas ini menyediakan fungsi
+# layanan/utama.jowo (101 fungsi); berkas ini menyediakan fungsi
 # lay_<nama> untuk bagian kripto/encoding/berkas/lolos_html plus
 # helper bersama lay_* yang dipakai layanan/db_asli.jowo (SQLite,
-# Argon2id, PostgreSQL, kunci saka sandi), layanan/sesi_asli.jowo
+# Argon2id, PostgreSQL, kunci dari sandi), layanan/sesi_asli.jowo
 # (sesi/CSRF/multipart), dan layanan/net_asli.jowo (TLS,
 # WebSocket, klien HTTP/OAuth2). Backend Rust tetap memakai
 # native/layanan.rs dengan perilaku, batas, dan pesan galat yang
@@ -27,7 +27,7 @@
 #     CRYPTO_memcmp, ERR_* untuk sebab galat.
 #   - Windows PE: bcrypt.dll (CNG): BCryptGenRandom dengan
 #     BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptHash satu tembakan
-#     (SHA1/SHA256/SHA512, HMAC lewat tandha
+#     (SHA1/SHA256/SHA512, HMAC lewat tanda
 #     BCRYPT_ALG_HANDLE_HMAC_FLAG), dan AES-GCM lewat
 #     BCryptGenerateSymmetricKey + BCryptEncrypt/BCryptDecrypt
 #     dengan BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO versi 1.
@@ -37,15 +37,15 @@
 # lolos HTML adalah pengolahan bita biasa, bukan kripto, jadi
 # ditulis di Jowo seperti di native.
 #
-# Wangun enkripsi persis native supaya ciphertext bisa saling
+# Wangun enkripsi persis native agar ciphertext bisa saling
 # dibuka antar-backend: "jowo1." + base64url(nonce 12 bita ||
 # ciphertext || tag 16 bita), nonce selalu acak aman dari runtime,
 # konteks adalah AAD (kosong untuk varian tanpa konteks, sama
 # seperti native yang melewatkan AAD kosong). Kunci persis 32 bita
 # base64url. Tidak ada ECB/CBC/IV pengguna.
 #
-# Kahanan proses ada di jembar 23 (blok mentah seperti tabel web di
-# jembar 21). Geser dari awal blok sesudah sirah 32:
+# Kahanan proses ada di luas 23 (blok mentah seperti tabel web di
+# luas 21). Geser dari awal blok sesudah header 32:
 #   0 mode_tls_server    8 ctx_server       16 http_status
 #   24 http_isi teks     32 http_sirah teks 40 berkas_sesi teks
 #   48 asal_ws teks      56 pg_urutan       64 ws_klien_urutan
@@ -53,98 +53,98 @@
 #        80 libcrypto, 88 libssl, 96 libsqlite3/sqlite3.dll,
 #        104 libargon2, 112 libpq, 120 bcrypt, 128 secur32,
 #        136 crypt32, 144 winhttp, 152 kosong
-#   160..216 cache panyedhiya BCrypt Windows (berkas ini):
+#   160..216 cache penyedia BCrypt Windows (berkas ini):
 #        160 SHA256, 168 SHA512, 176 SHA1, 184 SHA256+HMAC,
-#        192 AES-GCM (ChainingMode wis disetel GCM),
+#        192 AES-GCM (ChainingMode sudah disetel GCM),
 #        200 ncrypt, 208 advapi32 (net_asli), 216 SHA1+HMAC
 #   224..336 slice C v0.22.0 (bersama/keamanan/WS event):
-#        224 bersama_jinis (0 ora, 1 sqlite, 2 postgres),
-#        232 bersama_db (pegangan panyimpen), 240 bersama_pool,
-#        248 bersama_conn (tandha pg), 256 bersama_pid,
+#        224 bersama_jinis (0 tidak, 1 sqlite, 2 postgres),
+#        232 bersama_db (pegangan penyimpanan), 240 bersama_pool,
+#        248 bersama_conn (tanda pg), 256 bersama_pid,
 #        264 bersama_jalur teks, 272 ws_ping_detik,
 #        280 ws_pong_detik, 288 ws_meneng_detik,
 #        296 ws_maks_pesen, 304 pg_migrasi_wates_kunci_ms,
 #        312 pg_migrasi_tanpa_rerembugan, 320 mem_kerja_urutan,
 #        328 sesi_maks_sapa (0 = baku 10), 336 sesi_idle_detik
-#        (0 = baku 1800). Slice liya aja nganggo 216..343.
-#   344 pg_kode_galat teks (SQLSTATE pungkasan proses iki)
-#   352 ptr cache simbol FFI (v0.24.0, blok alokasi dhewe:
-#        256 mlebu x 24: 0 lib, 8 kata jeneng, 16 alamat simbol;
-#        hash langsung, mlebu liya sing tabrakan diganti)
+#        (0 = baku 1800). Slice lain jangan memakai 216..343.
+#   344 pg_kode_galat teks (SQLSTATE akhir proses ini)
+#   352 ptr cache simbol FFI (v0.24.0, blok alokasi sendiri:
+#        256 masuk x 24: 0 lib, 8 kata nama, 16 alamat simbol;
+#        hash langsung, masuk lain yang tabrakan diganti)
 #   360 ptr cache statement SQLite (db_asli.jowo)
-#   368 ptr pool panyimpen SQLite (db_asli.jowo)
-#   376 ptr tandha kotor/inode sambungan SQLite (db_asli.jowo:
-#        64 mlebu x 32: 0 db, 8 tandha, 16 inode,
-#        24 cacah checkout wiwit stat pungkasan)
-#   384 pool SQLite dipateni (tabel tandha kebak, db_asli)
+#   368 ptr pool penyimpanan SQLite (db_asli.jowo)
+#   376 ptr tanda kotor/inode sambungan SQLite (db_asli.jowo:
+#        64 masuk x 32: 0 db, 8 tanda, 16 inode,
+#        24 jumlah checkout sejak stat akhir)
+#   384 pool SQLite dimatikan (tabel tanda penuh, db_asli)
 #   392 ptr cache hash memori proses (bersama_asli.jowo, v0.25.0:
-#        4096 mlebu; cache proses ora tau menyang DB bersama)
+#        4096 masuk; cache proses tidak pernah ke DB bersama)
 #   408 ptr registry prepared PostgreSQL (db_asli.jowo v0.25.0)
-#   416 urutan jeneng prepared PostgreSQL (db_asli.jowo)
+#   416 urutan nama prepared PostgreSQL (db_asli.jowo)
 #   424 ptr blok pool PostgreSQL persisten proses (db_asli.jowo)
-#   432 dhaptar penunggu kerja bebarengan (bersama_asli.jowo
-#        v0.26.0: kata dhaptar tembe sing parkir ngenteni
-#        jupuk_kerja_bebarengan, dibangunake antre_kerja)
+#   432 daftar penunggu kerja bersamaan (bersama_asli.jowo
+#        v0.26.0: kata daftar baru saja yang parkir menunggu
+#        jupuk_kerja_bebarengan, dibangun antre_kerja)
 #   440 ptr tabel simbol SQLite (db_asli.jowo v0.32.0, blok
-#        alokasi dhewe: alamat simbol libsqlite3/sqlite3.dll
-#        sing diisi sepisan, geser ing lay_sqlite_simbol)
+#        alokasi sendiri: alamat simbol libsqlite3/sqlite3.dll
+#        yang diisi sekali, geser di lay_sqlite_simbol)
 #   448..943 kosong
 #   944 ptr cache identitas simbol FFI (v0.31.0, berkas iki:
-#        1024 mlebu x 32: 0 lib, 8 kata jeneng, 16 alamat
-#        simbol, 24 kosong; kunci identitas obyek tulisan
-#        jeneng, dalan cepet lay_simbol sadurunge hash FNV)
+#        1024 masuk x 32: 0 lib, 8 kata nama, 16 alamat
+#        simbol, 24 kosong; kunci identitas objek tulisan
+#        nama, jalur cepat lay_simbol sebelum hash FNV)
 #   952 ptr cache identitas statement SQLite (db_asli.jowo
-#        v0.31.0: 256 mlebu x 40: 0 db, 8 kata SQL, 16 mlebu
-#        cache statement, 24 generasi mlebu, 32 tandha awal)
+#        v0.31.0: 256 masuk x 40: 0 db, 8 kata SQL, 16 masuk
+#        cache statement, 24 generasi masuk, 32 tanda awal)
 #   960 generasi cache statement SQLite (db_asli.jowo v0.31.0)
-#   968 petunjuk slot pegangan panyimpen bebas (db_asli.jowo
-#        v0.31.0; mung petunjuk wiwit pindai, dudu kebenaran)
+#   968 petunjuk slot pegangan penyimpanan bebas (db_asli.jowo
+#        v0.31.0; hanya petunjuk sejak pindai, bukan kebenaran)
 #   976..999 kosong
-#   1000 transport: 12288 mlebu x 64 (v0.21.0, padha pegangan web) (0 obj, 8 obj2, 16 buf teks,
+#   1000 transport: 12288 masuk x 64 (v0.21.0, sama pegangan web) (0 obj, 8 obj2, 16 buf teks,
 #        24 frag_op, 32 frag teks, 40 tutup_kode, 48/56 kosong);
 #        indeks sama dengan indeks pegangan web
-#   787432 panyimpen: 256 x 32 (0 db, 8 gen, 16 trans, 24 pid
+#   787432 penyimpanan: 256 x 32 (0 db, 8 gen, 16 trans, 24 pid
 #        pamilik sambungan), pegangan (i+1)*1048576+gen,
 #        db -1 = kosong
-#   795624 sesi: 10000 x 48 (0 hash teks, 8 sapa teks, 16 entek
-#        absolut, 24 csrf teks, 32 pungkasan aktif, 40 kosong)
-#   1275624 pg_pool: 64 x 64 (0 tandha, 8 maks, 16 wates_ms,
+#   795624 sesi: 10000 x 48 (0 hash teks, 8 siapa teks, 16 habis
+#        absolut, 24 csrf teks, 32 akhir aktif, 40 kosong)
+#   1275624 pg_pool: 64 x 64 (0 tanda, 8 maks, 16 wates_ms,
 #        24 aktif, 32 tutup, 40 wates_prentah_ms,
 #        48 wates_sambung_ms, 56 umur_maks_detik)
-#   1279720 pg_samb: 256 x 80 (0 tandha, 8 pool, 16 conn,
+#   1279720 pg_samb: 256 x 80 (0 tanda, 8 pool, 16 conn,
 #        24 sibuk, 32 digawe_ms, 40 kode_galat teks,
-#        48 jeneng_siyap teks, 56 async mlaku, 64 pid, 72 kosong)
-#   1300200 pg_asil: 4096 x 64 (0 tandha, 8 baris, 16 kolom,
-#        24 jeneng teks, 32 isi teks, 40 nul teks, 48 kena,
+#        48 jeneng_siyap teks, 56 async berjalan, 64 pid, 72 kosong)
+#   1300200 pg_asil: 4096 x 64 (0 tanda, 8 baris, 16 kolom,
+#        24 nama teks, 32 isi teks, 40 nul teks, 48 kena,
 #        56 kosong)
 #   1562344 ws_event: 1024 x 96 (0 pegangan, 8 mlebu_klien,
 #        16 cb_pesen kata, 24 cb_tutup kata, 32 ping_ms,
-#        40 pong_ngenteni_ms, 48 aktif_ms, 56 kahanan
-#        0 kosong/1 urip/2 nutup, 64 kode_tutup, 72 sebab teks,
+#        40 pong_ngenteni_ms, 48 aktif_ms, 56 keadaan
+#        0 kosong/1 urip/2 menutup, 64 kode_tutup, 72 sebab teks,
 #        80/88 kosong)
-#   1660648 panyimpen_jalur: 256 kata teks (jalur saben mlebu
-#        panyimpen, kanggo bukak maneh sawise cabang)
-#   1662696 mem_wates: 512 x 64 (0 kunci teks, 8 cacah,
+#   1660648 panyimpen_jalur: 256 kata teks (jalur setiap masuk
+#        penyimpanan, untuk buka lagi setelah cabang)
+#   1662696 mem_wates: 512 x 64 (0 kunci teks, 8 jumlah,
 #        16 jendela_miwit, 24 dikunci_nganti, 32.. kosong)
 #   1695464 mem_cache: 1024 x 48 (0 kunci teks, 8 nilai teks,
-#        16 entek, 24.. kosong)
-#   1744616 mem_kerja: 1024 x 80 (0 id, 8 jinis teks, 16 isi
-#        teks, 24 kahanan teks, 32 nyoba, 40 siyap_ing,
+#        16 habis, 24.. kosong)
+#   1744616 mem_kerja: 1024 x 80 (0 id, 8 jenis teks, 16 isi
+#        teks, 24 keadaan teks, 32 mencoba, 40 siyap_ing,
 #        48 sewa_nganti, 56 galat teks, 64.. kosong)
-#   1826536 mem_tandha: 512 x 64 (0 cithakan teks, 8 jinis teks,
-#        16 sapa teks, 24 entek, 32 dienggo, 40.. kosong)
-#   1859304 mem_mfa: 512 x 48 (0 sapa teks, 8 langkah_pungkasan,
-#        16 diowahi, 24.. kosong)
+#   1826536 mem_tandha: 512 x 64 (0 cithakan teks, 8 jenis teks,
+#        16 siapa teks, 24 habis, 32 dipakai, 40.. kosong)
+#   1859304 mem_mfa: 512 x 48 (0 siapa teks, 8 langkah_pungkasan,
+#        16 diubah, 24.. kosong)
 # Total 1883880 bita isi + 64 cadangan = 1883944, dialokasi
-# 32+1883944. Semua kata teks diinisialisasi "" dan db panyimpen
-# -1 di lay_st(); tandha pg_* 0 berarti kosong.
+# 32+1883944. Semua kata teks diinisialisasi "" dan db penyimpanan
+# -1 di lay_st(); tanda pg_* 0 berarti kosong.
 #
-# Aturan helper untuk berkas layanan lain:
+# Aturan pembantu untuk berkas layanan lain:
 #   - lay_bukak_lib(geser_cache, jeneng_linux, jeneng_windows)
 #     mengembalikan cekelan pustaka atau 0; nama kosong di platform
 #     ini berarti tidak tersedia. Kegagalan tidak di-cache.
 #   - Panggilan C lewat __asli_timbali_c(ptr, isian...) langsung,
-#     semua isian kata utuh, balen kata utuh. Untuk int 32
+#     semua isian kata utuh, kembalian kata utuh. Untuk int 32
 #     bertanda, tandha-extend sendiri bila perlu.
 #   - lay_cstr(t) mengembalikan 0 bila t mengandung NUL (bukan
 #     metu_karo seperti ffi_cstring_saka mentah); periksa 0.
@@ -152,10 +152,10 @@
 #   - lay_buf(n) buffer mentah nol n bita; bebaskan dengan
 #     lay_bebas_buf(ptr, n) dengan n yang sama persis.
 #   - lay_saka_base64url/lay_saka_heksa mengembalikan
-#     (bener, bita) atau (salah, pesen galat persis native).
+#     (bener, bita) atau (salah, pesan galat persis native).
 #   - Rahasia/token/kunci tidak pernah masuk pesan galat.
 
-upomo lay_st() -> utuh:
+fungsi lay_st() -> utuh:
     iki st = __asli_wadah(23)
     yen st == 0:
         st = alokasi(32 + 1883944, 0)
@@ -222,35 +222,35 @@ upomo lay_st() -> utuh:
             bebas_blok(aksi, 96)
     mbalekake st
 
-upomo lay_cfg(geser: utuh) -> utuh:
+fungsi lay_cfg(geser: utuh) -> utuh:
     mbalekake muat(lay_st(), 32 + geser)
 
-upomo lay_atur_cfg(geser: utuh, nilai: utuh) -> kosong:
+fungsi lay_atur_cfg(geser: utuh, nilai: utuh) -> kosong:
     simpen(lay_st(), 32 + geser, nilai)
 
-upomo lay_teks_st(geser: utuh) -> tulisan:
+fungsi lay_teks_st(geser: utuh) -> tulisan:
     mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(lay_st(), 32 + geser)))
 
-upomo lay_simpen_teks_st(geser: utuh, nilai: tulisan) -> kosong:
+fungsi lay_simpen_teks_st(geser: utuh, nilai: tulisan) -> kosong:
     iki st = lay_st()
     decref(muat(st, 32 + geser))
     simpen(st, 32 + geser, __asli_incref(__asli_kata(nilai)))
 
-upomo lay_windows() -> bolean:
+fungsi lay_windows() -> bolean:
     mbalekake pros_os_ing_windows()
 
-# Mlebu transport kanggo pegangan web sing sah, utawa 0.
-upomo lay_transport_mlebu(pegangan: utuh) -> utuh:
+# Masuk transport untuk pegangan web yang sah, atau 0.
+fungsi lay_transport_mlebu(pegangan: utuh) -> utuh:
     iki indeks = web_pegangan_indeks(pegangan)
     yen indeks < 0:
         mbalekake 0
     mbalekake __asli_tambah_bungkus(lay_st(), 32 + 1000 + indeks * 64)
 
-# ===== Pambiyantu FFI / buffer mentah =====
+# ===== Pembantu FFI / buffer mentah =====
 
-# Pindai NUL 8 bita sepisan (SWAR): prentah SQL lan jeneng
-# simbol dipriksa saben query, aksara() saben bita iku larang.
-upomo lay_ana_nul(t: tulisan) -> bolean:
+# Pindai NUL 8 bita sekali (SWAR): perintah SQL dan nama
+# simbol diperiksa setiap kueri, aksara() setiap bita itu larang.
+fungsi lay_ana_nul(t: tulisan) -> bolean:
     iki kata = __asli_kata(t)
     iki i = 0
     nalika i + 8 <= dawa(t):
@@ -265,20 +265,20 @@ upomo lay_ana_nul(t: tulisan) -> bolean:
         i = i + 1
     mbalekake salah
 
-# Tulisan C NUL-terminated; 0 yen t ngemot NUL ing tengah.
-upomo lay_cstr(t: tulisan) -> utuh:
+# Tulisan C NUL-terminated; 0 jika t memuat NUL di tengah.
+fungsi lay_cstr(t: tulisan) -> utuh:
     yen lay_ana_nul(t):
         mbalekake 0
     mbalekake ffi_cstring_saka(t)
 
-upomo lay_bebas_cstr(ptr: utuh, t: tulisan) -> kosong:
+fungsi lay_bebas_cstr(ptr: utuh, t: tulisan) -> kosong:
     yen ptr != 0:
         ffi_bebas_cstring(ptr, dawa(t))
 
-# Bukak pustaka sistem dinamis, di-cache ing lay_cfg(geser_cache).
-# Jeneng kosong kanggo platform iki = ora kasedhiya (0). Gagal
-# ora di-cache, supaya panggilan sabanjure bisa nyoba maneh.
-upomo lay_bukak_lib(geser_cache: utuh, jeneng_linux: tulisan, jeneng_windows: tulisan) -> utuh:
+# Buka pustaka sistem dinamis, di-cache di lay_cfg(geser_cache).
+# Nama kosong untuk platform ini = tidak tersedia (0). Gagal
+# tidak di-cache, agar panggilan selanjutnya bisa mencoba lagi.
+fungsi lay_bukak_lib(geser_cache: utuh, jeneng_linux: tulisan, jeneng_windows: tulisan) -> utuh:
     iki cache = lay_cfg(geser_cache)
     yen cache != 0:
         mbalekake cache
@@ -296,18 +296,18 @@ upomo lay_bukak_lib(geser_cache: utuh, jeneng_linux: tulisan, jeneng_windows: tu
         lay_atur_cfg(geser_cache, cekelan)
     mbalekake cekelan
 
-# Dalan cepet identitas kanggo lay_simbol (v0.31.0): jeneng
-# simbol ing kabeh situs panggilan iku literal, obyek tulisan
-# sing padha saben panggilan, mula kunci identitas obyek
-# (ptr kata) ngganti hash FNV saben bita jeneng. Aman amarga
-# mlebu nyekel incref jenenge: obyek ora bisa dibebasake lan
-# ptr-e dienggo maneh obyek liya sajrone mlebu isih nyekel,
-# lan isi ora bisa owah ing panggonan (rc >= 2 meksa COW).
-# Tabrakan mung mbuwang dalan cepet; cache hash ing ngisor
-# tetep dadi dalan bener kanggo jeneng dinamis. Blok dhewe
-# ptr lay_cfg 944, 1024 mlebu x 32 (0 lib, 8 kata jeneng,
+# Jalur cepat identitas untuk lay_simbol (v0.31.0): nama
+# simbol di semua situs panggilan itu literal, objek tulisan
+# yang sama setiap panggilan, maka kunci identitas objek
+# (ptr kata) mengganti hash FNV setiap bita nama. Aman karena
+# masuk memegang incref namanya: objek tidak bisa dibebaskan dan
+# ptr-e dipakai lagi objek lain selama masuk masih memegang,
+# dan isi tidak bisa berubah di tempat (rc >= 2 meksa COW).
+# Tabrakan hanya membuang jalur cepat; cache hash di bawah
+# tetap jadi jalur bener untuk nama dinamis. Blok sendiri
+# ptr lay_cfg 944, 1024 masuk x 32 (0 lib, 8 kata nama,
 # 16 alamat simbol, 24 kosong).
-upomo lay_simbol_identitas_mlebu(lib: utuh, jeneng: tulisan) -> utuh:
+fungsi lay_simbol_identitas_mlebu(lib: utuh, jeneng: tulisan) -> utuh:
     iki cache = lay_cfg(944)
     yen cache == 0:
         cache = alokasi(32 + 1024 * 32, 0)
@@ -315,19 +315,19 @@ upomo lay_simbol_identitas_mlebu(lib: utuh, jeneng: tulisan) -> utuh:
     iki indeks = __asli_lan(__asli_xor(__asli_geser_tengen_logis(__asli_kata(jeneng), 4), __asli_geser_tengen_logis(lib, 4)), 1023)
     mbalekake __asli_tambah_bungkus(cache, 32 + indeks * 32)
 
-upomo lay_simbol_identitas_simpen(mlebu_id: utuh, lib: utuh, jeneng: tulisan, simbol: utuh) -> kosong:
+fungsi lay_simbol_identitas_simpen(mlebu_id: utuh, lib: utuh, jeneng: tulisan, simbol: utuh) -> kosong:
     yen muat(mlebu_id, 8) == 0:
         simpen(mlebu_id, 8, __asli_incref(__asli_kata("")))
     web_simpen_teks_mlebu(mlebu_id, 8, jeneng)
     simpen(mlebu_id, 0, lib)
     simpen(mlebu_id, 16, simbol)
 
-# Simbol pustaka dinamis di-cache: dlsym + alokasi cstr saben
-# simbol saben query iku larang (siji takon SQLite ~10 simbol).
-# Cache hash langsung 256 mlebu ing blok dhewe (ptr lay_cfg
-# 352), kunci (lib, jeneng); tabrakan ngganti mlebu lawas.
-# Gagal (simbol 0) ora di-cache, kaya bukak lib.
-upomo lay_simbol(lib: utuh, jeneng: tulisan) -> utuh:
+# Simbol pustaka dinamis di-cache: dlsym + alokasi cstr setiap
+# simbol setiap kueri itu larang (satu tanya SQLite ~10 simbol).
+# Cache hash langsung 256 masuk di blok sendiri (ptr lay_cfg
+# 352), kunci (lib, nama); tabrakan mengganti masuk lama.
+# Gagal (simbol 0) tidak di-cache, seperti buka lib.
+fungsi lay_simbol(lib: utuh, jeneng: tulisan) -> utuh:
     yen lib == 0:
         mbalekake 0
     iki mlebu_id = lay_simbol_identitas_mlebu(lib, jeneng)
@@ -364,63 +364,63 @@ upomo lay_simbol(lib: utuh, jeneng: tulisan) -> utuh:
         lay_simbol_identitas_simpen(mlebu_id, lib, jeneng, simbol)
     mbalekake simbol
 
-# Buffer mentah nol n bita (sirah alokasi 32 bita ing ngarepe,
-# kaya ffi_cstring_saka). Bebas nganggo n sing padha persis.
-upomo lay_buf(n: utuh) -> utuh:
+# Buffer mentah nol n bita (header alokasi 32 bita di depannya,
+# seperti ffi_cstring_saka). Bebas memakai n yang sama persis.
+fungsi lay_buf(n: utuh) -> utuh:
     yen n < 0:
         n = 0
     iki buf = alokasi(__asli_tambah_bungkus(32, n), 0)
     mbalekake __asli_tambah_bungkus(buf, 32)
 
-upomo lay_bebas_buf(ptr: utuh, n: utuh) -> kosong:
+fungsi lay_bebas_buf(ptr: utuh, n: utuh) -> kosong:
     yen ptr != 0:
         yen n < 0:
             n = 0
         bebas_blok(__asli_kurang_bungkus(ptr, 32), __asli_tambah_bungkus(32, n))
 
-upomo lay_salin_buf(ptr: utuh, geser: utuh, t: tulisan) -> kosong:
+fungsi lay_salin_buf(ptr: utuh, geser: utuh, t: tulisan) -> kosong:
     iki dhasar = __asli_tambah_bungkus(ptr, geser)
     iki dhasar_t = __asli_tambah_bungkus(__asli_kata(t), 32)
     kanggo i ing 0 nganti dawa(t) - 1:
         __asli_simpen_bita(dhasar, i, __asli_muat_bita(dhasar_t, i))
 
-# Bita mentah saka buffer dadi tulisan (NUL oleh, tanpa lossy).
-upomo lay_teks_buf(ptr: utuh, geser: utuh, n: utuh) -> tulisan:
+# Bita mentah dari buffer jadi tulisan (NUL oleh, tanpa lossy).
+fungsi lay_teks_buf(ptr: utuh, geser: utuh, n: utuh) -> tulisan:
     yen ptr == 0 utawa n <= 0:
         mbalekake ""
     mbalekake tulisan_saka_rodata(__asli_tambah_bungkus(ptr, geser), n)
 
-# Tulisan C dadi tulisan lossy; ptr 0 dadi "".
-upomo lay_cstr_teks(ptr: utuh) -> tulisan:
+# Tulisan C jadi tulisan lossy; ptr 0 jadi "".
+fungsi lay_cstr_teks(ptr: utuh) -> tulisan:
     yen ptr == 0:
         mbalekake ""
     mbalekake tulisan_lossy(ptr, dawa_cstring(ptr))
 
-upomo lay_simpan8(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
+fungsi lay_simpan8(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
     __asli_simpen_bita(__asli_tambah_bungkus(ptr, geser), 0, __asli_lan(nilai, 255))
 
-upomo lay_simpan16(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
+fungsi lay_simpan16(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
     lay_simpan8(ptr, geser, nilai)
     lay_simpan8(ptr, geser + 1, __asli_geser_tengen_logis(nilai, 8))
 
-upomo lay_simpan32(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
+fungsi lay_simpan32(ptr: utuh, geser: utuh, nilai: utuh) -> kosong:
     lay_simpan16(ptr, geser, nilai)
     lay_simpan16(ptr, geser + 2, __asli_geser_tengen_logis(nilai, 16))
 
-upomo lay_muat8(ptr: utuh, geser: utuh) -> utuh:
+fungsi lay_muat8(ptr: utuh, geser: utuh) -> utuh:
     mbalekake __asli_muat_bita(__asli_tambah_bungkus(ptr, geser), 0)
 
-upomo lay_muat16(ptr: utuh, geser: utuh) -> utuh:
+fungsi lay_muat16(ptr: utuh, geser: utuh) -> utuh:
     mbalekake lay_muat8(ptr, geser) + lay_muat8(ptr, geser + 1) * 256
 
-# 32 bit tanpa tandha, dibalekake minangka utuh positif.
-upomo lay_muat32(ptr: utuh, geser: utuh) -> utuh:
+# 32 bit tanpa tanda, dikembalikan sebagai utuh positif.
+fungsi lay_muat32(ptr: utuh, geser: utuh) -> utuh:
     mbalekake lay_muat16(ptr, geser) + lay_muat16(ptr, geser + 2) * 65536
 
-# Tulisan amba UTF-16LE NUL-terminated kanggo API Windows
-# (BCrypt/WinHTTP lsp). Bebas nganggo lay_bebas_buf(ptr,
-# 2 * (dawa(t) + 1)). Aksara kudu ASCII.
-upomo lay_wstr(t: tulisan) -> utuh:
+# Tulisan lebar UTF-16LE NUL-terminated untuk API Windows
+# (BCrypt/WinHTTP lsp). Bebas memakai lay_bebas_buf(ptr,
+# 2 * (dawa(t) + 1)). Aksara harus ASCII.
+fungsi lay_wstr(t: tulisan) -> utuh:
     iki n = dawa(t)
     iki ptr = lay_buf(2 * (n + 1))
     kanggo i ing 0 nganti n - 1:
@@ -428,27 +428,27 @@ upomo lay_wstr(t: tulisan) -> utuh:
     lay_simpan16(ptr, n * 2, 0)
     mbalekake ptr
 
-upomo lay_bebas_wstr(ptr: utuh, t: tulisan) -> kosong:
+fungsi lay_bebas_wstr(ptr: utuh, t: tulisan) -> kosong:
     lay_bebas_buf(ptr, 2 * (dawa(t) + 1))
 
-# ===== Asil / galat =====
+# ===== Hasil / galat =====
 
-upomo lay_galat(pesen: tulisan, desk: utuh) -> utuh:
+fungsi lay_galat(pesen: tulisan, desk: utuh) -> utuh:
     mbalekake gawe_kasil(desk, 1, __asli_incref(__asli_kata(pesen)))
 
-upomo lay_kasil_utuh(n: utuh, desk: utuh) -> utuh:
+fungsi lay_kasil_utuh(n: utuh, desk: utuh) -> utuh:
     mbalekake gawe_kasil(desk, 0, n)
 
-upomo lay_kasil_teks(t: tulisan, desk: utuh) -> utuh:
+fungsi lay_kasil_teks(t: tulisan, desk: utuh) -> utuh:
     mbalekake gawe_kasil(desk, 0, __asli_incref(__asli_kata(t)))
 
 # ===== Encoding base64url / heksa (persis native) =====
-# Bita diwakili base64url TANPA padding (RFC 4648 bageyan 5),
-# kajaba cithakan/HMAC sing heksa cilik. Wates kripto 16 MiB.
+# Bita diwakili base64url TANPA padding (RFC 4648 bagian 5),
+# kecuali cithakan/HMAC yang heksa kecil. Batas kripto 16 MiB.
 
-# base64url tanpa padding. Ora ana wates dawa ing kene, kaya
+# base64url tanpa padding. Tidak ada batas panjang di sini, seperti
 # native __layanan_base64url.
-upomo lay_base64url(data: tulisan) -> tulisan:
+fungsi lay_base64url(data: tulisan) -> tulisan:
     iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     iki n = dawa(data)
     iki sisa = n % 3
@@ -481,7 +481,7 @@ upomo lay_base64url(data: tulisan) -> tulisan:
     lay_bebas_buf(buf, metu_dawa)
     mbalekake asil
 
-upomo lay_nilai_base64url(b: utuh) -> utuh:
+fungsi lay_nilai_base64url(b: utuh) -> utuh:
     yen b >= 65 lan b <= 90:
         mbalekake b - 65
     yen b >= 97 lan b <= 122:
@@ -494,11 +494,11 @@ upomo lay_nilai_base64url(b: utuh) -> utuh:
         mbalekake 63
     mbalekake 0 - 1
 
-# Bukak base64url tanpa padding kanthi ketat: padding '=',
-# aksara njaba abjad, dawa mod 4 == 1, lan bit turahan sing ora
-# nol kabeh ditolak, supaya siji bita mung duwe siji tulisan.
-# Balen (bener, bita) utawa (salah, pesen galat persis native).
-upomo lay_saka_base64url(t: tulisan) -> (bolean, tulisan):
+# Buka base64url tanpa padding dengan ketat: padding '=',
+# aksara luar abjad, panjang mod 4 == 1, dan bit turahan yang tidak
+# nol semua ditolak, agar satu bita hanya punya satu tulisan.
+# Kembalian (bener, bita) atau (salah, pesan galat persis native).
+fungsi lay_saka_base64url(t: tulisan) -> (bolean, tulisan):
     iki n = dawa(t)
     yen n % 4 == 1:
         mbalekake (salah, "base64url rusak: dawa ora sah")
@@ -547,7 +547,7 @@ upomo lay_saka_base64url(t: tulisan) -> (bolean, tulisan):
     lay_bebas_buf(buf, metu_dawa)
     mbalekake (bener, asil)
 
-upomo lay_heksa(data: tulisan) -> tulisan:
+fungsi lay_heksa(data: tulisan) -> tulisan:
     iki abjad = "0123456789abcdef"
     iki n = dawa(data)
     iki buf = lay_buf(n * 2)
@@ -559,9 +559,9 @@ upomo lay_heksa(data: tulisan) -> tulisan:
     lay_bebas_buf(buf, n * 2)
     mbalekake asil
 
-# Heksa ketat: dawa genep, ora kegedhen, aksara 0-9 a-f A-F.
-# Balen (bener, bita) utawa (salah, pesen galat persis native).
-upomo lay_saka_heksa(t: tulisan) -> (bolean, tulisan):
+# Heksa ketat: panjang genap, tidak kegedhen, aksara 0-9 a-f A-F.
+# Kembalian (bener, bita) atau (salah, pesan galat persis native).
+fungsi lay_saka_heksa(t: tulisan) -> (bolean, tulisan):
     iki n = dawa(t)
     yen n % 2 != 0 utawa n > 33554432:
         mbalekake (salah, "heksa rusak: dawa kudu genep lan ora kegedhen")
@@ -577,9 +577,9 @@ upomo lay_saka_heksa(t: tulisan) -> (bolean, tulisan):
     lay_bebas_buf(buf, n / 2)
     mbalekake (bener, asil)
 
-# Heksa 8 digit kanggo kode status Windows (NTSTATUS) ing pesen
-# galat; dudu kanggo data pangguna.
-upomo lay_heksa32(nilai: utuh) -> tulisan:
+# Heksa 8 digit untuk kode status Windows (NTSTATUS) di pesan
+# galat; bukan untuk data pengguna.
+fungsi lay_heksa32(nilai: utuh) -> tulisan:
     iki abjad = "0123456789abcdef"
     iki asil = ""
     kanggo i ing 0 nganti 7:
@@ -587,13 +587,13 @@ upomo lay_heksa32(nilai: utuh) -> tulisan:
         asil = asil + web_potong(abjad, __asli_lan(__asli_geser_tengen_logis(nilai, geser), 15), __asli_lan(__asli_geser_tengen_logis(nilai, geser), 15) + 1)
     mbalekake asil
 
-# Banding wektu-ajeg kanggo tandha/token/cithakan: ora mandheg
-# ing beda kapisan. Dawa beda tetep salah (dawane dhewe ora
-# didhelikake), persis native __layanan_padha_ajeg. Linux nganggo
-# CRYPTO_memcmp OpenSSL yen dawane padha; Windows lan cadangan
-# nganggo akumulasi XOR manual (banding wae, dudu konstruksi
+# Banding wektu-ajeg untuk tanda/token/cithakan: tidak berhenti
+# di beda pertama. Panjang beda tetap salah (panjangnya sendiri tidak
+# disembunyikan), persis native __layanan_padha_ajeg. Linux memakai
+# CRYPTO_memcmp OpenSSL jika panjangnya sama; Windows dan cadangan
+# memakai akumulasi XOR manual (banding saja, bukan konstruksi
 # kripto).
-upomo lay_padha_ajeg_mentah(a: tulisan, b: tulisan) -> bolean:
+fungsi lay_padha_ajeg_mentah(a: tulisan, b: tulisan) -> bolean:
     yen dawa(a) == dawa(b) lan dawa(a) > 0 lan ora lay_windows():
         iki lib = lay_libcrypto()
         iki simbol = lay_simbol(lib, "CRYPTO_memcmp")
@@ -622,8 +622,8 @@ upomo lay_padha_ajeg_mentah(a: tulisan, b: tulisan) -> bolean:
 
 # ===== Pustaka kripto sistem =====
 
-# libcrypto OpenSSL Linux; 0 ing Windows utawa yen ora ana.
-upomo lay_libcrypto() -> utuh:
+# libcrypto OpenSSL Linux; 0 di Windows atau jika tidak ada.
+fungsi lay_libcrypto() -> utuh:
     iki lib = lay_bukak_lib(80, "libcrypto.so.3", "")
     yen lib == 0:
         lib = lay_bukak_lib(80, "libcrypto.so.1.1", "")
@@ -631,19 +631,19 @@ upomo lay_libcrypto() -> utuh:
         lib = lay_bukak_lib(80, "libcrypto.so", "")
     mbalekake lib
 
-# bcrypt.dll Windows (CNG); 0 ing Linux utawa yen ora ana.
-upomo lay_libbcrypt() -> utuh:
+# bcrypt.dll Windows (CNG); 0 di Linux atau jika tidak ada.
+fungsi lay_libbcrypt() -> utuh:
     mbalekake lay_bukak_lib(120, "", "bcrypt.dll")
 
-upomo lay_pesen_acak_gagal() -> tulisan:
+fungsi lay_pesen_acak_gagal() -> tulisan:
     yen lay_windows():
         mbalekake "acak aman BCrypt gagal"
     mbalekake "acak aman OpenSSL gagal"
 
-# Kuras antrean galat OpenSSL ulir iki dadi siji baris sebab sing
-# bisa diwaca manungsa, kaya native __layanan_sebab_openssl.
-# Kosong yen ora ana sebab utawa dudu Linux.
-upomo lay_sebab_openssl() -> tulisan:
+# Kuras antrean galat OpenSSL ulir ini jadi satu baris sebab yang
+# bisa dibaca manusia, seperti native __layanan_sebab_openssl.
+# Kosong jika tidak ada sebab atau bukan Linux.
+fungsi lay_sebab_openssl() -> tulisan:
     yen lay_windows():
         mbalekake ""
     iki lib = lay_libcrypto()
@@ -673,16 +673,16 @@ upomo lay_sebab_openssl() -> tulisan:
         iki _kosong2 = __asli_timbali_c(s_resik)
     mbalekake asil
 
-upomo lay_resik_galat_openssl() -> kosong:
+fungsi lay_resik_galat_openssl() -> kosong:
     yen ora lay_windows():
         iki simbol = lay_simbol(lay_libcrypto(), "ERR_clear_error")
         yen simbol != 0:
             iki _kosong = __asli_timbali_c(simbol)
 
-# Bita acak aman n saka pustaka sistem. "" yen gagal (utawa
-# n <= 0); sing nimbali kudu mriksa dawa asil lan ora oleh tiba
-# menyang acak lemah kanggo token/uyah/nonce.
-upomo lay_acak_mentah(n: utuh) -> tulisan:
+# Bita acak aman n dari pustaka sistem. "" jika gagal (atau
+# n <= 0); yang memanggil harus memeriksa panjang hasil dan tidak boleh tiba
+# ke acak tanah untuk token/uyah/nonce.
+fungsi lay_acak_mentah(n: utuh) -> tulisan:
     yen n <= 0:
         mbalekake ""
     iki buf = lay_buf(n)
@@ -707,11 +707,11 @@ upomo lay_acak_mentah(n: utuh) -> tulisan:
     lay_bebas_buf(buf, n)
     mbalekake asil
 
-# Panyedhiya algoritma BCrypt Windows, di-cache ing
-# lay_cfg(geser_cache) (160..192, deleng sirah berkas). Jeneng
-# algoritma ASCII, contone "SHA256"; tandha contone
-# BCRYPT_ALG_HANDLE_HMAC_FLAG = 8. 0 yen gagal.
-upomo lay_bcrypt_panyedhiya(geser_cache: utuh, jeneng_alg: tulisan, tandha: utuh) -> utuh:
+# Penyedia algoritma BCrypt Windows, di-cache di
+# lay_cfg(geser_cache) (160..192, lihat header berkas). Nama
+# algoritma ASCII, contone "SHA256"; tanda contone
+# BCRYPT_ALG_HANDLE_HMAC_FLAG = 8. 0 jika gagal.
+fungsi lay_bcrypt_panyedhiya(geser_cache: utuh, jeneng_alg: tulisan, tandha: utuh) -> utuh:
     iki cache = lay_cfg(geser_cache)
     yen cache != 0:
         mbalekake cache
@@ -730,10 +730,10 @@ upomo lay_bcrypt_panyedhiya(geser_cache: utuh, jeneng_alg: tulisan, tandha: utuh
     lay_atur_cfg(geser_cache, cekelan)
     mbalekake cekelan
 
-# Cithakan mentah siji tembakan. geser_cache/jeneng_alg kanggo
-# BCrypt Windows, simbol_linux kanggo OpenSSL ("SHA256" lsp).
-# "" yen gagal.
-upomo lay_cithakan_mentah(geser_cache: utuh, jeneng_alg: tulisan, simbol_linux: tulisan, data: tulisan, metu_dawa: utuh) -> tulisan:
+# Cithakan mentah satu tembakan. geser_cache/jeneng_alg untuk
+# BCrypt Windows, simbol_linux untuk OpenSSL ("SHA256" lsp).
+# "" jika gagal.
+fungsi lay_cithakan_mentah(geser_cache: utuh, jeneng_alg: tulisan, simbol_linux: tulisan, data: tulisan, metu_dawa: utuh) -> tulisan:
     iki buf_data = lay_buf(dawa(data))
     lay_salin_buf(buf_data, 0, data)
     iki buf_metu = lay_buf(metu_dawa)
@@ -757,19 +757,19 @@ upomo lay_cithakan_mentah(geser_cache: utuh, jeneng_alg: tulisan, simbol_linux: 
     lay_bebas_buf(buf_metu, metu_dawa)
     mbalekake asil
 
-upomo lay_sha256_mentah(data: tulisan) -> tulisan:
+fungsi lay_sha256_mentah(data: tulisan) -> tulisan:
     mbalekake lay_cithakan_mentah(160, "SHA256", "SHA256", data, 32)
 
-upomo lay_sha512_mentah(data: tulisan) -> tulisan:
+fungsi lay_sha512_mentah(data: tulisan) -> tulisan:
     mbalekake lay_cithakan_mentah(168, "SHA512", "SHA512", data, 64)
 
-upomo lay_sha1_mentah(data: tulisan) -> tulisan:
+fungsi lay_sha1_mentah(data: tulisan) -> tulisan:
     mbalekake lay_cithakan_mentah(176, "SHA1", "SHA1", data, 20)
 
-# HMAC-SHA256 mentah 32 bita; "" yen gagal. Wates dawa kunci
-# API publik (16..1024) dipriksa ing lay_kripto_hmac_sha256*,
-# dudu ing kene, supaya helper iki bisa dienggo OAuth2/WS.
-upomo lay_hmac256_mentah(kunci: tulisan, data: tulisan) -> tulisan:
+# HMAC-SHA256 mentah 32 bita; "" jika gagal. Batas panjang kunci
+# API publik (16..1024) diperiksa di lay_kripto_hmac_sha256*,
+# bukan di sini, agar pembantu ini bisa dipakai OAuth2/WS.
+fungsi lay_hmac256_mentah(kunci: tulisan, data: tulisan) -> tulisan:
     iki buf_kunci = lay_buf(dawa(kunci))
     lay_salin_buf(buf_kunci, 0, kunci)
     iki buf_data = lay_buf(dawa(data))
@@ -793,8 +793,8 @@ upomo lay_hmac256_mentah(kunci: tulisan, data: tulisan) -> tulisan:
             iki rc = __asli_timbali_c(s_hmac, evp, buf_kunci, dawa(kunci), buf_data, dawa(data), buf_metu, wadhah_dawa)
             sah = rc != 0 lan lay_muat32(wadhah_dawa, 0) == 32
             lay_bebas_buf(wadhah_dawa, 8)
-            # Sebab galat ora diresiki ing kene supaya sing nimbali
-            # bisa maca nganggo lay_sebab_openssl (kaya native).
+            # Sebab galat tidak dibersihkan di sini agar yang memanggil
+            # bisa membaca memakai lay_sebab_openssl (seperti native).
     lay_bebas_buf(buf_kunci, dawa(kunci))
     lay_bebas_buf(buf_data, dawa(data))
     yen ora sah:
@@ -804,10 +804,10 @@ upomo lay_hmac256_mentah(kunci: tulisan, data: tulisan) -> tulisan:
     lay_bebas_buf(buf_metu, 32)
     mbalekake asil
 
-# HMAC-SHA1 mentah 20 bita kanggo TOTP RFC 6238 (HOTP RFC 4226
-# pancen nemtokake HMAC-SHA1); "" yen gagal. Ora diekspos dadi
-# API publik: SHA1 ora kanggo cithakan sandi/berkas anyar.
-upomo lay_hmac1_mentah(kunci: tulisan, data: tulisan) -> tulisan:
+# HMAC-SHA1 mentah 20 bita untuk TOTP RFC 6238 (HOTP RFC 4226
+# memang menentukan HMAC-SHA1); "" jika gagal. Tidak diekspos jadi
+# API publik: SHA1 tidak untuk cithakan sandi/berkas anyar.
+fungsi lay_hmac1_mentah(kunci: tulisan, data: tulisan) -> tulisan:
     iki buf_kunci = lay_buf(dawa(kunci))
     lay_salin_buf(buf_kunci, 0, kunci)
     iki buf_data = lay_buf(dawa(data))
@@ -841,15 +841,15 @@ upomo lay_hmac1_mentah(kunci: tulisan, data: tulisan) -> tulisan:
     mbalekake asil
 
 # ===== AES-256-GCM (kotak jowo1. persis native) =====
-# Nonce 12 bita tansah digawe runtime saka acak aman saben
-# enkripsi; pangguna ora tau milih nonce/IV lan ora ana mode
-# ECB/CBC ing API iki. Konteks iku AAD: kudu padha nalika
-# dekripsi, ora disimpen ing kotak. Balen (bener, asil) utawa
-# (salah, pesen galat); pesen ora ngemot kunci/data.
+# Nonce 12 bita selalu dibuat runtime dari acak aman setiap
+# enkripsi; pengguna tidak pernah memilih nonce/IV dan tidak ada mode
+# ECB/CBC di API ini. Konteks itu AAD: harus sama ketika
+# dekripsi, tidak disimpan di kotak. Kembalian (bener, hasil) atau
+# (salah, pesan galat); pesan tidak memuat kunci/data.
 
-# Kunci base64url persis 32 bita. Balen (bener, bita kunci)
-# utawa (salah, pesen galat persis native).
-upomo lay_kunci_32(kunci: tulisan) -> (bolean, tulisan):
+# Kunci base64url persis 32 bita. Kembalian (bener, bita kunci)
+# atau (salah, pesan galat persis native).
+fungsi lay_kunci_32(kunci: tulisan) -> (bolean, tulisan):
     iki (sah, bita) = lay_saka_base64url(kunci)
     yen ora sah:
         mbalekake (salah, bita)
@@ -857,13 +857,13 @@ upomo lay_kunci_32(kunci: tulisan) -> (bolean, tulisan):
         mbalekake (salah, "kunci enkripsi kudu persis 32 bita base64url (gawe nganggo kripto_kunci_anyar)")
     mbalekake (bener, bita)
 
-# Resiki buffer kunci sadurunge dibebasake (usaha paling apik,
-# kaya kunci_bita.fill(0) ing native).
-upomo lay_resiki_buf(ptr: utuh, n: utuh) -> kosong:
+# Bersihkan buffer kunci sebelum dibebaskan (usaha paling bagus,
+# seperti kunci_bita.fill(0) di native).
+fungsi lay_resiki_buf(ptr: utuh, n: utuh) -> kosong:
     kanggo i ing 0 nganti n - 1:
         lay_simpan8(ptr, i, 0)
 
-upomo lay_gcm_enkripsi_linux(kunci: tulisan, data: tulisan, konteks: tulisan, nonce: tulisan) -> (bolean, tulisan):
+fungsi lay_gcm_enkripsi_linux(kunci: tulisan, data: tulisan, konteks: tulisan, nonce: tulisan) -> (bolean, tulisan):
     iki lib = lay_libcrypto()
     iki s_anyar = lay_simbol(lib, "EVP_CIPHER_CTX_new")
     iki s_bebas = lay_simbol(lib, "EVP_CIPHER_CTX_free")
@@ -932,7 +932,7 @@ upomo lay_gcm_enkripsi_linux(kunci: tulisan, data: tulisan, konteks: tulisan, no
         mbalekake (salah, pesen)
     mbalekake (bener, asil)
 
-upomo lay_gcm_dekripsi_linux(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
+fungsi lay_gcm_dekripsi_linux(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
     iki lib = lay_libcrypto()
     iki s_anyar = lay_simbol(lib, "EVP_CIPHER_CTX_new")
     iki s_bebas = lay_simbol(lib, "EVP_CIPHER_CTX_free")
@@ -980,9 +980,9 @@ upomo lay_gcm_dekripsi_linux(kunci: tulisan, nonce: tulisan, ciphertext: tulisan
     iki buntut = 0
     iki tag_ora_sah = salah
     yen dawa(tahap) == 0:
-        # Ing kene tag GCM dipriksa OpenSSL: kunci kliru, konteks
-        # kliru, utawa ciphertext/tag/nonce diowahi kabeh gagal
-        # cetha, ora tau mbalekake data sing durung kaverifikasi.
+        # Di sini tag GCM diperiksa OpenSSL: kunci keliru, konteks
+        # keliru, atau ciphertext/tag/nonce diubah semua gagal
+        # jelas, tidak pernah mengembalikan data yang belum kaverifikasi.
         yen __asli_timbali_c(s_rampung, ctx, __asli_tambah_bungkus(buf_metu, ditulis), wadhah_dawa) != 1:
             tag_ora_sah = bener
             lay_resik_galat_openssl()
@@ -1010,9 +1010,9 @@ upomo lay_gcm_dekripsi_linux(kunci: tulisan, nonce: tulisan, ciphertext: tulisan
         mbalekake (salah, pesen)
     mbalekake (bener, asil)
 
-# Panyedhiya AES BCrypt kanthi ChainingMode GCM, di-cache ing
-# lay_cfg(192). 0 yen gagal (ora di-cache).
-upomo lay_bcrypt_aes_gcm() -> utuh:
+# Penyedia AES BCrypt dengan ChainingMode GCM, di-cache di
+# lay_cfg(192). 0 jika gagal (tidak di-cache).
+fungsi lay_bcrypt_aes_gcm() -> utuh:
     iki cache = lay_cfg(192)
     yen cache != 0:
         mbalekake cache
@@ -1025,12 +1025,12 @@ upomo lay_bcrypt_aes_gcm() -> utuh:
         mbalekake 0
     iki jeneng_w = lay_wstr("ChainingMode")
     iki nilai_w = lay_wstr("ChainingModeGCM")
-    # cbInput kalebu NUL amba: 17 aksara amba = 34 bita.
+    # cbInput termasuk NUL amba: 17 aksara lebar = 34 bita.
     iki status = __asli_timbali_c(s_setel, panyedhiya, jeneng_w, nilai_w, 34, 0)
     lay_bebas_wstr(jeneng_w, "ChainingMode")
     lay_bebas_wstr(nilai_w, "ChainingModeGCM")
     yen status != 0:
-        # Aja ninggal panyedhiya AES tanpa GCM ing cache.
+        # Jangan ninggal penyedia AES tanpa GCM di cache.
         lay_atur_cfg(192, 0)
         iki s_tutup = lay_simbol(lib, "BCryptCloseAlgorithmProvider")
         yen s_tutup != 0:
@@ -1038,9 +1038,9 @@ upomo lay_bcrypt_aes_gcm() -> utuh:
         mbalekake 0
     mbalekake panyedhiya
 
-# Gawe cekelan kunci simetris BCrypt. Balen (cekelan_kunci,
-# buf_objek, ukuran_objek); cekelan 0 yen gagal.
-upomo lay_bcrypt_kunci(panyedhiya: utuh, kunci: tulisan) -> (utuh, utuh, utuh):
+# Buat cekelan kunci simetris BCrypt. Kembalian (cekelan_kunci,
+# buf_objek, ukuran_objek); cekelan 0 jika gagal.
+fungsi lay_bcrypt_kunci(panyedhiya: utuh, kunci: tulisan) -> (utuh, utuh, utuh):
     iki lib = lay_libbcrypt()
     iki s_gawe = lay_simbol(lib, "BCryptGenerateSymmetricKey")
     iki s_jupuk = lay_simbol(lib, "BCryptGetProperty")
@@ -1067,7 +1067,7 @@ upomo lay_bcrypt_kunci(panyedhiya: utuh, kunci: tulisan) -> (utuh, utuh, utuh):
         mbalekake (0, 0, 0)
     mbalekake (cekelan, buf_objek, ukuran_objek)
 
-upomo lay_bcrypt_rusak_kunci(cekelan: utuh, buf_objek: utuh, ukuran_objek: utuh) -> kosong:
+fungsi lay_bcrypt_rusak_kunci(cekelan: utuh, buf_objek: utuh, ukuran_objek: utuh) -> kosong:
     yen cekelan != 0:
         iki simbol = lay_simbol(lay_libbcrypt(), "BCryptDestroyKey")
         yen simbol != 0:
@@ -1075,11 +1075,11 @@ upomo lay_bcrypt_rusak_kunci(cekelan: utuh, buf_objek: utuh, ukuran_objek: utuh)
     lay_bebas_buf(buf_objek, ukuran_objek)
 
 # Isi BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO versi 1 (88 bita
-# ing x64): 0 cbSize, 4 dwInfoVersion, 8 pbNonce, 16 cbNonce,
+# di x64): 0 cbSize, 4 dwInfoVersion, 8 pbNonce, 16 cbNonce,
 # 24 pbAuthData, 32 cbAuthData, 40 pbTag, 48 cbTag,
 # 56 pbMacContext, 64 cbMacContext, 68 cbAAD, 72 cbData,
 # 80 dwFlags.
-upomo lay_bcrypt_isi_info(buf_info: utuh, buf_nonce: utuh, buf_konteks: utuh, konteks_dawa: utuh, buf_tag: utuh, data_dawa: utuh) -> kosong:
+fungsi lay_bcrypt_isi_info(buf_info: utuh, buf_nonce: utuh, buf_konteks: utuh, konteks_dawa: utuh, buf_tag: utuh, data_dawa: utuh) -> kosong:
     lay_simpan32(buf_info, 0, 88)
     lay_simpan32(buf_info, 4, 1)
     simpen(buf_info, 8, buf_nonce)
@@ -1097,7 +1097,7 @@ upomo lay_bcrypt_isi_info(buf_info: utuh, buf_nonce: utuh, buf_konteks: utuh, ko
     simpen(buf_info, 72, data_dawa)
     lay_simpan32(buf_info, 80, 0)
 
-upomo lay_gcm_enkripsi_windows(kunci: tulisan, data: tulisan, konteks: tulisan, nonce: tulisan) -> (bolean, tulisan):
+fungsi lay_gcm_enkripsi_windows(kunci: tulisan, data: tulisan, konteks: tulisan, nonce: tulisan) -> (bolean, tulisan):
     iki panyedhiya = lay_bcrypt_aes_gcm()
     yen panyedhiya == 0:
         mbalekake (salah, "enkripsi AES-256-GCM gagal ing panyedhiya BCrypt")
@@ -1121,8 +1121,8 @@ upomo lay_gcm_enkripsi_windows(kunci: tulisan, data: tulisan, konteks: tulisan, 
     iki buf_metu = lay_buf(metu_dawa)
     iki wadhah = lay_buf(8)
     iki status = __asli_timbali_c(simbol, cekelan, buf_data, dawa(data), buf_info, 0, 0, buf_metu, metu_dawa, wadhah, 0)
-    # STATUS_BUFFER_TOO_SMALL: baleni sepisan kanthi ukuran sing
-    # dijaluk BCrypt (kanggo GCM kudune padha karo dawa data).
+    # STATUS_BUFFER_TOO_SMALL: ulangi sekali dengan ukuran yang
+    # diminta BCrypt (untuk GCM harusnya sama dengan panjang data).
     yen __asli_lan(status, 4294967295) == 3221225507 lan lay_muat32(wadhah, 0) > metu_dawa:
         lay_bebas_buf(buf_metu, metu_dawa)
         metu_dawa = lay_muat32(wadhah, 0)
@@ -1147,7 +1147,7 @@ upomo lay_gcm_enkripsi_windows(kunci: tulisan, data: tulisan, konteks: tulisan, 
         mbalekake (salah, pesen)
     mbalekake (bener, asil)
 
-upomo lay_gcm_dekripsi_windows(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
+fungsi lay_gcm_dekripsi_windows(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
     iki panyedhiya = lay_bcrypt_aes_gcm()
     yen panyedhiya == 0:
         mbalekake (salah, "dekripsi gagal ing panyedhiya BCrypt")
@@ -1183,8 +1183,8 @@ upomo lay_gcm_dekripsi_windows(kunci: tulisan, nonce: tulisan, ciphertext: tulis
     yen status == 0 lan ditulis == dawa(ciphertext):
         asil = lay_teks_buf(buf_metu, 0, ditulis)
     liyane:
-        # STATUS_AUTH_TAG_MISMATCH: kunci, konteks, utawa data
-        # ora cocog; pesen padha persis karo native Linux.
+        # STATUS_AUTH_TAG_MISMATCH: kunci, konteks, atau data
+        # tidak cocok; pesan sama persis dengan native Linux.
         yen __asli_lan(status, 4294967295) == 3221266434:
             pesen = "dekripsi gagal: kunci, konteks, utawa data ora cocog (tag ora sah)"
         liyane:
@@ -1201,8 +1201,8 @@ upomo lay_gcm_dekripsi_windows(kunci: tulisan, nonce: tulisan, ciphertext: tulis
         mbalekake (salah, pesen)
     mbalekake (bener, asil)
 
-# Enkripsi mentah: kunci bita 32, asil nonce||ciphertext||tag.
-upomo lay_gcm_enkripsi_mentah(kunci: tulisan, data: tulisan, konteks: tulisan) -> (bolean, tulisan):
+# Enkripsi mentah: kunci bita 32, hasil nonce||ciphertext||tag.
+fungsi lay_gcm_enkripsi_mentah(kunci: tulisan, data: tulisan, konteks: tulisan) -> (bolean, tulisan):
     iki nonce = lay_acak_mentah(12)
     yen dawa(nonce) != 12:
         mbalekake (salah, lay_pesen_acak_gagal())
@@ -1210,14 +1210,14 @@ upomo lay_gcm_enkripsi_mentah(kunci: tulisan, data: tulisan, konteks: tulisan) -
         mbalekake lay_gcm_enkripsi_windows(kunci, data, konteks, nonce)
     mbalekake lay_gcm_enkripsi_linux(kunci, data, konteks, nonce)
 
-upomo lay_gcm_dekripsi_mentah(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
+fungsi lay_gcm_dekripsi_mentah(kunci: tulisan, nonce: tulisan, ciphertext: tulisan, tag: tulisan, konteks: tulisan) -> (bolean, tulisan):
     yen lay_windows():
         mbalekake lay_gcm_dekripsi_windows(kunci, nonce, ciphertext, tag, konteks)
     mbalekake lay_gcm_dekripsi_linux(kunci, nonce, ciphertext, tag, konteks)
 
-# Enkripsi kotak jowo1. kanthi urutan priksa persis native:
-# ukuran data/konteks, banjur kunci, banjur nonce acak.
-upomo lay_enkripsi_gcm(kunci: tulisan, data: tulisan, konteks: tulisan) -> (bolean, tulisan):
+# Enkripsi kotak jowo1. dengan urutan periksa persis native:
+# ukuran data/konteks, lalu kunci, lalu nonce acak.
+fungsi lay_enkripsi_gcm(kunci: tulisan, data: tulisan, konteks: tulisan) -> (bolean, tulisan):
     yen dawa(data) > 16777216 utawa dawa(konteks) > 65536:
         mbalekake (salah, "data enkripsi kegedhen (wates 16 MiB, konteks 64 KiB)")
     iki (sah, kunci_bita) = lay_kunci_32(kunci)
@@ -1228,9 +1228,9 @@ upomo lay_enkripsi_gcm(kunci: tulisan, data: tulisan, konteks: tulisan) -> (bole
         mbalekake (salah, kotak)
     mbalekake (bener, "jowo1." + lay_base64url(kotak))
 
-# Dekripsi kotak jowo1. kanthi urutan priksa persis native:
-# awalan, ukuran konteks, base64url, dawa minimal, kunci, tag.
-upomo lay_dekripsi_gcm(kunci: tulisan, kotak: tulisan, konteks: tulisan) -> (bolean, tulisan):
+# Dekripsi kotak jowo1. dengan urutan periksa persis native:
+# awalan, ukuran konteks, base64url, panjang minimal, kunci, tag.
+fungsi lay_dekripsi_gcm(kunci: tulisan, kotak: tulisan, konteks: tulisan) -> (bolean, tulisan):
     yen ora web_wiwitan(kotak, "jowo1."):
         mbalekake (salah, "wangun enkripsi ora dikenal (kudu diwiwiti jowo1. saka kripto_enkripsi)")
     yen dawa(konteks) > 65536:
@@ -1249,18 +1249,18 @@ upomo lay_dekripsi_gcm(kunci: tulisan, kotak: tulisan, konteks: tulisan) -> (bol
         mbalekake (salah, kunci_bita)
     mbalekake lay_gcm_dekripsi_mentah(kunci_bita, nonce, ciphertext, tag, konteks)
 
-upomo lay_utf8_sah_teks(t: tulisan) -> bolean:
+fungsi lay_utf8_sah_teks(t: tulisan) -> bolean:
     mbalekake utf8_sah(__asli_tambah_bungkus(__asli_kata(t), 32), dawa(t))
 
 # ===== API publik kripto / encoding / berkas / lolos HTML =====
-# Jeneng lay_<nama> persis upomo ing layanan/utama.jowo;
-# desk minangka isian pungkasan sing didhelikake kompiler kanggo
-# API asil<...>. Semantik, wates, lan pesen galat persis native
-# layanan.rs kajaba disebutake ing komentar.
+# Nama lay_<nama> persis fungsi di layanan/utama.jowo;
+# desk sebagai isian akhir yang disembunyikan kompiler untuk
+# API asil<...>. Semantik, batas, dan pesan galat persis native
+# layanan.rs kecuali disebutake di komentar.
 
-# Bita acak aman saka pustaka sistem, dibalekake base64url.
-# Cacah 1..4096. Ora tau tiba menyang acak lemah: gagal = Kliru.
-upomo lay_acak_bita(cacah: utuh, desk: utuh) -> utuh:
+# Bita acak aman dari pustaka sistem, dikembalikan base64url.
+# Jumlah 1..4096. Tidak pernah tiba ke acak lemah: gagal = Kliru.
+fungsi lay_acak_bita(cacah: utuh, desk: utuh) -> utuh:
     yen cacah < 1 utawa cacah > 4096:
         mbalekake lay_galat("acak_bita: cacah kudu 1..4096 bita", desk)
     iki bita = lay_acak_mentah(cacah)
@@ -1268,10 +1268,10 @@ upomo lay_acak_bita(cacah: utuh, desk: utuh) -> utuh:
         mbalekake lay_galat(lay_pesen_acak_gagal(), desk)
     mbalekake lay_kasil_teks(lay_base64url(bita), desk)
 
-upomo lay_base64url_saka_teks(teks: tulisan) -> tulisan:
+fungsi lay_base64url_saka_teks(teks: tulisan) -> tulisan:
     mbalekake lay_base64url(teks)
 
-upomo lay_teks_saka_base64url(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_teks_saka_base64url(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1279,10 +1279,10 @@ upomo lay_teks_saka_base64url(data: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("base64url iku dudu tulisan UTF-8 sing sah", desk)
     mbalekake lay_kasil_teks(bita, desk)
 
-upomo lay_heksa_saka_teks(teks: tulisan) -> tulisan:
+fungsi lay_heksa_saka_teks(teks: tulisan) -> tulisan:
     mbalekake lay_heksa(teks)
 
-upomo lay_teks_saka_heksa(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_teks_saka_heksa(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_heksa(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1290,22 +1290,22 @@ upomo lay_teks_saka_heksa(data: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("heksa iku dudu tulisan UTF-8 sing sah", desk)
     mbalekake lay_kasil_teks(bita, desk)
 
-upomo lay_heksa_saka_base64url(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_heksa_saka_base64url(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
     mbalekake lay_kasil_teks(lay_heksa(bita), desk)
 
-upomo lay_base64url_saka_heksa(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_base64url_saka_heksa(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_heksa(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
     mbalekake lay_kasil_teks(lay_base64url(bita), desk)
 
-# Jembatan berkas biner: waca berkas biyasa paling gedhe 16 MiB
-# dadi base64url. Pesen galat persis native; sebab sistem saka
-# pros_os_galat_teks (kotak padha karo Display io::Error Rust).
-upomo lay_berkas_dadi_base64url(jalur: tulisan, desk: utuh) -> utuh:
+# Jembatan berkas biner: baca berkas biasa paling besar 16 MiB
+# jadi base64url. Pesan galat persis native; sebab sistem dari
+# pros_os_galat_teks (kotak sama dengan Display io::Error Rust).
+fungsi lay_berkas_dadi_base64url(jalur: tulisan, desk: utuh) -> utuh:
     iki (asil_stat, mode, ukuran) = stat_dalan(jalur, bener)
     yen asil_stat < 0:
         mbalekake lay_galat("ora bisa maca berkas '" + jalur + "': " + pros_os_galat_teks(0 - asil_stat), desk)
@@ -1316,8 +1316,8 @@ upomo lay_berkas_dadi_base64url(jalur: tulisan, desk: utuh) -> utuh:
     iki fd = bukak_dalan(jalur, 0, 0)
     yen fd < 0:
         mbalekake lay_galat("ora bisa maca berkas '" + jalur + "': " + pros_os_galat_teks(0 - fd), desk)
-    # Wadhah 16 MiB + 1 supaya tuwuh ngliwati wates nalika diwaca
-    # bisa dideteksi, kaya native sing maca wutuh banjur mriksa.
+    # Wadah 16 MiB + 1 agar tumbuh melewati batas ketika dibaca
+    # bisa dideteksi, seperti native yang membaca utuh lalu memeriksa.
     iki buf = lay_buf(16777217)
     iki wis = 0
     iki galat_waca = 0
@@ -1345,11 +1345,11 @@ upomo lay_berkas_dadi_base64url(jalur: tulisan, desk: utuh) -> utuh:
     lay_bebas_buf(buf, 16777217)
     mbalekake lay_kasil_teks(lay_base64url(isi), desk)
 
-# Simpen base64url dadi berkas kanthi atomik (tulis sauntara
-# banjur ganti jeneng, kaya simpen_bita native), mbalekake cacah
-# bita. Kaya native: wadhah induk ora digawe, izin berkas lawas
-# ora digawa, symlink diganti dudu ditututi.
-upomo lay_base64url_dadi_berkas(jalur: tulisan, data: tulisan, desk: utuh) -> utuh:
+# Simpan base64url jadi berkas dengan atomik (tulis sementara
+# lalu ganti nama, seperti simpen_bita native), mengembalikan jumlah
+# bita. Seperti native: wadah induk tidak dibuat, izin berkas lawas
+# tidak dibawa, symlink diganti bukan ditututi.
+fungsi lay_base64url_dadi_berkas(jalur: tulisan, data: tulisan, desk: utuh) -> utuh:
     iki (sah, isi) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(isi, desk)
@@ -1365,23 +1365,23 @@ upomo lay_base64url_dadi_berkas(jalur: tulisan, data: tulisan, desk: utuh) -> ut
         mbalekake lay_galat("ora bisa nyimpen berkas '" + jalur + "': " + pros_os_galat_teks(0 - asil_rampung), desk)
     mbalekake lay_kasil_utuh(dawa(isi), desk)
 
-# Cithakan SHA-256 tulisan UTF-8, heksa cilik 64 aksara. Kanggo
-# sandi enggo sandi_digawe (Argon2id), dudu cithakan cepet iki.
-# Yen pustaka kripto sistem ora ana, asil "" (native Linux
-# tansah duwe OpenSSL sing kaiket; backend asli muat dinamis).
-upomo lay_kripto_sha256(teks: tulisan) -> tulisan:
+# Cithakan SHA-256 tulisan UTF-8, heksa kecil 64 aksara. Untuk
+# sandi enggo sandi_digawe (Argon2id), bukan cithakan cepat ini.
+# Jika pustaka kripto sistem tidak ada, hasil "" (native Linux
+# selalu punya OpenSSL yang terikat; backend asli muat dinamis).
+fungsi lay_kripto_sha256(teks: tulisan) -> tulisan:
     iki mentah = lay_sha256_mentah(teks)
     yen dawa(mentah) != 32:
         mbalekake ""
     mbalekake lay_heksa(mentah)
 
-upomo lay_kripto_sha512(teks: tulisan) -> tulisan:
+fungsi lay_kripto_sha512(teks: tulisan) -> tulisan:
     iki mentah = lay_sha512_mentah(teks)
     yen dawa(mentah) != 64:
         mbalekake ""
     mbalekake lay_heksa(mentah)
 
-upomo lay_kripto_sha256_bita(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_sha256_bita(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1390,7 +1390,7 @@ upomo lay_kripto_sha256_bita(data: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("SHA-256 gagal ing pustaka kripto sistem", desk)
     mbalekake lay_kasil_teks(lay_heksa(mentah), desk)
 
-upomo lay_kripto_sha512_bita(data: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_sha512_bita(data: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1399,9 +1399,9 @@ upomo lay_kripto_sha512_bita(data: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("SHA-512 gagal ing pustaka kripto sistem", desk)
     mbalekake lay_kasil_teks(lay_heksa(mentah), desk)
 
-# HMAC-SHA256: kunci base64url (16..1024 bita), asil heksa
-# cilik. Priksa tandha nganggo padha_ajeg, dudu ==.
-upomo lay_hmac_publik(kunci_bita: tulisan, data: tulisan, desk: utuh) -> utuh:
+# HMAC-SHA256: kunci base64url (16..1024 bita), hasil heksa
+# kecil. Periksa tanda memakai padha_ajeg, bukan ==.
+fungsi lay_hmac_publik(kunci_bita: tulisan, data: tulisan, desk: utuh) -> utuh:
     yen dawa(kunci_bita) < 16 utawa dawa(kunci_bita) > 1024:
         mbalekake lay_galat("kunci HMAC kudu 16..1024 bita (base64url)", desk)
     iki mentah = lay_hmac256_mentah(kunci_bita, data)
@@ -1411,7 +1411,7 @@ upomo lay_hmac_publik(kunci_bita: tulisan, data: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("HMAC-SHA256 OpenSSL gagal: " + lay_sebab_openssl(), desk)
     mbalekake lay_kasil_teks(lay_heksa(mentah), desk)
 
-upomo lay_kripto_hmac_sha256(kunci: tulisan, teks: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_hmac_sha256(kunci: tulisan, teks: tulisan, desk: utuh) -> utuh:
     yen dawa(teks) > 16777216:
         mbalekake lay_galat("data HMAC kegedhen (wates 16 MiB)", desk)
     iki (sah, kunci_bita) = lay_saka_base64url(kunci)
@@ -1419,7 +1419,7 @@ upomo lay_kripto_hmac_sha256(kunci: tulisan, teks: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat(kunci_bita, desk)
     mbalekake lay_hmac_publik(kunci_bita, teks, desk)
 
-upomo lay_kripto_hmac_sha256_bita(kunci: tulisan, data: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_hmac_sha256_bita(kunci: tulisan, data: tulisan, desk: utuh) -> utuh:
     iki (sah, kunci_bita) = lay_saka_base64url(kunci)
     yen ora sah:
         mbalekake lay_galat(kunci_bita, desk)
@@ -1428,22 +1428,22 @@ upomo lay_kripto_hmac_sha256_bita(kunci: tulisan, data: tulisan, desk: utuh) -> 
         mbalekake lay_galat(data_bita, desk)
     mbalekake lay_hmac_publik(kunci_bita, data_bita, desk)
 
-upomo lay_padha_ajeg(a: tulisan, b: tulisan) -> bolean:
+fungsi lay_padha_ajeg(a: tulisan, b: tulisan) -> bolean:
     mbalekake lay_padha_ajeg_mentah(a, b)
 
-# Kunci enkripsi anyar 32 bita acak aman, base64url. Simpen ing
-# panggon rahasia njaba kode (sakubeng/panyimpen rahasia), ora
-# tau ditulis ing sumber .jowo.
-upomo lay_kripto_kunci_anyar(desk: utuh) -> utuh:
+# Kunci enkripsi baru 32 bita acak aman, base64url. Simpan di
+# tempat rahasia luar kode (sekitar/panyimpen rahasia), tidak
+# pernah ditulis di sumber .jowo.
+fungsi lay_kripto_kunci_anyar(desk: utuh) -> utuh:
     mbalekake lay_acak_bita(32, desk)
 
-upomo lay_kripto_enkripsi(kunci: tulisan, teks: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_enkripsi(kunci: tulisan, teks: tulisan, desk: utuh) -> utuh:
     iki (sah, kotak) = lay_enkripsi_gcm(kunci, teks, "")
     yen ora sah:
         mbalekake lay_galat(kotak, desk)
     mbalekake lay_kasil_teks(kotak, desk)
 
-upomo lay_kripto_dekripsi(kunci: tulisan, kotak: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_dekripsi(kunci: tulisan, kotak: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_dekripsi_gcm(kunci, kotak, "")
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1451,7 +1451,7 @@ upomo lay_kripto_dekripsi(kunci: tulisan, kotak: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat("asil dekripsi dudu tulisan UTF-8 (enggo kripto_dekripsi_bita)", desk)
     mbalekake lay_kasil_teks(bita, desk)
 
-upomo lay_kripto_enkripsi_bita(kunci: tulisan, data: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_enkripsi_bita(kunci: tulisan, data: tulisan, desk: utuh) -> utuh:
     iki (sah, data_bita) = lay_saka_base64url(data)
     yen ora sah:
         mbalekake lay_galat(data_bita, desk)
@@ -1460,19 +1460,19 @@ upomo lay_kripto_enkripsi_bita(kunci: tulisan, data: tulisan, desk: utuh) -> utu
         mbalekake lay_galat(kotak, desk)
     mbalekake lay_kasil_teks(kotak, desk)
 
-upomo lay_kripto_dekripsi_bita(kunci: tulisan, kotak: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_dekripsi_bita(kunci: tulisan, kotak: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_dekripsi_gcm(kunci, kotak, "")
     yen ora sah:
         mbalekake lay_galat(bita, desk)
     mbalekake lay_kasil_teks(lay_base64url(bita), desk)
 
-upomo lay_kripto_enkripsi_konteks(kunci: tulisan, teks: tulisan, konteks: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_enkripsi_konteks(kunci: tulisan, teks: tulisan, konteks: tulisan, desk: utuh) -> utuh:
     iki (sah, kotak) = lay_enkripsi_gcm(kunci, teks, konteks)
     yen ora sah:
         mbalekake lay_galat(kotak, desk)
     mbalekake lay_kasil_teks(kotak, desk)
 
-upomo lay_kripto_dekripsi_konteks(kunci: tulisan, kotak: tulisan, konteks: tulisan, desk: utuh) -> utuh:
+fungsi lay_kripto_dekripsi_konteks(kunci: tulisan, kotak: tulisan, konteks: tulisan, desk: utuh) -> utuh:
     iki (sah, bita) = lay_dekripsi_gcm(kunci, kotak, konteks)
     yen ora sah:
         mbalekake lay_galat(bita, desk)
@@ -1481,8 +1481,8 @@ upomo lay_kripto_dekripsi_konteks(kunci: tulisan, kotak: tulisan, konteks: tulis
     mbalekake lay_kasil_teks(bita, desk)
 
 # Lolos HTML persis native: & < > " ' diganti entitas, bita
-# liyane (kalebu UTF-8) tetep apa anane.
-upomo lay_lolos_html(teks: tulisan) -> tulisan:
+# lainnya (termasuk UTF-8) tetap apa adanya.
+fungsi lay_lolos_html(teks: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(teks) - 1:
         iki b = aksara(teks, i)

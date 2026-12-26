@@ -5,7 +5,7 @@ RENCANA-TRAPAN-0.18.0.md.
 
 Sing dibuktekake, lan sing ORA:
 
-- Statis: pustaka/trapan/utama.jowo ana mawa persis 13 upomo
+- Statis: pustaka/trapan/utama.jowo ana mawa persis 13 fungsi
   njero _trapan miturut kontrak (jeneng, jinising parameter, balen;
   ukuran jendela utuh), _trapan saka pangguna ditolak,
   rapikake/peling resik kanggo pustaka lan conto absensi_desktop.
@@ -94,12 +94,12 @@ TARGET_WINDOWS = "x86_64-pc-windows-gnu"
 HIT = []          # panjaluk menyang server njaba http
 HIT_HTTPS = []    # panjaluk menyang server njaba https
 
-# Kontrak 13 upomo: (jeneng, [jinising parameter], balen).
+# Kontrak 13 fungsi: (jeneng, [jinising parameter], balen).
 # Jeneng parameter ora dikunci (dudu bageyan kontrak publik),
 # nanging jeneng fungsi, jinising, lan balen persis.
 KONTRAK = [
     ("jendela", ["&tulisan", "&tulisan", "&tulisan", "utuh", "utuh"], "bolean"),
-    ("ndhaptarake_prentah", ["&tulisan", "&tulisan", "upomo(tulisan)->tulisan"], "bolean"),
+    ("ndhaptarake_prentah", ["&tulisan", "&tulisan", "fungsi(tulisan)->tulisan"], "bolean"),
     ("kirim_kadadeyan", ["&tulisan", "&tulisan", "&tulisan"], "bolean"),
     ("isi_tulisan", ["&tulisan", "&tulisan"], "tulisan"),
     ("isi_utuh", ["&tulisan", "&tulisan"], "utuh"),
@@ -173,7 +173,7 @@ def pisah(teks):
     return [x.strip() for x in metu]
 
 
-def upomo_njero(berkas):
+def fungsi_njero(berkas):
     """Waca blok njero _trapan: [(jeneng, [jinising], balen)]."""
     metu, ing_blok = [], False
     for baris in berkas.read_text(encoding="utf-8").splitlines():
@@ -185,9 +185,9 @@ def upomo_njero(berkas):
         if not ing_blok:
             continue
         isi = baris.strip()
-        if not isi.startswith("upomo "):
+        if not isi.startswith("fungsi "):
             continue
-        jeneng, sisa = isi[len("upomo "):].split("(", 1)
+        jeneng, sisa = isi[len("fungsi "):].split("(", 1)
         jero, pungkasan = 1, None
         for i, aksara in enumerate(sisa):
             jero += (aksara == "(") - (aksara == ")")
@@ -277,7 +277,7 @@ class HandlerHttps(HandlerNjaba):
 
 PROGRAM_SAH = '''nganggo trapan
 
-upomo aksi(data: tulisan) -> tulisan:
+fungsi aksi(data: tulisan) -> tulisan:
     mbalekake data
 
 iki a = trapan.kasedhiya()
@@ -298,31 +298,31 @@ nulis a, b, c, d, e, f, g, h, i, j, k, l, m
 
 PROGRAM_APP = '''nganggo trapan
 
-upomo tambah(data: tulisan) -> tulisan:
+fungsi tambah(data: tulisan) -> tulisan:
     iki asil = trapan.isi_utuh(data, "a") + trapan.isi_utuh(data, "b")
     trapan.kirim_kadadeyan("uji", "kaitung", "{\\"asil\\":" + dadi_tulisan(asil) + "}")
     mbalekake "{\\"asil\\":" + dadi_tulisan(asil) + "}"
 
-upomo isi(data: tulisan) -> tulisan:
+fungsi isi(data: tulisan) -> tulisan:
     mbalekake "{\\"tulisan\\":\\"" + json_lolos(trapan.isi_tulisan(data, "jeneng")) + "\\",\\"utuh\\":" + dadi_tulisan(trapan.isi_utuh(data, "umur")) + ",\\"pecahan\\":" + dadi_tulisan(trapan.isi_pecahan(data, "jam")) + ",\\"bolean\\":" + dadi_tulisan(trapan.isi_bolean(data, "aktif")) + ",\\"json\\":" + trapan.isi_json(data, "rincian") + "}"
 
-upomo ganti_lawas(data: tulisan) -> tulisan:
+fungsi ganti_lawas(data: tulisan) -> tulisan:
     mbalekake "{\\"saka\\":\\"lawas\\"}"
 
-upomo ganti_anyar(data: tulisan) -> tulisan:
+fungsi ganti_anyar(data: tulisan) -> tulisan:
     mbalekake "{\\"saka\\":\\"anyar\\"}"
 
-upomo nolak(data: tulisan) -> tulisan:
+fungsi nolak(data: tulisan) -> tulisan:
     mbalekake "{\\"galat\\":\\"sengaja ditolak Jowo\\"}"
 
-upomo ambruk(data: tulisan) -> tulisan:
+fungsi ambruk(data: tulisan) -> tulisan:
     iki x = 9223372036854775807 + 1
     mbalekake dadi_tulisan(x)
 
-upomo rusak(data: tulisan) -> tulisan:
+fungsi rusak(data: tulisan) -> tulisan:
     mbalekake "dudu json babar pisan"
 
-upomo gedhe(data: tulisan) -> tulisan:
+fungsi gedhe(data: tulisan) -> tulisan:
     iki s = ""
     iki i = 0
     nalika i < 30000:
@@ -330,16 +330,16 @@ upomo gedhe(data: tulisan) -> tulisan:
         s = s + "0123456789"
     mbalekake "{\\"teks\\":\\"" + s + "\\"}"
 
-upomo lapor(data: tulisan) -> tulisan:
+fungsi lapor(data: tulisan) -> tulisan:
     nulis "LAPOR:", data
     mbalekake "true"
 
-upomo priksa_tutup(data: tulisan) -> tulisan:
+fungsi priksa_tutup(data: tulisan) -> tulisan:
     yen waca_berkas(sakubeng("TRAPAN_UJI_TUTUP")) != "":
         mbalekake "{\\"oleh\\":true}"
     mbalekake "{\\"oleh\\":false}"
 
-upomo tutup_saiki(data: tulisan) -> tulisan:
+fungsi tutup_saiki(data: tulisan) -> tulisan:
     nulis "TUTUP-DITIMBALI"
     trapan.tutup()
     mbalekake "true"
@@ -511,10 +511,10 @@ def main():
     priksa("pustaka/trapan/utama.jowo ana", utama.is_file(),
            "berkas ora ana (implementasi trapan durung ana?)")
     if utama.is_file():
-        upomo = upomo_njero(utama)
-        priksa("blok njero _trapan persis 13 upomo kontrak",
-               upomo == KONTRAK,
-               f"ana {upomo}\ndikarepake {KONTRAK}")
+        fungsi = fungsi_njero(utama)
+        priksa("blok njero _trapan persis 13 fungsi kontrak",
+               fungsi == KONTRAK,
+               f"ana {fungsi}\ndikarepake {KONTRAK}")
         conto = OYOD / "uji" / "fixtures" / "contoh-lama" / "absensi_desktop" / "utama.jowo"
         r = lakokake([JOWO, "rapikake", "--priksa", utama, conto])
         priksa("rapikake --priksa pustaka trapan + conto absensi",
@@ -538,14 +538,14 @@ def main():
     negatif = {
         "handler salah jinising": '''nganggo trapan
 
-upomo aksi(): -> utuh:
+fungsi aksi(): -> utuh:
     mbalekake 1
 
 nulis trapan.ndhaptarake_prentah("uji", "aksi", aksi)
 ''',
         "handler tanpa balen tulisan": '''nganggo trapan
 
-upomo aksi(data: tulisan):
+fungsi aksi(data: tulisan):
     nulis data
 
 nulis trapan.ndhaptarake_prentah("uji", "aksi", aksi)
@@ -559,9 +559,9 @@ nulis trapan.jendela("uji", "Uji", ".", 1024.5, 640)
 nulis trapan.ora_ana_iki()
 ''',
     }
-    # Wangun upomo tanpa balen: ndandani sintaks yen perlu.
+    # Wangun fungsi tanpa balen: ndandani sintaks yen perlu.
     negatif["handler salah jinising"] = negatif["handler salah jinising"].replace(
-        "upomo aksi(): -> utuh:", "upomo aksi() -> utuh:")
+        "fungsi aksi(): -> utuh:", "fungsi aksi() -> utuh:")
     berkas_negatif = {}
     for jeneng, isi in negatif.items():
         berkas = gawe(w / "hansip", jeneng.replace(" ", "_") + ".jowo", isi)
@@ -591,7 +591,7 @@ nulis trapan.ora_ana_iki()
     # salah, dudu crash; ing jendela urip dipriksa ing bageyan Xvfb).
     kosong = gawe(w / "runtime", "kosong.jowo", '''nganggo trapan
 
-upomo aksi(data: tulisan) -> tulisan:
+fungsi aksi(data: tulisan) -> tulisan:
     mbalekake data
 
 nulis "kosong:", trapan.ndhaptarake_prentah("uji", "", aksi)
@@ -808,7 +808,7 @@ nulis "galat2:", trapan.galat_pungkasan() != ""
     app_pe.mkdir()
     sumber_pe = gawe(app_pe, "utama.jowo", '''nganggo trapan
 
-upomo gagal():
+fungsi gagal():
     nulis_galat("Trapan belum bisa dibuka: " + trapan.galat_pungkasan())
     iki pesen_dialog = "Aplikasi trapan ini membutuhkan Microsoft Edge WebView2 Runtime (Evergreen) di Windows. Di Winlator belum didukung karena Runtime tidak tersedia. Detail: " + trapan.galat_pungkasan()
     trapan.dialog_pesen("Trapan belum bisa dibuka", pesen_dialog)
@@ -902,7 +902,7 @@ nulis "MLAKU: true"
     else:
         sumber_mock = gawe(w / "mock-trapan", "utama.jowo", """nganggo trapan
 
-upomo simpen(data: tulisan) -> tulisan:
+fungsi simpen(data: tulisan) -> tulisan:
     yen trapan.isi_tulisan(data, "jeneng") == "":
         mbalekake "{\\"galat\\":\\"jeneng kosong\\"}"
     trapan.kirim_kadadeyan("uji", "kasimpen", "{\\"jeneng\\":\\"" + json_lolos(trapan.isi_tulisan(data, "jeneng")) + "\\"}")
@@ -1010,7 +1010,7 @@ nulis "MLAKU:", mlaku_asil
     sumber_gt = gawe(w / "kombinasi", "gui-trapan.jowo", """nganggo gui
 nganggo trapan
 
-upomo pangolah(data: tulisan) -> tulisan:
+fungsi pangolah(data: tulisan) -> tulisan:
     mbalekake "{\\"ok\\":true}"
 
 iki html_ok = salah

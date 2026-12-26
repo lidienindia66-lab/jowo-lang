@@ -20,10 +20,10 @@
 > inti.jowo + tampilan.jowo + src/data.jowo; blur/transparansi
 > sejati tidak ada — Linux gradasi CSS, proot buram terbaca,
 > Windows warna solid teal/perak) — bahasa, Hansip,
-> backend tidak berubah dan upomo API pustaka tidak
+> backend tidak berubah dan fungsi API pustaka tidak
 > bertambah dari v0.18.0 (`gui.gaya("kaca-perak")` diterima).
 > Sesudah
-> **Jowo v0.18.0**: modul utama ke-9 `trapan` (13 upomo di
+> **Jowo v0.18.0**: modul utama ke-9 `trapan` (13 fungsi di
 > `pustaka/trapan/utama.jowo`, pustaka 42 berkas `.jowo`),
 > aplikasi desktop HTML/CSS/JavaScript lokal satu kode yang
 > sama persis di Linux (GTK3 + WebKitGTK 4.1) dan Windows
@@ -43,8 +43,8 @@
 > stripping runtime yang tidak terjangkau, dan korpus
 > diferensial terstruktur melawan rustc (§6, §6a, §6b, §6c,
 > §9, §12a). Program lama tetap jalan dengan elision lifetime
-> lama. Batas jujurnya masih ada;
-> async/ulir/`dinamis` dan upomo/holder/cara berlifetime
+> lama. Keterbatasannya masih ada;
+> async/ulir/`dinamis` dan fungsi/holder/cara berlifetime
 > bernama ditolak jelas di backend asli, `tembe`
 > tidak `BisaKirim`, cekelan tersimpan berpinjaman ditolak,
 > drop pada trap backend asli tidak menjalankan `Pungkasan`
@@ -56,13 +56,13 @@
 > `jowo` inti, pendamping `jowo-ngarep`/`jowo-rust` dijelaskan
 > terus terang, `.deb`/source terpisah, zip berversi,
 > paket/skrip v0.18.1 jangan dipakai untuk v0.18.2. Rincian di
-> [CATATAN-JOWO-0.18.2.md](CATATAN-JOWO-0.18.2.md),
-> [CATATAN-JOWO-0.18.0.md](CATATAN-JOWO-0.18.0.md), dan
+> catatan rilis versi itu,
+> catatan rilis versi itu, dan
 > [dokumentasi/22-trapan-lintas-platform.md](dokumentasi/22-trapan-lintas-platform.md);
-> riwayat v0.17.0 di [CATATAN-JOWO-0.17.0.md](CATATAN-JOWO-0.17.0.md) dan
+> riwayat v0.17.0 di catatan rilis versi itu dan
 > [PROFIL-HANSIP-OPTIMASI-0.17.0.md](PROFIL-HANSIP-OPTIMASI-0.17.0.md),
 > riwayat v0.16.0 di
-> [CATATAN-JOWO-0.16.0.md](CATATAN-JOWO-0.16.0.md). Blok
+> catatan rilis versi itu. Blok
 > status lama di bawah ini adalah riwayat sampai v0.13.0,
 > bukan keadaan sekarang.
 >
@@ -85,8 +85,8 @@
 > `uji/tahap4c_e2e.py`); bukti HP ARM64/PC Windows
 > v0.13.0 belum ada; paket/skrip v0.12.0 jangan dipakai untuk
 > v0.13.0. Rincian di
-> [CATATAN-JOWO-0.13.0.md](CATATAN-JOWO-0.13.0.md); riwayat
-> Tahap 4B di [CATATAN-JOWO-0.12.0.md](CATATAN-JOWO-0.12.0.md)
+> catatan rilis versi itu; riwayat
+> Tahap 4B di catatan rilis versi itu
 > dan §21. Isi rinci
 > §1–§19 dibakukan sampai v0.4.0 Tahap 2A;
 > sesudah itu v0.5.0 menambah backend asli PE Windows x86_64,
@@ -101,7 +101,7 @@
 > serta GUI/WebView2 Windows ke logika Jowo pustaka untuk
 > backend asli — **Tahap 3 pustaka selesai**. Sintaks dan API
 > publik tidak berubah di v0.10.0: `gui` 158, `webkit` 62, dan
-> `webview2` 20 upomo tetap satu sumber di
+> `webview2` 20 fungsi tetap satu sumber di
 > `pustaka/*/utama.jowo`; logika backend aslinya di
 > `pustaka/gui/asli.jowo` (5.458 baris, GTK3),
 > `pustaka/gui/asli_windows.jowo` (6.772 baris, Win32, termasuk
@@ -123,7 +123,7 @@
 > [README.md](README.md),
 > [ABI-BACKEND-ASLI.md](ABI-BACKEND-ASLI.md),
 > [WINDOWS.md](WINDOWS.md), dan
-> [CATATAN-JOWO-0.10.0.md](CATATAN-JOWO-0.10.0.md). Pernyataan
+> catatan rilis versi itu. Pernyataan
 > di §18–§19 bahwa Windows/FFI Windows dan modul pustaka
 > ditolak backend asli adalah keadaan versi yang disebut di
 > di sana, bukan keadaan sekarang. Bukti v0.10.0: Tahap 3E 23/23, struktur
@@ -149,7 +149,7 @@ itu nama konsepnya, dan dijelaskan pada pemakaian pertamanya.
 ## Cara membaca dokumen ini
 
 **Untuk pemula**, baca berurutan mulai dari §1 sampai §8: ejaan dan nama,
-kata kunci, tipe dan literal, operator, kontrol alur, upomo/`wangun`/
+kata kunci, tipe dan literal, operator, kontrol alur, fungsi/`wangun`/
 `pamilih`, lalu `asil`/`mbokmenawa` dan `dhaptar`/`peta`. Sesudah itu §10
 (modul dan `nganggo`) dan §14 (contoh standar) cukup untuk menulis program
 kecil. §6a–§6c (closure, generik/trait, async inti; ulir sungguhan dihapus v0.34.0) dan §9 (Hansip:
@@ -181,8 +181,8 @@ panggilan (call), `bita` = byte, `ulir` = thread, `layang` = berkas sumber.
 - [3. Tipe dan literal](#3-tipe-dan-literal)
 - [4. Operator](#4-operator)
 - [5. Kontrol alur](#5-kontrol-alur)
-- [6. Deklarasi, `wangun`, `pamilih`](#6-upomo-wangun-pamilih)
-- [6a. Fitur v0.14.0: `cekelan`, upomo umum, `watak`, `gandhengan`, rakitan](#6a-fitur-v0140-cekelan-upomo-umum-watak-gandhengan-rakitan)
+- [6. Deklarasi, `wangun`, `pamilih`](#6-fungsi-wangun-pamilih)
+- [6a. Fitur v0.14.0: `cekelan`, fungsi umum, `watak`, `gandhengan`, rakitan](#6a-fitur-v0140-cekelan-fungsi-umum-watak-gandhengan-rakitan)
 - [6b. Generik dan trait (v0.16.0)](#6b-generik-dan-trait-v0160)
 - [6c. Async inti; ulir sungguhan dihapus v0.34.0 (riwayat v0.16.0)](#6c-ulir-thread-dan-async-v0160)
 - [7. `asil`, `mbokmenawa`, `?`](#7-asil-mbokmenawa-)
@@ -233,8 +233,8 @@ panggilan (call), `bita` = byte, `ulir` = thread, `layang` = berkas sumber.
 > migrasi `piranti/migrasi-jowo.py`, env `WOJO_*` hanya fallback,
 > kelas CSS `wojo-*`/`jawa-*`/`jawac-*` alias dari `jowo-*`. Rincian
 > rilis, migrasi, kompatibilitas, dan batasnya di
-> `CATATAN-JOWO-0.2.0.md`; riwayat Wojo di `CATATAN-WOJO-0.1.5.md`
-> sampai `CATATAN-WOJO-0.1.md` tetap catatan rilis lamanya, angka uji
+> catatan rilis versi itu; riwayat Wojo di catatan rilis versi itu
+> sampai catatan rilis versi itu tetap catatan rilis lamanya, angka uji
 > lama tetap angka rilis lamanya. Paket/skrip Wojo dan Jawascript lama
 > jangan dipakai untuk v0.2.0.
 
@@ -244,7 +244,7 @@ layanan_jowo 27 pemeriksaan; E2E WebKit v0.9 belum karena libwebkit2gtk
 tidak ada di VM, hanya --rust + metadata). HP sungguhan belum diuji untuk
 v0.9.0. Yang belum ada ditulis sebagai keterbatasan, bukan janji. Nama
 standar dan akarnya di KAMUS.md; perubahan dari v0.8 di
-arsip/MIGRASI-v0.9.md; keamanan layanan di AUDIT-KEAMANAN.md (audit
+catatan migrasi lama; keamanan layanan di AUDIT-KEAMANAN.md (audit
 internal, bukan independen). Catatan di atas adalah keadaan v0.9.0; bagian
 berikutnya sudah ditambah v0.10.2 (`jembar`), v0.11 (webkit), v0.12.0
 (pemeriksa tipe), dan v0.13.0 (batas masukan kompiler, alat proyek §15,
@@ -253,7 +253,7 @@ bawaan 9.217 kasus, `uji/proyek_e2e.py`, `uji/pengerasan_e2e.py`; regresi
 penuh lewat `python3 uji/kabeh.py`, yang prasyaratnya hilang dilewati
 dengan sebab); HP sungguhan belum v0.13.0. v0.14.0: nama binari `jawac`
 (lama, sampai v0.13.0) menjadi `jawa` saja (sekarang `jowo`), CLI
-langsung/`-c`/REPL/cache (§16), dan closure, upomo umum,
+langsung/`-c`/REPL/cache (§16), dan closure, fungsi umum,
 `watak`/`nglakoni`/`cara`, `gandhengan`/`kosong`, penjaga `cocogake`,
 `pamilih` antar modul, `rakit_tulisan`, `owahi_saben`/`saring`/`lipet`,
 `kanggo x ing d` (§6a). Ini kompiler berbasis Rust dalam proyek ini, bukan
@@ -261,17 +261,17 @@ kompiler self-hosting di proyek lain yang ditunda. Terverifikasi di VM
 (`uji/cli_e2e.py`, `uji/fitur_rust_e2e.py`, fuzz 9.220 kasus, regresi
 `uji/kabeh.py` 22/22 lulus, 0 dilewati, WebKitGTK 2.52.6); HP sungguhan
 belum v0.14.0. v0.15.0: kata kunci `iki` untuk variabel (bukan `ayo`) dan
-`upomo` untuk upomo, closure, tipe upomo, dan cara
+`fungsi` untuk fungsi, closure, tipe fungsi, dan cara
 `watak`/`nglakoni` (bukan `kriya`, juga bukan alias v0.8 `fungsi`); kata
 lamanya adalah galat migrasi yang menyebut penggantinya, dan
 `piranti/migrasi-tembung-kunci.py` memigrasikan berkas lama tanpa menyentuh
-tulisan/komentar (arsip/MIGRASI-v0.15.md, §2, §13), ditambah berkas bawaan
+tulisan/komentar (catatan migrasi lama, §2, §13), ditambah berkas bawaan
 `wadhah_gawan`/`dalan_gawan` (§10a). Terverifikasi di VM
 (`uji/tembung_kunci_e2e.py` 29/29, `uji/gawan_e2e.py`, fuzz 9.220 kasus,
 regresi `uji/kabeh.py` 24/24 lulus, 0 dilewati); **v0.15.0 terverifikasi di
 HP sungguhan** 13 Desember 2026 (Redmi A5, Ubuntu ARM64 Andronix/proot,
 skrip uji 10/10: `jowo 0.15.0`, rustc ARM 1.100.1, Node v26.15.0,
-`jowo -c` `upomo`/`iki` menghasilkan 42, `kriya` lama ditolak,
+`jowo -c` `fungsi`/`iki` menghasilkan 42, `kriya` lama ditolak,
 pemeriksa tipe menolak `&jalur`, `web_absensi` dari cwd `/tmp`
 mengembalikan HTML dan API ringkasan yang benar; fitur v0.15.0 lainnya
 belum semua di HP). v0.16.0: pemeriksaan pinjam NLL yang sekarang inti
@@ -342,10 +342,10 @@ v0.20.0 serapan teknis yang diakui `socket` dan `gui` sebagai nama modul
 pengguna sendiri. Serapan lama yang sudah lama menjadi kata Jawa
 (`jendela`, `kolom`, `tombol`, `berkas`, `alamat`, `dhata`) tetap dipakai;
 itu kata Jawa, bukan campuran baru. Satu pengecualian yang diakui sejak
-v0.15.0: `upomo` adalah serapan teknis Indonesia (bukan kata Jawa
+v0.15.0: `fungsi` adalah serapan teknis Indonesia (bukan kata Jawa
 lama), dipilih pengguna proyek sendiri untuk mengganti `kriya`; `iki` kata
 Jawa umum (ini) yang makna teknisnya — variabel — ciptaan proyek. Lihat
-KAMUS.md dan arsip/MIGRASI-v0.15.md. Kata teknis ciptaan proyek ini
+KAMUS.md dan catatan migrasi lama. Kata teknis ciptaan proyek ini
 ditegaskan maknanya di sini, tidak diklaim dari kamus: `papan` (tabel),
 `pamilih` (enum), `titipan` (cookie), `sirah` (header), `ajeg` (statis),
 `panggonan` (situs), `tontonan` (video), `wadhah` (folder), `sakubeng`
@@ -374,7 +374,7 @@ ditegaskan maknanya di sini, tidak diklaim dari kamus: `papan` (tabel),
 
 `nulis` (cetak), `iki` (variabel), `yen` (jika), `liyane` (selain itu),
 `nalika` (ketika), `kanggo … ing … nganti …` (untuk … dalam … sampai …,
-inklusif), `upomo` (fungsi), `mbalekake` (mengembalikan), `bener`,
+inklusif), `fungsi` (fungsi), `mbalekake` (mengembalikan), `bener`,
 `salah`, `lan` (dan), `utawa` (atau), `ora` (tidak), `wangun` (struktur),
 `pamilih` (enum), `cocogake` (cocokkan/match), `owah` (berubah, dalam
 `&owah`), `nganggo` (memakai/impor), `dadi` (menjadi/sebagai). `watak`
@@ -388,14 +388,14 @@ lama `jembar` ditolak dengan pesan migrasi (`jowo migrasi`). Pengubah
 `umom` sesudah `wadah` menandai data bersama satu proses berpengaman
 (§9a); `umom` bukan kata ke-58, jadi hitungan tetap 57 kata
 aktif/kontekstual. Sejak v0.15.0 `iki` (variabel
-dan `iki (a, b) = ...`) dan `upomo` (upomo, closure
-`upomo (x: utuh) -> utuh: ...`, tipe `upomo(A) -> B`, cara
+dan `iki (a, b) = ...`) dan `fungsi` (fungsi, closure
+`fungsi (x: utuh) -> utuh: ...`, tipe `fungsi(A) -> B`, cara
 `watak`/`nglakoni`) dipesan seperti kata kunci lain: tidak bisa menjadi
 nama variabel, field, cara, atau alias. Kata lamanya `ayo`, `kriya`, dan
 alias v0.8 `fungsi` bukan bahasa lagi — di luar tulisan dan komentar itu
 galat migrasi yang menyebut penggantinya dengan berkas:baris:kolom;
 `piranti/migrasi-tembung-kunci.py` memigrasikan berkas lama
-(arsip/MIGRASI-v0.15.md).
+(catatan migrasi lama).
 
 ### Tujuh belas kata kontekstual v0.20.0
 
@@ -417,10 +417,10 @@ sejak v0.20.0 atas pilihan pemilik bahasa pada 21 Desember
 |---|---|---|
 | `tetep` | konstanta/nilai tetap | Jawa umum (tetap) |
 | `publik` | penanda boleh dipakai modul lain (`pub`) | serapan teknis modern yang diakui |
-| `modul` | upomo modul sebaris | serapan teknis modern yang diakui |
+| `modul` | fungsi modul sebaris | serapan teknis modern yang diakui |
 | `makro` | makro pembangkit kode | serapan teknis modern yang diakui |
 | `bebaya` | blok berisiko (`unsafe`) | Jawa umum (bahaya) |
-| `njaba` | upomo dari luar/FFI (`extern`), pasangan `njero` | Jawa umum (luar) |
+| `njaba` | fungsi dari luar/FFI (`extern`), pasangan `njero` | Jawa umum (luar) |
 | `ngasilake` | menghasilkan nilai bertahap (`yield`) | Jawa umum (menghasilkan) |
 | `coba` | blok percobaan gaya `try` | Jawa umum/serapan yang sudah Jawa (mencoba) |
 | `gabungan` | union tingkat rendah | Jawa umum (gabungan) |
@@ -441,7 +441,7 @@ rentang indeks tetap naik, pada `kanggo` koleksi lanjut ke
 isi berikutnya). Tanpa label keduanya hanya berlaku untuk perulangan
 terdalam; sejak v0.20.0 `tandha label:` memungkinkan
 `mandheg label`/`terusake label`. Di luar perulangan —
-termasuk di dalam upomo tanpa perulangan dan di dalam
+termasuk di dalam fungsi tanpa perulangan dan di dalam
 closure di dalam perulangan — keduanya ditolak Hansip dengan
 pesan Bosok dan tidak menghasilkan binari. Karena
 kontekstual, nama lama tetap jalan di posisi lain: variabel
@@ -479,7 +479,7 @@ sebaris/paket dependensi.
 | `&T`, `&owah T` | pinjaman (borrow), pinjaman berubah (mutable) |
 | nama `wangun`, `alias.Jeneng` | `wangun` sendiri atau dari modul |
 | `(A, B)`, `kosong` | `gandhengan` (tuple), unit `()` (v0.14.0) |
-| `upomo(A) -> B` | closure/upomo sebagai nilai (v0.14.0) |
+| `fungsi(A) -> B` | closure/fungsi sebagai nilai (v0.14.0) |
 | `Wadhah<T>`, `dinamis<Watak>`, `T.Asil` | `wangun`/`pamilih` umum, obyek trait, tipe terkait/associated (v0.16.0, §6b) |
 | `ulir<T>`, `pangirim<T>`, `panampa<T>`, `bareng<T>`, `atom_utuh`, `tembe<T>`, `gaweyan<T>` | thread dan async (v0.16.0, §6c) |
 | `json`, `tanggal` | nilai JSON umum bersarang; tanggal/waktu Copy (v0.19.0, §11) |
@@ -551,8 +551,8 @@ menutup variannya; cabang tanpa penjaga atau `_` tetap harus ada.
 `kanggo x ing d:` (v0.14.0) melewati daftar; yang dilewati adalah salinan
 ketika perulangan dimulai, jadi mengubah daftar di dalam tidak
 memperpanjang perulangan. Pengecualian yang disengaja: daftar
-ber-isi tidak-`BisaSalin` (`Pungkasan`/interior/`upomo_owah`/
-`upomo_siji`) tidak bisa di-snapshot tanpa memungkasi elemen
+ber-isi tidak-`BisaSalin` (`Pungkasan`/interior/`fungsi_owah`/
+`fungsi_siji`) tidak bisa di-snapshot tanpa memungkasi elemen
 dua kali, jadi `kanggo x ing d:` **memindahkan** `d` ke dalam
 perulangan dan tiap elemen dipungkasi tepat sekali selama
 perulangan; `d` tidak bisa dipakai lagi sesudahnya dan pesan
@@ -575,7 +575,7 @@ perulangan, lalu `mandheg njaba`/`terusake njaba` menunjuk
 perulangan berlabel itu (bab dokumentasi 23).
 Nilai yang hidup di badan perulangan di-drop seperti keluar
 lingkup biasa sebelum perulangan ditinggalkan atau putaran
-berikutnya dimulai. Di luar perulangan, di dalam upomo
+berikutnya dimulai. Di luar perulangan, di dalam fungsi
 tanpa perulangan, dan di dalam closure di dalam perulangan,
 `mandheg`/`terusake` ditolak Hansip dengan pesan Bosok dan
 tidak menghasilkan binari. Di posisi lain keduanya tetap nama
@@ -586,7 +586,7 @@ makna. Berlaku di backend asli (satu-satunya backend).
 ## 6. Deklarasi, `wangun`, `pamilih`
 
 ```jowo
-upomo tambah(a: utuh, b: utuh) -> utuh:
+fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b
 
 wangun Panganggo:
@@ -597,10 +597,10 @@ iki u = Panganggo { jeneng: "Arin", umur: 20 }
 nulis u.jeneng, u.umur
 ```
 
-Parameter tanpa anotasi dan upomo tanpa `->` bawaannya `utuh` (upomo
+Parameter tanpa anotasi dan fungsi tanpa `->` bawaannya `utuh` (fungsi
 tanpa `mbalekake` bernilai tidak mengembalikan apa-apa, seperti handler);
 contoh standar tetap menulis anotasi supaya jelas. Handler dan callback API
-runtime masih upomo yang diberi nama, belum closure (§6a untuk closure
+runtime masih fungsi yang diberi nama, belum closure (§6a untuk closure
 dalam bahasa sendiri).
 
 `pamilih`: satu dari pilihan yang diberi nama; varian boleh tanpa isi atau
@@ -622,23 +622,23 @@ cocogake k:
 
 Konstruksi `pamilih` antar modul berjalan sejak v0.14.0:
 `alat.Kahanan.Siap`, `alat.Kahanan.Gagal("x")`, selain tipe
-`alat.Kahanan`, `cocogake` di berkas lain, dan upomo modul yang
+`alat.Kahanan`, `cocogake` di berkas lain, dan fungsi modul yang
 mengembalikan `pamilih` itu.
 
 **Lifetime bernama (Jowo v0.17.0).** Lifetime ditulis gaya
 `'a` dalam daftar umum sebelum parameter jinising, pada
-upomo, `wangun`/`pamilih` berisi pinjaman, cara
+fungsi, `wangun`/`pamilih` berisi pinjaman, cara
 `&'a awake`/`&'a owah awake`, generik dan batas `watak`,
 jinising cekelan, `dinamis<'a, Ringkes>`, dan `tembe<'a, T>`:
 
 ```jowo
-upomo pilih<'a>(a: &'a tulisan, b: &'a tulisan) -> &'a tulisan:
+fungsi pilih<'a>(a: &'a tulisan, b: &'a tulisan) -> &'a tulisan:
     mbalekake a
 
 wangun Panyekel<'a>:
     isi: &'a tulisan
 
-upomo gawe<'a>(x: &'a tulisan) -> Panyekel<'a>:
+fungsi gawe<'a>(x: &'a tulisan) -> Panyekel<'a>:
     mbalekake Panyekel { isi: x }
 ```
 
@@ -647,27 +647,27 @@ dikembalikan dan cara `awake` tidak wajib menulis lifetime,
 jadi program lama tidak berubah. Hubungan outlives ditulis
 `'b: 'a`; `'selawase` adalah pinjaman selamanya; `'_` boleh
 pada turbofish; pinjaman bersarang harus bernama. Jinising
-cekelan `upomo(&'a tulisan) -> &'a tulisan` adalah
+cekelan `fungsi(&'a tulisan) -> &'a tulisan` adalah
 pengikat seperti `for<'a>` untuk bentuk itu. Yang ditolak
 jelas dengan sebab dan cara ndandani: pinjaman lokal yang
 lolos keluar (termasuk lewat holder), dua sumber `&owah`,
 lifetime tidak didefinisikan, ditulis dua kali, atau tidak
-dipakai, pinjaman bersarang anonim, dan upomo FFI `njero`
+dipakai, pinjaman bersarang anonim, dan fungsi FFI `njero`
 yang memakai lifetime. `rapikake` menjaga lifetime dan
 idempoten. Deklarasi/holder/cara berlifetime bernama saat ini
 ditolak jelas di backend asli;
 pinjaman elision lama tetap jalan di backend asli. Uji:
 `uji/lifetime_mir_e2e.py`.
 
-## 6a. Fitur v0.14.0: `cekelan`, upomo umum, `watak`, `gandhengan`, rakitan
+## 6a. Fitur v0.14.0: `cekelan`, fungsi umum, `watak`, `gandhengan`, rakitan
 
 Contoh utuh yang berjalan: `uji/fixtures/contoh-lama/laporan_biji/`. Semua diperiksa pemeriksa
 tipe sebelum rustc; galat di bawah ini adalah galat Jowo dengan nomor baris,
 bukan galat rustc.
 
-**`cekelan`** (closure). `iki tikel = upomo (x: utuh) -> utuh: x * 2`
+**`cekelan`** (closure). `iki tikel = fungsi (x: utuh) -> utuh: x * 2`
 (badan sebaris adalah ekspresi) atau badan blok dengan pernyataan dan
-`mbalekake`. Tipenya `upomo(utuh, tulisan) -> bolean`; tanpa `->`
+`mbalekake`. Tipenya `fungsi(utuh, tulisan) -> bolean`; tanpa `->`
 artinya `kosong`. Boleh disimpan dalam variabel, daftar, peta, field
 `wangun`, muatan `pamilih`, `gandhengan`; dikirim, dikembalikan, dan
 dipanggil dari tempat itu (`d[0](x)`, `u.cara(x)`, `gawe()(x)`). Deklarasi
@@ -677,9 +677,9 @@ sesudahnya tidak terlihat di dalam, dan mutasi di dalam tidak bertahan antar
 panggilan — ini bukan `FnMut` Rust. `wadah` diakses langsung sebagai
 global, bukan salinan tangkapan. Menangkap atau mengembalikan pinjaman ditolak.
 Callback API runtime (handler HTTP, `webkit.sawise`, dan sebagainya) masih
-menerima upomo yang diberi nama saja.
+menerima fungsi yang diberi nama saja.
 
-**Deklarasi umum** (generik). `upomo pisanan<T>(d: dhaptar<T>) -> T:`.
+**Deklarasi umum** (generik). `fungsi pisanan<T>(d: dhaptar<T>) -> T:`.
 Batasan (bound) `T: Ringkes lan BisaUrut`; trait bawaan `BisaPadha` (`==`),
 `BisaUrut` (urut), `BisaKaton` (menjadi tulisan), selain trait pengguna
 (termasuk `alat.Ringkes`). Tipe disimpulkan dari argumen atau konteks; yang
@@ -691,14 +691,14 @@ disalin, disimpan — operator atau cara pada `T` butuh batasan yang cocok.
 
 ```jowo
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
+    fungsi ringkesan(awake) -> tulisan
 
 nglakoni Ringkes kanggo Panganggo:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake awake.jeneng
 
 nglakoni Panganggo:
-    upomo nambah_umur(&owah awake, n: utuh):
+    fungsi nambah_umur(&owah awake, n: utuh):
         awake.umur = awake.umur + n
 ```
 
@@ -712,7 +712,7 @@ tipe terkait, dan trait umum sejak v0.16.0 (§6b).
 `iki (jeneng, umur) = t`; boleh bersusun dan menjadi kunci peta bila isinya
 boleh. `kosong` adalah tipe `()`. Pembacaan field/`gandhengan`/dereferensi
 non-Copy adalah salinan (perubahan v0.14.0); `tambah` menerima
-`&owah dhaptar`; variabel lokal menang atas upomo/bawaan yang namanya
+`&owah dhaptar`; variabel lokal menang atas fungsi/bawaan yang namanya
 sama.
 
 **`rakit_tulisan`** (format). Pola harus literal tulisan:
@@ -724,7 +724,7 @@ bernama/indeks, `+`, `#`, atau heksadesimal.
 
 **`owahi_saben(d, f)` / `saring(d, f)` / `lipet(d, wiwitan, f)`**: eager
 (langsung dikerjakan), membuat daftar/nilai baru saat itu juga — bukan
-iterator malas (lazy). `f` boleh closure atau upomo yang diberi nama.
+iterator malas (lazy). `f` boleh closure atau fungsi yang diberi nama.
 
 Yang ketika v0.14.0 belum ada dan ditambah v0.16.0: `wangun`/`pamilih`
 umum, cara bawaan, tipe terkait, async, NLL, reborrow (§6b, §6c, §9). Yang
@@ -733,11 +733,11 @@ Batas-batas itu dinyatakan apa adanya di dokumen ini.
 
 **Pembaruan Jowo v0.17.0 (menggantikan sebagian kalimat di
 atas).** Kelas cekelan kini jinising tersendiri:
-`upomo(...) -> ...` adalah Fn (snapshot lama, mutasi di
+`fungsi(...) -> ...` adalah Fn (snapshot lama, mutasi di
 dalam tidak bertahan antar panggilan),
-`upomo_owah(...) -> ...` adalah FnMut (keadaan bertahan
+`fungsi_owah(...) -> ...` adalah FnMut (keadaan bertahan
 antar panggilan di backend asli), dan
-`upomo_siji(...) -> ...` adalah FnOnce (panggilan kedua
+`fungsi_siji(...) -> ...` adalah FnOnce (panggilan kedua
 ditolak Hansip). Koersi hanya naik Fn -> FnMut -> FnOnce;
 salinan FnMut/FnOnce ditolak. Tangkapan eksplisit ditulis
 `nyekel(...)`: salinan, `&panggon`, `&owah panggon` terpisah
@@ -794,15 +794,15 @@ menjadi kunci peta.
 
 ```jowo
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
-    upomo ganti<U>(awake, x: U) -> Wadhah<U>:
+    fungsi ganti<U>(awake, x: U) -> Wadhah<U>:
         mbalekake Wadhah { isi: x }
 watak Owahi<T>:
-    upomo owahi(awake, x: T) -> T
+    fungsi owahi(awake, x: T) -> T
 nglakoni<T: BisaUrut lan BisaKaton> Ringkes kanggo Wadhah<T>:
     ...
-upomo lakokake<T, U: Owahi<T> lan BisaSalin>(u: U, x: T) -> T:
+fungsi lakokake<T, U: Owahi<T> lan BisaSalin>(u: U, x: T) -> T:
     ...
 ```
 
@@ -819,12 +819,12 @@ yang sama adalah ambigu, seperti Rust.
 ```jowo
 watak Sumber:
     jinising Asil: BisaKaton
-    upomo jupuk(awake) -> Awake.Asil
-    upomo katrangan(awake) -> tulisan:
+    fungsi jupuk(awake) -> Awake.Asil
+    fungsi katrangan(awake) -> tulisan:
         mbalekake rakit_tulisan("sumber {}", awake.jupuk())
 nglakoni Sumber kanggo Etungan:
     jinising Asil = utuh
-    upomo jupuk(awake) -> utuh:
+    fungsi jupuk(awake) -> utuh:
         mbalekake awake.n
 ```
 
@@ -871,7 +871,7 @@ lengkap; batasnya dinyatakan apa adanya.
 
 **Pembaruan Jowo v0.17.0.** Parameter lifetime mendahului
 parameter jinising dalam daftar umum yang sama
-(`upomo katon<'a, T: BisaKaton>(x: &'a T) -> ...`,
+(`fungsi katon<'a, T: BisaKaton>(x: &'a T) -> ...`,
 `wangun Panyekel<'a>`, `pamilih Wujud<'a>`), termasuk batas
 `watak` generik berlifetime dan `nglakoni` generik lifetime.
 `dinamis<'a, Ringkes>` membawa lifetime obyeknya dan
@@ -882,7 +882,7 @@ terhadap lifetime diperiksa Hansip. Watak bawaan baru:
 `BisaBareng` (Sync, §6c) dan `Pungkasan` (drop, §9) boleh
 menjadi batas generik seperti `T: BisaBareng lan Pungkasan`.
 Dari daftar "belum ada" di atas, nama lifetime sudah ada dan
-pengikat jinising cekelan `upomo(&'a tulisan) ->
+pengikat jinising cekelan `fungsi(&'a tulisan) ->
 &'a tulisan` adalah bentuk seperti `for<'a>` untuk cekelan;
 yang tetap belum ada: HRTB umum di luar bentuk itu, GAT,
 blanket impl, `nglakoni` untuk `dhaptar<T>`/`dinamis<...>`,
@@ -916,10 +916,10 @@ Tidak ada `unsafe Send`/`unsafe Sync` dalam runtime ini.
 ```jowo
 iki (kirim, tampa) = gawe_saluran<utuh>()
 iki gunggung = gawe_bareng(0)
-iki u = wiwit_ulir(upomo () -> utuh:
+iki u = wiwit_ulir(fungsi () -> utuh:
     kanggo i ing 1 nganti 4:
         kirim_saluran(kirim, i)
-        owahi_bareng(gunggung, upomo (x: utuh) -> utuh: x + i)
+        owahi_bareng(gunggung, fungsi (x: utuh) -> utuh: x + i)
     tutup_pangirim(kirim)
     mbalekake 99
 )
@@ -928,21 +928,21 @@ cocogake gabung_ulir(u):
     Kasil(n): nulis n
     Kliru(e): nulis e
 iki u2 = wiwit_ulir_karo(tembung, saka_tulisan)   # nilai dipindhah
-iki u3 = wiwit_ulir(etung)                        # jeneng upomo
+iki u3 = wiwit_ulir(etung)                        # jeneng fungsi
 ```
 
-`wiwit_ulir(f) -> ulir<T>` membutuhkan upomo tanpa parameter;
+`wiwit_ulir(f) -> ulir<T>` membutuhkan fungsi tanpa parameter;
 `wiwit_ulir_karo(nilai, f) -> ulir<T>` memindahkan satu nilai masuk thread
-(variabel non-Copy tidak boleh dipakai lagi, diperiksa Hansip). Upomonya
-hanya dua wujud yang jujur: closure literal di tempat itu atau nama upomo
-yang bukan umum (termasuk `alias.upomo`). Closure lama adalah
+(variabel non-Copy tidak boleh dipakai lagi, diperiksa Hansip). Fungsinya
+hanya dua wujud yang jujur: closure literal di tempat itu atau nama fungsi
+yang bukan umum (termasuk `alias.fungsi`). Closure lama adalah
 `Rc<dyn Fn>` dan tidak `Send` di Rust, jadi variabel closure dan nilai
-upomo yang disimpan ditolak dengan galat .jowo, bukan diakali. Closure
+fungsi yang disimpan ditolak dengan galat .jowo, bukan diakali. Closure
 literal thread menjadi closure Rust polos yang dipindahkan (`move`):
 tangkapannya salinan ketika dibuat seperti closure bahasa ini lainnya,
 setiap tangkapan diperiksa `BisaKirim`; tangkapan
 `pangirim`/`bareng`/`atom_utuh` hasil salinan menunjuk obyek yang sama, data
-biasa disalin. Parameter upomo thread tidak boleh pinjaman.
+biasa disalin. Parameter fungsi thread tidak boleh pinjaman.
 `gabung_ulir(u) -> asil<T, tulisan>`: panik dalam thread menjadi
 `Kliru("ulir panik: ...")` (pesan panik Rust tetap dicetak hook panik ke
 stderr), gabung kedua lewat salinan menjadi `Kliru` dengan pesan jelas.
@@ -957,7 +957,7 @@ sebelum rustc untuk kasus biasa, rekursif lewat
 daftar/peta/asil/mbokmenawa/gandhengan/wangun/pamilih. Yang boleh menyeberang:
 tipe dasar, `bareng<T>`/`pangirim<T>`/`panampa<T>` bila `T` boleh,
 `atom_utuh`, tipe umum dengan batasan `BisaKirim`
-(`upomo k<T: BisaKirim>(x: T) ...`), dan tipe terkait yang trait-nya
+(`fungsi k<T: BisaKirim>(x: T) ...`), dan tipe terkait yang trait-nya
 berbatasan itu. Yang ditolak: pinjaman, closure dan `dinamis` (Rc),
 `sambungan`, `panyimpen`, `ulir`, `tembe`, `gaweyan`, TCP bebarengan, tipe
 umum tanpa batasan. Yang diperiksa adalah yang benar-benar menyeberang
@@ -977,32 +977,32 @@ dari thread lain membangunkan penerima blokir dan pekerjaan async.
 
 **Bareng dan atom.** `bareng<T>` adalah `Arc<Mutex<T>>`: `gawe_bareng(isi)`,
 `waca_bareng(b) -> T` (salinan di bawah kunci), `pasang_bareng(b, isi)`,
-`owahi_bareng(b, upomo (x: T) -> T: ...) -> T` yang memegang kunci selama
-upomonya berjalan dan kembali nilai baru. Kuncinya tidak
+`owahi_bareng(b, fungsi (x: T) -> T: ...) -> T` yang memegang kunci selama
+fungsinya berjalan dan kembali nilai baru. Kuncinya tidak
 reentrant dan tidak macet diam-diam: `waca_bareng`,
 `pasang_bareng`, atau `owahi_bareng` pada `bareng` yang sama
 (termasuk lewat pegangan alias hasil `salinan`) dari dalam
-upomo `owahi_bareng` adalah trap jelas berbahasa Jawa
+fungsi `owahi_bareng` adalah trap jelas berbahasa Jawa
 (keluar 101), sama seperti reentry `owah_njero`/`kunci_waca`;
 `bareng` lain tetap boleh diakses. Simpan nilai yang dibutuhkan
 sebelum `owahi_bareng`, atau kembalikan nilai baru dari
-upomonya. Kunci yang keracunan panik dipulihkan. `atom_utuh` adalah `Arc<AtomicI64>` SeqCst:
+fungsinya. Kunci yang keracunan panik dipulihkan. `atom_utuh` adalah `Arc<AtomicI64>` SeqCst:
 `gawe_atom(n)`, `waca_atom(a)`, `pasang_atom(a, n)`,
 `tambah_atom(a, n) -> utuh` (nilai baru; penuh adalah panik dengan pesan
 jelas, bukan berputar), `ganti_atom(a, n) -> utuh` (nilai lama).
 
-**Async: `bebarengan upomo` dan `ngenteni`.** Keduanya kata kontekstual,
+**Async: `bebarengan fungsi` dan `ngenteni`.** Keduanya kata kontekstual,
 bukan kata kunci yang dipesan: `bebarengan` hanya di awal perintah yang
-langsung diikuti `upomo`, `ngenteni` hanya bila langsung diikuti nama,
-jadi variabel/upomo lama bernama `ngenteni` atau `bebarengan` tetap
+langsung diikuti `fungsi`, `ngenteni` hanya bila langsung diikuti nama,
+jadi variabel/fungsi lama bernama `ngenteni` atau `bebarengan` tetap
 berjalan. Nama API dalam bagian ini juga kalah dari nama pengguna yang sama.
 
 ```jowo
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki a = wiwit_gaweyan(turu_banjur(200, 1))
     iki b = wiwit_gaweyan(turu_banjur(200, 2))
     iki total = 0
@@ -1017,19 +1017,19 @@ bebarengan upomo utama() -> utuh:
 nulis lakokake_bebarengan(utama())
 ```
 
-Panggilan `bebarengan upomo f(...) -> T` kembali `tembe<T>` yang belum
+Panggilan `bebarengan fungsi f(...) -> T` kembali `tembe<T>` yang belum
 berjalan; `ngenteni tembe<T>` kembali `T`, `ngenteni gaweyan<T>` kembali
-`asil<T, tulisan>`. `ngenteni` hanya dalam badan `bebarengan upomo`
+`asil<T, tulisan>`. `ngenteni` hanya dalam badan `bebarengan fungsi`
 (dalam closure yang dibuat di sana juga tidak boleh); `ngenteni f() + 1`
 adalah `(ngenteni f()) + 1` dan `ngenteni f()?` adalah `(ngenteni f())?`,
 tetapi field/indeks menempel pada yang ditunggu (`ngenteni wadhah.tembe`),
-jadi untuk field hasilnya pakai variabel atau kurung. Hanya upomo tingkat
+jadi untuk field hasilnya pakai variabel atau kurung. Hanya fungsi tingkat
 atas/modul yang boleh bebarengan; umum, rekursi, antar modul, `tembe`
-disimpan dalam daftar/`wangun`, dan upomo bebarengan sebagai nilai
-(`upomo(...) -> tembe<T>`) semua berjalan. Parameter dan nilai kembali
+disimpan dalam daftar/`wangun`, dan fungsi bebarengan sebagai nilai
+(`fungsi(...) -> tembe<T>`) semua berjalan. Parameter dan nilai kembali
 pinjaman ditolak (`tembe` harus memiliki isinya sendiri; bahasa ini belum
 punya nama lifetime), tetapi pinjaman lokal boleh hidup melewati `ngenteni`.
-Callback runtime tidak boleh `bebarengan upomo`. `ngenteni` memindahkan
+Callback runtime tidak boleh `bebarengan fungsi`. `ngenteni` memindahkan
 variabelnya; menunggu lagi lewat salinan sesudah selesai adalah panik dengan
 pesan jelas.
 
@@ -1054,7 +1054,7 @@ dalam executor yang sama adalah panik dengan pesan jelas. Yang blokir adalah
 blokir seluruh executor: perhitungan panjang, `turu()` lama,
 `tampa_saluran`, TCP lama `sambung`/`waca`, berkas, dan API blokir lainnya.
 Macet tetap bisa, misalnya menunggu saluran yang pengirimnya hanya dipegang
-pekerjaan itu sendiri. Di balik layar badan `bebarengan upomo` menjadi
+pekerjaan itu sendiri. Di balik layar badan `bebarengan fungsi` menjadi
 `async fn` Rust yang dibungkus `tembe` bahasa ini, tetapi tipe
 tembe/gaweyan dan galatnya dimodelkan dan diperiksa dalam Jowo sebelum rustc
 untuk kasus biasa.
@@ -1082,19 +1082,19 @@ RwLock/Condvar/semaphore yang terlihat dalam bahasa, thread dengan
 nama/ukuran tumpukan, `BisaBareng` (Sync) yang terpisah, dan nama lifetime
 untuk `tembe` yang meminjam.
 
-**Pembaruan Jowo v0.17.0.** `bebarengan upomo
+**Pembaruan Jowo v0.17.0.** `bebarengan fungsi
 jeneng<'a>(x: &'a tulisan)` menghasilkan `tembe<'a, T>`;
 pinjaman boleh hidup melewati `ngenteni`, parameter pinjaman
-anonim pada upomo bebarengan ditolak, dan `tembe` yang
+anonim pada fungsi bebarengan ditolak, dan `tembe` yang
 meminjam tidak boleh diberikan ke `wiwit_gaweyan`. Cekelan
-async `bebarengan upomo nyekel(&x) () -> ...` jalan.
+async `bebarengan fungsi nyekel(&x) () -> ...` jalan.
 `tembe` tidak `BisaKirim` (future tidak Send) dan executor
 tetap satu ulir kooperatif. `BisaBareng` (Sync) kini batas
 tersendiri di samping `BisaKirim`: skalar, tulisan, `bareng`,
 dan `&x` positif; cekelan, `tembe`, dan `dinamis` negatif;
 interior `kothak`/`owah_njero` tidak `BisaBareng`,
 `kunci_waca` dan `tandha_atom` `BisaBareng` (§9).
-`lakokake_ulir_lingkup(upomo nyekel(&x) () -> T: ...)`
+`lakokake_ulir_lingkup(fungsi nyekel(&x) () -> T: ...)`
 adalah ulir berlingkup: tangkapan `&` membaca, `&owah`
 mengubah, hasilnya `asil<T, tulisan>`, konflik perangan yang
 sama ditolak (riwayat v0.17.0; ulir sungguhan dihapus
@@ -1113,18 +1113,18 @@ bernama/berukuran tumpukan. Uji:
 
 `asil<T,E>` adalah `Kasil(x)` atau `Kliru(e)`; `mbokmenawa<T>` adalah
 `Ana(x)` atau `OraAna`. Tipe generik boleh bersusun. `?` postfix dalam
-upomo yang mengembalikan tipe yang sama meneruskan `Kliru`/`OraAna` ke
+fungsi yang mengembalikan tipe yang sama meneruskan `Kliru`/`OraAna` ke
 pemanggil dan memberi isi `Kasil`/`Ana`; tipe galat `asil` harus sama persis
-(tidak ada perubahan galat otomatis), dan `?` di luar upomo yang cocok
+(tidak ada perubahan galat otomatis), dan `?` di luar fungsi yang cocok
 ditolak dengan nomor baris.
 
 ```jowo
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("dipara nol")
     mbalekake Kasil(a / b)
 
-upomo etung() -> asil<utuh, tulisan>:
+fungsi etung() -> asil<utuh, tulisan>:
     iki n = para(84, 2)?
     mbalekake Kasil(n + 1)
 ```
@@ -1192,15 +1192,15 @@ tetap menang.
 
 **Closure dan nilai kembali.** Tangkapan closure adalah salinan ketika
 dibuat: harus hidup dan tidak sedang dipinjam `&owah`; sesudah itu closure
-tidak memegang pinjaman apa pun. Nilai kembali pinjaman upomo — persis
+tidak memegang pinjaman apa pun. Nilai kembali pinjaman fungsi — persis
 satu parameter pinjaman, aturan pemeriksa tipe — dilacak ke argumen pinjaman
 itu pada pemanggil.
 
-Keterbatasan jujur: ini bukan Polonius dan bukan rustc. Liveness per
+Keterbatasannya: ini bukan Polonius dan bukan rustc. Liveness per
 pernyataan (tabrakan di dalam satu pernyataan yang rustc terima, misalnya
 `x = *m + 1` selama `m = &owah x`, tetap ditolak), nilai kembali pinjaman
 hanya wujud satu parameter pinjaman itu, tempat lewat hasil
-upomo/indeks bersusun yang tidak diketahui tidak dilacak dan masih bisa
+fungsi/indeks bersusun yang tidak diketahui tidak dilacak dan masih bisa
 menjadi galat rustc, belum nama lifetime, dan salinan pragmatis bahasa
 dipertahankan (membaca field/indeks non-Copy adalah salinan, tulisan dalam
 `wangun`/daftar disalin, tangkapan closure salinan). `rustc` tetap penegak
@@ -1222,11 +1222,11 @@ hubungan lifetime yang ditulis (elision lama tetap untuk pola
 lama).
 
 Drop deterministik: watak bawaan `Pungkasan` dengan
-`upomo pungkasan(&owah awake)` hanya untuk
+`fungsi pungkasan(&owah awake)` hanya untuk
 `wangun`/`pamilih` pengguna; `pungkasi(x)` memindahkan dan
 menjalankan hook saat itu juga. Urutan: hook dulu, lalu
-perangan/muatan berlawanan arah upomo; lokal berlawanan
-arah upomo/lingkup; temporer sesudah pernyataan; return,
+perangan/muatan berlawanan arah fungsi; lokal berlawanan
+arah fungsi/lingkup; temporer sesudah pernyataan; return,
 `?`, cabang, puteran, dan partial move mengikuti keadaan
 init/drop MIR. Jinising ber-`Pungkasan`/interior tidak
 `BisaSalin`: `salinan()`, tangkapan snapshot, membaca
@@ -1253,7 +1253,7 @@ menulis tempat yang keliru sesudah perubahan terjadi. Untuk
 tempat indeks/deref (yang bisa batal bila wadahnya menyusut),
 parameter `&owah` implisit dan cara `&owah awake` juga
 ditolak; untuk perangan `wangun` yang tempatnya tetap, pola
-implisit `p.perangan = upomo(p)` tetap boleh. Simpan hasil
+implisit `p.perangan = fungsi(p)` tetap boleh. Simpan hasil
 sisi kanan dulu dengan `iki`, baru tetapkan. Perangan kapisah
 (`s.a = rusak(&owah s.b)`) dan penetapan variabel utuh
 (`d = rusak(&owah d)`) tetap boleh. Drop check
@@ -1291,14 +1291,14 @@ O(n²). Uji: `uji/lifetime_mir_e2e.py`,
 ## 9a. `wadah`, `wadah umom`, dan bawaan bootstrap (v0.42.0; dulu `jembar` v0.10.2)
 
 `wadah jeneng: tipe = literal` hanya tingkat atas berkas utama; di dalam
-upomo/blok dan dalam modul impor ditolak. Anotasi wajib, tipe hanya
+fungsi/blok dan dalam modul impor ditolak. Anotasi wajib, tipe hanya
 `utuh`, `tulisan`, `bolean`, `dhaptar<utuh>`, `dhaptar<tulisan>`, awal
 hanya literal yang cocok (utuh termasuk negatif, `"tulisan"`,
 `bener`/`salah`, `[]`). Nama tidak boleh ganda atau tabrakan dengan
-upomo/`wangun`/`pamilih`/alias. Deklarasi boleh membaca, menetapkan,
-indeks baca/tulis, `tambah`, `dawa`, urutan tulis upomo apa saja; sisi
+fungsi/`wangun`/`pamilih`/alias. Deklarasi boleh membaca, menetapkan,
+indeks baca/tulis, `tambah`, `dawa`, urutan tulis fungsi apa saja; sisi
 kanan penetapan dan argumen `tambah` dihitung dulu, jadi
-`tambah(g, dawa(g))` dan `g[i] = upomo_sing_ngowahi_g()` bisa.
+`tambah(g, dawa(g))` dan `g[i] = fungsi_sing_ngowahi_g()` bisa.
 Pemeriksaan pinjaman tidak melacak ownership `wadah`. Membaca `wadah` utuh
 adalah salinan, kecuali `dawa`, indeks, `aksara`, `potong_tulisan`,
 `nulis_bita` (dan sejak v0.25.0 `simpen_bita`/`ganti_bita_bageyan`, §9b)
@@ -1378,7 +1378,7 @@ kosong atau potongan diam-diam), `utuh` ketat, jalur dan daftar dipinjam
   menyisipkan (`cacah_lawas` 0), menghapus (daftar kosong), menambah di
   akhir, dan memotong, tanpa memuat berkas besar utuh.
 
-**Batas jujur.** `dhaptar<utuh>` i64 per byte (8 byte RAM per byte berkas,
+**Keterbatasannya.** `dhaptar<utuh>` i64 per byte (8 byte RAM per byte berkas,
 ditambah salinan sementara), jadi baca utuh paling banyak 8 MiB
 (daftarnya 64 MiB), simpan utuh (`simpen_bita`) paling banyak 64 MiB
 sejak v0.14.0 (binari kompiler Jowo sendiri melewati 8 MiB; daftarnya
@@ -1471,7 +1471,7 @@ menjadi `*.jowo` termasuk rujukan impor kutip,
 `wojo.proyek`/`jawa.proyek`/`jawac.proyek` menjadi `jowo.proyek`, env
 `WOJO_*`/`JAWA_*` yang dikenal menjadi `JOWO_*`, dan
 `warnani_wojo`/`warnani_jawascript` menjadi `warnani_jowo` (kontrak v0.2.0
-di CATATAN-JOWO-0.2.0.md; env `WOJO_*` dalam runtime hanya fallback bila
+di catatan rilis versi itu; env `WOJO_*` dalam runtime hanya fallback bila
 `JOWO_*` tidak disetel, bukan nama aktif); satu tujuan yang sudah ada
 menolak seluruh jalannya, berkas lama disimpan bawaannya (`--hapus-lama`
 untuk menghapus, `--dry-run` untuk rencana saja).
@@ -1507,8 +1507,8 @@ ketika mengompile.
 
 **Lapisannya, jujur.** Berkas `.jowo` dalam paket modul utama dan
 `pustaka/lawas/` benar-benar dibaca dan diurai kompiler setiap modul
-diimpor, dan boleh memuat upomo/konstanta Jowo sungguhan — misalnya
-`socket.ngrungokake_lokal` (upomo di `pustaka/lawas/socket.jowo`),
+diimpor, dan boleh memuat fungsi/konstanta Jowo sungguhan — misalnya
+`socket.ngrungokake_lokal` (fungsi di `pustaka/lawas/socket.jowo`),
 `http.SUKSES`/`http.ORA_KETEMU`, `gui.JEMBAR_BAKU`/`gui.DHUWUR_BAKU`,
 `json.tulisan_kosong()`, `unicode.kosong(s)`, dan `tanggal.MENIT_SADINA`
 (1440) — hitungan API v0.19.0 di §11 adalah hitungan extension native-nya,
@@ -1518,8 +1518,8 @@ internal `_gui`/`_socket`/`_http`/dan sebagainya, seperti `_json` di
 CPython, badannya di `native/` (di bawah). Tanda tangan `gui`, `webkit`, dan
 `webview2` terlihat dalam berkas pustakanya sendiri sebagai blok `njero`;
 extension lain masih tabel statis `src/pustaka.rs`. Berkas pustaka mengimpor
-extension-nya, dan upomo extension itu diteruskan ke pengimpor; untuk
-extension `njero`, upomo atau konstanta .jowo yang namanya tabrakan
+extension-nya, dan fungsi extension itu diteruskan ke pengimpor; untuk
+extension `njero`, fungsi atau konstanta .jowo yang namanya tabrakan
 ditolak, bukan menang diam-diam. Nama berawalan `_` hanya boleh diimpor dari
 dalam pustaka standar; program pengguna yang menulis `nganggo _gui` ditolak
 dengan pesan yang menyuruh menulis nama standarnya tanpa `_`. Jadi pustaka
@@ -1529,7 +1529,7 @@ standar belum utuh Jowo, dan berkas `.jowo`-nya juga bukan hiasan.
 extension `gui` (156), `webkit` (62), dan `webview2` (19, v0.1.4) ditulis
 dalam berkas pustakanya sendiri dan dibaca kompiler setiap modul diimpor;
 tidak ada tabel atau salinan komentar di Rust yang bisa drift, dan tidak ada
-bungkus .jowo per upomo yang akan memecah callback dengan nama, tipe,
+bungkus .jowo per fungsi yang akan memecah callback dengan nama, tipe,
 atau pinjaman:
 
 ```jowo
@@ -1537,14 +1537,14 @@ nganggo _gui
 nganggo "komponen.jowo" dadi _
 
 njero _gui:
-    upomo jendela(id: &tulisan, judhul: &tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean
-    upomo tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
-    upomo tombol(jendela: &tulisan, id: &tulisan, label: &tulisan, aksi: upomo()) -> bolean
+    fungsi jendela(id: &tulisan, judhul: &tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean
+    fungsi tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
+    fungsi tombol(jendela: &tulisan, id: &tulisan, label: &tulisan, aksi: fungsi()) -> bolean
 ```
 
 `njero` kata kontekstual (`njero <alias>:` persis di awal pernyataan), bukan
-kata kunci lexer baru, jadi variabel atau upomo lama bernama `njero`
-tetap berjalan. Setiap baris upomo tanpa badan: `->` wajib, parameter
+kata kunci lexer baru, jadi variabel atau fungsi lama bernama `njero`
+tetap berjalan. Setiap baris fungsi tanpa badan: `->` wajib, parameter
 wajib bertipe, tanpa tipe umum dan tanpa badan. Nama standar di depan;
 `lawas <nama>` opsional di akhir berarti nama lama masih berjalan dan itu
 simbol runtime-nya (`gui.tandha` dan `gui.label` keduanya `__gui_label`).
@@ -1552,8 +1552,8 @@ Tipenya tulisan tipe Jowo biasa tetapi whitelist-nya ketat
 (`src/pustaka.rs`, mencakup semua tipe API yang ada): `utuh_lawas` hanya
 nilai kembali (f64 runtime lama yang sebenarnya hitungan utuh, diubah
 codegen menjadi i64; `webkit.nomer_http`, `webkit.cacah_unduhan`), callback
-hanya `upomo()`, `upomo(sambungan, panjaluk)`, atau
-`upomo(tulisan) -> tulisan` dan selalu nama upomo, bukan closure,
+hanya `fungsi()`, `fungsi(sambungan, panjaluk)`, atau
+`fungsi(tulisan) -> tulisan` dan selalu nama fungsi, bukan closure,
 pinjaman dan callback bukan nilai kembali, `kosong` bukan parameter. Koersi
 batas API lama tidak berubah: literal `utuh` masuk `pecahan` dan
 `dhaptar<utuh>` masuk `&dhaptar<pecahan>` grafik persis seperti tabel lama,
@@ -1562,18 +1562,18 @@ karena yang berubah hanya tempat tanda tangannya.
 Blok `njero` hanya sah di tingkat atas berkas kanonik di bawah folder
 pustaka standar, tidak pernah berkas utama: kode pengguna, modul lokal,
 REPL, `-c`, dan stdin ditolak Hansip; yang bersarang dalam
-upomo/blok/closure juga. `rapikake` dan `peling` per berkas tetap
+fungsi/blok/closure juga. `rapikake` dan `peling` per berkas tetap
 berjalan pada berkas pustaka, karena parser menerima wujudnya dan pemuat
 modul yang memutuskan tempatnya. Alias blok harus extension yang memang
 diimpor berkas itu dan extension-nya harus yang termigrasi
 (`gui`/`webkit`/`webview2`); satu blok per extension per Program; nama,
 alias, dan nama parameter tidak ganda; nama tidak berawalan `_`; dan tidak
-tabrakan dengan upomo/konstanta .jowo berkas itu atau terusannya
+tabrakan dengan fungsi/konstanta .jowo berkas itu atau terusannya
 (`dadi _` dan awalan). Registry API milik Program, dibangun sesudah semua
 modul dimuat — blok `njero` mengisi extension-nya, tabel statis dikonversi —
 jadi cache CLI, yang sudah memuat hash sumber semua modul yang dimuat, tidak
-basi ketika upomo berubah. Extension termigrasi yang diimpor tetapi
-bloknya tidak dimuat, blok yang rusak, dan upomo yang simbolnya tidak
+basi ketika fungsi berubah. Extension termigrasi yang diimpor tetapi
+bloknya tidak dimuat, blok yang rusak, dan fungsi yang simbolnya tidak
 ada dalam runtime yang dipilih target semuanya galat **lingkungan** yang
 menyebut pustaka rusak, bukan Bosok yang menyalahkan kode pengguna. Extension
 lain — `data`, `sistem`/proses, `media`, `layanan`, json/tanggal/unicode,
@@ -1584,7 +1584,7 @@ dua sumber kebenaran.
 Komponen GUI yang memang bisa ditulis Jowo ada di
 `pustaka/gui/komponen.jowo`, diteruskan `gui/utama.jowo` memakai `dadi _`:
 `gui.panyurung(induk, id, mendatar)`, `gui.isian_katandha(induk, id, tandha, awal)` (tandanya `id + "_tandha"`), dan `gui.bilah_kahanan(induk, id, awal)`,
-semua `-> bolean`, tanpa callback (callback native harus nama upomo,
+semua `-> bolean`, tanpa callback (callback native harus nama fungsi,
 tidak bisa diterima komponen .jowo), dan hanya memakai API yang berjalan di
 GTK3 dan Win32. Semantik gagal: bolean gabungan, langkah berikutnya tidak
 dijalankan bila yang pertama gagal, dan tidak ada rollback karena API GUI
@@ -1595,7 +1595,7 @@ memanggil `_gui`, sehingga **`nganggo gui` (dan `pandeleng`) sekarang selalu
 menyisipkan runtime GUI dan di Linux menautkan GTK3 bila diimpor**, walaupun
 hanya membaca `gui.JEMBAR_BAKU`: GTK3 harus ada ketika mengompile, walaupun
 linker bisa membuang ketergantungannya dari binari yang tidak memanggil GUI
-sama sekali. Membuang upomo modul yang tidak dipakai (DCE) pekerjaan
+sama sekali. Membuang fungsi modul yang tidak dipakai (DCE) pekerjaan
 mendatang. Program yang tidak memakai GUI tetap tidak menautkan GTK, dan
 `webkit` dan `webview2`, yang tidak punya komponen .jowo, tetap hanya
 disisipkan bila dipanggil.
@@ -1614,7 +1614,7 @@ gagal dengan galat jelas yang menyebut sebabnya, bukan diam-diam memakai
 salinan yang ditanam. Menyalin atau memindahkan `jowo`, `pustaka/` harus ikut
 di sampingnya, atau `JOWO_PUSTAKA` ditunjuk ke foldernya. Sebaliknya,
 **program hasil kompile tidak butuh `pustaka/` ketika berjalan**:
-upomo/konstanta modul sudah dikompile masuk, dan runtime Rust yang
+fungsi/konstanta modul sudah dikompile masuk, dan runtime Rust yang
 dipakai disisipkan codegen ke kode bangkitan (`include_str!` berkas
 `native/` di `src/codegen.rs`; `gui` selalu bila diimpor seperti di atas,
 lainnya hanya bila benar-benar dipakai), lalu menjadi satu binari —
@@ -1630,13 +1630,13 @@ Transitif boleh, berkas sama (jalur kanonik sama) dimuat sekali,
 siklus/berkas hilang/alias ganda/alias yang menimpa nama lokal ditolak dengan
 pesan yang menyebut berkasnya; nama yang tidak ketemu di mana pun menyebut
 jalur yang dicari dan daftar modul standar. Modul yang diimpor hanya boleh
-berisi `nganggo`, `upomo`, `wangun`, `pamilih`, `watak`, `nglakoni`,
+berisi `nganggo`, `fungsi`, `wangun`, `pamilih`, `watak`, `nglakoni`,
 konstanta literal tingkat atas (termasuk konstanta utuh besar), dan — hanya
 dalam berkas pustaka standar — blok `njero`; pernyataan yang menjalankan kode
 hanya di berkas utama, dan `wadah`/`wadah umom` juga hanya di sana. `nganggo` hanya di
 tingkat atas. Tipe antar berkas ditulis `hitung.Ringkesan` (juga
 `&hitung.Ringkesan`); pemeriksa tipe dan pinjam memakai tanda tangan
-aslinya, termasuk upomo yang diteruskan dari extension internal.
+aslinya, termasuk fungsi yang diteruskan dari extension internal.
 
 Batas yang diakui: **bebarengan (async inti, §6c) tetap sintaks dan tipe
 global, bukan modul** — tidak ada modul standar `bebarengan`, dan ulir sungguhan dihapus v0.34.0.
@@ -1704,7 +1704,7 @@ Windows/Runtime sungguhan.
 
 **v0.18.0 modul utamanya menjadi 9:** `trapan`, aplikasi
 desktop HTML/CSS/JavaScript lokal lintas platform seperti
-satu API 13 upomo dan satu kode yang sama persis
+satu API 13 fungsi dan satu kode yang sama persis
 di Linux (GTK3 + WebKitGTK 4.1) dan Windows x64 (Win32 +
 Microsoft Edge WebView2), jembatan perintah allowlist
 `window.jowo.timbali`/`rungokake`, logika/validasi/data di
@@ -1719,7 +1719,7 @@ keamanannya di bagian `trapan` §11; bab belajarnya
 `dokumentasi/22-trapan-lintas-platform.md`; contohnya
 `uji/fixtures/contoh-lama/absensi_desktop/`.
 
-Berkas, lingkungan, dan argumen tetap upomo bawaan global
+Berkas, lingkungan, dan argumen tetap fungsi bawaan global
 (`waca_berkas`, `nulis_berkas`, `sakubeng`, `argumen`, dan
 kawan-kawannya), bukan modul. Bebarengan (ulir/async) juga tetap
 sintaks dan tipe global. SQLite sengaja tidak dimasukkan ke `data`:
@@ -1736,10 +1736,10 @@ Satu impor web yang utuh:
 ```jowo
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, web.html_kaca("Halo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo " + web.rute_isi_pitakon(p, "jeneng"))])]))
 
-upomo siji(klien: sambungan, p: panjaluk):
+fungsi siji(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\"}")
 
 iki a = web.rute_jupuk("/", omah)
@@ -1825,7 +1825,7 @@ sungguhan, `uji/contoh_produksi_e2e.py`); **HP sungguhan belum**.
 
 **Perubahan perilaku yang disengaja dari v0.22.0.** Server HTTP/1.1
 dan TLS kini sambungan terus (keep-alive) secara bawaan: maks 100
-permintaan per sambungan, sambungan menganggur (idle) ditutup sesudah 5 detik,
+permintaan per sambungan, sambungan diam (idle) ditutup sesudah 5 detik,
 `Connection: close` klien selalu dihormati, HTTP/1.0 tutup secara
 bawaan kecuali meminta `Connection: keep-alive` jelas, dan permintaan
 terakhir dalam batas dijawab `Connection: close`. Klien benar
@@ -1852,14 +1852,14 @@ adalah keadaan proses, yang sudah jalan tidak diputus):
   tetap jalan di bawahnya.
 - `http_atur_terus_sambung(panjaluk_akeh, meneng_dhetik) -> bolean`
   — 1..10.000 permintaan per sambungan (bawaan 100; 1 berarti mati,
-  seperti v0.22.0) dan 1..300 detik menganggur (bawaan 5).
+  seperti v0.22.0) dan 1..300 detik diam (bawaan 5).
 - `http_atur_wates_wektu(sirah_dhetik, isi_dhetik) -> bolean` —
   tenggat total per fase, bukan per baca: header 1..600 detik (bawaan
   10, tameng slowloris; lewat = 408), isi 1..3.600 detik (bawaan 30;
   naikkan untuk unggahan besar di jaringan lambat).
 - `http_atur_mandheg_rapi(dhetik) -> bolean` — 0..300 detik
   (bawaan 10) menunggu permintaan yang berjalan saat SIGTERM/SIGINT.
-  Server langsung berhenti menerima sambungan baru, sambungan menganggur
+  Server langsung berhenti menerima sambungan baru, sambungan diam
   ditutup, `http_siyap()` jadi `salah`; yang masih jalan sesudah batas
   ditinggal dan putaran melayani kembali. 0 = tidak menunggu.
 - `http_atur_unggahan(wadhah, wates_bita) -> bolean` dan
@@ -1965,7 +1965,7 @@ yang disebut lain:
   perintah), bukan tempat isian pengguna. Hanya maju, tidak ada
   migrasi turun.
 
-Batas PostgreSQL jujur: tipe teks PostgreSQL saja (bolean `t`/`f`,
+Keterbatasan PostgreSQL: tipe teks PostgreSQL saja (bolean `t`/`f`,
 `bytea` `\x...`, pakai `$1::bigint` dan sejenisnya bila server tidak
 bisa menduga), hasil utuh di memori maks 100.000 baris dan 4.096 hasil
 belum ditutup (pakai `LIMIT` dan `pg_tutup_asil`), tanpa COPY, hasil
@@ -1989,7 +1989,7 @@ handler JSON kecil, log mati, **bukan** angka HP atau internet.
 GTK3/GDK3/GLib/Cairo yang sudah ditautkan program gui, proses hanya std Rust
 + `kill` libc. Satu tabel tanda tangan di `src/pustaka.rs` menjalankan
 typeck/hansip/codegen/validasi modul. ID unik global, thread utama saja,
-callback upomo tanpa parameter (keadaan dibaca getter), gagal
+callback fungsi tanpa parameter (keadaan dibaca getter), gagal
 `salah`/`""`/`-1` dengan pesan jelas. Indeks/piksel `utuh`; koordinat kanvas
 dan nilai slider `pecahan` dengan adaptasi literal utuh di batas API lama.
 
@@ -2023,7 +2023,7 @@ stdin ditulis lalu ditutup, 1..=3600 detik, 1024..=16MiB per aliran, grup
 proses sendiri di Unix), nilai kembali >0 atau -1, maks 16 pekerjaan per
 thread. `priksa_latar`: -3 berjalan, -2 batas waktu (grup dimatikan),
 -4 dimatikan pengguna, -1 tidak dikenal, lainnya kode keluar (sinyal Unix
-128+n). Keluaran/galat kumulatif sejak awal. **Batas jujur:** batas waktu
+128+n). Keluaran/galat kumulatif sejak awal. **Keterbatasannya:** batas waktu
 baru ditindak ketika priksa/keluaran/galat dipanggil; tidak ada thread
 penjaga. Keadaan per thread. Bukan sandbox.
 
@@ -2047,7 +2047,7 @@ jalur mutlak tekstual (symlink boleh tab kedua), sesi tidak disimpan. Contoh
 **HP dan Wayland belum**.
 
 Tanda tangan persis (dari tabel `src/pustaka.rs`; urutan parameter seperti
-perilaku di atas; `upomo` nama upomo tanpa parameter):
+perilaku di atas; `fungsi` nama fungsi tanpa parameter):
 
 ### gui (71)
 
@@ -2059,8 +2059,8 @@ perilaku di atas; `upomo` nama upomo tanpa parameter):
 - `tutup_simpul_wit(tulisan, tulisan) -> bolean`
 - `simpul_wit_kabukak(tulisan, tulisan) -> bolean`
 - `pilih_wit(tulisan, tulisan) -> bolean`
-- `nalika_aktif_wit(tulisan, upomo) -> bolean`
-- `kaca_tab_bisa_tutup(tulisan, tulisan, tulisan, upomo) -> bolean`
+- `nalika_aktif_wit(tulisan, fungsi) -> bolean`
+- `kaca_tab_bisa_tutup(tulisan, tulisan, tulisan, fungsi) -> bolean`
 - `kaca_arep_tutup() -> tulisan`
 - `tutup_kaca_tab(tulisan) -> bolean`
 - `atur_tandha_tab(tulisan, tulisan) -> bolean`
@@ -2078,11 +2078,11 @@ perilaku di atas; `upomo` nama upomo tanpa parameter):
 - `atur_panggonan_paned(tulisan, utuh) -> bolean`
 - `panggonan_paned(tulisan) -> utuh`
 - `atur_tabel_bisa_diowahi(tulisan, bolean) -> bolean`
-- `nalika_kothak_tabel_owah(tulisan, upomo) -> bolean`
+- `nalika_kothak_tabel_owah(tulisan, fungsi) -> bolean`
 - `baris_kothak_owah(tulisan) -> utuh`
 - `kolom_kothak_owah(tulisan) -> utuh`
 - `atur_kothak_tabel(tulisan, utuh, utuh, tulisan) -> bolean`
-- `nalika_berkas_diseret(tulisan, upomo) -> bolean`
+- `nalika_berkas_diseret(tulisan, fungsi) -> bolean`
 - `berkas_diseret() -> dhaptar<tulisan>`
 - `salin_clipboard(tulisan) -> bolean`
 - `isi_clipboard() -> tulisan`
@@ -2104,7 +2104,7 @@ perilaku di atas; `upomo` nama upomo tanpa parameter):
 - `atur_warna(tulisan, tulisan) -> bolean`
 - `dialog_bukak_berkas_saringan(tulisan, tulisan, dhaptar<tulisan>) -> tulisan`
 - `dialog_simpen_berkas_saringan(tulisan, tulisan, tulisan, dhaptar<tulisan>) -> tulisan`
-- `saben(tulisan, utuh, upomo) -> bolean`
+- `saben(tulisan, utuh, fungsi) -> bolean`
 - `mandheg_saben(tulisan) -> bolean`
 - `animasi_katon(tulisan, bolean, utuh) -> bolean`
 - `kabeningan(tulisan) -> pecahan`
@@ -2117,7 +2117,7 @@ perilaku di atas; `upomo` nama upomo tanpa parameter):
 - `bunder_kanvas(tulisan, pecahan, pecahan, pecahan, bolean) -> bolean`
 - `tulisan_kanvas(tulisan, pecahan, pecahan, tulisan, pecahan) -> bolean`
 - `kosongake_kanvas(tulisan) -> bolean`
-- `nalika_mouse_kanvas(tulisan, upomo) -> bolean`
+- `nalika_mouse_kanvas(tulisan, fungsi) -> bolean`
 - `mouse_kanvas_x(tulisan) -> pecahan`
 - `mouse_kanvas_y(tulisan) -> pecahan`
 - `mouse_kanvas_kapencet(tulisan) -> bolean`
@@ -2281,7 +2281,7 @@ dalam berkas pustaka — dan **nama global lama dalam daftar Bawaan di atas
 tetap berjalan**. HTTPS/SQLite/WebSocket/sesi tetap di `layanan`.
 
 - `socket`: `ngrungokake`, `ngrungokake_alamat`,
-  `ngrungokake_lokal(port: utuh) -> sambungan` (baru, upomo Jowo di
+  `ngrungokake_lokal(port: utuh) -> sambungan` (baru, fungsi Jowo di
   `pustaka/lawas/socket.jowo`: `ngrungokake_alamat` di `"127.0.0.1"`),
   `nampa`, `sambung`, `waca`, `kirim`, `tutup`, `bener` (= global
   `sambungan_bener`), `atur_wates` (= global `atur_wates_sambungan`). Port
@@ -2303,7 +2303,7 @@ tetap berjalan**. HTTPS/SQLite/WebSocket/sesi tetap di `layanan`.
   atas ini.
 
 **Framework situs v0.21.0: `html`, `css`, `javascript`, `situs`.** Tanda
-tangan persis dalam komentar kepala dan upomo
+tangan persis dalam komentar kepala dan fungsi
 `pustaka/web/html.jowo`/`css.jowo`/`javascript.jowo`/`situs.jowo` (shim nama
 lamanya di `pustaka/lawas/`) dan, untuk extension `_situs`, `src/pustaka.rs`.
 Empat nama itu modul standar yang dipesan seperti §10.
@@ -2367,7 +2367,7 @@ Empat nama itu modul standar yang dipesan seperti §10.
   `json_bener`/`json_tulisan`/`json_lolos`/`arep_json`, `atur_cathetan`,
   `atur_wates`, `cacah_dalan`, `pola_saiki`, `cara_diidini`, konstanta
   `WATES_ISI` 1048576, `WATES_SIRAH` 16384, `WATES_BERKAS_AJEG` 67108864.
-  Pangolah adalah upomo bernama `(klien: sambungan, p: panjaluk)`, bukan
+  Pangolah adalah fungsi bernama `(klien: sambungan, p: panjaluk)`, bukan
   closure; satu daftar per proses. Pola dimulai `/`, paling banyak 512 byte,
   tanpa query/fragment/spasi/kontrol, tanpa bagian kosong (jadi tanpa `/`
   akhir selain akar), `:jeneng` wujud nama dan tidak ganda; yang rusak atau
@@ -2448,7 +2448,7 @@ lama. API lama `ngrungokake`/`layani_http`/`layani_https` tetap mengikat
 
 GUI native v0.17.0 (GTK3 asli, tanpa WebKit/HTML; induk widget jendela atau
 folder wadah, program lama tetap berjalan apa adanya; ID unik global, hanya
-thread utama, callback upomo nama tanpa parameter, gagal =
+thread utama, callback fungsi nama tanpa parameter, gagal =
 `salah`/`""`/`-1`):
 
 - `baris(induk, id)`, `kolom(induk, id)`, `gulung(induk, id)` — wadah
@@ -2465,9 +2465,9 @@ thread utama, callback upomo nama tanpa parameter, gagal =
   dhaptar<tulisan>)` (keduanya lewat `isine`/`atur_isi`),
   `isian_angka(induk, id, sithik, akeh, awal)`, `isine_angka(id) -> pecahan`,
   `atur_angka(id, nilai)`, `tandha_maju(induk, id)`, `atur_maju(id, bageyan)`
-  (0..1), `majune(id) -> pecahan`, `nalika_owah(id, upomo)`.
+  (0..1), `majune(id) -> pecahan`, `nalika_owah(id, fungsi)`.
 - `bilah_menu(induk, id)`, `menu(bilah, id, label)`,
-  `menu_tumindak(menu, id, label, upomo)`, `pamisah_menu(menu)`.
+  `menu_tumindak(menu, id, label, fungsi)`, `pamisah_menu(menu)`.
 - Dialog modal: `dialog_bukak_berkas(jendela, judhul) -> tulisan`,
   `dialog_simpen_berkas(jendela, judhul, jeneng_awal) -> tulisan` (`""` bila
   batal), `dialog_pesen(jendela, judhul, pesen)`,
@@ -2514,7 +2514,7 @@ sama: ID unik global, hanya thread utama, gagal `salah`/`-1`):
   `atur_rupa_grafik(id, rupa)` (rupa tidak dikenal = `salah`; ke `bunder`
   dengan nilai negatif juga `salah`), `atur_dhata_grafik(id, tandha:
   dhaptar<tulisan>, nilai: dhaptar<pecahan>)`. `dhaptar<utuh>` diadaptasi
-  hanya di batas API ini; upomo pengguna tetap ketat, nilai
+  hanya di batas API ini; fungsi pengguna tetap ketat, nilai
   tulisan/campuran ditolak pemeriksa tipe. Kosong boleh ("Ora ana dhata"),
   nol boleh, negatif boleh di batang/garis dengan garis nol, `bunder` tanpa
   negatif; NaN/inf, jumlah tanda dan nilai berbeda, atau > 1024 titik ditolak
@@ -2546,8 +2546,8 @@ bukan GtkSourceView, pewarnaan sintaks tidak ada):
 - `baris_kursor(id) -> utuh`, `kolom_kursor(id) -> utuh` (mulai 1; kolom
   dihitung titik kode, bukan byte dan bukan lebar terlihat; `-1` bila bukan
   papan), `atur_kursor(id, baris: utuh, kolom: utuh)` (dijepit masuk isi,
-  digulung supaya terlihat), `nalika_kursor_owah(id, upomo)`.
-- `nalika_arep_tutup(id, upomo)`: cegat pengguna menutup jendela;
+  digulung supaya terlihat), `nalika_kursor_owah(id, fungsi)`.
+- `nalika_arep_tutup(id, fungsi)`: cegat pengguna menutup jendela;
   jendelanya selalu dicegat (tidak pernah ditutup sendiri lagi), callback-nya
   yang harus memanggil `tutup()` sendiri bila memang akan keluar. Sekali per
   jendela; `tutup()` dari program tidak dicegat.
@@ -2604,10 +2604,10 @@ selalu ada). Sepuluh API `gui` baru, jumlah 85, bawaan lama tidak berubah:
 `gaya_css(css)` (CSS GTK, prioritas naik seperti `gaya`), `atur_kelas(id, kelas)` (hanya huruf/angka/`-`/`_`), `atur_katon(id, katon)` (tetap
 bersembunyi sesudah `show_all` berjalan), `atur_jarak(id, piksel)`,
 `atur_pinggir(id, piksel)`, `atur_ngembang_arah(id, mendatar, ngadeg)`,
-`tombol_ikon(induk, id, ikon, tulisan, upomo)`
+`tombol_ikon(induk, id, ikon, tulisan, fungsi)`
 (wadhah/golek/weton/lakokake/kompile/tutup/gaya/berkas digambar sendiri; nama
 lain tema sistem, tidak ada menjadi tulisan), `pintasan(jendela, gabungan,
-upomo)` (ctrl/shift/alt + kunci GDK; ganda ditolak; yang tidak terdaftar
+fungsi)` (ctrl/shift/alt + kunci GDK; ganda ditolak; yang tidak terdaftar
 lewat apa adanya), `atur_judhul_tabel(id, katon)`, `cendhakake_tandha(id)`;
 dan `sistem.isi_wadhah(dalan) -> dhaptar<tulisan>` (folder dulu dengan `/`,
 urut nama, tidak rekursif, batas 2000, tidak bisa dibaca kosong, nama bukan
@@ -2728,10 +2728,10 @@ binari lalu cwd (setiap calon hanya diterima bila `index.html`-nya ada; tanpa
 bergantung tempat binari pakai `wadhah_gawan("index.html")`, §10a), aset
 dilayani `trapan-jowo://<id>/` dari konteks sendiri (bukan HTTP/file://),
 keluar folder/tersembunyi/>32 MiB ditolak, CSP+policy menolak jaringan dan
-navigasi luar. `ndhaptarake_prentah(id, jeneng, upomo)`: upomo
+navigasi luar. `ndhaptarake_prentah(id, jeneng, fungsi)`: fungsi
 `(data: tulisan) -> tulisan` JSON, kosong = null, kolom `galat` = Promise
 ditolak; JS `jowo.timbali(jeneng, data)` Promise asli WebKit dan
-`jowo.rungokake(jeneng, upomo)` untuk `kirim_kadadeyan(id, jeneng, data_json)`. Batas pesan 256 KiB; jembatan hanya bingkai utama wrapper itu,
+`jowo.rungokake(jeneng, fungsi)` untuk `kirim_kadadeyan(id, jeneng, data_json)`. Batas pesan 256 KiB; jembatan hanya bingkai utama wrapper itu,
 browser lama tidak punya; perintah sinkron thread utama, isi folder dipercaya.
 Gaya CSS GTK pengguna: API eksplisit > `JOWO_BERKAS_GAYA` >
 `$XDG_CONFIG_HOME/browser-jowo/gaya.css` (bawaan
@@ -2777,7 +2777,7 @@ Microsoft, bukan mesin buatan Jowo, bukan GTK/MSHTML/IE, dan bukan Edge luar).
 Satu jendela browser mandiri per proses, toolbar Win32 native (Bali, Maju,
 Momot maneh, Mandheg, kolom alamat, Bukak, bilah keadaan), tanpa tab dan tanpa
 callback Jowo. Tanda tangan terlihat di `pustaka/webview2/utama.jowo` (19
-upomo `njero _webview2` saat v0.1.4, kini 20 dengan
+fungsi `njero _webview2` saat v0.1.4, kini 20 dengan
 `dialog_pesen`), logika backend asli Jowo di
 `pustaka/webview2/asli.jowo` (1.808 baris) di atas WebView2 COM
 sistem sehingga bisa dikompile PE tanpa rustc, contoh
@@ -2841,22 +2841,22 @@ belum terbukti.
 **`trapan`** (v0.18.0, modul utama ke-9): aplikasi desktop
 HTML/CSS/JavaScript lokal lintas platform . Satu
 sumber kebenaran tanda tangannya blok `njero _trapan:` di
-`pustaka/trapan/utama.jowo`, 13 upomo persis:
+`pustaka/trapan/utama.jowo`, 13 fungsi persis:
 
 ```jowo
-upomo jendela(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean
-upomo ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: upomo(tulisan) -> tulisan) -> bolean
-upomo kirim_kadadeyan(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean
-upomo isi_tulisan(data: &tulisan, jeneng: &tulisan) -> tulisan
-upomo isi_utuh(data: &tulisan, jeneng: &tulisan) -> utuh
-upomo isi_pecahan(data: &tulisan, jeneng: &tulisan) -> pecahan
-upomo isi_bolean(data: &tulisan, jeneng: &tulisan) -> bolean
-upomo isi_json(data: &tulisan, jeneng: &tulisan) -> tulisan
-upomo galat_pungkasan() -> tulisan
-upomo kasedhiya() -> bolean
-upomo dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean
-upomo mlaku() -> bolean
-upomo tutup() -> bolean
+fungsi jendela(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: utuh, dhuwur: utuh) -> bolean
+fungsi ndhaptarake_prentah(id: &tulisan, jeneng: &tulisan, aksi: fungsi(tulisan) -> tulisan) -> bolean
+fungsi kirim_kadadeyan(id: &tulisan, jeneng: &tulisan, data_json: &tulisan) -> bolean
+fungsi isi_tulisan(data: &tulisan, jeneng: &tulisan) -> tulisan
+fungsi isi_utuh(data: &tulisan, jeneng: &tulisan) -> utuh
+fungsi isi_pecahan(data: &tulisan, jeneng: &tulisan) -> pecahan
+fungsi isi_bolean(data: &tulisan, jeneng: &tulisan) -> bolean
+fungsi isi_json(data: &tulisan, jeneng: &tulisan) -> tulisan
+fungsi galat_pungkasan() -> tulisan
+fungsi kasedhiya() -> bolean
+fungsi dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean
+fungsi mlaku() -> bolean
+fungsi tutup() -> bolean
 ```
 
 Ukuran jendela `utuh` (bukan `pecahan` lawas webkit).
@@ -2869,13 +2869,13 @@ huruf kecil/angka. Di Windows v0.18.0 satu jendela trapan per
 proses (batas runtime WebView2 sekarang); jendela kedua gagal
 jelas dengan `galat_pungkasan()`. Di Linux boleh banyak id
 seperti `webkit`. `ndhaptarake_prentah(id, jeneng, aksi)`:
-`aksi: upomo(tulisan) -> tulisan`, JSON masuk dan JSON
+`aksi: fungsi(tulisan) -> tulisan`, JSON masuk dan JSON
 keluar; nama perintah kosong/tidak sah ditolak (`salah`),
 mendaftarkan nama yang sama mengganti handler lama.
 JavaScript halaman lokal hanya memakai
 `window.jowo.timbali(jeneng, data)` (Promise; balasan handler
 `{"galat":"..."}` menolak Promise) dan
-`window.jowo.rungokake(jeneng, upomo)` untuk kejadian dari
+`window.jowo.rungokake(jeneng, fungsi)` untuk kejadian dari
 `kirim_kadadeyan(id, jeneng, data_json)`. `isi_tulisan`/
 `isi_utuh`/`isi_pecahan`/`isi_bolean`/`isi_json` membaca
 kolom JSON perintah. Kegagalan apa pun mengembalikan `salah`
@@ -2937,7 +2937,7 @@ di sana. Mesin WebView milik sistem, bukan buatan Jowo.
 Contoh `uji/fixtures/contoh-lama/absensi_desktop/` (pindah dari `webkit`,
 jendela 960×620 utuh di 1024×640); bab belajar
 `dokumentasi/22-trapan-lintas-platform.md`. Bukti dan angka
-uji v0.18.0 di `CATATAN-JOWO-0.18.0.md`; bukti VM/qemu/Wine/
+uji v0.18.0 di catatan rilis versi itu; bukti VM/qemu/Wine/
 mock bukan bukti HP/PC Windows.
 
 **`layanan`** (Linux native saja; cross/musl/Termux ditolak karena SONAME
@@ -3021,7 +3021,7 @@ setiap subekspresi. Yang bukan Bosok terdaftar persis di §12a.
 Batas masukan v0.13.0 (`src/parser.rs`): bersarang ekspresi paling dalam 200
 tingkat (termasuk rantai kiri `1 + 1 + …` dan `x.a.a…` yang pohonnya dalam
 walaupun diparse memakai perulangan), blok 100, tipe 64; persis di batas sah,
-melebihi galat rapi yang memberi tahu memecah menjadi variabel/upomo lebih
+melebihi galat rapi yang memberi tahu memecah menjadi variabel/fungsi lebih
 kecil — bukan tumpukan penuh. Batas modul di §10. Pesan galat dan cuplikan
 dibatasi panjangnya (cuplikan di sekitar kolom, pesan diringkas dengan `…`)
 dan karakter kontrol diganti, jadi baris megabita atau nama raksasa tidak
@@ -3032,15 +3032,15 @@ panic/sinyal/macet, dan hasil ulangan persis sama.
 Sejak v0.12.0, pemeriksa tipe (`src/typeck.rs`) berjalan sesudah validasi
 nama/impor dan sebelum pemeriksaan pinjam Hansip, codegen, dan rustc. Yang
 diperiksa: literal, variabel/anotasi/konstanta, operator, keadaan/perulangan,
-upomo (jumlah dan tipe argumen, nilai kembali, jalur yang harus
+fungsi (jumlah dan tipe argumen, nilai kembali, jalur yang harus
 `mbalekake`), `&`/`&owah`/dereferensi, `wangun`/field,
 `pamilih`/varian/`cocogake` dengan ikatan dan keutuhan pola,
 daftar/peta/indeks, `asil`/`mbokmenawa`/`?`, konstanta modul, `wadah`,
-upomo bawaan, callback, dan API `dhata`, `gambar_swara`, `pandeleng`,
+fungsi bawaan, callback, dan API `dhata`, `gambar_swara`, `pandeleng`,
 `jagad_maya`, `webkit`, `layanan`. Registry dan tanda tangan yang dipakai sama
 dengan codegen/`src/pustaka.rs`, bukan salinan kedua. Konteks tipe dipakai
 untuk `[]`, `{}`, `Kasil`/`Kliru`, `Ana`/`OraAna`, dan tipe bersusun.
-Adaptasi `utuh -> pecahan` hanya di batas API runtime lama; upomo pengguna
+Adaptasi `utuh -> pecahan` hanya di batas API runtime lama; fungsi pengguna
 dan `layanan` ketat. Pinjaman otomatis dan clone pragmatis yang memang
 semantik bahasa tetap. Pesan galat menyebut tipe yang dibutuhkan dan yang
 diberikan.
@@ -3050,7 +3050,7 @@ bukan janji rustc tidak akan menolak apa pun. Hansip sejak v0.16.0 NLL (§9),
 tetapi liveness per pernyataan, belum nama lifetime, dan tempat yang tidak
 diketahui masih bisa menjadi galat ownership rustc; generik/trait dan
 thread/async v0.16.0 diperiksa di sini untuk kasus biasa, bukan solver trait
-rustc. Sejak v0.14.0 pemeriksa ini juga mencakup closure, upomo umum dan
+rustc. Sejak v0.14.0 pemeriksa ini juga mencakup closure, fungsi umum dan
 batasannya, `watak`/`nglakoni`/`cara`, `gandhengan`/`kosong`, penjaga
 `cocogake`, `pamilih` antar modul, dan pola `rakit_tulisan` (§6a). Belum ada
 inferensi seprogram, atau pemeriksaan isi SQL/JSON/HTML/JavaScript/TypeScript
@@ -3127,7 +3127,7 @@ Memori:
 
 ```bash
 jowo hansip - <<'EOF'
-upomo jupuk(s: tulisan) -> tulisan:
+fungsi jupuk(s: tulisan) -> tulisan:
     mbalekake s
 
 iki jeneng = "Arin"
@@ -3158,7 +3158,7 @@ keluar, tanpa `dawa(x)` dalam keadaan, tanpa `busak`, tanpa diisi lagi, dan
 tanpa dikirim `&owah`. Pustaka standar dilewati. Peringatannya ke stderr dalam
 `jowo hansip` dan ketika mengompile, kode keluar tidak berubah, binari tetap
 dibuat. Yang tidak diperingatkan: perulangan
-keadaan lain, rekursi, tumbuh melewati upomo, field, siklus dinamis `Rc`,
+keadaan lain, rekursi, tumbuh melewati fungsi, field, siklus dinamis `Rc`,
 dan sumber daya lain. Closure `Rc<dyn Fn>` tidak bisa membuat siklus sendiri;
 nilai dinamis bisa berputar, tetapi itu tidak bisa dibuktikan dari AST. Socket
 `Arc` ditutup ketika hilang, dan proses latar dibatasi 16. Rust sendiri juga
@@ -3184,7 +3184,7 @@ lifetime — sudah tidak berlaku; yang tetap berlaku: span
 semantik, tempat yang tidak diketahui tidak selalu terlacak,
 dan Hansip bukan solver trait rustc (perbandingan riwayat).
 Hansip aman tetap bukan jaminan semua fitur/target didukung:
-ulir sungguhan (dihapus v0.34.0) dan upomo/holder/cara
+ulir sungguhan (dihapus v0.34.0) dan fungsi/holder/cara
 berlifetime bernama yang belum didukung ditolak jelas saat
 kompile sungguhan; async inti dan `dinamis` jalan.
 Suite permanennya `uji/lifetime_mir_e2e.py`,
@@ -3205,7 +3205,7 @@ Alias lama masih diterima sejak v0.9.0 dan boleh dibuang paling cepat v1.0
 (kecuali `owah` yang sekarang kata kunci, dan 10 entri hantu gui yang
 dihapus): `tulis`, `balekake`, `struktur`, `mut`; `angka` (= `pecahan`),
 `teks`, `bool`, `socket`, `tabel`, `daftar`; pustaka `data`, `media`, `gui`,
-`web`; dan nama upomo lama di `arsip/MIGRASI-v0.9.md`. Contoh dan dokumen
+`web`; dan nama fungsi lama di catatan migrasi lama. Contoh dan dokumen
 baru hanya memakai nama standar. Sejak v0.20.0 (§10) `data`/`media`/`gui`/`web`
 bukan alias di dalam kompiler lagi tetapi, ketika itu, berkas `pustaka/*.jowo`
 sendiri yang isinya sama dengan `dhata`/`gambar_swara`/`pandeleng`/`jagad_maya`;
@@ -3216,16 +3216,16 @@ kata Jawa lama dan bukan hanya alias lama. `socket` sekarang dua tempatnya:
 tipe lama untuk `sambungan` di tempat tipe, dan nama modul TCP dalam
 `nganggo socket` (§11). Pengecualian v0.15.0, sebelum v1.0 dan disengaja:
 `ayo`, `kriya`, dan `fungsi` sudah tidak diterima sama sekali, karena
-penggantinya (`iki`, `upomo`) bukan alias di samping tetapi kata kunci
+penggantinya (`iki`, `fungsi`) bukan alias di samping tetapi kata kunci
 satu-satunya; galat migrasi dan alat migrasi di §2 dan
-`arsip/MIGRASI-v0.15.md`.
+catatan migrasi lama.
 
 ## 14. Contoh standar
 
 ```jowo
 nganggo dhata
 
-upomo ringkes(jalur: tulisan) -> tulisan:
+fungsi ringkes(jalur: tulisan) -> tulisan:
     iki t = dhata.waca_csv(jalur)
     yen ora dhata.bener(t):
         mbalekake "Galat: " + dhata.galat(t)
@@ -3235,7 +3235,7 @@ nulis ringkes("absensi.csv")
 ```
 
 ```jowo
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     yen dalan_cocog(p, "GET", "/api/panganggo/:id"):
         iki id = isi_dalan(p, "/api/panganggo/:id", "id")
         kirim_json(klien, 200, "{\"id\":\"" + json_lolos(id) + "\"}")
@@ -3317,7 +3317,7 @@ ditambah folder setiap modul, §10a), jadi kode yang berubah
 selalu dikompile lagi; entri rusak dikompile lagi. Tidak ada
 rustc dalam kunci cache sejak v0.34.0.
 
-REPL: prompt `jowo>`, sambungan `...`. Variabel, upomo, `wangun`,
+REPL: prompt `jowo>`, sambungan `...`. Variabel, fungsi, `wangun`,
 `pamilih`, `wadah`, dan impor awet antar masukan; blok beberapa baris
 diakhiri baris kosong; galat atau panik tidak meracuni sesi;
 `metu`/`pitulung`/`wiwit_maneh`, Ctrl-D, Ctrl-C; ekspresi polos dicetak
@@ -3343,7 +3343,7 @@ termasuk satu yang jelek dalam daftar banyak — semua dirapikan dalam ingatan
 dulu), tipe/pinjaman tidak diperiksa, setiap berkas sendiri tanpa mengikuti
 impor. Masuk baris 4 spasi per tingkat dari token Indent/Dedent lexer sendiri,
 spasi di antara kata dibakukan, baris kosong dibersihkan (runtutan menjadi
-satu, satu baris kosong sebelum upomo/`wangun`/`pamilih`/`watak`/
+satu, satu baris kosong sebelum fungsi/`wangun`/`pamilih`/`watak`/
 `nglakoni` tingkat atas), BOM dibuang, CRLF menjadi LF. Komentar dan isi
 tulisan persis seperti aslinya; nama, alias lama, dan urutan pernyataan tidak
 pernah diubah; **tidak ada baris yang dipecah atau digabung** (bahasa ini
@@ -3367,7 +3367,7 @@ dengan dirinya sendiri (pesannya menyebut periksa NaN untuk pecahan); J005
 penetapan ke dirinya sendiri; J006 keadaan tetap (`yen bener`, `yen salah`,
 `nalika salah`; `nalika bener` tidak, itu perulangan server); J007 `kanggo`
 literal yang kosong; J008 cabang `cocogake` yang tidak terjangkau (pola ganda
-atau sesudah `_`); J009 upomo/cara lebih dari 100 baris; J010 komentar
+atau sesudah `_`); J009 fungsi/cara lebih dari 100 baris; J010 komentar
 TODO/FIXME. Bayangan nama dan baris panjang sengaja tidak diperingatkan. Uji
 gabungan `uji/rapikake_peling_e2e.py` 96/96 di VM.
 
@@ -3445,7 +3445,7 @@ WebView2 pindah di v0.10.0 Tahap 3E, sehingga Tahap 3 pustaka
 selesai. Kompiler tetap Rust.)
 
 **Deklarasi.** `njero "libc.so.6":` lalu
-`upomo abs_c(n: utuh32) -> utuh32 simbol "abs"` (DT_NEEDED), atau
+`fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"` (DT_NEEDED), atau
 `njero dinamis "libsqlite3.so.0":` (dlopen ketika panggilan pertama,
 RTLD_NOW|RTLD_LOCAL; gagal `dlerror` pesan Jawa keluar 101, bukan segfault).
 Parameter terakhir `sisa: variadic` hanya simbol
@@ -3491,8 +3491,8 @@ value/nilai kembali, long double, closure langsung parameter FFI, heap umum,
 `dadi_utuh32`/`utuh8`/`pecahan32`, `utuh32`/`utuh8`/`pecahan32_dadi_*`.
 `penunjuk_saka_utuh`/`utuh_saka_penunjuk` escape **dipercaya** (misalnya
 SQLITE_TRANSIENT -1), bukan aman. Handle dlopen hanya untuk
-`ffi_simbol_ana`/`ffi_tutup_pustaka`; panggilan typed lewat upomo dinamis.
-Menutup pustaka yang upomo dinamisnya sudah ter-cache/callback aktif bisa
+`ffi_simbol_ana`/`ffi_tutup_pustaka`; panggilan typed lewat fungsi dinamis.
+Menutup pustaka yang fungsi dinamisnya sudah ter-cache/callback aktif bisa
 meninggalkan penunjuk basi — jangan dilakukan. `ffi_errno` belum ada.
 
 **Callback.** `ffi_daftar_bali(cekelan)` menghasilkan (penunjuk trampolin,
@@ -3516,16 +3516,18 @@ DT_NEEDED, DT_RUNPATH `$ORIGIN`, DT_BIND_NOW + FLAGS BIND_NOW +
 FLAGS_1 NOW, DT_HASH SysV, dynsym, rela GLOB_DAT ke GOT dan RELATIVE
 penunjuk rodata (tanpa PLT), W^X, deterministik. Belum
 PLT/`__libc_start_main`/DT_DEBUG; halaman 4K. Butuh glibc loader;
-musl murni tidak menemukan interpreter. Program statis tetap ET_EXEC
-non-PIE tanpa INTERP (tanpa loader tidak ada yang menerapkan
-relokasi RELATIVE). PE tetap ASLR/NX, CFG tidak diklaim.
+musl murni tidak menemukan interpreter. Program statis PIE ET_DYN
+tanpa INTERP dengan stub relokasi mandiri yang menerapkan
+relokasi RELATIVE lalu membuat rodata hanya-baca. PE memakai
+ASLR/NX/CFG dengan load config, tabel target sah, dan
+pemeriksaan panggilan tidak langsung.
 
 **Runtime baru subset.** Unicode `aksara_*` (titik kode UTF-8 bukan grapheme;
 sejak v0.6.0 kasus dan spasi Unicode penuh sama backend Rust, termasuk
 ß->SS dan sigma akhir), tanggal/waktu (ISO8601, TZif `/etc/localtime` atau
 TZ jalur mutlak; POSIX TZ/nama zona `Asia/Jakarta` belum), data/papan dan
 JSON bertipe sejak v0.6.0, web/HTTP/TCP sejak v0.8.0 Tahap 3C:
-upomo `_web` 7, `_socket` 9, `_http` 49, `_situs` 13, `_css` 2
+fungsi `_web` 7, `_socket` 9, `_http` 49, `_situs` 13, `_css` 2
 satu sumber di berkas `.jowo`, logika backend asli Jowo di
 `pustaka/web/asli.jowo` (parser HTTP, rute `:param`, statis
 anti-traversal, unggahan mengalir, log JSON, metrik, batas
@@ -3561,7 +3563,7 @@ webkit/mingw dilewati dengan alasan), contoh `uji/fixtures/contoh-lama/ffi_libc`
 variadic/GTK aarch64 berbahaya (alokasi register sama dengan nama, audit
 menyarankan variadic di tumpukan) — belum terbukti. HP/PC Windows belum
 terbukti, termasuk HP v0.3.0 masih terbuka. Rincian `ABI-BACKEND-ASLI.md` dan
-`CATATAN-JOWO-0.4.0.md`.
+catatan rilis versi itu.
 
 ## 20. Front-end kompiler ditulis Jowo: `jowo-ngarep` (v0.11.0, Tahap 4A)
 
@@ -3583,13 +3585,13 @@ membakukan perilaku front-end Jowo itu, bukan sintaks baru.
 tabel rentang yang sama dengan rustc, literal beserta batasnya.
 Parser: seluruh sintaks v0.10.0, termasuk `wangun`/`pamilih`/
 `cocogake`, generik dan trait (`watak`/`nglakoni`), `cekelan`,
-pola `asil`/`mbokmenawa`, serta upomo `njero`/FFI (§19).
+pola `asil`/`mbokmenawa`, serta fungsi `njero`/FFI (§19).
 Pemuat modul: impor kutip, nama baku, modul lokal, `JOWO_DALAN`,
 dan extension `njero` (§10), termasuk deteksi siklus, alias, dan
 isi modul; batasnya kedalaman 128, 4.096 modul, 8 MiB per
 berkas, 32 MiB total, dan UTF-8 yang sah. Diagnostik penolakan
 diawali `Bosok! Kode mu bosok!` dengan tempat, sebab, dan cara
-memperbaiki (§12), dan upomo `njero` divalidasi di front-end
+memperbaiki (§12), dan fungsi `njero` divalidasi di front-end
 ini. Galat lingkungan (berkas hilang, argumen salah) bukan
 "Bosok".
 
@@ -3630,7 +3632,7 @@ stage1/stage2/stage3 identik (rencana 4D) belum pindah — jadi
 belum self-hosting dan belum lepas Rust total; backend Rust
 tetap bawaan/fitur penuh. Suite Tahap 4A lulus 453/453 dan paket
 v0.11.0 tersedia; HP/PC Windows untuk v0.11.0 belum terbukti.
-Rincian [CATATAN-JOWO-0.11.0.md](CATATAN-JOWO-0.11.0.md),
+Rincian catatan rilis versi itu,
 peta [RENCANA-LEPAS-RUST.md](RENCANA-LEPAS-RUST.md), bab belajar
 [dokumentasi/kompiler-bootstrap.md](dokumentasi/kompiler-bootstrap.md).
 
@@ -3652,7 +3654,7 @@ pemeriksa Jowo itu, bukan sintaks baru. Kompiler utama `jowo`
 tetap Rust dan bawaan/jaring pengaman.
 
 **Cakupan.** Scope/modul/alias/terusan,
-upomo/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
+fungsi/`wangun`/`pamilih`/`cara`/`watak`/`nglakoni`,
 generik/trait/batas/jinising gandheng/dinamis,
 `asil`/`mbokmenawa`/`?` (§7), `cekelan`, `dhaptar`/`peta`/
 `gandhengan` (§8), literal/operator tanpa promosi liar (§3–§4),
@@ -3722,7 +3724,7 @@ ditulis Jowo (rencana 4C), codegen Rust, CLI/REPL/proyek/
 stage1/stage2/stage3 identik (rencana 4D) — jadi belum
 self-hosting dan belum lepas Rust total; backend Rust lama (riwayat ≤v0.33.0) dulu
 bawaan/fitur penuh. Rincian
-[CATATAN-JOWO-0.12.0.md](CATATAN-JOWO-0.12.0.md), peta
+catatan rilis versi itu, peta
 [RENCANA-LEPAS-RUST.md](RENCANA-LEPAS-RUST.md), bab belajar
 [dokumentasi/kompiler-bootstrap.md](dokumentasi/kompiler-bootstrap.md).
 
@@ -3788,6 +3790,6 @@ PC Windows v0.13.0 belum terbukti; paket/skrip
 v0.12.0 jangan dipakai untuk v0.13.0. Sisa Rust: codegen Rust,
 CLI/REPL/proyek/`rapikake`/`peling`/ikon/editor/alat, dan
 bootstrap platform lain (rencana 4D). Rincian
-[CATATAN-JOWO-0.13.0.md](CATATAN-JOWO-0.13.0.md), peta
+catatan rilis versi itu, peta
 [RENCANA-LEPAS-RUST.md](RENCANA-LEPAS-RUST.md), bab belajar
 [dokumentasi/kompiler-bootstrap.md](dokumentasi/kompiler-bootstrap.md).

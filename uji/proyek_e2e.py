@@ -100,7 +100,7 @@ def main():
         # Impor lokal saka utama lan saka uji (ora ana registry/jaringan).
         (p / "modul").mkdir()
         (p / "modul/hitung.jowo").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
         (p / "utama.jowo").write_text(
             'nganggo "modul/hitung.jowo" dadi hitung\n'
             'nulis hitung.tikel(21), cacah_argumen(), argumen(0)\n')

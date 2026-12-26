@@ -127,7 +127,7 @@ DHAPTAR = [
     ("windows_e2e.py", []),                  # Jowo v0.2.0 Windows/Win32; nglewati dhewe tanpa mingw/Wine/Xvfb
     ("windows_proses_e2e.py", []),  # v0.1.5 dalan/proses/editor non-GUI; Linux tansah, Windows nglewati dhewe tanpa mingw/Wine
     ("deteksi_host.py", []),                    # host/target mekanisme Jowo + jebakan rustc/cargo
-    ("tembung_kunci_e2e.py", []),                # iki/upomo, galat lawas, migrasi
+    ("tembung_kunci_e2e.py", []),                # iki/fungsi, galat lawas, migrasi
     ("contoh_kata_e2e.py", []),                 # v0.20.0 contoh 57 kata khusus (57 aktif/kontekstual + 0 cadangan), komentar Indonesia
     ("kata17_v0200_e2e.py", []),                # v0.20.0 17 kata kontekstual: semantik, Bosok, nama lama, paket lokal, target
     ("mandheg_terusake_e2e.py", []),            # v0.18.4 mandheg/terusake kontekstual: perulangan terdalam, Bosok di luar, nama lama
@@ -187,7 +187,7 @@ DHAPTAR = [
     ("diferensial_rustc_e2e.py", []),  # diferensial Hansip lawan rustc OPSIONAL: dilewati berlabel tanpa JOWO_ORACLE+RUSTC eksplisit
     ("modul_ringkas_e2e.py", []),  # v0.22.0 pitu modul utama; GTK/layanan/WebKit dilewati dhewe
     ("struktur_pustaka_e2e.py", []),  # paket pustaka; Hansip + kompile backend asli, tanpa pustaka sistem
-    ("njero_e2e.py", []),  # tahap 1 v0.1.4 upomo njero/komponen/native; GTK/WebKit/mingw/Xvfb dilewati dhewe
+    ("njero_e2e.py", []),  # tahap 1 v0.1.4 fungsi njero/komponen/native; GTK/WebKit/mingw/Xvfb dilewati dhewe
     ("webview2_e2e.py", []),  # tahap 2 v0.1.4 WebView2 Windows; cross/Wine/Xvfb dilewati dhewe, mock dudu WebView2
     ("gui_lengkap_e2e.py", [alat("Xvfb"), alat("ffmpeg"), modul_python("PIL"),
                                pustaka("libgtk-3.so.0"), pustaka("libcairo.so.2")]),  # v0.24.0 GUI lengkap + proses latar + conto galeri_gui

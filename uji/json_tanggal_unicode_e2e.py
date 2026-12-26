@@ -68,36 +68,36 @@ def kudu(wadhah, jeneng, sumber, bageyan):
 SIRAH = '''nganggo json
 nganggo tanggal
 nganggo unicode
-upomo kj(x: asil<json, tulisan>) -> json:
+fungsi kj(x: asil<json, tulisan>) -> json:
     cocogake x:
         Kasil(v): mbalekake v
         Kliru(e):
             nulis_galat("KLIRU-ORA-DIKAREPAKE " + e)
             metu(1)
             mbalekake json.nul()
-upomo kt(x: asil<tanggal, tulisan>) -> tanggal:
+fungsi kt(x: asil<tanggal, tulisan>) -> tanggal:
     cocogake x:
         Kasil(v): mbalekake v
         Kliru(e):
             nulis_galat("KLIRU-ORA-DIKAREPAKE " + e)
             metu(1)
             mbalekake tanggal.saiki_utc()
-upomo ks(x: asil<tulisan, tulisan>) -> tulisan:
+fungsi ks(x: asil<tulisan, tulisan>) -> tulisan:
     cocogake x:
         Kasil(v): mbalekake v
         Kliru(e):
             nulis_galat("KLIRU-ORA-DIKAREPAKE " + e)
             metu(1)
             mbalekake ""
-upomo kliru_j(x: asil<json, tulisan>) -> tulisan:
+fungsi kliru_j(x: asil<json, tulisan>) -> tulisan:
     cocogake x:
         Kasil(v): mbalekake "DUDU-KLIRU " + json.jinising(v)
         Kliru(e): mbalekake e
-upomo kliru_t(x: asil<tanggal, tulisan>) -> tulisan:
+fungsi kliru_t(x: asil<tanggal, tulisan>) -> tulisan:
     cocogake x:
         Kasil(v): mbalekake "DUDU-KLIRU " + tanggal.dadi_iso(v)
         Kliru(e): mbalekake e
-upomo tj(v: &json) -> tulisan:
+fungsi tj(v: &json) -> tulisan:
     mbalekake ks(json.dadi_tulisan(v))
 '''
 
@@ -484,8 +484,8 @@ iki alias_j: json.json = json.nul()
 iki alias_t: tanggal.tanggal = tanggal.saiki_utc()
 nulis json.jinising(alias_j), tanggal.geser_dhetik(alias_t)
 # &owah json ing perangan wangun, indeks dhaptar, lan parameter.
-upomo isiake(v: &owah json):
-    iki x = json.atur(v, "saka_upomo", json.saka_utuh(1))
+fungsi isiake(v: &owah json):
+    iki x = json.atur(v, "saka_fungsi", json.saka_utuh(1))
     nulis x
 nulis json.atur(c.isi, "b", json.saka_utuh(2))
 isiake(c.isi)
@@ -499,15 +499,15 @@ nulis json.tambah(wadah[0], json.saka_utuh(3)), tj(c.isi), tj(wadah[0])
         '{"liwt":"ulir"}',
         "\n1\n",
         "nul 0",
-        '{"a":1,"b":2,"saka_upomo":1} [3]',
+        '{"a":1,"b":2,"saka_fungsi":1} [3]',
     ])
 
     # Jinising json/tanggal nyabrang modul.
     (w / "alat_json.jowo").write_text('''nganggo json
 nganggo tanggal
-upomo gawe() -> json:
+fungsi gawe() -> json:
     mbalekake json.saka_utuh(42)
-upomo wektu() -> asil<tanggal, tulisan>:
+fungsi wektu() -> asil<tanggal, tulisan>:
     mbalekake tanggal.urai("2026-12-14T08:00:00+07:00")
 ''')
     kudu(w, "multimodul", '''nganggo "alat_json.jowo" dadi alat
@@ -561,8 +561,8 @@ nulis json.jinising(json.nul())
          "galat jinising"),
         ("json padha nganggo ==",
          "nganggo json\nnulis json.nul() == json.nul()\n", "galat"),
-        ("upomo ora ana", "nganggo json\niki x = json.ora_ana_iki()\n",
-         "ora duwe upomo"),
+        ("fungsi ora ana", "nganggo json\niki x = json.ora_ana_iki()\n",
+         "ora duwe fungsi"),
         ("isian kurang", "nganggo tanggal\niki x = tanggal.saka_komponen(2026, 12, 14)\n",
          "butuh 7 isian"),
         ("isi json dipindah",

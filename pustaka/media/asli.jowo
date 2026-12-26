@@ -3,7 +3,7 @@
 # Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
 # kompiler memuatnya sebagai runtime Jowo internal bersama
 # pustaka/sistem/asli.jowo, sesudah runtime inti dan sebelum
-# overlay Windows. Nama upomo di sini kontrak internal
+# overlay Windows. Nama fungsi di sini kontrak internal
 # kompiler, bukan API publik `media`/`gambar_swara`.
 #
 # Isinya logika media yang ditulis Jowo: validasi jalur/argumen/
@@ -18,24 +18,24 @@
 # Format output ditebak ffmpeg dari ekstensi berkas sementara yang
 # ekstensinya dipertahankan, codec bawaan ffmpeg yang dipakai.
 
-upomo med_pecahan_teks(x: pecahan) -> tulisan:
-    # Ing konteks runtime, dadi_tulisan siji-argumen ora aman:
-    # jenenge tabrakan karo upomo runtime telung argumen.
-    # Wangun eksplisit iki padha karo pecahan_utuh ing runtime inti:
-    # bita pecahan + deskriptor jinising pecahan (slot jembar 7).
+fungsi med_pecahan_teks(x: pecahan) -> tulisan:
+    # Di konteks runtime, dadi_tulisan siji-argumen tidak aman:
+    # namanya tabrakan dengan fungsi runtime tiga argumen.
+    # Wangun eksplisit ini sama dengan pecahan_utuh di runtime inti:
+    # bita pecahan + deskriptor tipe pecahan (slot luas 7).
     mbalekake dadi_tulisan(__asli_pecahan_bita(x), __asli_wadah(7), 0)
 
-upomo med_finite(x: pecahan) -> bolean:
+fungsi med_finite(x: pecahan) -> bolean:
     mbalekake x - x == 0.0
 
-upomo med_bulat(x: pecahan) -> bolean:
+fungsi med_bulat(x: pecahan) -> bolean:
     yen ora med_finite(x):
         mbalekake salah
     yen x >= 4503599627370496.0 utawa x <= 0.0 - 4503599627370496.0:
         mbalekake bener
     mbalekake x == dadi_pecahan(__asli_potongan_utuh(x))
 
-upomo med_urai_pecahan(t: tulisan) -> (bolean, pecahan):
+fungsi med_urai_pecahan(t: tulisan) -> (bolean, pecahan):
     iki teks = sis_resik_unicode(t)
     yen teks == "inf" utawa teks == "+inf" utawa teks == "infinity" utawa teks == "+infinity":
         mbalekake (bener, 1.0 / 0.0)
@@ -80,12 +80,12 @@ upomo med_urai_pecahan(t: tulisan) -> (bolean, pecahan):
         mbalekake (salah, 0.0)
     mbalekake (bener, tulisan_pecahan(teks))
 
-upomo med_jalur_aman(jalur: tulisan) -> tulisan:
+fungsi med_jalur_aman(jalur: tulisan) -> tulisan:
     yen dawa(jalur) > 0 lan aksara(jalur, 0) == 45:
         mbalekake "./" + jalur
     mbalekake jalur
 
-upomo med_jalan(program: tulisan, argumen: dhaptar<tulisan>) -> (utuh, utuh, tulisan, tulisan, tulisan):
+fungsi med_jalan(program: tulisan, argumen: dhaptar<tulisan>) -> (utuh, utuh, tulisan, tulisan, tulisan):
     iki (pegangan, sebab) = sis_mulai_proses(program, argumen, "", "", bener)
     yen pegangan == 0:
         mbalekake (0 - 1, 0, "", "", sebab)
@@ -106,17 +106,17 @@ upomo med_jalan(program: tulisan, argumen: dhaptar<tulisan>) -> (utuh, utuh, tul
     pros_os_bebas(pegangan)
     mbalekake (kode, sinyal, weton, galat, "")
 
-upomo med_bisa_dijalankan(program: tulisan) -> bolean:
+fungsi med_bisa_dijalankan(program: tulisan) -> bolean:
     iki argumen: dhaptar<tulisan> = ["-version"]
     iki (kode, sinyal, _weton, _galat, sebab) = med_jalan(program, argumen)
     mbalekake dawa(sebab) == 0 lan sinyal == 0 lan kode == 0
 
-upomo med_kasedhiya() -> bolean:
+fungsi med_kasedhiya() -> bolean:
     yen ora med_bisa_dijalankan("ffmpeg"):
         mbalekake salah
     mbalekake med_bisa_dijalankan("ffprobe")
 
-upomo med_utf8_sah(t: tulisan) -> bolean:
+fungsi med_utf8_sah(t: tulisan) -> bolean:
     iki i = 0
     nalika i < dawa(t):
         iki (kode, dawa_kode) = sis_kode_ing(t, i)
@@ -125,7 +125,7 @@ upomo med_utf8_sah(t: tulisan) -> bolean:
         i = i + dawa_kode
     mbalekake bener
 
-upomo med_ffprobe(jalur: tulisan, argumen: dhaptar<tulisan>) -> (bolean, tulisan):
+fungsi med_ffprobe(jalur: tulisan, argumen: dhaptar<tulisan>) -> (bolean, tulisan):
     yen dawa(jalur) == 0 utawa sis_ngandhut_nul(jalur):
         mbalekake (salah, "")
     iki (asil_stat, mode, _ukuran) = stat_dalan(jalur, bener)
@@ -140,14 +140,14 @@ upomo med_ffprobe(jalur: tulisan, argumen: dhaptar<tulisan>) -> (bolean, tulisan
         mbalekake (salah, "")
     mbalekake (bener, weton)
 
-upomo med_info(jalur: tulisan) -> tulisan:
+fungsi med_info(jalur: tulisan) -> tulisan:
     iki argumen: dhaptar<tulisan> = ["-v", "error", "-show_format", "-show_streams", "-of", "json"]
     iki (sah, weton) = med_ffprobe(jalur, argumen)
     yen sah:
         mbalekake weton
     mbalekake ""
 
-upomo med_probe(jalur: tulisan) -> (bolean, tulisan, tulisan, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<bolean>):
+fungsi med_probe(jalur: tulisan) -> (bolean, tulisan, tulisan, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<tulisan>, dhaptar<utuh>, dhaptar<bolean>):
     iki argumen: dhaptar<tulisan> = ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,duration,nb_frames:stream_disposition=attached_pic:format=duration,format_name", "-of", "default"]
     iki (sah, teks) = med_ffprobe(jalur, argumen)
     iki format = ""
@@ -234,7 +234,7 @@ upomo med_probe(jalur: tulisan) -> (bolean, tulisan, tulisan, dhaptar<tulisan>, 
                                             saiki_sampul = nilai == "1"
     mbalekake (bener, format, durasi_format, jenis, codec, jembar, dhuwur, durasi, frame, sampul)
 
-upomo med_ukuran(jalur: tulisan, njupuk_jembar: bolean) -> utuh:
+fungsi med_ukuran(jalur: tulisan, njupuk_jembar: bolean) -> utuh:
     iki (sah, _format, _durasi_format, jenis, _codec, jembar, dhuwur, _durasi, _frame, _sampul) = med_probe(jalur)
     yen ora sah:
         mbalekake 0
@@ -249,13 +249,13 @@ upomo med_ukuran(jalur: tulisan, njupuk_jembar: bolean) -> utuh:
             mbalekake 0
     mbalekake 0
 
-upomo med_jembar(jalur: tulisan) -> utuh:
+fungsi med_jembar(jalur: tulisan) -> utuh:
     mbalekake med_ukuran(jalur, bener)
 
-upomo med_dhuwur(jalur: tulisan) -> utuh:
+fungsi med_dhuwur(jalur: tulisan) -> utuh:
     mbalekake med_ukuran(jalur, salah)
 
-upomo med_durasi(jalur: tulisan) -> pecahan:
+fungsi med_durasi(jalur: tulisan) -> pecahan:
     iki (sah, _format, durasi_format, _jenis, _codec, _jembar, _dhuwur, durasi, _frame, _sampul) = med_probe(jalur)
     yen ora sah:
         mbalekake 0.0
@@ -269,10 +269,10 @@ upomo med_durasi(jalur: tulisan) -> pecahan:
             paling = nilai
     mbalekake paling
 
-upomo med_codec_gambar(codec: tulisan) -> bolean:
+fungsi med_codec_gambar(codec: tulisan) -> bolean:
     mbalekake codec == "png" utawa codec == "mjpeg" utawa codec == "mjpegb" utawa codec == "bmp" utawa codec == "gif" utawa codec == "webp" utawa codec == "tiff" utawa codec == "ppm" utawa codec == "pgm" utawa codec == "pbm" utawa codec == "pam" utawa codec == "tga" utawa codec == "dds" utawa codec == "exr" utawa codec == "hdr" utawa codec == "qoi" utawa codec == "xbm" utawa codec == "xwd" utawa codec == "sunrast" utawa codec == "sgi" utawa codec == "pcx" utawa codec == "jpeg2000" utawa codec == "jpegxl" utawa codec == "alias_pix" utawa codec == "brender_pix" utawa codec == "fits" utawa codec == "gem" utawa codec == "palm" utawa codec == "photocd" utawa codec == "pictor" utawa codec == "vbn" utawa codec == "wbmp"
 
-upomo med_format_gambar(format: tulisan) -> bolean:
+fungsi med_format_gambar(format: tulisan) -> bolean:
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(format):
         yen i == dawa(format) utawa aksara(format, i) == 44:
@@ -284,7 +284,7 @@ upomo med_format_gambar(format: tulisan) -> bolean:
             wiwit = i + 1
     mbalekake salah
 
-upomo med_jenis(jalur: tulisan) -> tulisan:
+fungsi med_jenis(jalur: tulisan) -> tulisan:
     iki (sah, format, durasi_format, jenis, codec, _jembar, _dhuwur, durasi, frame, sampul) = med_probe(jalur)
     yen ora sah:
         mbalekake ""
@@ -318,17 +318,17 @@ upomo med_jenis(jalur: tulisan) -> tulisan:
         mbalekake "gambar"
     mbalekake "video"
 
-upomo med_dimensi(jeneng: tulisan, nilai: pecahan) -> (bolean, utuh, tulisan):
+fungsi med_dimensi(jeneng: tulisan, nilai: pecahan) -> (bolean, utuh, tulisan):
     yen med_bulat(nilai) lan nilai >= 1.0 lan nilai <= 16384.0:
         mbalekake (bener, dadi_utuh(nilai), "")
     mbalekake (salah, 0, jeneng + " harus bilangan bulat 1..=16384, bukan " + med_pecahan_teks(nilai))
 
-upomo med_posisi(jeneng: tulisan, nilai: pecahan) -> (bolean, utuh, tulisan):
+fungsi med_posisi(jeneng: tulisan, nilai: pecahan) -> (bolean, utuh, tulisan):
     yen med_bulat(nilai) lan nilai >= 0.0 lan nilai <= 65535.0:
         mbalekake (bener, dadi_utuh(nilai), "")
     mbalekake (salah, 0, jeneng + " harus bilangan bulat 0..=65535, bukan " + med_pecahan_teks(nilai))
 
-upomo med_waktu(jeneng: tulisan, nilai: pecahan, oleh_nol: bolean) -> (bolean, tulisan):
+fungsi med_waktu(jeneng: tulisan, nilai: pecahan, oleh_nol: bolean) -> (bolean, tulisan):
     iki ngisor_bener = nilai > 0.0
     iki tandha = ">"
     yen oleh_nol:
@@ -338,13 +338,13 @@ upomo med_waktu(jeneng: tulisan, nilai: pecahan, oleh_nol: bolean) -> (bolean, t
         mbalekake (bener, "")
     mbalekake (salah, jeneng + " harus " + tandha + " 0 dan <= 604800 detik, bukan " + med_pecahan_teks(nilai))
 
-upomo med_cek_awal(saka: tulisan, jeneng: tulisan, nilai: pecahan) -> tulisan:
+fungsi med_cek_awal(saka: tulisan, jeneng: tulisan, nilai: pecahan) -> tulisan:
     iki durasi = med_durasi(saka)
     yen durasi > 0.0 lan nilai >= durasi:
         mbalekake jeneng + " " + med_pecahan_teks(nilai) + " detik di luar durasi media (" + med_pecahan_teks(durasi) + " detik)"
     mbalekake ""
 
-upomo med_induk_nama(dalan: tulisan) -> (bolean, tulisan, tulisan):
+fungsi med_induk_nama(dalan: tulisan) -> (bolean, tulisan, tulisan):
     iki pungkasan = dawa(dalan)
     nalika pungkasan > 1 lan sis_pamisah(aksara(dalan, pungkasan - 1)):
         pungkasan = pungkasan - 1
@@ -376,7 +376,7 @@ upomo med_induk_nama(dalan: tulisan) -> (bolean, tulisan, tulisan):
         induk = induk + "\\"
     mbalekake (bener, induk, jeneng)
 
-upomo med_gawe_wadhah_kabeh(induk: tulisan) -> tulisan:
+fungsi med_gawe_wadhah_kabeh(induk: tulisan) -> tulisan:
     yen sis_iku_wadhah(induk):
         mbalekake ""
     iki dalan = induk
@@ -420,7 +420,7 @@ upomo med_gawe_wadhah_kabeh(induk: tulisan) -> tulisan:
         mbalekake "tidak bisa membuat folder " + induk + ": " + pros_os_galat_teks(asil_pungkasan)
     mbalekake ""
 
-upomo med_siapake(saka: tulisan, tujuan: tulisan) -> (tulisan, tulisan, tulisan):
+fungsi med_siapake(saka: tulisan, tujuan: tulisan) -> (tulisan, tulisan, tulisan):
     yen dawa(saka) == 0 utawa sis_ngandhut_nul(saka):
         mbalekake ("jalur input kosong atau tidak valid", "", "")
     iki (asil_stat, mode, _ukuran) = stat_dalan(saka, bener)
@@ -481,7 +481,7 @@ upomo med_siapake(saka: tulisan, tujuan: tulisan) -> (tulisan, tulisan, tulisan)
             mbalekake ("", med_jalur_aman(saka), dalan_sementara)
     mbalekake ("tidak bisa membuat berkas sementara di " + induk, "", "")
 
-upomo med_jalankan_ffmpeg(argumen: dhaptar<tulisan>) -> tulisan:
+fungsi med_jalankan_ffmpeg(argumen: dhaptar<tulisan>) -> tulisan:
     iki (kode, sinyal, _weton, galat, sebab) = med_jalan("ffmpeg", argumen)
     yen dawa(sebab) > 0:
         yen pros_os_ing_windows():
@@ -507,7 +507,7 @@ upomo med_jalankan_ffmpeg(argumen: dhaptar<tulisan>) -> tulisan:
         mbalekake "ffmpeg gagal (kode " + kode_teks + ")"
     mbalekake "ffmpeg gagal (kode " + kode_teks + "): " + pesen
 
-upomo med_operasi(saka: tulisan, tujuan: tulisan, argumen_mlebu: dhaptar<tulisan>, argumen_sawise: dhaptar<tulisan>) -> tulisan:
+fungsi med_operasi(saka: tulisan, tujuan: tulisan, argumen_mlebu: dhaptar<tulisan>, argumen_sawise: dhaptar<tulisan>) -> tulisan:
     iki (galat_siap, mlebu, sementara) = med_siapake(saka, tujuan)
     yen dawa(galat_siap) > 0:
         mbalekake galat_siap
@@ -532,12 +532,12 @@ upomo med_operasi(saka: tulisan, tujuan: tulisan, argumen_mlebu: dhaptar<tulisan
         mbalekake "tidak bisa menulis output " + tujuan + ": " + pros_os_galat_teks(asil_ganti)
     mbalekake ""
 
-upomo med_operasi_gambar(saka: tulisan, tujuan: tulisan, filter: tulisan) -> tulisan:
+fungsi med_operasi_gambar(saka: tulisan, tujuan: tulisan, filter: tulisan) -> tulisan:
     iki argumen_mlebu: dhaptar<tulisan> = ["-nostdin", "-y", "-v", "error", "-i"]
     iki argumen_sawise: dhaptar<tulisan> = ["-vf", filter, "-frames:v", "1", "-an"]
     mbalekake med_operasi(saka, tujuan, argumen_mlebu, argumen_sawise)
 
-upomo med_owahi_ukuran(saka: tulisan, tujuan: tulisan, jembar: pecahan, dhuwur: pecahan) -> tulisan:
+fungsi med_owahi_ukuran(saka: tulisan, tujuan: tulisan, jembar: pecahan, dhuwur: pecahan) -> tulisan:
     iki (sah_jembar, nilai_jembar, galat_jembar) = med_dimensi("jembar", jembar)
     yen ora sah_jembar:
         mbalekake galat_jembar
@@ -546,7 +546,7 @@ upomo med_owahi_ukuran(saka: tulisan, tujuan: tulisan, jembar: pecahan, dhuwur: 
         mbalekake galat_dhuwur
     mbalekake med_operasi_gambar(saka, tujuan, "scale=" + utuh_dadi_teks(nilai_jembar) + ":" + utuh_dadi_teks(nilai_dhuwur))
 
-upomo med_potong_gambar(saka: tulisan, tujuan: tulisan, x: pecahan, y: pecahan, jembar: pecahan, dhuwur: pecahan) -> tulisan:
+fungsi med_potong_gambar(saka: tulisan, tujuan: tulisan, x: pecahan, y: pecahan, jembar: pecahan, dhuwur: pecahan) -> tulisan:
     iki (sah_x, nilai_x, galat_x) = med_posisi("x", x)
     yen ora sah_x:
         mbalekake galat_x
@@ -571,10 +571,10 @@ upomo med_potong_gambar(saka: tulisan, tujuan: tulisan, x: pecahan, y: pecahan, 
                 i = dawa(jenis)
     mbalekake med_operasi_gambar(saka, tujuan, "crop=" + utuh_dadi_teks(nilai_jembar) + ":" + utuh_dadi_teks(nilai_dhuwur) + ":" + utuh_dadi_teks(nilai_x) + ":" + utuh_dadi_teks(nilai_y))
 
-upomo med_ireng_putih(saka: tulisan, tujuan: tulisan) -> tulisan:
+fungsi med_ireng_putih(saka: tulisan, tujuan: tulisan) -> tulisan:
     mbalekake med_operasi_gambar(saka, tujuan, "format=gray")
 
-upomo med_puter_gambar(saka: tulisan, tujuan: tulisan, derajat: pecahan) -> tulisan:
+fungsi med_puter_gambar(saka: tulisan, tujuan: tulisan, derajat: pecahan) -> tulisan:
     yen ora med_bulat(derajat) utawa derajat > 3600.0 utawa derajat < 0.0 - 3600.0:
         mbalekake "derajat harus 90, 180, atau 270 (atau setaranya), bukan " + med_pecahan_teks(derajat)
     iki nilai = dadi_utuh(derajat)
@@ -589,12 +589,12 @@ upomo med_puter_gambar(saka: tulisan, tujuan: tulisan, derajat: pecahan) -> tuli
         mbalekake med_operasi_gambar(saka, tujuan, "transpose=2")
     mbalekake "derajat harus 90, 180, atau 270 (atau setaranya), bukan " + med_pecahan_teks(derajat)
 
-upomo med_owahi_format(saka: tulisan, tujuan: tulisan) -> tulisan:
+fungsi med_owahi_format(saka: tulisan, tujuan: tulisan) -> tulisan:
     iki argumen_mlebu: dhaptar<tulisan> = ["-nostdin", "-y", "-v", "error", "-i"]
     iki argumen_sawise: dhaptar<tulisan> = []
     mbalekake med_operasi(saka, tujuan, argumen_mlebu, argumen_sawise)
 
-upomo med_potong_audio(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pecahan) -> tulisan:
+fungsi med_potong_audio(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pecahan) -> tulisan:
     iki (sah_awal, galat_awal) = med_waktu("awal", awal, bener)
     yen ora sah_awal:
         mbalekake galat_awal
@@ -608,7 +608,7 @@ upomo med_potong_audio(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pe
     iki argumen_sawise: dhaptar<tulisan> = ["-t", med_pecahan_teks(durasi), "-vn", "-sn", "-dn"]
     mbalekake med_operasi(saka, tujuan, argumen_mlebu, argumen_sawise)
 
-upomo med_potong_video(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pecahan) -> tulisan:
+fungsi med_potong_video(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pecahan) -> tulisan:
     iki (sah_awal, galat_awal) = med_waktu("awal", awal, bener)
     yen ora sah_awal:
         mbalekake galat_awal
@@ -622,12 +622,12 @@ upomo med_potong_video(saka: tulisan, tujuan: tulisan, awal: pecahan, durasi: pe
     iki argumen_sawise: dhaptar<tulisan> = ["-t", med_pecahan_teks(durasi)]
     mbalekake med_operasi(saka, tujuan, argumen_mlebu, argumen_sawise)
 
-upomo med_ekstrak_audio(saka: tulisan, tujuan: tulisan) -> tulisan:
+fungsi med_ekstrak_audio(saka: tulisan, tujuan: tulisan) -> tulisan:
     iki argumen_mlebu: dhaptar<tulisan> = ["-nostdin", "-y", "-v", "error", "-i"]
     iki argumen_sawise: dhaptar<tulisan> = ["-vn", "-sn", "-dn"]
     mbalekake med_operasi(saka, tujuan, argumen_mlebu, argumen_sawise)
 
-upomo med_gambar_cilik(saka: tulisan, tujuan: tulisan, detik: pecahan, jembar: pecahan) -> tulisan:
+fungsi med_gambar_cilik(saka: tulisan, tujuan: tulisan, detik: pecahan, jembar: pecahan) -> tulisan:
     iki (sah_detik, galat_detik) = med_waktu("detik", detik, bener)
     yen ora sah_detik:
         mbalekake galat_detik

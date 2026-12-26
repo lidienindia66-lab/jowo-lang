@@ -1,44 +1,44 @@
-# html — pembangun halaman lan komponen HTML sing aman (v0.21.0; wiwit v0.22.0 berkas njero
-# framework pustaka/web/utama.jowo — pangguna cukup nganggo web, jeneng
-# lawas tetep liwat shim pustaka/lawas/html.jowo).
+# html — pembangun halaman dan komponen HTML yang aman (v0.21.0; sejak v0.22.0 berkas njero
+# framework pustaka/web/utama.jowo — pengguna cukup memakai web, nama
+# lama tetap melalui shim pustaka/lawas/html.jowo).
 #
-# Berkas iki Jowo WUTUH: ora ana extension native Rust ing
-# mburine, lan diwaca kompiler saben `nganggo html` diimpor, persis
-# kaya modul baku liyane. Kancane: `css` (gaya, kelas-e cocog karo
-# komponen ing kene) lan `javascript` (naskah browser sing digawe).
+# Berkas ini Jowo WUTUH: tidak ada extension native Rust di
+# belakangnya, dan dibaca kompiler setiap `nganggo html` diimpor, persis
+# seperti modul baku lainnya. Kancane: `css` (gaya, kelas-e cocok dengan
+# komponen di sini) dan `javascript` (naskah browser yang dibuat).
 #
 #   nganggo html
 #   nganggo css
 #   iki kaca = html.kaca("Absensi", "id", css.gaya("otomatis"), "", [html.isi_utama([html.judhul(1, "Absensi"), html.paragraf("Halo")])])
 #
-# Paugeran keamanan, sing paling penting ing modul iki:
-# - Saben isian sing wujude TULISAN (judhul, paragraf, tandha, kothak
-#   tabel, pilihan, lsp.) tansah dilolosake dhewe: & < > dadi entitas,
-#   dadi dhata pangguna kaya <script>... ora tau dadi unsur tenan.
-# - Isi atribut dilolosake luwih kenceng maneh (uga " lan '), jeneng
-#   atribut dipriksa wujude, lan atribut sing mbebayani (on...,
-#   style, srcdoc) dibuwang. Atribut alamat (href/src/action/lsp.)
-#   liwat alamat_aman.
-# - alamat_aman mung nampa dalan relatif, http, https, mailto, tel,
-#   lan data:image png/jpeg/gif/webp base64 sing resik. javascript:,
-#   data:text/html, vbscript:, aksara kontrol (kalebu tab/newline ing
-#   tengah, sing diilangi browser nalika maca alamat), lan skema liya
-#   kabeh dadi "#".
-# - Isian `anak` (dhaptar<tulisan>) iku HTML SING WIS DIRAKIT saka
-#   upomo modul iki, dudu tulisan mentah. Siji-sijine dalan mlebu
-#   HTML mentah iku mentah_ora_aman(...), jenenge sengaja cetha:
-#   aja tau dienggo kanggo dhata pangguna. tabel_html padha: kothake
-#   HTML rakitan (tandha kahanan, tombol), sirahe tetep tulisan.
-# - kaca masang gaya CSS lan naskah JS minangka KODE sing dipercaya
-#   (asil modul css/javascript); "</" ing njerone diganti "<\/" supaya
-#   ora ana sing bisa nutup <style>/<script> saka njero tulisan.
-#   Aja masang dhata pangguna dadi gaya/naskah.
-# - unsur(...) mung jeneng unsur ing dhaptar sing diidini (div, span,
-#   bageyan kaca, tabel, lsp.); script/style/iframe/object/embed lan
-#   jeneng sing ora dikenal dibalekake "".
+# Paugeran keamanan, yang paling penting di modul iki:
+# - Setiap isian yang wujudnya TULISAN (judul, paragraf, tanda, kotak
+#   tabel, pilihan, lsp.) selalu diloloskan sendiri: & < > jadi entitas,
+#   jadi data pengguna seperti <script>... tidak pernah jadi unsur sungguh.
+# - Isi atribut diloloskan lebih kenceng lagi (juga " dan '), nama
+#   atribut diperiksa wujudnya, dan atribut yang berbahaya (on...,
+#   style, srcdoc) dibuang. Atribut alamat (href/src/action/lsp.)
+#   melalui alamat_aman.
+# - alamat_aman hanya menerima jalur relatif, http, https, mailto, tel,
+#   dan data:image png/jpeg/gif/webp base64 yang bersih. javascript:,
+#   data:text/html, vbscript:, aksara kontrol (termasuk tab/newline di
+#   tengah, yang dihilangkan browser ketika membaca alamat), dan skema lain
+#   semua jadi "#".
+# - Isian `anak` (dhaptar<tulisan>) itu HTML SING WIS DIRAKIT dari
+#   fungsi modul ini, bukan tulisan mentah. Satu-satunya jalur masuk
+#   HTML mentah itu mentah_ora_aman(...), namanya sengaja cetha:
+#   jangan pernah dipakai untuk data pengguna. tabel_html sama: kothake
+#   HTML rakitan (tanda keadaan, tombol), sirahe tetap tulisan.
+# - halaman memasang gaya CSS dan naskah JS sebagai KODE yang dipercaya
+#   (hasil modul css/javascript); "</" di dalamnya diganti "<\/" agar
+#   tidak ada yang bisa menutup <style>/<script> dari dalam tulisan.
+#   Jangan memasang data pengguna jadi gaya/naskah.
+# - unsur(...) hanya nama unsur di daftar yang diidini (div, span,
+#   bagian halaman, tabel, lsp.); script/style/iframe/object/embed dan
+#   nama yang tidak dikenal dikembalikan "".
 #
-# API (tandha tangan persis ing upomo ngisor; &tulisan diimpor
-# tanpa & ing panggon nimbali, kaya pustaka liyane):
+# API (tanda tangan persis di fungsi bawah; &tulisan diimpor
+# tanpa & di tempat memanggil, seperti pustaka lainnya):
 #   lolos(s) lolos_atribut(s) alamat_aman(s) lolos_alamat(s)
 #   mentah_ora_aman(s)
 #   atribut(jeneng, isine) atribut_bolean(jeneng, urip)
@@ -63,18 +63,18 @@
 #   centhang(jeneng, tandha, isine, dicenthang)
 #   tombol(isine, rupa) tombol_tumindak(id, isine, rupa)
 #
-# rupa tombol: "utama", "mbebayani", liyane biyasa. rupa pesen lan
-# tandha kahanan: "sukses", "galat", "eling", liyane biyasa.
-# Jeneng isian dadi name lan id pisan (label-e nyambung dhewe), mula
-# kudu wujud jeneng biyasa: aksara utawa _, banjur aksara/angka/_/-.
-# Deklarasi diwiwiti _ iku njero modul, dudu API.
+# rupa tombol: "utama", "mbebayani", lainnya biasa. rupa pesan dan
+# tanda kahanan: "sukses", "galat", "eling", lainnya biasa.
+# Nama isian jadi nama dan id sekali (label-e menyambung sendiri), maka
+# harus wujud nama biasa: aksara atau _, lalu aksara/angka/_/-.
+# Deklarasi dimulai _ itu dalam modul, bukan API.
 
-# V0.32.0: cabang gabungan dhisik kaya _lolos_cepat
-# cithakan.jowo (entitas/urutan segmen persis padha, uji
-# inti_cepat mbandingake kalorone). Tulisan resik dibalekake
-# berbagi incref tinimbang salinan jero: mutasi sing nimbali
-# dilindhungi COW, pola sing padha karo mentah_ora_aman.
-upomo _lolos(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
+# V0.32.0: cabang gabungan dulu seperti _lolos_cepat
+# cithakan.jowo (entitas/urutan segmen persis sama, uji
+# inti_cepat mbandingake keduanya). Tulisan bersih dikembalikan
+# berbagi incref daripada salinan jero: mutasi yang memanggil
+# dilindhungi COW, pola yang sama dengan mentah_ora_aman.
+fungsi _lolos(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
     iki dawa_s = dawa(*s)
     iki asil = ""
     iki wiwit = 0
@@ -98,25 +98,25 @@ upomo _lolos(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
         mbalekake *s
     mbalekake asil + potong_tulisan(*s, wiwit, dawa_s)
 
-# Tulisan dadi aman dadi isi unsur: & < > dadi entitas. Aksara
-# Unicode liyane ora owah (sing dilolosake mung bita ASCII iku).
-upomo lolos(s: &tulisan) -> tulisan:
+# Tulisan jadi aman jadi isi unsur: & < > jadi entitas. Aksara
+# Unicode lainnya tidak berubah (yang diloloskan hanya bita ASCII itu).
+fungsi lolos(s: &tulisan) -> tulisan:
     mbalekake _lolos(s, salah)
 
-# Tulisan dadi aman dadi isi atribut ing kutip loro: uga " lan '.
-upomo lolos_atribut(s: &tulisan) -> tulisan:
+# Tulisan jadi aman jadi isi atribut di kutip dua: juga " dan '.
+fungsi lolos_atribut(s: &tulisan) -> tulisan:
     mbalekake _lolos(s, bener)
 
-# Alamat aman banjur dilolosake atribut siji dalan, persis
-# lolos_atribut(alamat_aman(s)): kanggo isi href/src/action
-# lan sakanca. Backend asli ngarahake upomo iki (lan
-# _lolos/alamat_aman/_ganti_kabeh ing berkas iki) menyang
-# intrinsik runtime SWAR siji pindai; awak ing kene tetep
-# fallback semantik sing byte-sama.
-upomo lolos_alamat(s: &tulisan) -> tulisan:
+# Alamat aman lalu diloloskan atribut satu jalur, persis
+# lolos_atribut(alamat_aman(s)): untuk isi href/src/action
+# dan sakanca. Backend asli ngarahake fungsi ini (dan
+# _lolos/alamat_aman/_ganti_kabeh di berkas ini) ke
+# intrinsik runtime SWAR satu pindai; isi di sini tetap
+# fallback semantik yang byte-sama.
+fungsi lolos_alamat(s: &tulisan) -> tulisan:
     mbalekake lolos_atribut(alamat_aman(s))
 
-upomo _cilik_ascii(s: &tulisan) -> tulisan:
+fungsi _cilik_ascii(s: &tulisan) -> tulisan:
     iki asil = ""
     iki wiwit = 0
     iki i = 0
@@ -128,23 +128,23 @@ upomo _cilik_ascii(s: &tulisan) -> tulisan:
         i = i + 1
     mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
 
-# Ganti saben saka dadi dadi_apa, bita-mring-bita kaya lawas.
-# Wiwit v0.1.2 ana dalan cepet kanggo sing paling kerep: kaca masang
-# gaya CSS lan naskah liwat kene kanggo ngganti "</", nanging gaya
-# pustaka ora tau ngemot "</", lan sadurunge saben bita dipotong lan
-# dicocogake dhewe saben panjaluk (iku biaya paling gedhe kaca ing uji
-# beban v0.1.1, dudu rakitan gaya-ne). V0.32.0: ngandhut
-# jebule telusuran naif sing larang banget (mikro 1,9 us
-# saben panggilan ing tulisan cendhak), dadi dalan cepet
-# saiki pindai aksara dhewe: yen saka ASCII kabeh, potongan
-# sing padha kudu diwiwiti bita ASCII kapisan iku dhewe
-# (bita ora sah UTF-8 diwaca lossy dadi aksara ganti sing
-# dudu ASCII), mula potong_tulisan mung digawe ing posisi
-# calon sing aksara kapisane cocog. Ora ana calon sing
-# cocog wutuh: bali *s berbagi incref kaya sadurunge. Saka
-# sing dudu ASCII ora liwat dalan calon babar blas, dadi
-# wangun lossy sing aneh tetep persis lawas.
-upomo _ganti_kabeh(s: &tulisan, saka: &tulisan, dadi_apa: &tulisan) -> tulisan:
+# Ganti setiap dari jadi dadi_apa, bita-mring-bita seperti lama.
+# Sejak v0.1.2 ada jalur cepat untuk yang paling sering: halaman memasang
+# gaya CSS dan naskah melalui sini untuk mengganti "</", tetapi gaya
+# pustaka tidak pernah memuat "</", dan sebelum setiap bita dipotong dan
+# dicocogake sendiri setiap permintaan (itu biaya paling besar halaman di uji
+# beban v0.1.1, bukan rakitan gaya-ne). V0.32.0: mengandung
+# jebule telusuran naif yang larang sekali (mikro 1,9 us
+# setiap panggilan di tulisan pendek), jadi jalur cepat
+# sekarang pindai aksara sendiri: jika dari ASCII semua, potongan
+# yang sama harus dimulai bita ASCII pertama itu sendiri
+# (bita tidak sah UTF-8 dibaca lossy jadi aksara ganti yang
+# bukan ASCII), maka potong_tulisan hanya dibuat di posisi
+# calon yang aksara kapisane cocok. Tidak ada calon yang
+# cocok utuh: kembali *s berbagi incref seperti sebelum. Dari
+# yang bukan ASCII tidak melalui jalur calon sama sekali sama sekali, jadi
+# wangun lossy yang aneh tetap persis lama.
+fungsi _ganti_kabeh(s: &tulisan, saka: &tulisan, dadi_apa: &tulisan) -> tulisan:
     iki dawa_s = dawa(*s)
     iki dawa_saka = dawa(*saka)
     yen dawa_saka == 0:
@@ -172,7 +172,7 @@ upomo _ganti_kabeh(s: &tulisan, saka: &tulisan, dadi_apa: &tulisan) -> tulisan:
         mbalekake *s
     mbalekake asil + potong_tulisan(*s, wiwit, dawa_s)
 
-upomo _aksara_jeneng(b: utuh, kapisan: bolean) -> bolean:
+fungsi _aksara_jeneng(b: utuh, kapisan: bolean) -> bolean:
     yen b >= 65 lan b <= 90:
         mbalekake bener
     yen b >= 97 lan b <= 122:
@@ -185,10 +185,10 @@ upomo _aksara_jeneng(b: utuh, kapisan: bolean) -> bolean:
         mbalekake bener
     mbalekake salah
 
-# Jeneng atribut/id/isian sing sah: aksara utawa _, banjur
-# aksara/angka/_/-. Tanpa titik loro, dadi xmlns:xlink lan sakpiturute
-# ora bisa mlebu.
-upomo _jeneng_bener(s: &tulisan) -> bolean:
+# Nama atribut/id/isian yang sah: aksara atau _, lalu
+# aksara/angka/_/-. Tanpa titik dua, jadi xmlns:xlink dan sakpiturute
+# tidak bisa masuk.
+fungsi _jeneng_bener(s: &tulisan) -> bolean:
     yen dawa(*s) == 0 utawa dawa(*s) > 128:
         mbalekake salah
     iki i = 0
@@ -198,8 +198,8 @@ upomo _jeneng_bener(s: &tulisan) -> bolean:
         i = i + 1
     mbalekake bener
 
-# Kelas CSS: saben tembung dipriksa wujude, sing rusak dibuwang.
-upomo _kelas_aman(s: &tulisan) -> tulisan:
+# Kelas CSS: setiap kata diperiksa wujudnya, yang rusak dibuang.
+fungsi _kelas_aman(s: &tulisan) -> tulisan:
     iki asil = ""
     iki wiwit = 0
     iki i = 0
@@ -214,7 +214,7 @@ upomo _kelas_aman(s: &tulisan) -> tulisan:
         i = i + 1
     mbalekake asil
 
-upomo _data_gambar_aman(s: &tulisan) -> bolean:
+fungsi _data_gambar_aman(s: &tulisan) -> bolean:
     iki koma = -1
     iki i = 0
     nalika i < dawa(*s) lan koma < 0:
@@ -241,19 +241,19 @@ upomo _data_gambar_aman(s: &tulisan) -> bolean:
         j = j + 1
     mbalekake bener
 
-# Alamat sing aman kanggo href/src/action: dalan relatif (kalebu
-# /..., #..., ?..., lan //tuan/...), http, https, mailto, tel, lan
-# data:image png/jpeg/gif/webp base64. Liyane — javascript:,
-# data:text/html, vbscript:, skema sing ora dikenal, aksara kontrol
-# ing tengah, kosong — dadi "#". Spasi ing tengah dadi %20.
-# V0.32.0: siji pindai ing panggonan (kontrol, spasi, titik
-# loro skema, lan wujud skema dietung bareng), tanpa potongan
-# t/skema lan tanpa _cilik_ascii sing ngalokasi saben alamat;
-# mikro alamat relatif 21,7 us/20 field lan https 51 us/20
-# sadurunge. Aturan lan asil byte persis padha karo lawas:
-# pangkas <=32 ing pucuk, kontrol ing tengah "#", skema ora
-# sah wujude dianggep dalan relatif, spasi tengah dadi %20.
-upomo _skema_padha(s: &tulisan, wiwit: utuh, dawa_skema: utuh, jeneng: &tulisan) -> bolean:
+# Alamat yang aman untuk href/src/action: jalur relatif (termasuk
+# /..., #..., ?..., dan //tuan/...), http, https, mailto, tel, dan
+# data:image png/jpeg/gif/webp base64. Lainnya — javascript:,
+# data:text/html, vbscript:, skema yang tidak dikenal, aksara kontrol
+# di tengah, kosong — jadi "#". Spasi di tengah jadi %20.
+# V0.32.0: satu pindai di tempat (kontrol, spasi, titik
+# dua skema, dan wujud skema dihitung bersama), tanpa potongan
+# t/skema dan tanpa _cilik_ascii yang mengalokasi setiap alamat;
+# mikro alamat relatif 21,7 us/20 field dan https 51 us/20
+# sebelum. Aturan dan hasil byte persis sama dengan lawas:
+# pangkas <=32 di ujung, kontrol di tengah "#", skema tidak
+# sah wujudnya dianggap jalur relatif, spasi tengah jadi %20.
+fungsi _skema_padha(s: &tulisan, wiwit: utuh, dawa_skema: utuh, jeneng: &tulisan) -> bolean:
     yen dawa_skema != dawa(*jeneng):
         mbalekake salah
     kanggo j ing 0 nganti dawa_skema - 1:
@@ -264,7 +264,7 @@ upomo _skema_padha(s: &tulisan, wiwit: utuh, dawa_skema: utuh, jeneng: &tulisan)
             mbalekake salah
     mbalekake bener
 
-upomo alamat_aman(s: &tulisan) -> tulisan:
+fungsi alamat_aman(s: &tulisan) -> tulisan:
     iki wiwit = 0
     iki pungkasan = dawa(*s)
     nalika wiwit < pungkasan lan aksara(*s, wiwit) <= 32:
@@ -315,15 +315,15 @@ upomo alamat_aman(s: &tulisan) -> tulisan:
         mbalekake potong_tulisan(*s, wiwit, pungkasan)
     mbalekake _ganti_kabeh(potong_tulisan(*s, wiwit, pungkasan), " ", "%20")
 
-# HTML mentah apa anane, TANPA lolos apa-apa. Mung kanggo HTML sing
-# ditulis dhewe ing kode lan dipercaya; dhata pangguna ing kene iku
-# bolongan XSS sing digawe dhewe.
-upomo mentah_ora_aman(s: &tulisan) -> tulisan:
+# HTML mentah apa adanya, TANPA lolos apa-apa. Hanya untuk HTML yang
+# ditulis sendiri di kode dan dipercaya; data pengguna di sini itu
+# bolongan XSS yang dibuat sendiri.
+fungsi mentah_ora_aman(s: &tulisan) -> tulisan:
     mbalekake *s
 
-# Siji atribut mawa spasi ing ngarep, utawa "" yen jenenge rusak utawa
-# mbebayani (on..., style, srcdoc). Atribut alamat liwat alamat_aman.
-upomo atribut(jeneng: &tulisan, isine: &tulisan) -> tulisan:
+# Satu atribut dengan spasi di depan, atau "" jika namanya rusak atau
+# berbahaya (on..., style, srcdoc). Atribut alamat melalui alamat_aman.
+fungsi atribut(jeneng: &tulisan, isine: &tulisan) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     iki cilik = _cilik_ascii(jeneng)
@@ -337,8 +337,8 @@ upomo atribut(jeneng: &tulisan, isine: &tulisan) -> tulisan:
     mbalekake " " + cilik + "=\"" + lolos_atribut(isi) + "\""
 
 # Atribut tanpa isi (required, checked, selected, hidden, disabled)
-# yen urip, "" yen ora utawa jenenge rusak/mbebayani.
-upomo atribut_bolean(jeneng: &tulisan, urip: bolean) -> tulisan:
+# jika hidup, "" jika tidak atau namanya rusak/berbahaya.
+fungsi atribut_bolean(jeneng: &tulisan, urip: bolean) -> tulisan:
     yen ora urip utawa ora _jeneng_bener(jeneng):
         mbalekake ""
     iki cilik = _cilik_ascii(jeneng)
@@ -346,23 +346,23 @@ upomo atribut_bolean(jeneng: &tulisan, urip: bolean) -> tulisan:
         mbalekake ""
     mbalekake " " + cilik
 
-upomo gabung(anak: &dhaptar<tulisan>) -> tulisan:
+fungsi gabung(anak: &dhaptar<tulisan>) -> tulisan:
     iki asil = ""
     kanggo siji ing *anak:
         asil = asil + siji
     mbalekake asil
 
-upomo _unsur_diidini(jeneng: &tulisan) -> bolean:
+fungsi _unsur_diidini(jeneng: &tulisan) -> bolean:
     iki kabeh = ["div", "span", "section", "article", "header", "footer", "main", "nav", "aside", "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "figure", "figcaption", "blockquote", "pre", "code", "strong", "em", "small", "a", "label", "button", "form", "fieldset", "legend", "details", "summary", "time", "address"]
     kanggo siji ing kabeh:
         yen siji == *jeneng:
             mbalekake bener
     mbalekake salah
 
-# Unsur umum: jeneng ing dhaptar sing diidini, atribut pasangan
-# (jeneng, isi) sing saben-saben dipriksa atribut(...), anak HTML
-# rakitan. Jeneng sing ora diidini (script, iframe, lsp.) dadi "".
-upomo unsur(jeneng: &tulisan, atribut_kabeh: &dhaptar<(tulisan, tulisan)>, anak: &dhaptar<tulisan>) -> tulisan:
+# Unsur umum: nama di daftar yang diidini, atribut pasangan
+# (nama, isi) yang setiap kali diperiksa atribut(...), anak HTML
+# rakitan. Nama yang tidak diidini (script, iframe, lsp.) jadi "".
+fungsi unsur(jeneng: &tulisan, atribut_kabeh: &dhaptar<(tulisan, tulisan)>, anak: &dhaptar<tulisan>) -> tulisan:
     iki cilik = _cilik_ascii(jeneng)
     yen ora _unsur_diidini(cilik):
         mbalekake ""
@@ -371,7 +371,7 @@ upomo unsur(jeneng: &tulisan, atribut_kabeh: &dhaptar<(tulisan, tulisan)>, anak:
         asil = asil + atribut(pasangan.0, pasangan.1)
     mbalekake asil + ">" + gabung(anak) + "</" + cilik + ">"
 
-upomo _basa_aman(s: &tulisan) -> tulisan:
+fungsi _basa_aman(s: &tulisan) -> tulisan:
     yen dawa(*s) < 2 utawa dawa(*s) > 35:
         mbalekake "id"
     iki i = 0
@@ -387,12 +387,12 @@ upomo _basa_aman(s: &tulisan) -> tulisan:
         i = i + 1
     mbalekake *s
 
-# Kaca wutuh: doctype, basa (rusak dadi "id"), charset, viewport
-# kanggo HP, judhul sing dilolosake, gaya CSS ing <style> yen ana,
-# awak, banjur naskah JS ing <script> ing pungkasan yen ana. Gaya lan
-# naskah kode sing dipercaya (modul css/javascript); "</" ing njerone
-# diganti "<\/" supaya ora bisa nutup unsure saka njero tulisan.
-upomo kaca(judhul_kaca: &tulisan, basa: &tulisan, gaya: &tulisan, naskah: &tulisan, awak: &dhaptar<tulisan>) -> tulisan:
+# Halaman utuh: doctype, basa (rusak jadi "id"), charset, viewport
+# untuk HP, judul yang diloloskan, gaya CSS di <style> jika ada,
+# isi, lalu naskah JS di <script> pada akhir jika ada. Gaya dan
+# naskah kode yang dipercaya (modul css/javascript); "</" di dalamnya
+# diganti "<\/" agar tidak bisa menutup unsure dari dalam tulisan.
+fungsi kaca(judhul_kaca: &tulisan, basa: &tulisan, gaya: &tulisan, naskah: &tulisan, awak: &dhaptar<tulisan>) -> tulisan:
     iki asil = "<!doctype html>\n<html lang=\"" + _basa_aman(basa) + "\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>" + lolos(judhul_kaca) + "</title>\n"
     yen *gaya != "":
         asil = asil + "<style>\n" + _ganti_kabeh(gaya, "</", "<\\/") + "\n</style>\n"
@@ -401,8 +401,8 @@ upomo kaca(judhul_kaca: &tulisan, basa: &tulisan, gaya: &tulisan, naskah: &tulis
         asil = asil + "\n<script>\n" + _ganti_kabeh(naskah, "</", "<\\/") + "\n</script>"
     mbalekake asil + "\n</body>\n</html>\n"
 
-# Judhul tataran 1-6 (ing njaba iku dijepit), isine tulisan.
-upomo judhul(tataran: utuh, isine: &tulisan) -> tulisan:
+# Judul tingkat 1-6 (di luar itu dijepit), isinya tulisan.
+fungsi judhul(tataran: utuh, isine: &tulisan) -> tulisan:
     iki t = tataran
     yen t < 1:
         t = 1
@@ -410,40 +410,40 @@ upomo judhul(tataran: utuh, isine: &tulisan) -> tulisan:
         t = 6
     mbalekake "<h" + dadi_tulisan(t) + ">" + lolos(isine) + "</h" + dadi_tulisan(t) + ">"
 
-upomo paragraf(isine: &tulisan) -> tulisan:
+fungsi paragraf(isine: &tulisan) -> tulisan:
     mbalekake "<p>" + lolos(isine) + "</p>"
 
-upomo cilik(isine: &tulisan) -> tulisan:
+fungsi cilik(isine: &tulisan) -> tulisan:
     mbalekake "<small>" + lolos(isine) + "</small>"
 
-upomo kandel(isine: &tulisan) -> tulisan:
+fungsi kandel(isine: &tulisan) -> tulisan:
     mbalekake "<strong>" + lolos(isine) + "</strong>"
 
-upomo miring(isine: &tulisan) -> tulisan:
+fungsi miring(isine: &tulisan) -> tulisan:
     mbalekake "<em>" + lolos(isine) + "</em>"
 
-upomo garis() -> tulisan:
+fungsi garis() -> tulisan:
     mbalekake "<hr>"
 
-upomo tautan(alamat: &tulisan, isine: &tulisan) -> tulisan:
+fungsi tautan(alamat: &tulisan, isine: &tulisan) -> tulisan:
     mbalekake "<a" + atribut("href", alamat) + ">" + lolos(isine) + "</a>"
 
-upomo _kelas_tombol(rupa: &tulisan) -> tulisan:
+fungsi _kelas_tombol(rupa: &tulisan) -> tulisan:
     yen *rupa == "utama":
         mbalekake "jowo-tombol jowo-tombol-utama"
     yen *rupa == "mbebayani":
         mbalekake "jowo-tombol jowo-tombol-mbebayani"
     mbalekake "jowo-tombol"
 
-upomo tautan_tombol(alamat: &tulisan, isine: &tulisan, rupa: &tulisan) -> tulisan:
+fungsi tautan_tombol(alamat: &tulisan, isine: &tulisan, rupa: &tulisan) -> tulisan:
     mbalekake "<a" + atribut("class", _kelas_tombol(rupa)) + atribut("href", alamat) + ">" + lolos(isine) + "</a>"
 
-# Gambar: alamat liwat alamat_aman (data:image resik oleh), katrangan
-# dadi alt, dimuat males (loading lazy).
-upomo gambar(alamat: &tulisan, katrangan: &tulisan) -> tulisan:
+# Gambar: alamat melalui alamat_aman (data:image bersih oleh), keterangan
+# jadi alt, dimuat males (loading lazy).
+fungsi gambar(alamat: &tulisan, katrangan: &tulisan) -> tulisan:
     mbalekake "<img" + atribut("src", alamat) + atribut("alt", katrangan) + " loading=\"lazy\">"
 
-upomo dhaptar_anak(urut: bolean, anak: &dhaptar<tulisan>) -> tulisan:
+fungsi dhaptar_anak(urut: bolean, anak: &dhaptar<tulisan>) -> tulisan:
     iki jeneng = "ul"
     yen urut:
         jeneng = "ol"
@@ -452,77 +452,77 @@ upomo dhaptar_anak(urut: bolean, anak: &dhaptar<tulisan>) -> tulisan:
         asil = asil + "<li>" + siji + "</li>"
     mbalekake asil + "</" + jeneng + ">"
 
-# Dhaptar tulisan: saben isi dilolosake.
-upomo dhaptar_ora_urut(isi: &dhaptar<tulisan>) -> tulisan:
+# Dhaptar tulisan: setiap isi diloloskan.
+fungsi dhaptar_ora_urut(isi: &dhaptar<tulisan>) -> tulisan:
     iki anak: dhaptar<tulisan> = []
     kanggo siji ing *isi:
         tambah(anak, lolos(siji))
     mbalekake dhaptar_anak(salah, anak)
 
-upomo dhaptar_urut(isi: &dhaptar<tulisan>) -> tulisan:
+fungsi dhaptar_urut(isi: &dhaptar<tulisan>) -> tulisan:
     iki anak: dhaptar<tulisan> = []
     kanggo siji ing *isi:
         tambah(anak, lolos(siji))
     mbalekake dhaptar_anak(bener, anak)
 
-upomo wadhah(kelas: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
+fungsi wadhah(kelas: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
     iki resik = _kelas_aman(kelas)
     yen resik == "":
         mbalekake "<div>" + gabung(anak) + "</div>"
     mbalekake "<div" + atribut("class", resik) + ">" + gabung(anak) + "</div>"
 
-upomo bageyan_kaca(kelas: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
+fungsi bageyan_kaca(kelas: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
     iki resik = _kelas_aman(kelas)
     yen resik == "":
         mbalekake "<section>" + gabung(anak) + "</section>"
     mbalekake "<section" + atribut("class", resik) + ">" + gabung(anak) + "</section>"
 
-# Isi utama kaca: jembare diwatesi lan ing tengah miturut css.
-upomo isi_utama(anak: &dhaptar<tulisan>) -> tulisan:
+# Isi utama halaman: jembare dibatasi dan di tengah menurut css.
+fungsi isi_utama(anak: &dhaptar<tulisan>) -> tulisan:
     mbalekake "<main class=\"jowo-utama\">" + gabung(anak) + "</main>"
 
-# Kertu; judhul kosong tegese tanpa judhul.
-upomo kertu(judhul_kertu: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
+# Kertu; judul kosong artinya tanpa judul.
+fungsi kertu(judhul_kertu: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
     iki asil = "<section class=\"jowo-kertu\">"
     yen *judhul_kertu != "":
         asil = asil + "<h2>" + lolos(judhul_kertu) + "</h2>"
     mbalekake asil + gabung(anak) + "</section>"
 
-# Bilah navigasi: jeneng panggonan (tautan menyang alamat_omah) lan
+# Bilah navigasi: nama tempat (tautan ke alamat_omah) dan
 # tautan pasangan (alamat, tulisan).
-upomo navigasi(jeneng: &tulisan, alamat_omah: &tulisan, tautan_kabeh: &dhaptar<(tulisan, tulisan)>) -> tulisan:
+fungsi navigasi(jeneng: &tulisan, alamat_omah: &tulisan, tautan_kabeh: &dhaptar<(tulisan, tulisan)>) -> tulisan:
     iki asil = "<header class=\"jowo-navigasi\"><a class=\"jowo-jeneng\"" + atribut("href", alamat_omah) + ">" + lolos(jeneng) + "</a><nav>"
     kanggo pasangan ing *tautan_kabeh:
         asil = asil + tautan(pasangan.0, pasangan.1)
     mbalekake asil + "</nav></header>"
 
-upomo sikil(isine: &tulisan) -> tulisan:
+fungsi sikil(isine: &tulisan) -> tulisan:
     mbalekake "<footer class=\"jowo-sikil\">" + lolos(isine) + "</footer>"
 
-upomo _kelas_rupa(oyod: &tulisan, rupa: &tulisan) -> tulisan:
+fungsi _kelas_rupa(oyod: &tulisan, rupa: &tulisan) -> tulisan:
     yen *rupa == "sukses" utawa *rupa == "galat" utawa *rupa == "eling":
         mbalekake *oyod + " " + *oyod + "-" + *rupa
     mbalekake *oyod
 
-# Tandha kahanan cilik (tuladha: Hadir, Telat, Izin).
-upomo tandha_kahanan(isine: &tulisan, rupa: &tulisan) -> tulisan:
+# Tanda keadaan kecil (contoh: Hadir, Telat, Izin).
+fungsi tandha_kahanan(isine: &tulisan, rupa: &tulisan) -> tulisan:
     mbalekake "<span" + atribut("class", _kelas_rupa("jowo-tandha", rupa)) + ">" + lolos(isine) + "</span>"
 
-# Pesen sing katon wiwit kaca digawe (saka server).
-upomo pesen(rupa: &tulisan, isine: &tulisan) -> tulisan:
+# Pesan yang terlihat sejak halaman dibuat (dari server).
+fungsi pesen(rupa: &tulisan, isine: &tulisan) -> tulisan:
     iki peran = "status"
     yen *rupa == "galat":
         peran = "alert"
     mbalekake "<div" + atribut("class", _kelas_rupa("jowo-pesen", rupa)) + atribut("role", peran) + ">" + lolos(isine) + "</div>"
 
-# Panggon pesen kosong kanggo javascript (dhelik dhisik, aria-live);
-# javascript.pesen lan kanca-kancane ngisi nganggo textContent.
-upomo panggon_pesen(id: &tulisan) -> tulisan:
+# Tempat pesan kosong untuk javascript (dhelik dulu, aria-live);
+# javascript.pesen dan kanca-kancane mengisi memakai textContent.
+fungsi panggon_pesen(id: &tulisan) -> tulisan:
     yen ora _jeneng_bener(id):
         mbalekake ""
     mbalekake "<div" + atribut("id", id) + " class=\"jowo-pesen\" role=\"status\" aria-live=\"polite\" hidden></div>"
 
-upomo _tabel(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan, kothak_html: bolean) -> tulisan:
+fungsi _tabel(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan, kothak_html: bolean) -> tulisan:
     iki asil = "<div class=\"jowo-tabel-wadhah\"><table class=\"jowo-tabel\""
     yen _jeneng_bener(id):
         asil = asil + atribut("id", id)
@@ -545,22 +545,22 @@ upomo _tabel(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tul
         asil = asil + "</tr>"
     mbalekake asil + "</tbody></table></div>"
 
-# Tabel dhata: sirah lan saben kothak tulisan sing dilolosake. id oleh
-# "" (utawa kanggo javascript.saring_tabel/isi_tabel_json). Baris
-# kosong dadi siji baris pesen_kosong. Ing HP tabele gulung mendatar.
-upomo tabel(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan) -> tulisan:
+# Tabel dhata: header dan setiap kotak tulisan yang diloloskan. id oleh
+# "" (atau untuk javascript.saring_tabel/isi_tabel_json). Baris
+# kosong jadi satu baris pesen_kosong. Di HP tabele gulung mendatar.
+fungsi tabel(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan) -> tulisan:
     mbalekake _tabel(id, sirah, baris, pesen_kosong, salah)
 
-# Padha, nanging kothake HTML RAKITAN (tandha_kahanan, tombol,
-# tautan). Tulisan dhata ing njerone kudu liwat lolos utawa komponen;
-# aja masang dhata pangguna mentah dadi kothak.
-upomo tabel_html(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan) -> tulisan:
+# Sama, tetapi kothake HTML RAKITAN (tandha_kahanan, tombol,
+# tautan). Tulisan data di dalamnya harus melalui lolos atau komponen;
+# jangan memasang data pengguna mentah jadi kotak.
+fungsi tabel_html(id: &tulisan, sirah: &dhaptar<tulisan>, baris: &dhaptar<dhaptar<tulisan>>, pesen_kosong: &tulisan) -> tulisan:
     mbalekake _tabel(id, sirah, baris, pesen_kosong, bener)
 
-# Formulir: id oleh "", alamat "" tegese kaca iki dhewe, cara_kirim
-# "GET" utawa liyane POST. Tandha CSRF layanan: isian_dhelik(
-# "tandha_csrf", layanan.tandha_csrf(p)) ing njero anak.
-upomo formulir(id: &tulisan, alamat: &tulisan, cara_kirim: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
+# Formulir: id oleh "", alamat "" artinya halaman ini sendiri, cara_kirim
+# "GET" atau lainnya POST. Tanda CSRF layanan: isian_dhelik(
+# "tandha_csrf", layanan.tandha_csrf(p)) di dalam anak.
+fungsi formulir(id: &tulisan, alamat: &tulisan, cara_kirim: &tulisan, anak: &dhaptar<tulisan>) -> tulisan:
     iki cara = "post"
     yen _cilik_ascii(cara_kirim) == "get":
         cara = "get"
@@ -571,18 +571,18 @@ upomo formulir(id: &tulisan, alamat: &tulisan, cara_kirim: &tulisan, anak: &dhap
         asil = asil + atribut("action", alamat)
     mbalekake asil + " method=\"" + cara + "\">" + gabung(anak) + "</form>"
 
-upomo _rupa_isian(rupa: &tulisan) -> tulisan:
+fungsi _rupa_isian(rupa: &tulisan) -> tulisan:
     iki kabeh = ["text", "email", "password", "number", "date", "time", "datetime-local", "month", "week", "tel", "search", "url", "color"]
     kanggo siji ing kabeh:
         yen siji == *rupa:
             mbalekake siji
     mbalekake "text"
 
-# Isian mawa tandha: rupa ing dhaptar (text/email/password/number/
-# date/time/datetime-local/month/week/tel/search/url/color; liyane
-# text), pituduh dadi placeholder yen ana, wajib dadi required.
-# Jeneng rusak dadi "".
-upomo isian(jeneng: &tulisan, tandha: &tulisan, rupa: &tulisan, isine: &tulisan, pituduh: &tulisan, wajib: bolean) -> tulisan:
+# Isian dengan tanda: rupa di daftar (text/email/password/number/
+# date/time/datetime-local/month/week/tel/search/url/color; lainnya
+# text), pituduh jadi placeholder jika ada, wajib jadi required.
+# Nama rusak jadi "".
+fungsi isian(jeneng: &tulisan, tandha: &tulisan, rupa: &tulisan, isine: &tulisan, pituduh: &tulisan, wajib: bolean) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     iki asil = "<div class=\"jowo-isian\"><label" + atribut("for", jeneng) + ">" + lolos(tandha) + "</label><input" + atribut("id", jeneng) + atribut("name", jeneng) + atribut("type", _rupa_isian(rupa)) + atribut("value", isine)
@@ -590,12 +590,12 @@ upomo isian(jeneng: &tulisan, tandha: &tulisan, rupa: &tulisan, isine: &tulisan,
         asil = asil + atribut("placeholder", pituduh)
     mbalekake asil + atribut_bolean("required", wajib) + "></div>"
 
-upomo isian_dhelik(jeneng: &tulisan, isine: &tulisan) -> tulisan:
+fungsi isian_dhelik(jeneng: &tulisan, isine: &tulisan) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     mbalekake "<input type=\"hidden\"" + atribut("name", jeneng) + atribut("value", isine) + ">"
 
-upomo papan_tulisan(jeneng: &tulisan, tandha: &tulisan, isine: &tulisan, baris: utuh, wajib: bolean) -> tulisan:
+fungsi papan_tulisan(jeneng: &tulisan, tandha: &tulisan, isine: &tulisan, baris: utuh, wajib: bolean) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     iki b = baris
@@ -605,9 +605,9 @@ upomo papan_tulisan(jeneng: &tulisan, tandha: &tulisan, isine: &tulisan, baris: 
         b = 100
     mbalekake "<div class=\"jowo-isian\"><label" + atribut("for", jeneng) + ">" + lolos(tandha) + "</label><textarea" + atribut("id", jeneng) + atribut("name", jeneng) + " rows=\"" + dadi_tulisan(b) + "\"" + atribut_bolean("required", wajib) + ">" + lolos(isine) + "</textarea></div>"
 
-# Pilihan (select): pilihan_kabeh pasangan (isi, tulisan), kapilih
-# isi sing kapilih ("" yen ora ana).
-upomo pilihan(jeneng: &tulisan, tandha: &tulisan, pilihan_kabeh: &dhaptar<(tulisan, tulisan)>, kapilih: &tulisan, wajib: bolean) -> tulisan:
+# Pilihan (select): pilihan_kabeh pasangan (isi, tulisan), terpilih
+# isi yang terpilih ("" jika tidak ada).
+fungsi pilihan(jeneng: &tulisan, tandha: &tulisan, pilihan_kabeh: &dhaptar<(tulisan, tulisan)>, kapilih: &tulisan, wajib: bolean) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     iki asil = "<div class=\"jowo-isian\"><label" + atribut("for", jeneng) + ">" + lolos(tandha) + "</label><select" + atribut("id", jeneng) + atribut("name", jeneng) + atribut_bolean("required", wajib) + ">"
@@ -615,18 +615,18 @@ upomo pilihan(jeneng: &tulisan, tandha: &tulisan, pilihan_kabeh: &dhaptar<(tulis
         asil = asil + "<option" + atribut("value", pasangan.0) + atribut_bolean("selected", pasangan.0 == *kapilih) + ">" + lolos(pasangan.1) + "</option>"
     mbalekake asil + "</select></div>"
 
-upomo centhang(jeneng: &tulisan, tandha: &tulisan, isine: &tulisan, dicenthang: bolean) -> tulisan:
+fungsi centhang(jeneng: &tulisan, tandha: &tulisan, isine: &tulisan, dicenthang: bolean) -> tulisan:
     yen ora _jeneng_bener(jeneng):
         mbalekake ""
     mbalekake "<label class=\"jowo-centhang\"><input type=\"checkbox\"" + atribut("id", jeneng) + atribut("name", jeneng) + atribut("value", isine) + atribut_bolean("checked", dicenthang) + "> " + lolos(tandha) + "</label>"
 
 # Tombol kirim formulir (type submit).
-upomo tombol(isine: &tulisan, rupa: &tulisan) -> tulisan:
+fungsi tombol(isine: &tulisan, rupa: &tulisan) -> tulisan:
     mbalekake "<button type=\"submit\"" + atribut("class", _kelas_tombol(rupa)) + ">" + lolos(isine) + "</button>"
 
-# Tombol biyasa mawa id kanggo javascript (type button, ora ngirim
-# formulir). Id rusak dadi "".
-upomo tombol_tumindak(id: &tulisan, isine: &tulisan, rupa: &tulisan) -> tulisan:
+# Tombol biasa dengan id untuk javascript (type button, tidak mengirim
+# formulir). Id rusak jadi "".
+fungsi tombol_tumindak(id: &tulisan, isine: &tulisan, rupa: &tulisan) -> tulisan:
     yen ora _jeneng_bener(id):
         mbalekake ""
     mbalekake "<button type=\"button\"" + atribut("id", id) + atribut("class", _kelas_tombol(rupa)) + ">" + lolos(isine) + "</button>"

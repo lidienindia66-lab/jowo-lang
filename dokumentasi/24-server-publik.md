@@ -12,7 +12,7 @@
 
 Bab ini menjelaskan satu per satu fondasi server publik Jowo
 v0.21.0: apa yang berubah, cara mengaturnya, angka uji bebannya,
-dan batas jujurnya. Dokumentasi bahasa Indonesia; sintaks, kode,
+dan keterbatasannya. Dokumentasi bahasa Indonesia; sintaks, kode,
 dan keluaran tetap bahasa Jawa.
 
 Contoh yang benar-benar jalan ada di `contoh-server-publik/`:
@@ -132,7 +132,7 @@ Alamat dengar dan sambung menerima:
 Jangan memakai `0.0.0.0` atau `::` sebelum siap membuka ke
 jaringan. Untuk uji lokal pakai `127.0.0.1` atau `::1`.
 
-Batas DNS jujur: jawaban terpotong (TC) tidak diulang lewat
+Keterbatasan DNS: jawaban terpotong (TC) tidak diulang lewat
 TCP, zona IPv6 `%eth0` ditolak, dan mendengar nama inang hanya
 mengikat satu alamat pertama.
 
@@ -169,7 +169,7 @@ itulah gunanya worker banyak.
 ## 6. Wangsulan mili (streaming chunked)
 
 ```jowo
-upomo mili(klien: sambungan, p: panjaluk):
+fungsi mili(klien: sambungan, p: panjaluk):
     iki siyap = web.http_miwiti_wangsulan(klien, 200, "text/plain; charset=utf-8")
     yen siyap:
         kanggo i ing 1 nganti 5:
@@ -238,7 +238,7 @@ sambungan 2.320 panjaluk/detik atau 580 MiB/detik lewat
 sendfile loopback; pangolah lambat 50 ms 200 sambungan tetap
 galat 0; klien lambat 100 sambungan semua rampung galat 0.
 
-## 9. Prasyarat deploy dan batas jujur
+## 9. Prasyarat deploy dan keterbatasan
 
 Fondasi ini siap diuji sebagai server sungguhan kecil-menengah,
 tetapi belum berarti aman dibuka ke internet begitu saja:

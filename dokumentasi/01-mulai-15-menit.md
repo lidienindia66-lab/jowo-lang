@@ -25,7 +25,7 @@ Sesudah bab ini kamu bisa:
 
 Jowo adalah **kompiler**: program `.jowo` dikompile dulu menjadi
 binari, baru dijalankan. Sejak v0.34.0 hanya ada satu backend
-(mesin kompile), yaitu **backend asli**: kompiler menulis
+(mesin kompile), yaitu backend asli: kompiler menulis
 binari sendiri tanpa rustc, dan kamu tidak perlu memasang
 Rust. Tanpa flag pun backend asli yang jalan;
 `--backend=asli` tetap diterima. Flag lama
@@ -123,8 +123,7 @@ asli — keluarannya sama.
 ## Langkah 4 — periksa dengan Hansip
 
 Tujuan: memeriksa kode (sintaks, modul, nama, tipe, memori)
-tanpa mengompile dan tanpa membuat binari. Hansip adalah
-penjaga Jowo sebelum kode jadi binari.
+tanpa mengompile dan tanpa membuat binari.
 
 ```bash
 jowo hansip halo.jowo

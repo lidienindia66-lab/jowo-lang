@@ -24,7 +24,7 @@ Sing dibuktekake tenan, dudu mung diwaca:
   atusan MB ing kene.
 - `dawa(*s)` ora nyalin tulisan maneh ing codegen (akar loop alon
   html_kaca), lan wangun dawa liyane (jembar, kolom struktur, indeks,
-  asil upomo, dhaptar/peta silihan) tetep mlaku.
+  asil fungsi, dhaptar/peta silihan) tetep mlaku.
 - Hansip tetep: program css sing sah lolos `jowo hansip`, kode bosok
   tetep ditolak Bosok.
 
@@ -163,7 +163,7 @@ def kasus_shim():
 
 def program_kasus(sirah, kasus):
     baris = [sirah, "",
-             "upomo bolean_tulisan(b: bolean) -> tulisan:",
+             "fungsi bolean_tulisan(b: bolean) -> tulisan:",
              "    yen b:",
              '        mbalekake "bener"',
              '    mbalekake "salah"',
@@ -236,7 +236,7 @@ def uji_server_bebarengan(w, baseline):
     sumber = w / "server.jowo"
     sumber.write_text(f'''nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     turu(0.3)
     web.rute_kaca(klien, 200, {KACA_SERVER})
 
@@ -311,10 +311,10 @@ def uji_wates_cache(w, baseline):
     sumber = w / "akeh.jowo"
     sumber.write_text('''nganggo web
 
-upomo heksa(n: utuh) -> tulisan:
+fungsi heksa(n: utuh) -> tulisan:
     mbalekake potong_tulisan("0123456789abcdef", n, n + 1)
 
-upomo werna(i: utuh) -> tulisan:
+fungsi werna(i: utuh) -> tulisan:
     mbalekake "#" + heksa(i / 1048576 % 16) + heksa(i / 65536 % 16) + heksa(i / 4096 % 16) + heksa(i / 256 % 16) + heksa(i / 16 % 16) + heksa(i % 16)
 
 iki total = 0
@@ -374,10 +374,10 @@ wangun Wadhah:
     isi: tulisan
     dhaptar: dhaptar<tulisan>
 
-upomo gawe() -> tulisan:
-    mbalekake "asil-upomo"
+fungsi gawe() -> tulisan:
+    mbalekake "asil-fungsi"
 
-upomo dawa_silihan(s: &tulisan, d: &dhaptar<tulisan>) -> utuh:
+fungsi dawa_silihan(s: &tulisan, d: &dhaptar<tulisan>) -> utuh:
     mbalekake dawa(*s) + dawa(*d) + dawa(s)
 
 iki x = Wadhah { isi: "kolom", dhaptar: ["a", "bb"] }
@@ -389,7 +389,7 @@ nulis dawa_silihan("ꦧꦱ", ["a", "b", "c"]), dawa(x.isi), dawa(x.dhaptar), daw
     if kasil:
         r = lakokake([w / "dawa"], wates=30)
         # ꦧꦱ = 6 bita: 6+3+6=15; kolom 5; dhaptar 2; "bb" 2;
-        # asil-upomo 14; jembar- + ꦧ(3) = 10; peta 1.
+        # asil-fungsi 14; jembar- + ꦧ(3) = 10; peta 1.
         priksa("wangun dawa kabeh bener",
                r.stdout.split()[:7] == ["15", "5", "2", "2", "14", "10", "1"],
                r.stdout + r.stderr)

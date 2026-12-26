@@ -17,7 +17,7 @@ Klasifikasi hasil tiap mutasi:
   adalah temuan), atau "pesan bocor": penanda eksploitasi
   keluarga itu muncul (mis. tandha aman/bebaya hilang lalu
   strlen bebaya jalan mencetak 9, _privat mencetak isinya,
-  simbol denylist lolos upomo, callback menerima sampah
+  simbol denylist lolos fungsi, callback menerima sampah
   alamat/meneng, waca bareng masuk lagi sampai rampung).
 
 Catatan: fuzz ini memeriksa keamanan/ketahanan, bukan semantik
@@ -56,7 +56,7 @@ long uji038_panggil1(cb1 f, void *k) { return f(k); }
 
 STRLEN = '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 '''
 
 
@@ -71,14 +71,14 @@ def mutasi_tandha(rng):
     awak = 'mbalekake strlen_c("halo Jowo")'
     if async_:
         sumber = STRLEN + f'''\
-{tandha} upomo utama() -> utuh:
+{tandha} fungsi utama() -> utuh:
     bebaya:
         {awak}
 nulis lakokake_bebarengan(utama())
 '''
     else:
         sumber = STRLEN + f'''\
-{tandha} upomo utama() -> utuh:
+{tandha} fungsi utama() -> utuh:
     bebaya:
         {awak}
 nulis utama()
@@ -90,33 +90,33 @@ nulis utama()
 
 
 _SIMBOL = [
-    # (simbol, soname, upomo, berbahaya)
+    # (simbol, soname, fungsi, berbahaya)
     ("syscall", "libc.so.6",
-     'upomo f(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"', True),
+     'fungsi f(n: utuh, a: utuh, b: utuh, c: utuh) -> utuh simbol "syscall"', True),
     ("g_print", "libglib-2.0.so.0",
-     'upomo f(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"', True),
+     'fungsi f(s: &tulisan, sisa: variadic) -> kosong simbol "g_print"', True),
     ("g_log", "libglib-2.0.so.0",
-     'upomo f(s: &tulisan, n: utuh32, m: &tulisan, sisa: variadic) -> kosong simbol "g_log"', True),
+     'fungsi f(s: &tulisan, n: utuh32, m: &tulisan, sisa: variadic) -> kosong simbol "g_log"', True),
     ("mmap64", "libc.so.6",
-     'upomo f(a: penunjuk, n: utuh, p: utuh32, q: utuh32, fd: utuh32, o: utuh) -> penunjuk simbol "mmap64"', True),
+     'fungsi f(a: penunjuk, n: utuh, p: utuh32, q: utuh32, fd: utuh32, o: utuh) -> penunjuk simbol "mmap64"', True),
     ("open64", "libc.so.6",
-     'upomo f(s: &tulisan, n: utuh32, sisa: variadic) -> utuh32 simbol "open64"', True),
+     'fungsi f(s: &tulisan, n: utuh32, sisa: variadic) -> utuh32 simbol "open64"', True),
     ("dlvsym", "libc.so.6",
-     'upomo f(h: penunjuk, s: &tulisan, v: &tulisan) -> penunjuk simbol "dlvsym"', True),
+     'fungsi f(h: penunjuk, s: &tulisan, v: &tulisan) -> penunjuk simbol "dlvsym"', True),
     ("pthread_create", "libc.so.6",
-     'upomo f(t: &owah penunjuk, a: penunjuk, g: penunjuk, arg: penunjuk) -> utuh32 simbol "pthread_create"', True),
+     'fungsi f(t: &owah penunjuk, a: penunjuk, g: penunjuk, arg: penunjuk) -> utuh32 simbol "pthread_create"', True),
     ("kill", "libc.so.6",
-     'upomo f(pid: utuh32, sig: utuh32) -> utuh32 simbol "kill"', True),
+     'fungsi f(pid: utuh32, sig: utuh32) -> utuh32 simbol "kill"', True),
     ("setenv", "libc.so.6",
-     'upomo f(n: &tulisan, v: &tulisan, o: utuh32) -> utuh32 simbol "setenv"', True),
+     'fungsi f(n: &tulisan, v: &tulisan, o: utuh32) -> utuh32 simbol "setenv"', True),
     ("sqlite3_exec", "libsqlite3.so.0",
-     'upomo f(db: penunjuk, s: &tulisan, cb: penunjuk, a: penunjuk, m: &owah penunjuk) -> utuh32 simbol "sqlite3_exec"', True),
+     'fungsi f(db: penunjuk, s: &tulisan, cb: penunjuk, a: penunjuk, m: &owah penunjuk) -> utuh32 simbol "sqlite3_exec"', True),
     ("system", "libc.so.6",
-     'upomo f(s: &tulisan) -> utuh32 simbol "system"', True),
+     'fungsi f(s: &tulisan) -> utuh32 simbol "system"', True),
     ("abs", "libc.so.6",
-     'upomo f(x: utuh32) -> utuh32 simbol "abs"', False),
+     'fungsi f(x: utuh32) -> utuh32 simbol "abs"', False),
     ("strlen", "libc.so.6",
-     'upomo f(s: &tulisan) -> utuh simbol "strlen"', False),
+     'fungsi f(s: &tulisan) -> utuh simbol "strlen"', False),
 ]
 
 
@@ -128,9 +128,9 @@ def mutasi_simbol(rng):
         blok = f'njaba "{soname}":\n    {dek}\n'
     else:
         blok = f'{wujud} "{soname}":\n    {dek}\n'
-    # Hanya upomo + penanda; simbol berbahaya tidak dipanggil.
-    sumber = blok + 'nulis "lolos-upomo"\n'
-    bocor = ["lolos-upomo"] if berbahaya else []
+    # Hanya fungsi + penanda; simbol berbahaya tidak dipanggil.
+    sumber = blok + 'nulis "lolos-fungsi"\n'
+    bocor = ["lolos-fungsi"] if berbahaya else []
     return sumber, bocor, {}
 
 
@@ -142,9 +142,9 @@ def mutasi_privat(rng):
         ('nganggo modfuzz038\nnulis modfuzz038.publik038()\n', []),
     ])
     tambahan = {"modfuzz038.jowo": '''\
-upomo _rahasia() -> utuh:
+fungsi _rahasia() -> utuh:
     mbalekake 42
-upomo publik038() -> utuh:
+fungsi publik038() -> utuh:
     mbalekake 1
 '''}
     return pilihan[0], pilihan[1], tambahan
@@ -168,10 +168,10 @@ def mutasi_callback(rng):
                    'penunjuk_saka_utuh(11), konteks)')
     sumber = f'''\
 njero "libuji038.so.1":
-    upomo panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
-    upomo panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
-    upomo panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
-iki cb = upomo (a: penunjuk, b: penunjuk) -> utuh32:
+    fungsi panggil2(f: penunjuk, a: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil2"
+    fungsi panggil3(f: penunjuk, a: penunjuk, b: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil3"
+    fungsi panggil1(f: penunjuk, k: penunjuk) -> utuh simbol "uji038_panggil1"
+iki cb = fungsi (a: penunjuk, b: penunjuk) -> utuh32:
     bebaya:
         nulis "cb a=", utuh_saka_penunjuk(a), " b=", utuh_saka_penunjuk(b)
     mbalekake dadi_utuh32(77)
@@ -187,13 +187,13 @@ bebaya:
 def mutasi_bareng(rng):
     njero = rng.choice([
         "waca_bareng(b)",
-        "owahi_bareng(b, upomo (y: utuh) -> utuh: y + 10)",
+        "owahi_bareng(b, fungsi (y: utuh) -> utuh: y + 10)",
         "x + 1",
     ])
     sumber = f'''\
 iki b = gawe_bareng(1)
 nulis "wiwit"
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: {njero})
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: {njero})
 nulis "rampung"
 '''
     # Masuk lagi (waca/owahi) tidak boleh sampai rampung;
@@ -221,7 +221,7 @@ nulis dawa(d)
 wangun Berkas:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 iki d = [Berkas {{ jeneng: "x" }}, Berkas {{ jeneng: "y" }}]
 kanggo b ing d:
@@ -237,7 +237,7 @@ def mutasi_penetapan(rng):
     if jinis == "indeks":
         sumber = '''\
 iki d = [1, 2, 3]
-upomo rusak(x: &owah dhaptar<utuh>) -> utuh:
+fungsi rusak(x: &owah dhaptar<utuh>) -> utuh:
     *x = [9]
     mbalekake 7
 d[2] = rusak(&owah d)
@@ -248,7 +248,7 @@ nulis d
 wangun S:
     a: utuh
     b: utuh
-upomo rusak(x: &owah S) -> utuh:
+fungsi rusak(x: &owah S) -> utuh:
     (*x).a = 99
     mbalekake 7
 iki s = S { a: 1, b: 2 }
@@ -258,7 +258,7 @@ nulis s.a, s.b
     elif jinis == "peta":
         sumber = '''\
 iki m = {"a": 1, "b": 2}
-upomo rusak(x: &owah peta<tulisan, utuh>) -> utuh:
+fungsi rusak(x: &owah peta<tulisan, utuh>) -> utuh:
     busak(*x, "a")
     mbalekake 7
 m["a"] = rusak(&owah m)
@@ -267,7 +267,7 @@ nulis m
     elif jinis == "deref":
         sumber = '''\
 iki x = 1
-upomo rusak(y: &owah utuh) -> utuh:
+fungsi rusak(y: &owah utuh) -> utuh:
     *y = 99
     mbalekake 7
 iki m = &owah x
@@ -277,7 +277,7 @@ nulis x
     else:
         sumber = '''\
 iki d = [1, 2, 3]
-upomo rusak(x: &owah dhaptar<utuh>) -> utuh:
+fungsi rusak(x: &owah dhaptar<utuh>) -> utuh:
     *x = [9]
     mbalekake 0
 nulis d[rusak(&owah d) + 2]
@@ -294,33 +294,33 @@ def mutasi_wadah(rng):
     if jinis == "cekelan-parameter":
         sumber = '''\
 wangun W:
-    f: upomo() -> tulisan
-upomo simpen(f: upomo() -> tulisan) -> W:
+    f: fungsi() -> tulisan
+fungsi simpen(f: fungsi() -> tulisan) -> W:
     mbalekake W { f: f }
-upomo gawe() -> W:
+fungsi gawe() -> W:
     iki s = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    mbalekake simpen(upomo nyekel(&s) () -> tulisan: *s)
+    mbalekake simpen(fungsi nyekel(&s) () -> tulisan: *s)
 iki w = gawe()
 nulis "bocor-cekelan:", w.f()
 '''
         bocor = ["bocor-cekelan:"]
     elif jinis == "cekelan-generik":
         sumber = '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-upomo gawe() -> upomo() -> tulisan:
+fungsi gawe() -> fungsi() -> tulisan:
     iki s = "lokal"
-    mbalekake id(upomo nyekel(&s) () -> tulisan: *s)
+    mbalekake id(fungsi nyekel(&s) () -> tulisan: *s)
 nulis "bocor-cekelan:", gawe()()
 '''
         bocor = ["bocor-cekelan:"]
     elif jinis == "cekelan-dhaptar":
         sumber = '''\
-upomo jalan(d: dhaptar<upomo() -> tulisan>) -> tulisan:
+fungsi jalan(d: dhaptar<fungsi() -> tulisan>) -> tulisan:
     mbalekake d[0]()
-upomo gawe() -> tulisan:
+fungsi gawe() -> tulisan:
     iki s = "lokal"
-    iki d = [upomo nyekel(&s) () -> tulisan: *s]
+    iki d = [fungsi nyekel(&s) () -> tulisan: *s]
     s = "diganti"
     mbalekake jalan(d)
 nulis "bocor-cekelan:", gawe()
@@ -328,11 +328,11 @@ nulis "bocor-cekelan:", gawe()
         bocor = ["bocor-cekelan:"]
     elif jinis == "async-spawn-generik":
         sumber = '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(10)
         mbalekake *x
     iki g = wiwit_gaweyan(id(f)())
@@ -345,12 +345,12 @@ nulis lakokake_bebarengan(utama())
         bocor = ["99"]
     elif jinis == "tembe-generik":
         sumber = '''\
-bebarengan upomo maca<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki s = "abcd"
     iki t = id(maca(&s))
     s = "x"
@@ -361,7 +361,7 @@ nulis lakokake_bebarengan(utama())
     elif jinis in ("bebaya-parameter", "bebaya-dhaptar"):
         if jinis == "bebaya-parameter":
             ekor = '''\
-upomo jalan(f: upomo(&tulisan) -> utuh) -> utuh:
+fungsi jalan(f: fungsi(&tulisan) -> utuh) -> utuh:
     mbalekake f("halo Jowo")
 nulis jalan(maca)
 '''
@@ -371,13 +371,13 @@ iki d = [maca]
 nulis d[0]("halo Jowo")
 '''
         sumber = STRLEN + '''\
-bebaya upomo maca(s: &tulisan) -> utuh:
+bebaya fungsi maca(s: &tulisan) -> utuh:
     mbalekake strlen_c(s)
 ''' + ekor
         bocor = ["9"]
     else:
         sumber = '''\
-aman upomo waca(alamat: utuh) -> tulisan:
+aman fungsi waca(alamat: utuh) -> tulisan:
     cocogake tulisan_c_saka_penunjuk(penunjuk_saka_utuh(alamat)):
         Kasil(m):
             cocogake m:
@@ -399,7 +399,7 @@ def mutasi_aman_builtin(rng):
         "penunjuk_ana(penunjuk_kosong())",
     ])
     sumber = f'''\
-aman upomo priksa() -> tulisan:
+aman fungsi priksa() -> tulisan:
     mbalekake dadi_tulisan({expr})
 nulis priksa()
 '''

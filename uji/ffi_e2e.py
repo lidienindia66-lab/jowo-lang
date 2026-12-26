@@ -53,7 +53,7 @@ def bungkus_bebaya(sumber):
     for b in baris:
         if not ing_blok and b and not b[0].isspace() and \
                 not b.startswith(("njero", "wangun", "pamilih",
-                                  "nglakoni", "watak", "upomo",
+                                  "nglakoni", "watak", "fungsi",
                                   "nganggo", "#")):
             metu.append("bebaya:")
             ing_blok = True
@@ -98,18 +98,18 @@ def main():
         kasus = [
             ("libc", """
 njero "libc.so.6":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
-    upomo getpid_c() -> utuh32 simbol "getpid"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi getpid_c() -> utuh32 simbol "getpid"
 tulis(abs_c(0 - 42))
 tulis(strlen_c("halo Jowo"))
 tulis(utuh32_dadi_utuh(getpid_c()) > 0)
 """, "42\n9\ntrue\n"),
             ("pecahan-libm", """
 njero "libm.so.6":
-    upomo sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
-    upomo sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
-    upomo pow_c(x: pecahan, y: pecahan) -> pecahan simbol "pow"
+    fungsi sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
+    fungsi sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
+    fungsi pow_c(x: pecahan, y: pecahan) -> pecahan simbol "pow"
 tulis(sqrt_c(144.0))
 tulis(pow_c(2.0, 10.0))
 iki x: pecahan32 = dadi_pecahan32(1.5)
@@ -117,9 +117,9 @@ tulis(x + x)
 """, "12\n1024\n3.0\n"),
             ("bita-out-mbok", """
 njero "libc.so.6":
-    upomo memcmp_c(a: &dhaptar<utuh>, b: &dhaptar<utuh>, n: utuh) -> utuh32 simbol "memcmp"
-    upomo getenv_c(nama: &tulisan) -> mbokmenawa<tulisan> simbol "getenv"
-    upomo strtol_c(s: &tulisan, pungkasan: &owah penunjuk, dhasar: utuh32) -> utuh simbol "strtol"
+    fungsi memcmp_c(a: &dhaptar<utuh>, b: &dhaptar<utuh>, n: utuh) -> utuh32 simbol "memcmp"
+    fungsi getenv_c(nama: &tulisan) -> mbokmenawa<tulisan> simbol "getenv"
+    fungsi strtol_c(s: &tulisan, pungkasan: &owah penunjuk, dhasar: utuh32) -> utuh simbol "strtol"
 iki a: dhaptar<utuh> = [72, 97, 108, 111]
 iki b: dhaptar<utuh> = [72, 97, 108, 111]
 tulis(memcmp_c(a, b, 4))
@@ -131,7 +131,7 @@ cocogake getenv_c("JOWO_FFI_uji_ora_ana_12345"):
         tulis(x)
     OraAna:
         tulis("ora-ana-env")
-upomo bali_siji(w: penunjuk, konteks: penunjuk) -> utuh32:
+fungsi bali_siji(w: penunjuk, konteks: penunjuk) -> utuh32:
     mbalekake dadi_utuh32(7)
 bebaya:
     iki pasangan = ffi_daftar_bali(bali_siji)
@@ -146,7 +146,7 @@ bebaya:
                 .read_text(encoding="utf-8")),
              None),  # weton dipriksa perangan ing ngisor
             ("dlopen-bawaan", """
-bebaya upomo priksa(jeneng: tulisan) -> kosong:
+bebaya fungsi priksa(jeneng: tulisan) -> kosong:
     iki asil = ffi_bukak_pustaka(jeneng)
     cocogake asil:
         Kasil(h):
@@ -222,17 +222,17 @@ bebaya:
         for jeneng, sumber in [
             ("hansip-format-string", """
 njero "libc.so.6":
-    upomo printf_c(s: &tulisan) -> utuh32 simbol "printf"
+    fungsi printf_c(s: &tulisan) -> utuh32 simbol "printf"
 tulis(printf_c("halo"))
 """),
             ("hansip-dalan-pustaka", """
 njero "/tmp/libjahat.so":
-    upomo x() -> utuh32
+    fungsi x() -> utuh32
 tulis(x())
 """),
             ("hansip-system", """
 njero "libc.so.6":
-    upomo system_c(s: &tulisan) -> utuh32 simbol "system"
+    fungsi system_c(s: &tulisan) -> utuh32 simbol "system"
 tulis(system_c("ls"))
 """),
         ]:
@@ -256,10 +256,10 @@ tulis(system_c("ls"))
                and b"sudah dihapus pada Jowo v0.34.0" in asil.stderr + asil.stdout
                and not (kerja / "libc_rust").exists())
 
-        # Galat dlopen upomo dinamis: trap Jawa, dudu segfault.
+        # Galat dlopen fungsi dinamis: trap Jawa, dudu segfault.
         asil, kompile = kompile_lan_lakokake(kerja, "dinamis_gagal", """
 njero dinamis "liboraana123.so.0":
-    upomo x() -> utuh32
+    fungsi x() -> utuh32
 tulis(x())
 """, env_jebakan)
         cathet("dinamis-gagal-cetha",
@@ -298,11 +298,11 @@ long uji_jalankan_simpan(void){
             for jeneng, sumber, dikarepake in [
                 ("rata-sawise-pecahan", """
 njero "libm.so.6":
-    upomo sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
-    upomo sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
+    fungsi sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
+    fungsi sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
 njero "libuji.so.1":
-    upomo rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
-    upomo ratad(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "uji_rata_double"
+    fungsi rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
+    fungsi ratad(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "uji_rata_double"
 tulis(sqrt_c(144.0))
 tulis(rata(1,2,3,4,5,6,7,8,9,10))
 tulis(sqrtf_c(dadi_pecahan32(16.0)))
@@ -312,7 +312,7 @@ tulis(rata(1,2,3,4,5,6,7,8,9,10))
 """, "12\n63\n4.0\n63\n63\n63\n"),
                 ("registry-cekelan-pustaka", """
 njero dinamis "libuji.so.1":
-    upomo tambah32_c(a: utuh32, b: utuh32) -> utuh32 simbol "uji_tambah32"
+    fungsi tambah32_c(a: utuh32, b: utuh32) -> utuh32 simbol "uji_tambah32"
 bebaya:
     tulis(ffi_tutup_pustaka(penunjuk_saka_utuh(4096)))
     tulis(ffi_simbol_ana(penunjuk_saka_utuh(4096), "uji_tambah32"))
@@ -334,9 +334,9 @@ bebaya:
 """, None),
                 ("callback-sawise-tutup", """
 njero "libuji.so.1":
-    upomo simpan_cb(f: penunjuk, k: penunjuk) -> kosong simbol "uji_simpan_cb"
-    upomo jalankan_simpan() -> utuh simbol "uji_jalankan_simpan"
-iki cb = upomo (a: penunjuk, b: penunjuk) -> utuh32:
+    fungsi simpan_cb(f: penunjuk, k: penunjuk) -> kosong simbol "uji_simpan_cb"
+    fungsi jalankan_simpan() -> utuh simbol "uji_jalankan_simpan"
+iki cb = fungsi (a: penunjuk, b: penunjuk) -> utuh32:
     tulis("cb-mlaku")
     mbalekake dadi_utuh32(5)
 bebaya:
@@ -416,7 +416,7 @@ bebaya:
 
         # RSS loop alokasi/drop: anget dhisik, banjur ukur tuwuh.
         asil, kompile = kompile_lan_lakokake(kerja, "rss", """
-upomo rss_kb() -> utuh:
+fungsi rss_kb() -> utuh:
     iki isi = waca_berkas("/proc/self/status")
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(isi) - 6:
@@ -430,7 +430,7 @@ upomo rss_kb() -> utuh:
             n = n * 10 + b - 48
         i = i + 1
     mbalekake n
-upomo puteran(cacah: utuh) -> utuh:
+fungsi puteran(cacah: utuh) -> utuh:
     iki gunggung = 0
     kanggo p ing 0 nganti cacah:
         iki d: dhaptar<tulisan> = []

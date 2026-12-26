@@ -44,7 +44,7 @@ dengan bootstrap itu menjadi jowo uji di folder sementara
 diuji adalah kode repo ini, bukan binari rilis lama.
 JOWO_PUSTAKA diarahkan ke pustaka/ repo ini.
 
-Batas jujur: pustaka/laras adalah pekerjaan lain; bila modul
+Keterbatasannya: pustaka/laras adalah pekerjaan lain; bila modul
 laras belum ada di pustaka/, priksa proyek hasil gawe (inti
 nganggo laras) memang gagal di Hansip dan suite memeriksa
 itu apa adanya, lalu memakai inti sederhana tanpa impor
@@ -383,7 +383,7 @@ def main():
             and 'nganggo "../pangolah/barang.jowo" dadi pangolah_barang'
             in rute_web
             and 'laras.rute_jupuk!("/barang", barang_get)' in rute_web
-            and "upomo barang_get(klien: sambungan, p: panjaluk):"
+            and "fungsi barang_get(klien: sambungan, p: panjaluk):"
             in rute_web
             and "pangolah_barang.barang(klien, p)" in rute_web,
             r.stdout + r.stderr)
@@ -404,7 +404,7 @@ def main():
             encoding="utf-8")
         (proyek / "rute/web.jowo").write_text(
             "nganggo laras\nnganggo web\nnganggo data\n\n"
-            "upomo ndhaftarake():\n"
+            "fungsi ndhaftarake():\n"
             '    iki a = laras.rute_jupuk!("/", barang_get)\n',
             encoding="utf-8")
         r = jalan(J + ["laras", "gawe-rute", "DELETE", "/barang/:id",
@@ -414,9 +414,9 @@ def main():
             r.returncode == 0
             and 'laras.rute_busak!("/barang/:id", barang_delete)'
             in rute_web
-            and rute_web.index("upomo ndhaftarake()")
+            and rute_web.index("fungsi ndhaftarake()")
             < rute_web.index("rute_busak!")
-            < rute_web.index("upomo barang_delete"),
+            < rute_web.index("fungsi barang_delete"),
             r.stdout + r.stderr + rute_web)
         r = jalan(J + ["laras", "gawe-rute", "MABUR", "/x", "barang"],
                   cwd=proyek)

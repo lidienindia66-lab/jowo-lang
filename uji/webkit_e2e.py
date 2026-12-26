@@ -180,7 +180,7 @@ def main():
             campuran.write_text('''nganggo pandeleng
 nganggo webkit
 
-upomo rampung():
+fungsi rampung():
     nulis "CAMPURAN:", pandeleng.katon("g"), webkit.katon("w")
     pandeleng.tutup()
 
@@ -201,7 +201,7 @@ nulis "MLAKU:", pandeleng.mlaku()
             ala = td / "ala.jowo"
             ala.write_text('''nganggo webkit
 
-upomo jupuk(s: tulisan) -> tulisan:
+fungsi jupuk(s: tulisan) -> tulisan:
     mbalekake s
 
 iki alamat = "http://127.0.0.1/"

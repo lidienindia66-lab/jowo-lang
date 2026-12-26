@@ -95,7 +95,7 @@ def tandha(weton):
 PROGRAM_KRIPTO = r'''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     nulis "sha256=" + layanan.kripto_sha256("abc")
     nulis "sha512=" + layanan.kripto_sha512("abc")
     nulis "sha256_bita=" + layanan.kripto_sha256_bita("YWJj")?
@@ -377,7 +377,7 @@ class NanganiMock(BaseHTTPRequestHandler):
 PROGRAM_OAUTH = r'''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki pangkalan = sakubeng("PANGKALAN")
     iki titik_token = pangkalan + "/oauth/token"
     iki verifier = sakubeng("VERIFIER_UJI")
@@ -636,7 +636,7 @@ class ServerWsMock(threading.Thread):
 PROGRAM_WS_KLIEN = r'''
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki tandha = layanan.websocket_nyambung(sakubeng("WS_URL"), 10000)?
     iki a = layanan.websocket_klien_kirim_teks(tandha, "halo")?
     nulis "teks=" + layanan.websocket_klien_waca(tandha, 10000)?
@@ -684,7 +684,7 @@ def uji_ws_klien(wadhah, url, env_tambahan=None, jeneng="ws_klien"):
 PROGRAM_WS_SERVER = r'''
 nganggo layanan
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     yen ora layanan.tampani_websocket(klien, p):
         kirim_tulisan(klien, 400, "dudu websocket\n")
         mbalekake

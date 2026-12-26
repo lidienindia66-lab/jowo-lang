@@ -74,7 +74,7 @@ nulis data.kothak_csv("a,b"), data.kothak_csv("a\\"b"), data.kothak_csv("biasa")
     "papan-galat-wates": '''
 nganggo data
 
-upomo tuduh(p: papan):
+fungsi tuduh(p: papan):
     nulis data.bener(p), data.galat(p), data.akeh_baris(p), data.akeh_kolom(p)
 
 tuduh(data.saka_csv(""))
@@ -186,8 +186,8 @@ wangun Wadhah:
     isi: json
     jeneng: tulisan
 
-upomo owahi_json(v: &owah json):
-    iki a = data.json_atur(v, "saka", data.json_saka_tulisan("upomo"))
+fungsi owahi_json(v: &owah json):
+    iki a = data.json_atur(v, "saka", data.json_saka_tulisan("fungsi"))
     nulis a
 
 iki v = data.json_objek_kosong()
@@ -213,7 +213,7 @@ nulis data.json_cacah(akeh), data.json_jupuk_indeks(akeh, 7999)
 nganggo sistem
 nganggo tanggal
 
-upomo tuduh(t: tanggal):
+fungsi tuduh(t: tanggal):
     nulis t, sistem.wektu_dadi_iso(t), sistem.wektu_jeneng_dina(t)
     nulis sistem.wektu_taun(t), sistem.wektu_sasi(t), sistem.wektu_dina(t)
     nulis sistem.wektu_jam(t), sistem.wektu_menit(t), sistem.wektu_dhetik(t), sistem.wektu_milidhetik(t)

@@ -13,7 +13,7 @@ dijalankan; tanpa cache, membersihkan, XDG, dan bersamaan), -c,
 tetap argumen program), proyek jowo.proyek dan penolakan
 jawa.proyek/jawac.proyek lawas, program native layanan (lan WebKit yen pustakane ana)
 liwat dalan langsung, REPL liwat stdin lan pty sungguhan (variabel/
-upomo/wangun/pamilih keri, blok multibaris, ekspresi telanjang,
+fungsi/wangun/pamilih keri, blok multibaris, ekspresi telanjang,
 galat lan panik ora mateni sesi, weton lan berkas lawas ora mbaleni,
 nemtokake maneh, Ctrl-C ing prompt lan nalika program muter, Ctrl-D),
 lan wektu lakokake kapisan lawan cache.
@@ -61,7 +61,7 @@ def versi_sumber():
     yang sama dengan yang dicetak CLI.
     """
     sumber = (OYOD / "kompiler/modul.jowo").read_text()
-    m = re.search(r'upomo versi_kompiler\(\) -> tulisan:\s*\n\s*mbalekake '
+    m = re.search(r'fungsi versi_kompiler\(\) -> tulisan:\s*\n\s*mbalekake '
                   r'"(\d+\.\d+\.\d+)"', sumber)
     return m.group(1) if m else ""
 
@@ -191,7 +191,7 @@ def uji_pty(w, cache):
         priksa("pty: prompt bali sawise iki", ngenteni("jowo> "))
         kirim("x + 22\n")
         priksa("pty: ekspresi telanjang dituduhake", ngenteni("42") and ngenteni("jowo> "))
-        kirim("upomo tikel(n: utuh) -> utuh:\n")
+        kirim("fungsi tikel(n: utuh) -> utuh:\n")
         ana_terus = ngenteni("...   ")
         kirim("    mbalekake n * 2\n")
         ana_terus = ana_terus and ngenteni("...   ")
@@ -199,7 +199,7 @@ def uji_pty(w, cache):
         priksa("pty: blok multibaris karo prompt lanjutan",
                ana_terus and ngenteni("jowo> "))
         kirim("tikel(x + 1)\n")
-        priksa("pty: upomo keri ing sesi", ngenteni("42") and ngenteni("jowo> "))
+        priksa("pty: fungsi keri ing sesi", ngenteni("42") and ngenteni("jowo> "))
 
         kirim(b"\x03")  # Ctrl-C ing prompt
         priksa("pty: Ctrl-C ing prompt ora mateni REPL",
@@ -329,7 +329,7 @@ def main():
         c = w / "cache-uji"; c.mkdir()
         (c / "modul").mkdir()
         (c / "modul/hitung.jowo").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
         (c / "utama.jowo").write_text(
             'nganggo "modul/hitung.jowo" dadi hitung\nnulis hitung.tikel(21)\n')
         folder_jebakan, cacah_jebakan = jebakan_toolchain(c)
@@ -363,7 +363,7 @@ def main():
                r.stdout == "44\n" and cacah_jebakan() == 0,
                f"jebakan={cacah_jebakan()} {r.stdout}{r.stderr}")
         (c / "modul/hitung.jowo").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 3\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 3\n")
         r = mlaku(c, cache_c, "utama.jowo", **env_jebakan)
         priksa("cache: modul impor berubah hasil baru, tidak basi",
                r.stdout == "66\n" and cacah_jebakan() == 0,
@@ -535,7 +535,7 @@ def main():
         repl = w / "repl"; repl.mkdir()
         (repl / "modul").mkdir()
         (repl / "modul/hitung.jowo").write_text(
-            "upomo tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
+            "fungsi tikel(n: utuh) -> utuh:\n    mbalekake n * 2\n")
         masukan = "\n".join([
             "1 + 2",
             "iki x = 20",
@@ -543,7 +543,7 @@ def main():
             'nulis "sepisan wae"',
             "x = x + 1",
             "x",
-            "upomo tikel(n: utuh) -> utuh:",
+            "fungsi tikel(n: utuh) -> utuh:",
             "    mbalekake n * 2",
             "",
             "tikel(x)",
@@ -586,11 +586,11 @@ def main():
             "",
             'nganggo "modul/hitung.jowo" dadi hitung',
             "hitung.tikel(21)",
-            "upomo f() -> utuh:",
+            "fungsi f() -> utuh:",
             "    mbalekake 1",
             "",
             "f()",
-            "upomo f() -> utuh:",
+            "fungsi f() -> utuh:",
             "    mbalekake 2",
             "",
             "f()",
@@ -600,7 +600,7 @@ def main():
             'iki wangsulan = takon("Sapa? ")',
             "dawa(wangsulan)",
             "wadah cacah: utuh = 0",
-            "upomo tambah_siji():",
+            "fungsi tambah_siji():",
             "    cacah = cacah + 1",
             "",
             "tambah_siji()",
@@ -639,7 +639,7 @@ def main():
         priksa("REPL: berkas pranyatan sing dibuang ora ditulis maneh",
                (repl / "cathetan.txt").read_text() == "x",
                repr((repl / "cathetan.txt").read_text()))
-        priksa("REPL: nemtokake maneh upomo ngganti sing lawas",
+        priksa("REPL: nemtokake maneh fungsi ngganti sing lawas",
                "jowo> 1\n" in weton and "jowo> 2\n" in weton, weton + r.stderr)
         priksa("REPL: galat jinising/sintaks nganggo <repl> lan sesi urip",
                "<repl>:1:" in r.stderr and "galat jinising" in r.stderr
@@ -647,7 +647,7 @@ def main():
         priksa("REPL: panik ora mateni lan ora disimpen",
                "dipara nol" in weton and "ora disimpen ing sesi" in r.stderr,
                weton + r.stderr)
-        priksa("REPL: upomo sing ngowahi jembar keri, metu(3) ora disimpen",
+        priksa("REPL: fungsi sing ngowahi jembar keri, metu(3) ora disimpen",
                weton.count("jowo> 2\n") >= 2 and "metu kode 3" in r.stderr,
                weton + r.stderr)
         priksa("REPL: takon jujur stdin kosong",
@@ -666,11 +666,11 @@ def main():
         # ---- wektu: kapisan lawan cache ----
         gedhe = w / "gedhe.jowo"
         gedhe.write_text("".join(
-            f"upomo f{i}(n: utuh) -> utuh:\n    mbalekake n + {i}\n" for i in range(200))
+            f"fungsi f{i}(n: utuh) -> utuh:\n    mbalekake n + {i}\n" for i in range(200))
             + 'nulis "gedhe", f199(1), f100(2)\n')
         ukuran = [("halo", w / "halo.jowo"),
                   ("uji/fixtures/contoh-lama/fondasi.jowo", OYOD / "uji/fixtures/contoh-lama/fondasi.jowo"),
-                  ("200 upomo", gedhe)]
+                  ("200 fungsi", gedhe)]
         if (w / "lay.jowo").exists():
             ukuran.append(("layanan native", w / "lay.jowo"))
         for jeneng, layang in ukuran:
