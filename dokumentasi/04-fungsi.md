@@ -1,6 +1,6 @@
 # 04 — Fungsi
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.0. Sejak
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.1. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
 > `--backend=rust`/`--rust` ditolak sebagai galat migrasi.
