@@ -10,10 +10,15 @@
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-> Keadaan sekarang: sebelas modul utama (`web`, `gui`,
+> Keadaan sekarang: tiga belas modul utama (`web`, `gui`,
 > `data`, `sistem`, `media`, `layanan`, `webkit`, `webview2`,
-> `trapan`, `skrip`, dan `laras`), seluruh pustaka 57 berkas
-> `.jowo`. Riwayat status v0.18.2 di bawah ini adalah
+> `trapan`, `skrip`, `laras`, `gpu` sejak v0.46.0, dan `zstd`
+> sejak v0.48.0), seluruh pustaka 63 berkas `.jowo`. Modul
+> `zstd` memanggil pustaka Zstandard sistem (`libzstd.so.1`
+> di Linux, `libzstd.dll` di Windows) lewat FFI di dalam
+> `bebaya`; pustaka itu tidak dibundel, dan bila tidak ada
+> program mendapat galat yang jelas, bukan berhenti
+> mendadak. Riwayat status v0.18.2 di bawah ini adalah
 > catatan masanya: sembilan modul utama dan 42 berkas. Deklarasi tetap satu
 > sumber di `pustaka/*/utama.jowo` — `gui` 158, `webkit` 62,
 > `webview2` 20, `trapan` 13 API — dan logika backend aslinya
@@ -118,9 +123,11 @@ Satu folder per kebutuhan, pintu masuknya `utama.jowo`:
   `webview2/utama.jowo` plus `webview2/asli.jowo`, dan sejak
   v0.18.0 `trapan/utama.jowo` (tanpa berkas `asli` sendiri:
   badan backend aslinya mode `tp_*` di `webkit/asli.jowo` dan
-  `webview2/asli.jowo`), ditambah `skrip/utama.jowo` dan
-  `laras/utama.jowo`. Sebelas modul utama; seluruh pustaka
-  57 berkas `.jowo` (termasuk
+  `webview2/asli.jowo`), ditambah `skrip/utama.jowo`,
+  `laras/utama.jowo`, `gpu/utama.jowo` beserta berkas
+  platformnya, dan `zstd/utama.jowo` beserta berkas
+  platformnya. Tiga belas modul utama; seluruh pustaka
+  63 berkas `.jowo` (termasuk
   `data/papan.jowo`, `data/asli.jowo`, `sistem/asli.jowo`,
   `media/asli.jowo`, `web/asli.jowo`, `web/ts_asli.jowo`, empat
   berkas `layanan/*asli.jowo`, empat berkas logika Tahap 3E
