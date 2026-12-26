@@ -66,8 +66,8 @@ bukan klaim baru v0.5.2.
 > migrasi `piranti/migrasi-jowo.py`, env `WOJO_*` hanya fallback,
 > kelas CSS `wojo-*`/`jawa-*`/`jawac-*` alias dari `jowo-*`. Rincian
 > rilis, migrasi, kompatibilitas, dan batasnya di
-> `CATATAN-JOWO-0.2.0.md`; riwayat Wojo di `CATATAN-WOJO-0.1.5.md`
-> sampai `CATATAN-WOJO-0.1.md` tetap catatan rilis lamanya, angka uji
+> catatan rilis versi itu; riwayat Wojo di catatan rilis versi itu
+> sampai catatan rilis versi itu tetap catatan rilis lamanya, angka uji
 > lama tetap angka rilis lamanya. Paket/skrip Wojo dan Jawascript lama
 > jangan dipakai untuk v0.2.0.
 
@@ -88,16 +88,16 @@ dan satu perintah regresi penuh `python3 uji/kabeh.py` (rangkaian yang
 prasyaratnya hilang dilewati dengan sebab tertulis, bukan dihitung
 lulus). Audit keamanannya **internal**, bukan independen
 ([AUDIT-KEAMANAN.md](AUDIT-KEAMANAN.md)). v0.14.0 menambah CLI langsung/`-c`/REPL/cache
-dan fitur bahasa (cekelan/closure, upomo umum/generic, watak/nglakoni (trait/impl), gandhengan (referensi),
+dan fitur bahasa (cekelan/closure, fungsi umum/generic, watak/nglakoni (trait/impl), gandhengan (referensi),
 penjaga, pamilih antar modul, `rakit_tulisan`) yang diuji di VM
 (`uji/cli_e2e.py`, `uji/fitur_rust_e2e.py`, fuzz 9.220 kasus); itu
 kenyamanan dan daya ungkap, **bukan** bukti keamanan baru, jadi
 tingkat di bawah tidak naik karenanya. v0.15.0 mengganti kata kunci
-(`iki`/`upomo`, kata lama galat migrasi; arsip/MIGRASI-v0.15.md) dan
+(`iki`/`fungsi`, kata lama galat migrasi; catatan migrasi lama) dan
 menambah berkas bawaan/aset `wadhah_gawan`/`dalan_gawan`; itu juga bukan
 bukti keamanan baru. **v0.15.0 terverifikasi di HP sungguhan**
 13 Desember 2026 (Redmi A5, Ubuntu ARM64 Andronix/proot, skrip uji
-10/10: versi, rustc ARM, Node, `upomo`/`iki`, kata lama dan
+10/10: versi, rustc ARM, Node, `fungsi`/`iki`, kata lama dan
 `&jalur` ditolak, `web_absensi` dari cwd lain; fitur lain belum
 semuanya di HP). v0.16.0 menambah pemeriksaan pinjam NLL yang kini inti Hansip, generic/trait
 yang lebih utuh, dan ulir/thread + async (executor kooperatif satu thread
@@ -586,7 +586,7 @@ contoh baru hanya diajarkan **7 modul utama** ini:
 | `layanan` | HTTPS, SQLite, WebSocket, multipart, sesi, CSRF, sandi | OpenSSL + SQLite + Argon2 Linux native |
 | `webkit` | browser dan pembungkus desktop WebKitGTK | WebKitGTK 4.1 Linux native; terpisah karena berat, terutama di proot |
 
-Berkas, lingkungan, dan argumen tetap upomo bawaan global
+Berkas, lingkungan, dan argumen tetap fungsi bawaan global
 (`waca_berkas`, `nulis_berkas`, `sakubeng`, `argumen`, dan
 kawan-kawannya), bukan modul. Konkurensi (ulir/thread + async) juga tetap
 sintaks dan tipe global. SQLite sengaja tidak dimasukkan ke `data`:
@@ -603,10 +603,10 @@ Satu impor web yang utuh:
 ```jowo
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, web.html_kaca("Halo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo " + web.rute_isi_pitakon(p, "jeneng"))])]))
 
-upomo siji(klien: sambungan, p: panjaluk):
+fungsi siji(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\"}")
 
 iki a = web.rute_jupuk("/", omah)
@@ -719,7 +719,7 @@ seluruhnya Jowo, dan bukan 100% Rust.
   galat jelas saat mengimpor modul baku, bukan diam-diam memakai
   salinan tertanam. Perbarui dan pin keduanya bersama, dan jaga
   `pustaka/` seperti kode lain yang kamu kompile: berkasnya
-  benar-benar dibaca kompiler dan upomo/konstantanya masuk ke
+  benar-benar dibaca kompiler dan fungsi/konstantanya masuk ke
   program, jadi `pustaka/` yang bisa ditulis pihak lain adalah
   permukaan rantai pasok, sama seperti `JOWO_DALAN` dan
   `JOWO_PUSTAKA` di lingkungan perakit. Tetapkan env itu sendiri di
@@ -787,21 +787,21 @@ seluruhnya Jowo, dan bukan 100% Rust.
   `wojo-sesi-1` dibaca lalu ditulis `sesi_jowo`/`jowo-sesi-1`; tabel
   `wojo_migrasi` diganti nama `jowo_migrasi` bila hanya yang lama ada
   dan gagal jelas bila keduanya ada. Kontrak persisnya di
-  CATATAN-JOWO-0.2.0.md.
+  catatan rilis versi itu.
 - Paket/skrip Wojo dan Jawascript lama jangan dipakai untuk v0.2.0;
   binari dan `pustaka/` wajib satu versi. Tingkat produksi di bawah
   tidak naik karena rename ini.
 
 ### Perubahan perilaku v0.15.0 yang bisa terasa
 
-- **Kata kunci `iki` dan `upomo`.** Sumber yang masih memakai
+- **Kata kunci `iki` dan `fungsi`.** Sumber yang masih memakai
   `ayo`, `kriya`, atau `fungsi` tidak dikompile lagi: galatnya menyebut
   pengganti dan berkas:baris:kolom, dan
   `piranti/migrasi-tembung-kunci.py --tulis berkas.jowo ...` memigrasikannya
   (flag `--tulis` berarti hasil migrasi ditulis kembali ke berkas;
   tanpa flag itu alat hanya melaporkan; kesalahan umum: nama lokal
-  `iki`/`upomo` yang tabrakan harus diganti sendiri dulu)
-  tanpa menyentuh tulisan/komentar. Nama lama `iki`/`upomo`
+  `iki`/`fungsi` yang tabrakan harus diganti sendiri dulu)
+  tanpa menyentuh tulisan/komentar. Nama lama `iki`/`fungsi`
   tabrakan dan ditolak alat migrasi sampai diganti sendiri. Binari
   lama yang sudah terkompile tidak berubah; yang pecah hanya
   mengompile ulang sumber lama tanpa migrasi. Kunci cache memuat versi
@@ -828,7 +828,7 @@ seluruhnya Jowo, dan bukan 100% Rust.
   produksi.
 - Bacaan field/referensi/dereferensi non-Copy adalah salinan;
   `tambah` menerima `&owah dhaptar`; tipe unit disebut `kosong`;
-  variabel lokal menang dari upomo/bawaan senama. Tangkapan cekelan/closure
+  variabel lokal menang dari fungsi/bawaan senama. Tangkapan cekelan/closure
   adalah salinan saat dibuat, bukan alias hidup.
 
 ## Sisa risiko (ringkas; rinciannya di AUDIT-KEAMANAN.md)
@@ -858,7 +858,7 @@ seluruhnya Jowo, dan bukan 100% Rust.
   Runtime
   ulir/thread + async v0.16.0 baru, hanya std Rust tanpa `unsafe Send` palsu,
   tetapi belum diaudit independen atau diuji beban lama. Cekelan
-  menangkap salinan, dan callback API runtime tetap upomo
+  menangkap salinan, dan callback API runtime tetap fungsi
   bernama.
 - Cache kompile belum berbatas ukuran otomatis dan foldernya
   harus milik pengguna sendiri (hash entri mendeteksi kerusakan,
@@ -901,7 +901,7 @@ v0.18.0 (tab/gambar/grafik Cairo; VM saja), v0.17.0 (GUI native GTK3,
 formatter/linter, ikon Linux; VM saja),
 v0.16.0 (NLL, generic/trait, ulir/thread + async; terverifikasi di HP 8/8 untuk
 yang diuji), v0.15.0 (kata kunci
-`iki`/`upomo`, berkas bawaan/aset; terverifikasi di HP 10/10 untuk
+`iki`/`fungsi`, berkas bawaan/aset; terverifikasi di HP 10/10 untuk
 yang diuji) dan v0.14.0 (CLI langsung, REPL, fitur bahasa) tidak
 mengubah tingkat
 ini; v0.13.0 menutup alasan-alasan paling jelas untuk menolak produksi
@@ -945,7 +945,7 @@ yang jalan lama tetap wajib diuji dan dipantau memorinya di mesin
 sasaran, dan checklist di atas tidak berkurang. Ini perbaikan
 penjaga dan pesan galat, **bukan** bukti keamanan, beban, atau
 produksi baru: tingkat layak di atas tidak naik karenanya, angka pohon v0.1.1 di
-`CATATAN-WOJO-0.1.1.md` (paket final terpisah, tidak diklaim
+catatan rilis versi itu (paket final terpisah, tidak diklaim
 terverifikasi di sini), angka lama tetap angka rilis lamanya, dan
 v0.1.1 belum diuji di HP
 sungguhan maupun PC Windows sungguhan.
@@ -981,11 +981,11 @@ seluruh checklist di atas tetap berlaku. CSS tetap tertanam di tiap
 halaman, jadi byte jaringan tidak berkurang — yang hilang biaya CPU
 merakit dan memindainya. Tautan stylesheet terpisah tidak dibuat di
 rilis ini. v0.1.2 belum diuji di HP sungguhan maupun PC Windows
-sungguhan; rincian di `CATATAN-WOJO-0.1.2.md`.
+sungguhan; rincian di catatan rilis versi itu.
 
 ## Catatan Wojo v0.1.4
 
-v0.1.4 tidak menaikkan tingkat produksi server: upomo `njero`
+v0.1.4 tidak menaikkan tingkat produksi server: fungsi `njero`
 `gui`/`webkit`/`webview2`, komponen GUI, `native/`, browser Windows
 `webview2` eksperimental (belum PC/Runtime sungguhan), dan paket
 Windows allowlist. Delapan modul utama, 27 berkas `.jowo`; `layanan`
@@ -994,7 +994,7 @@ Linux tidak ikut zip Windows. Batas 512 sambungan, satu thread per
 sambungan, belum epoll/HTTP2, satu proses, HTTP lokal/proxy
 tepercaya, dan seluruh checklist di atas tetap berlaku. v0.1.3 dan
 v0.1.4 belum di HP sungguhan (v0.1.2 lancar); rincian
-CATATAN-WOJO-0.1.4.md.
+catatan rilis versi itu.
 
 ## Catatan Wojo v0.1.5
 
@@ -1005,7 +1005,7 @@ batas 512 sambungan, satu thread per sambungan, belum epoll/HTTP2,
 satu proses, HTTP lokal/proxy tepercaya, dan seluruh checklist di
 atas tetap berlaku. Bukti Windows cross-compile + Wine, bukan
 PC; v0.1.3/v0.1.4/v0.1.5 belum di HP sungguhan (v0.1.2
-lancar). Rincian CATATAN-WOJO-0.1.5.md.
+lancar). Rincian catatan rilis versi itu.
 
 ## Catatan Jowo v0.2.0
 
@@ -1016,7 +1016,7 @@ HTTP lokal/proxy tepercaya, `layanan` Linux saja, Win32 121/156
 dengan 35 gagal jelas, `webview2` eksperimental, kompile `.jowo` baru
 masih butuh `rustc`, dan seluruh checklist di atas tetap berlaku.
 Kompatibilitas nama lama terlabel di bagian perubahan perilaku
-v0.2.0 di atas; rincian CATATAN-JOWO-0.2.0.md.
+v0.2.0 di atas; rincian catatan rilis versi itu.
 
 ## Catatan v0.3.0–v0.5.2 (backend asli dan FFI)
 
@@ -1040,7 +1040,7 @@ HP/PC Windows sungguhan. FFI (`njero`) menjalankan kode
 pustaka luar dengan hak proses yang sama — bukan sandbox — jadi
 DLL/pustaka yang dimuat harus tepercaya dan folder `.exe` tidak
 boleh bisa ditulis pihak lain. Rincian
-[CATATAN-JOWO-0.5.2.md](CATATAN-JOWO-0.5.2.md) dan
+catatan rilis versi itu dan
 [WINDOWS.md](WINDOWS.md).
 
 ## Catatan Jowo v0.21.0 (fondasi server publik)
@@ -1050,8 +1050,8 @@ nonblocking, worker proses banyak inti SO_REUSEPORT, batas
 sambungan 1..10000 per worker (bawaan 64), DNS/IPv6 nyata,
 antrean tulis backpressure, berkas statis sendfile, wangsulan
 mili chunked, mandheg rapi/health/metrik/log tetap. Angka
-loopback VM dan batas jujur di dokumentasi/24-server-publik.md
-dan CATATAN-JOWO-0.21.0.md. Ini fondasi terukur, bukan klaim
+loopback VM dan keterbatasan di dokumentasi/24-server-publik.md
+dan catatan rilis versi itu. Ini fondasi terukur, bukan klaim
 internet publik skala besar: HTTP/2, TLS otomatis ACME, sesi
 bersama antarproses, load balancer/operasi, soak berhari-hari,
 dan bukti HP/PC Windows/internet belum ada. Windows tetap
@@ -1068,8 +1068,8 @@ statis ETag/Range/pra-kompresi, CORS/CSP/HSTS, proxy
 tepercaya, Prometheus/readiness, konfigurasi berkas,
 rahasia lingkungan/berkas 0600, log rotasi, dan contoh
 deploy systemd/Docker/Nginx/Caddy/HAProxy. Rincian dan
-batas jujur di dokumentasi/25-server-publik-lanjutan.md
-dan CATATAN-JOWO-0.22.0.md; contoh jalan di
+keterbatasan di dokumentasi/25-server-publik-lanjutan.md
+dan catatan rilis versi itu; contoh jalan di
 contoh-server-publik-lanjutan/. Suite VM: lanjutan 59/59,
 tls_acme 38/38 melawan CA uji lokal, bersama 56/56,
 fondasi 29/29. Ini bukan klaim internet publik skala

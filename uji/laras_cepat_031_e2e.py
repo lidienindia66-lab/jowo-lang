@@ -237,12 +237,12 @@ wangun DataKosong:
 wangun DataButuh:
     jeneng: tulisan
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "halo-cepet")
 
-upomo kosong(klien: sambungan, p: panjaluk):
+fungsi kosong(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki jeneng = laras.pitakon(p, "jeneng")
@@ -251,19 +251,19 @@ upomo kosong(klien: sambungan, p: panjaluk):
     iki data_kaca: DataKosong = DataKosong { jeneng: jeneng, gaji: 5000 }
     laras.cithakan_bertipe(klien, p, 200, "kosong.cithakan", data_kaca)
 
-upomo butuh(klien: sambungan, p: panjaluk):
+fungsi butuh(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataButuh = DataButuh { jeneng: "Sari" }
     laras.cithakan_bertipe(klien, p, 200, "butuh.cithakan", data_kaca)
 
-upomo butuh_csrf(klien: sambungan, p: panjaluk):
+fungsi butuh_csrf(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataButuh = DataButuh { jeneng: "Sari" }
     laras.cithakan_bertipe(klien, p, 200, "butuh_csrf.cithakan", data_kaca)
 
-upomo render_csrf(klien: sambungan, p: panjaluk):
+fungsi render_csrf(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataButuh = DataButuh { jeneng: "Sari" }
@@ -273,37 +273,37 @@ upomo render_csrf(klien: sambungan, p: panjaluk):
         Kliru(galat):
             laras.galat(klien, p, 500, "Render gagal: " + galat)
 
-upomo lawas_kosong(klien: sambungan, p: panjaluk):
+fungsi lawas_kosong(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca = data.json_objek_kosong()
     iki _a = data.json_atur(&owah data_kaca, "judhul", data.json_saka_tulisan("Lawas Kosong"))
     laras.cithakan(klien, p, 200, "lawas_kosong.cithakan", data_kaca)
 
-upomo lawas_butuh(klien: sambungan, p: panjaluk):
+fungsi lawas_butuh(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca = data.json_objek_kosong()
     iki _a = data.json_atur(&owah data_kaca, "judhul", data.json_saka_tulisan("Lawas Butuh"))
     laras.cithakan(klien, p, 200, "lawas_butuh.cithakan", data_kaca)
 
-upomo rahasia(klien: sambungan, p: panjaluk):
+fungsi rahasia(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "rahasia-ok")
 
-upomo kirim(klien: sambungan, p: panjaluk):
+fungsi kirim(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "kirim-ok")
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.pesen_sapisan_simpen(klien, p, "Pesen <flash> 031")
     laras.alih(klien, "/butuh")
 
-upomo mlebu_uji(klien: sambungan, p: panjaluk):
+fungsi mlebu_uji(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki _dhaftar = laras.auth_dhaftar("pengguna-031", "pengguna031@contoh.id", "sandi-uji-12345", "biasa")
@@ -315,40 +315,40 @@ nganggo laras
 nganggo web
 nganggo "../pangolah/cepat.jowo" dadi pangolah_cepat
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     pangolah_cepat.halo(klien, p)
 
-upomo kosong(klien: sambungan, p: panjaluk):
+fungsi kosong(klien: sambungan, p: panjaluk):
     pangolah_cepat.kosong(klien, p)
 
-upomo butuh(klien: sambungan, p: panjaluk):
+fungsi butuh(klien: sambungan, p: panjaluk):
     pangolah_cepat.butuh(klien, p)
 
-upomo butuh_csrf(klien: sambungan, p: panjaluk):
+fungsi butuh_csrf(klien: sambungan, p: panjaluk):
     pangolah_cepat.butuh_csrf(klien, p)
 
-upomo render_csrf(klien: sambungan, p: panjaluk):
+fungsi render_csrf(klien: sambungan, p: panjaluk):
     pangolah_cepat.render_csrf(klien, p)
 
-upomo lawas_kosong(klien: sambungan, p: panjaluk):
+fungsi lawas_kosong(klien: sambungan, p: panjaluk):
     pangolah_cepat.lawas_kosong(klien, p)
 
-upomo lawas_butuh(klien: sambungan, p: panjaluk):
+fungsi lawas_butuh(klien: sambungan, p: panjaluk):
     pangolah_cepat.lawas_butuh(klien, p)
 
-upomo rahasia(klien: sambungan, p: panjaluk):
+fungsi rahasia(klien: sambungan, p: panjaluk):
     pangolah_cepat.rahasia(klien, p)
 
-upomo kirim(klien: sambungan, p: panjaluk):
+fungsi kirim(klien: sambungan, p: panjaluk):
     pangolah_cepat.kirim(klien, p)
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     pangolah_cepat.flash_setel(klien, p)
 
-upomo mlebu_uji(klien: sambungan, p: panjaluk):
+fungsi mlebu_uji(klien: sambungan, p: panjaluk):
     pangolah_cepat.mlebu_uji(klien, p)
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.rute_jupuk!("/halo", halo)
     iki b = laras.rute_jupuk!("/kosong", kosong)
     iki c = laras.rute_jupuk!("/butuh", butuh)
@@ -367,7 +367,7 @@ RUTE_API = r'''
 nganggo laras
 nganggo web
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki _liwat = 0
 '''
 
@@ -397,7 +397,7 @@ BERKAS_PROYEK = {
     "cithakan_kompile.jowo": (
         "# cithakan_kompile.jowo — berkas hasil generate, jangan diedit.\n"
         "nganggo web\nnganggo data\nnganggo laras\n\n"
-        "upomo ndhaftarake():\n    iki _liwat = 0\n"),
+        "fungsi ndhaftarake():\n    iki _liwat = 0\n"),
     "cithakan/kosong.cithakan": CITHAKAN_KOSONG,
     "cithakan/butuh_csrf.cithakan": CITHAKAN_BUTUH_CSRF,
     "cithakan/butuh.cithakan": CITHAKAN_BUTUH,

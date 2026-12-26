@@ -142,7 +142,7 @@ def utama():
                    f"kompile={r.returncode} rc={r2.returncode} {r2.stderr!r}")
 
         r, out = u.kompile(
-            "upomo f(x: utuh, d: utuh) -> utuh:\n"
+            "fungsi f(x: utuh, d: utuh) -> utuh:\n"
             "    mbalekake x % d\n"
             "nulis f(-10, 3), f(10, -3), f(-10, -3)\n"
             "iki y = 7\nnulis y % -1, y / -1, y % 1, y / 1\n", "kontrol")

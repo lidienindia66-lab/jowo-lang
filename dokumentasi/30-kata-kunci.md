@@ -1,7 +1,6 @@
 # 30 — Kata kunci Jowo: 57 kata aktif dan kontekstual
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.43.0, rilis
-> terakhir yang sudah final saat dokumen ini dirapikan. Sejak
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.0. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
 > `--backend=rust`/`--rust` ditolak sebagai galat migrasi.
@@ -16,7 +15,7 @@ bedanya dengan kata yang mirip. Penjelasan memakai bahasa
 Indonesia yang sederhana; kode dan keluarannya tetap bahasa
 Jawa.
 
-Jumlahnya **57 kata**, terbagi tiga kelompok:
+Jumlahnya 57 kata dalam tiga kelompok:
 
 - **21 kata inti** — dipesan kompiler. Kata-kata ini tidak
   bisa dipakai sebagai nama variabel atau nama fungsi.
@@ -179,13 +178,13 @@ inklusif dengan jelas.
 Bedanya: tanpa `nganti`, `kanggo x ing daftar` mengulang isi
 daftar; dengan `nganti`, yang diulang adalah rentang angka.
 
-### `upomo` — fungsi
+### `fungsi` — fungsi
 
 Artinya: membuat fungsi, yaitu pekerjaan bernama yang bisa
 dipanggil berulang kali.
 
 ```jowo
-upomo tambah(a: utuh, b: utuh) -> utuh:
+fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b
 
 nulis tambah(20, 22)
@@ -195,10 +194,14 @@ Fungsi dan kegunaan: memecah program jadi bagian kecil yang
 jelas. Parameter dan tipe hasilnya ditulis terang, jadi
 Hansip bisa memeriksa pemanggilnya.
 
-Bedanya: `upomo` membuat fungsi biasa; `bebarengan upomo`
+Bedanya: `fungsi` membuat fungsi biasa; `bebarengan fungsi`
 membuat fungsi yang pekerjaannya bisa ditunggu dengan
-`ngenteni`. Di dalam `watak`, `upomo` menyatakan cara yang
+`ngenteni`. Di dalam `watak`, `fungsi` menyatakan cara yang
 wajib disediakan pelaksananya.
+
+Perlu diketahui: sebelum v0.47.0 kata ini ditulis `upomo`.
+Kode lama ditolak dengan pesan migrasi, dan `jowo migrasi`
+memperbaruinya menjadi `fungsi`.
 
 ### `mbalekake` — mengembalikan nilai
 
@@ -206,7 +209,7 @@ Artinya: mengembalikan nilai dari fungsi kepada pemanggilnya,
 sekaligus mengakhiri fungsi itu.
 
 ```jowo
-upomo sapa(jeneng: tulisan) -> tulisan:
+fungsi sapa(jeneng: tulisan) -> tulisan:
     mbalekake "Sugeng rawuh, " + jeneng
 ```
 
@@ -362,7 +365,7 @@ Artinya: penanda bahwa pinjaman boleh mengubah isinya,
 ditulis `&owah`.
 
 ```jowo
-upomo nambah_siji(x: &owah utuh):
+fungsi nambah_siji(x: &owah utuh):
     *x = *x + 1
 
 iki cacah = 41
@@ -420,7 +423,7 @@ tipe.
 
 ```jowo
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
+    fungsi ringkesan(awake) -> tulisan
 ```
 
 Fungsi dan kegunaan: banyak tipe berbeda bisa dipakai dengan
@@ -437,7 +440,7 @@ menambah cara pada tipe itu sendiri.
 
 ```jowo
 nglakoni Ringkes kanggo Siswa:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake rakit_tulisan("{} bijine {}", awake.jeneng, awake.biji)
 ```
 
@@ -453,7 +456,7 @@ Artinya: nilai penerima cara itu sendiri.
 
 ```jowo
 nglakoni Siswa:
-    upomo nambah_biji(&owah awake, n: utuh):
+    fungsi nambah_biji(&owah awake, n: utuh):
         awake.biji = awake.biji + n
 ```
 
@@ -472,7 +475,7 @@ konkretnya.
 
 ```jowo
 watak Salinane:
-    upomo salinane(awake) -> Awake
+    fungsi salinane(awake) -> Awake
 ```
 
 Fungsi dan kegunaan: janji seperti "mengembalikan nilai baru
@@ -488,7 +491,7 @@ Artinya: tipe untuk fungsi yang tidak mengembalikan nilai
 berguna.
 
 ```jowo
-upomo sapa(jeneng: tulisan) -> kosong:
+fungsi sapa(jeneng: tulisan) -> kosong:
     nulis "Sugeng rawuh,", jeneng
 ```
 
@@ -508,7 +511,7 @@ dalam fungsi tanpa dikirim sebagai parameter.
 ```jowo
 wadah cacah: utuh = 40
 
-upomo nambah():
+fungsi nambah():
     cacah = cacah + 1
 
 nambah()
@@ -545,7 +548,7 @@ ke-58. Bentuknya:
 ```jowo
 wadah umom cacah: atom_utuh = gawe_atom(0)
 
-upomo nambah():
+fungsi nambah():
     tambah_atom(cacah, 1)
 
 nambah()
@@ -606,7 +609,7 @@ Artinya: penanda fungsi async, yaitu pekerjaan yang bisa
 berjalan bergantian dengan pekerjaan lain dalam satu proses.
 
 ```jowo
-bebarengan upomo etung(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi etung(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 ```
@@ -616,8 +619,8 @@ tanpa menghentikan pekerjaan lain. Memanggil fungsi
 `bebarengan` memberi pekerjaan yang belum berjalan; hasilnya
 diambil dengan `ngenteni`.
 
-Bedanya: `upomo` biasa berjalan sampai selesai saat
-dipanggil; `bebarengan upomo` berjalan saat ditunggu atau
+Bedanya: `fungsi` biasa berjalan sampai selesai saat
+dipanggil; `bebarengan fungsi` berjalan saat ditunggu atau
 dimulai sebagai tugas.
 
 ### `ngenteni` — menunggu hasil
@@ -632,7 +635,7 @@ iki total = ngenteni etung(10, 42)
 Fungsi dan kegunaan: titik tunggu yang jelas di dalam fungsi
 `bebarengan`; selama menunggu, pekerjaan lain boleh maju.
 
-Bedanya: `ngenteni` hanya sah di dalam `bebarengan upomo`.
+Bedanya: `ngenteni` hanya sah di dalam `bebarengan fungsi`.
 Menunggu dari program biasa memakai pembantu seperti
 `lakokake_bebarengan(...)`.
 
@@ -643,7 +646,7 @@ kompiler, misalnya pustaka sistem.
 
 ```jowo
 njero "libc.so.6":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
 ```
 
 Fungsi dan kegunaan: memakai kemampuan pustaka sistem yang
@@ -678,7 +681,7 @@ Artinya: tipe yang dipilih tiap pelaksana `watak`.
 ```jowo
 watak Sumber:
     jinising Asil: BisaKaton
-    upomo jupuk(awake) -> Awake.Asil
+    fungsi jupuk(awake) -> Awake.Asil
 
 nglakoni Sumber kanggo Etungan:
     jinising Asil = utuh
@@ -698,7 +701,7 @@ cekelan (fungsi kecil) dari lingkungannya.
 
 ```jowo
 iki total = 40
-iki tambah = upomo nyekel(&owah total) (x: utuh) -> utuh:
+iki tambah = fungsi nyekel(&owah total) (x: utuh) -> utuh:
     *total = *total + x
     mbalekake *total
 ```
@@ -751,7 +754,7 @@ berbeda.
 
 ```jowo
 njero "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 ```
 
 Fungsi dan kegunaan: nama di kiri bebas dipilih supaya jelas
@@ -768,7 +771,7 @@ sesudah parameter tetap.
 
 ```jowo
 njero "libglib-2.0.so.0":
-    upomo g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
+    fungsi g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
 ```
 
 Fungsi dan kegunaan: memanggil fungsi pustaka C yang memang
@@ -785,7 +788,7 @@ Artinya: pinjaman yang hidup selamanya, ditulis
 `&'selawase`.
 
 ```jowo
-upomo ajeg(x: &'selawase tulisan) -> &'selawase tulisan:
+fungsi ajeg(x: &'selawase tulisan) -> &'selawase tulisan:
     mbalekake x
 ```
 
@@ -861,7 +864,7 @@ luar. Tanpa `publik`, anggota bersifat privat.
 
 ```jowo
 modul itungan:
-    publik upomo tambah_loro(n: utuh) -> utuh:
+    publik fungsi tambah_loro(n: utuh) -> utuh:
         mbalekake 42
 ```
 
@@ -881,7 +884,7 @@ berkas yang sama, boleh bersarang.
 modul toko:
     publik tetep PAJAK: utuh = 10
     publik modul rega:
-        publik upomo karo_pajak(n: utuh) -> utuh:
+        publik fungsi karo_pajak(n: utuh) -> utuh:
             mbalekake n + n * PAJAK / 100
 ```
 
@@ -899,7 +902,7 @@ dan ekspresi.
 
 ```jowo
 makro gawe_salam(jeneng: nama, teks: ekspresi):
-    upomo jeneng() -> tulisan:
+    fungsi jeneng() -> tulisan:
         iki asil = teks
         mbalekake asil
 
@@ -911,7 +914,7 @@ fungsi sejenis, tanpa menyalin tempel. Ini bukan tempel teks
 bebas: nama lokal templat tidak menabrak nama lokal
 pemanggil.
 
-Bedanya: `upomo` bekerja pada nilai saat program berjalan;
+Bedanya: `fungsi` bekerja pada nilai saat program berjalan;
 `makro` membangkitkan kode saat kompile, dipanggil dengan
 tanda `!`.
 
@@ -940,7 +943,7 @@ Artinya: menyatakan fungsi dari pustaka C milik pengguna.
 
 ```jowo
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 
 bebaya:
     nulis strlen_c("halo Jowo")
@@ -960,7 +963,7 @@ Artinya: generator yang menghasilkan nilai satu per satu;
 keadaan lokalnya bertahan antarhasil.
 
 ```jowo
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i
@@ -1041,7 +1044,7 @@ Artinya: nilai bawaan parameter atau perangan, boleh
 dihilangkan saat pemanggilan atau pembuatan.
 
 ```jowo
-upomo salam(jeneng: tulisan gawan "kanca") -> tulisan:
+fungsi salam(jeneng: tulisan gawan "kanca") -> tulisan:
     mbalekake "Halo, " + jeneng
 
 nulis salam()
@@ -1062,7 +1065,7 @@ Artinya: menyatakan batas kemampuan tipe umum sesudah tanda
 tangan fungsi.
 
 ```jowo
-upomo paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
+fungsi paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
     yen a > b:
         mbalekake a
     mbalekake b
@@ -1118,7 +1121,7 @@ tanpa isi wajib dilengkapi turunannya.
 ```jowo
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
+    fungsi swara(awake) -> tulisan
 ```
 
 Fungsi dan kegunaan: keluarga tipe yang berbagi perangan dan
@@ -1141,7 +1144,7 @@ wangun Kucing warisan Kewan:
 
 Fungsi dan kegunaan: memakai ulang bagian bersama induk dan
 menambah bagian khas turunan. Menimpa cara konkret induk
-wajib memakai penanda `warisan upomo`, supaya tidak ada
+wajib memakai penanda `warisan fungsi`, supaya tidak ada
 penimpaan diam-diam. Satu induk saja.
 
 Bedanya: `nglakoni` memenuhi janji `watak`; `warisan`
@@ -1154,7 +1157,7 @@ Artinya: penanda fungsi yang dibuktikan Hansip tidak memakai
 pekerjaan berisiko.
 
 ```jowo
-aman upomo mutlak(n: utuh32) -> utuh32:
+aman fungsi mutlak(n: utuh32) -> utuh32:
     mbalekake abs_c(n)
 ```
 

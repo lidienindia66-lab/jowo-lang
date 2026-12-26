@@ -10,10 +10,10 @@
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-> Keadaan sekarang: **sebelas modul utama** (`web`, `gui`,
+> Keadaan sekarang: sebelas modul utama (`web`, `gui`,
 > `data`, `sistem`, `media`, `layanan`, `webkit`, `webview2`,
-> `trapan`, `skrip`, dan `laras`), seluruh pustaka **57 berkas
-> `.jowo`**. Riwayat status v0.18.2 di bawah ini adalah
+> `trapan`, `skrip`, dan `laras`), seluruh pustaka 57 berkas
+> `.jowo`. Riwayat status v0.18.2 di bawah ini adalah
 > catatan masanya: sembilan modul utama dan 42 berkas. Deklarasi tetap satu
 > sumber di `pustaka/*/utama.jowo` — `gui` 158, `webkit` 62,
 > `webview2` 20, `trapan` 13 API — dan logika backend aslinya
@@ -30,8 +30,8 @@
 > wajib satu versi dengan binari `jowo`. v0.18.2 perombakan IDE
 > (kaca teal glossy, struktur inti/tampilan/src/data), pustaka
 > tidak berubah dari v0.18.0.
-> Rincian rilis di `../CATATAN-JOWO-0.18.2.md` dan
-> `../CATATAN-JOWO-0.18.0.md`; riwayat Tahap 3E v0.10.0 (41
+> Rincian rilis di catatan rilis versi itu dan
+> catatan rilis versi itu; riwayat Tahap 3E v0.10.0 (41
 > berkas, delapan modul) ada di catatan versi itu dan di bawah.
 
 Folder `pustaka/` wajib di samping binari `jowo` (atau ditunjuk
@@ -55,7 +55,7 @@ Wojo v0.1.5: binari `jowo`/`jowo.exe`, editor `jowo-editor`, env
 `pustaka/` ini wajib satu versi dengan binarinya — jangan campur
 pustaka Wojo/Jawascript lama dengan binari versi lain atau sebaliknya.
 Sintaks/modul/API selain nama tidak berubah dari Wojo v0.1.5.
-Rincian rilis dan kompatibilitasnya di `CATATAN-JOWO-0.2.0.md`
+Rincian rilis dan kompatibilitasnya di catatan rilis versi itu
 di akar pohon/paket.
 
 Sejak Wojo v0.1.3 pustaka dirapikan jadi paket. Di Wojo v0.1.4 tanda tangan API
@@ -85,12 +85,12 @@ mendapat API portabel kripto/WebSocket klien/HTTP aman/OAuth2
 rust; `ABI-BACKEND-ASLI.md`). Di Jowo v0.4.0 Tahap 2A backend asli
 Linux mendapat FFI C-ABI pengguna (`njero "soname":`/`njero dinamis`,
 callback) dan sebagian runtime baru (Unicode/tanggal/socket TCP
-IPv4/proses tanpa shell; `CATATAN-JOWO-0.4.0.md`), tetapi pustaka
+IPv4/proses tanpa shell; catatan rilis versi itu), tetapi pustaka
 baku ini tidak berubah susunannya saat itu: `gui` penuh/`webkit`/
 `webview2`/`layanan`/web/bebarengan/media/JSON-papan belum pindah
 ke backend asli (contoh GTK FFI langsung ke libgtk-3 bukan
 `nganggo gui` penuh), dan blok `njero _gui:` pustaka baku tetap
-beda dari upomo FFI pengguna di berkas program sendiri.
+beda dari fungsi FFI pengguna di berkas program sendiri.
 JSON-papan, tanggal, dan Unicode pindah kemudian di v0.6.0
 Tahap 3A; sistem/proses/media pindah di v0.7.0 Tahap 3B;
 web/HTTP/TCP pindah di v0.8.0 Tahap 3C; layanan pindah di
@@ -170,13 +170,13 @@ seluruh implementasinya:
 
 - **`gui` API-terlihat dan logika backend aslinya Jowo.**
   `gui/utama.jowo` memuat blok `njero _gui:` berisi tanda tangan
-  158 upomo — itu satu-satunya sumber kebenarannya, dibaca
+  158 fungsi — itu satu-satunya sumber kebenarannya, dibaca
   kompiler, tanpa tabel salinan di kompiler. Nama baku di depan,
   `lawas <nama>` di akhir berarti nama lama tetap jalan dan
   itulah simbol runtime-nya. `gui/komponen.jowo` adalah logika
   yang memang bisa ditulis Jowo (`panyurung`, `isian_katandha`,
   `bilah_kahanan`; tanpa callback, karena callback native harus
-  nama upomo). Sejak v0.10.0 Tahap 3E badan backend asli
+  nama fungsi). Sejak v0.10.0 Tahap 3E badan backend asli
   ada di `gui/asli.jowo` (5.458 baris, GTK3 Linux) dan
   `gui/asli_windows.jowo` (6.772 baris, Win32, termasuk 35 API
   yang di backend Rust Windows gagal jelas) di atas pustaka
@@ -186,11 +186,11 @@ seluruh implementasinya:
   `_gui`, **`nganggo gui` di Linux menautkan GTK3 bila diimpor**,
   walau hanya membaca `gui.JEMBAR_BAKU` — GTK3 harus ada saat kompile,
   walau linker bisa membuang ketergantungannya dari binari yang tidak
-  memanggil GUI sama sekali; membuang upomo modul yang
+  memanggil GUI sama sekali; membuang fungsi modul yang
   tidak dipakai (DCE) pekerjaan masa depan. Program tanpa GUI tetap
   tidak menautkan GTK.
 - **`webkit` API-terlihat dan logika backend aslinya Jowo.**
-  Blok `njero _webkit:` di `webkit/utama.jowo`, 62 upomo;
+  Blok `njero _webkit:` di `webkit/utama.jowo`, 62 fungsi;
   sejak v0.10.0 Tahap 3E badan backend asli di
   `webkit/asli.jowo` (4.281 baris) di atas WebKitGTK sistem
   (Linux saja, tanpa rustc), badan backend Rust lama (riwayat ≤v0.33.0, hanya di arsip oracle) dulu
@@ -198,7 +198,7 @@ seluruh implementasinya:
   panggilan tidak menyisipkan runtime-nya. Di Windows ditolak
   mengarah `webview2`.
 - **`webview2` API-terlihat dan logika backend aslinya Jowo.**
-  Blok `njero _webview2:` di `webview2/utama.jowo`, 20 upomo
+  Blok `njero _webview2:` di `webview2/utama.jowo`, 20 fungsi
   (19 sampai v0.2.0, ditambah `dialog_pesen` MessageBoxW
   sesudahnya supaya kegagalan Runtime/loader program browser
   yang diklik tampil sebagai dialog, bukan hilang diam-diam;
@@ -220,7 +220,7 @@ seluruh implementasinya:
   atau situs sungguhan; di Windows Runtime tidak ada. Di Linux
   ditolak mengarah `webkit`.
 - **`trapan` API-terlihat, badannya mode di paket webkit/webview2.**
-  Blok `njero _trapan:` di `trapan/utama.jowo`, 13 upomo
+  Blok `njero _trapan:` di `trapan/utama.jowo`, 13 fungsi
   (sejak v0.18.0, modul utama ke-9); tidak ada komponen `.jowo`
   dan tidak ada berkas `trapan/asli.jowo` — jujur lapisannya:
   badan backend asli adalah mode `tp_*` di
@@ -246,7 +246,7 @@ seluruh implementasinya:
   `../dokumentasi/22-trapan-lintas-platform.md`.
 - **`web` API-terlihat dan logika backend aslinya Jowo.**
   HTML/CSS/JavaScript/situs memang logika `.jowo` di paketnya.
-  Sejak v0.8.0 Tahap 3C upomo extension-nya satu sumber
+  Sejak v0.8.0 Tahap 3C fungsi extension-nya satu sumber
   kebenaran di berkas `.jowo`: `_web` 7 di `lawas/jagad_maya.jowo`,
   `_socket` 9 di `lawas/socket.jowo`, `_http` 49 di
   `lawas/http.jowo`, `_situs` 13 di `web/situs.jowo`, `_css` 2 di
@@ -260,10 +260,10 @@ seluruh implementasinya:
   sudah digantikan server publik/async inti versi sesudahnya;
   lihat bab 24, 25, dan 28.
 - **Data/sistem/media juga sudah pindah** (Tahap 3A/3B):
-  upomonya terlihat di berkas pustaka dan logika backend
+  fungsinya terlihat di berkas pustaka dan logika backend
   aslinya Jowo di `data/asli.jowo`, `sistem/asli.jowo`, dan
   `media/asli.jowo`.
-- **Layanan sudah pindah** (Tahap 3D v0.9.0): upomo 101 API
+- **Layanan sudah pindah** (Tahap 3D v0.9.0): fungsi 101 API
   di `layanan/utama.jowo`, logika backend asli Jowo di
   `layanan/asli.jowo`, `db_asli.jowo`, `sesi_asli.jowo`, dan
   `net_asli.jowo` di atas pustaka sistem (OpenSSL/libargon2/
@@ -271,12 +271,12 @@ seluruh implementasinya:
   Windows). Backend Rust lama (riwayat ≤v0.33.0) dulu memakai `native/layanan.rs`
   Linux. GUI/WebKit/WebView2 pindah kemudian di v0.10.0 Tahap
   3E, sehingga Tahap 3 selesai. Blok `njero` hanya untuk
-  extension yang upomonya memang satu sumber di pustaka,
+  extension yang fungsinya memang satu sumber di pustaka,
   supaya tidak ada dua sumber kebenaran.
 
 Blok `njero` hanya sah di tingkat atas berkas pustaka baku sendiri,
 bukan kode pengguna, REPL, `-c`, atau stdin. Pustaka yang diutak-atik
-— blok hilang, nama ganda, tipe di luar whitelist, upomo tanpa
+— blok hilang, nama ganda, tipe di luar whitelist, fungsi tanpa
 simbol runtime — gagal dengan pesan pustaka rusak, bukan menyalahkan
 kode yang sedang dikompile. Bentuk persisnya di `../SPESIFIKASI.md` §10.
 

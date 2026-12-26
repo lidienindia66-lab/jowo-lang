@@ -109,7 +109,7 @@ def main():
             'nulis "halo", bantu.tambah_siji(41)\n'
         )
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 1\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 1\n"
         )
         (proyek / "ora_kaanggo.jowo").write_text(
             'nulis "ora tau diimpor"\n'
@@ -221,7 +221,7 @@ def main():
 
         # --- Modul dependensi berubah: invalidasi tepat.
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
         )
         r = bangun(app)
         cek("bangun sesudah dependensi berubah", r.returncode == 0,
@@ -243,7 +243,7 @@ def main():
 
         # --- Hansip tidak dilemahkan: dependensi jadi tidak sah.
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + jeneng_ora_ana\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + jeneng_ora_ana\n"
         )
         r = bangun(app)
         cek("sumber tidak sah tetap ditolak Bosok walau cache hangat",
@@ -251,7 +251,7 @@ def main():
             (r.stdout + r.stderr)[-300:])
         cek("binari lama tidak ditimpa hasil tolak", sha(app) == sha_43)
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
         )
         r = bangun(app)
         cek("kembali sah hit lagi byte-sama",
@@ -364,13 +364,13 @@ def main():
         cek("jalan langsung hit entri bangun (cache tidak berubah)",
             potret(cache) == potret_sadurunge)
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 3\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 3\n"
         )
         r = jalan([str(proyek / "utama.jowo")])
         cek("jalan langsung invalidasi halo 44",
             r.returncode == 0 and "halo 44" in r.stdout, r.stdout + r.stderr)
         (proyek / "bantu.jowo").write_text(
-            "upomo tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
+            "fungsi tambah_siji(x: utuh) -> utuh:\n    mbalekake x + 2\n"
         )
 
         # --- JOWO_CACHE_FRONTEND=0: artefak mati, binari tetap.
@@ -394,12 +394,12 @@ def main():
         for i in range(9):
             isi = f"modul-{i:02d}-" + "x" * 950000
             (gedhe / f"modul{i:02d}.jowo").write_text(
-                f'upomo isi{i}() -> tulisan:\n    mbalekake "{isi}"\n')
+                f'fungsi isi{i}() -> tulisan:\n    mbalekake "{isi}"\n')
             impor.append(f'nganggo "modul{i:02d}.jowo" dadi m{i}')
             panggilan.append(f"    gunggung = gunggung + dawa(m{i}.isi{i}())")
         (gedhe / "utama.jowo").write_text(
             "\n".join(impor)
-            + "\nupomo utama():\n    iki gunggung = 0\n"
+            + "\nfungsi utama():\n    iki gunggung = 0\n"
             + "\n".join(panggilan)
             + '\n    nulis "gunggung", gunggung\nutama()\n')
         cache3 = oyod / "cache3"

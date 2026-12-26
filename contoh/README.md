@@ -10,7 +10,7 @@
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-Folder ini berisi contoh baru untuk **57 kata khusus Jowo**. Komentar dan penjelasan memakai bahasa Indonesia; kode, nama, dan keluaran program memakai bahasa Jawa.
+Folder ini berisi contoh untuk 57 kata khusus Jowo. Komentar dan penjelasan memakai bahasa Indonesia; kode, nama, dan keluaran program memakai bahasa Jawa.
 
 ## Cara menjalankan
 
@@ -43,9 +43,9 @@ Folder `pustaka/` harus tetap di samping `jowo`/`jowo.exe` satu versi. Contoh FF
 - **0 kata cadangan**: 17 kata yang dulu cadangan aktif kontekstual sejak v0.20.0 dan tidak dipesan lexer, jadi nama lama di posisi lain tetap jalan.
 - Total **57 kata khusus**, bukan 57 kata kunci inti.
 
-Kata pencocokan pola yang diterima kompiler dieja **`cocogake`**.
+Kata pencocokan pola yang diterima kompiler dieja `cocogake`.
 
-Sejak v0.42.0 kata lama `jembar` diganti **`wadah`**;
+Sejak v0.42.0 kata lama `jembar` diganti `wadah`;
 `wadah umom` adalah data bersama satu proses yang wajib
 memakai pengaman (`atom_utuh`, `tandha_atom`, `kancing<T>`,
 `kancing_waca<T>`, `kunci_waca<T>` lama, `sapisan<T>`,
@@ -66,8 +66,8 @@ kata ada di `dokumentasi/30-kata-kunci.md`.
 | `kanggo` | aktif | `contoh/01-inti/03-nalika-kanggo.jowo` | `jowo contoh/01-inti/03-nalika-kanggo.jowo` |
 | `ing` | aktif | `contoh/01-inti/03-nalika-kanggo.jowo` | `jowo contoh/01-inti/03-nalika-kanggo.jowo` |
 | `nganti` | aktif | `contoh/01-inti/03-nalika-kanggo.jowo` | `jowo contoh/01-inti/03-nalika-kanggo.jowo` |
-| `upomo` | aktif | `contoh/01-inti/04-upomo-mbalekake.jowo` | `jowo contoh/01-inti/04-upomo-mbalekake.jowo` |
-| `mbalekake` | aktif | `contoh/01-inti/04-upomo-mbalekake.jowo` | `jowo contoh/01-inti/04-upomo-mbalekake.jowo` |
+| `fungsi` | aktif | `contoh/01-inti/04-fungsi-mbalekake.jowo` | `jowo contoh/01-inti/04-fungsi-mbalekake.jowo` |
+| `mbalekake` | aktif | `contoh/01-inti/04-fungsi-mbalekake.jowo` | `jowo contoh/01-inti/04-fungsi-mbalekake.jowo` |
 | `bener` | aktif | `contoh/01-inti/02-yen-liyane-logika.jowo` | `jowo contoh/01-inti/02-yen-liyane-logika.jowo` |
 | `salah` | aktif | `contoh/01-inti/02-yen-liyane-logika.jowo` | `jowo contoh/01-inti/02-yen-liyane-logika.jowo` |
 | `lan` | aktif | `contoh/01-inti/02-yen-liyane-logika.jowo` | `jowo contoh/01-inti/02-yen-liyane-logika.jowo` |

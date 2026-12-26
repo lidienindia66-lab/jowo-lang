@@ -38,7 +38,7 @@ Bagean:
    (ditampa/ditolak + kategori + panggonan); kategori sing
    dikarepake dicathet supaya kasus pancen nglatih dalane.
 5. fuzz: deterministik wiji 20261220, >=300 kasus mutasi semantik
-   (ganti identifier, literal 1 -> "teks", busak upomo,
+   (ganti identifier, literal 1 -> "teks", busak fungsi,
    duplikasi &owah, ijol isian beda jinising, potong/sisip) lan
    mutasi sintaks Tahap 4A, binari utama `jowo hansip` program wutuh.
    Invarian: kode metu mung 0/1/2, tanpa sinyal/timeout, stderr
@@ -359,7 +359,7 @@ def bagean_cli(ling):
     # galat sintaks tetep ditolak loro-lorone.
     galat_memori = wadhah / "galat-memori.jowo"
     galat_memori.write_text(
-        "upomo jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
+        "fungsi jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
         'iki jeneng = "Arin"\niki pindhahan = jupuk(jeneng)\nnulis jeneng\n',
         encoding="utf-8")
     for jeneng, berkas, kat in [("jinising", galat_jinising, "jinising"),
@@ -380,7 +380,7 @@ def bagean_cli(ling):
                and kategori(teks(galat)) == "sintaks",
                ringkes_galat(kode, metu, galat))
 
-    # --siji-berkas: fragmen pustaka (upomo njero tanpa program
+    # --siji-berkas: fragmen pustaka (fungsi njero tanpa program
     # wutuh) sah; tanpa mode iku dudu program sing sah.
     fragmen = None
     for calon in ("pustaka/gui/utama.jowo", "pustaka/data/utama.jowo",
@@ -532,10 +532,10 @@ def kasus_sintetis():
     pasang("sintetis jeneng variabel ora dikenal",
            "nulis ora_ana_xyz\n",
            "iki ora_ana_xyz = 1\nnulis ora_ana_xyz\n", "jeneng")
-    pasang("sintetis jeneng upomo ora dikenal",
-           "nulis ora_ana_upomo(1)\n",
-           "upomo ora_ana_upomo(n: utuh) -> utuh:\n"
-           "    mbalekake n\nnulis ora_ana_upomo(1)\n", "jeneng")
+    pasang("sintetis jeneng fungsi ora dikenal",
+           "nulis ora_ana_fungsi(1)\n",
+           "fungsi ora_ana_fungsi(n: utuh) -> utuh:\n"
+           "    mbalekake n\nnulis ora_ana_fungsi(1)\n", "jeneng")
     pasang("sintetis jeneng anggota modul ora dikenal",
            "nganggo data\nnulis data.ora_ana_xyz\n",
            "nganggo data\nnulis 1\n", "modul")
@@ -545,10 +545,10 @@ def kasus_sintetis():
            "jeneng")
     pasang("sintetis jeneng cara ora dikenal",
            "wangun Titik:\n    x: utuh\nnglakoni Titik:\n"
-           "    upomo ana(awake) -> utuh:\n        mbalekake awake.x\n"
+           "    fungsi ana(awake) -> utuh:\n        mbalekake awake.x\n"
            "iki t = Titik { x: 1 }\nnulis t.ora_ana()\n",
            "wangun Titik:\n    x: utuh\nnglakoni Titik:\n"
-           "    upomo ana(awake) -> utuh:\n        mbalekake awake.x\n"
+           "    fungsi ana(awake) -> utuh:\n        mbalekake awake.x\n"
            "iki t = Titik { x: 1 }\nnulis t.ana()\n", "jeneng")
     pasang("sintetis jeneng jinising ora dikenal",
            "iki x: OraAna = 1\nnulis x\n",
@@ -568,26 +568,26 @@ def kasus_sintetis():
     pasang("sintetis jinising tetepan maneh",
            'iki n = 1\nn = "loro"\nnulis n\n',
            "iki n = 1\nn = 2\nnulis n\n", "jinising")
-    pasang("sintetis jinising isian upomo",
-           'upomo f(x: utuh) -> utuh:\n    mbalekake x\nnulis f("siji")\n',
-           "upomo f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1)\n",
+    pasang("sintetis jinising isian fungsi",
+           'fungsi f(x: utuh) -> utuh:\n    mbalekake x\nnulis f("siji")\n',
+           "fungsi f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1)\n",
            "jinising")
     pasang("sintetis jinising cacah isian",
-           "upomo f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1, 2)\n",
-           "upomo f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1)\n",
+           "fungsi f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1, 2)\n",
+           "fungsi f(x: utuh) -> utuh:\n    mbalekake x\nnulis f(1)\n",
            "kode")
     pasang("sintetis jinising balen",
-           'upomo f() -> utuh:\n    mbalekake "x"\nnulis f()\n',
-           "upomo f() -> utuh:\n    mbalekake 1\nnulis f()\n", "jinising")
+           'fungsi f() -> utuh:\n    mbalekake "x"\nnulis f()\n',
+           "fungsi f() -> utuh:\n    mbalekake 1\nnulis f()\n", "jinising")
     pasang("sintetis jinising dalan tanpa balen",
-           "upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
+           "fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
            "nulis f(1)\n",
-           "upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
+           "fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
            "    mbalekake 0\nnulis f(1)\n", "jinising")
     pasang("sintetis jinising balen kosong",
-           "upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake\n"
+           "fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake\n"
            "    mbalekake n\nnulis f(1)\n",
-           "upomo f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
+           "fungsi f(n: utuh) -> utuh:\n    yen n > 0:\n        mbalekake n\n"
            "    mbalekake 0\nnulis f(1)\n", "jinising")
 
     # ---- Jinising: operator lan kahanan ----------------------------
@@ -675,19 +675,19 @@ def kasus_sintetis():
            "cocogake a:\n    Kasil(n): nulis n\n    Kliru(e): nulis e\n",
            "jinising")
     pasang("sintetis jinising tandha pitakon njaba asil",
-           "upomo f() -> utuh:\n"
+           "fungsi f() -> utuh:\n"
            "    iki a: asil<utuh, tulisan> = Kasil(1)\n    mbalekake a?\n"
            "nulis f()\n",
-           "upomo f() -> asil<utuh, tulisan>:\n"
+           "fungsi f() -> asil<utuh, tulisan>:\n"
            "    iki a: asil<utuh, tulisan> = Kasil(1)\n"
            "    iki n = a?\n    mbalekake Kasil(n)\n"
            "cocogake f():\n    Kasil(n): nulis n\n    Kliru(e): nulis e\n",
            "jinising")
     pasang("sintetis jinising tandha pitakon galat beda",
-           "upomo f() -> asil<utuh, utuh>:\n"
+           "fungsi f() -> asil<utuh, utuh>:\n"
            "    iki a: asil<utuh, tulisan> = Kasil(1)\n"
            "    iki n = a?\n    mbalekake Kasil(n)\nnulis f()\n",
-           "upomo f() -> asil<utuh, tulisan>:\n"
+           "fungsi f() -> asil<utuh, tulisan>:\n"
            "    iki a: asil<utuh, tulisan> = Kasil(1)\n"
            "    iki n = a?\n    mbalekake Kasil(n)\n"
            "cocogake f():\n    Kasil(n): nulis n\n    Kliru(e): nulis e\n",
@@ -751,14 +751,14 @@ def kasus_sintetis():
            "iki w = Wadhah { isi: Q { x: 1 } }\nnulis w.isi.x\n",
            "wangun Wadhah<T: BisaUrut>:\n    isi: T\n"
            "iki w = Wadhah { isi: 1 }\nnulis w.isi\n", "jinising")
-    pasang("sintetis jinising generik wates watak upomo",
+    pasang("sintetis jinising generik wates watak fungsi",
            "watak Tandha\nwangun A:\n    n: utuh\nwangun B:\n    n: utuh\n"
            "nglakoni Tandha kanggo A\n"
-           "upomo butuh<T: Tandha>(x: T) -> utuh:\n    mbalekake 1\n"
+           "fungsi butuh<T: Tandha>(x: T) -> utuh:\n    mbalekake 1\n"
            "nulis butuh(B { n: 1 })\n",
            "watak Tandha\nwangun A:\n    n: utuh\n"
            "nglakoni Tandha kanggo A\n"
-           "upomo butuh<T: Tandha>(x: T) -> utuh:\n    mbalekake 1\n"
+           "fungsi butuh<T: Tandha>(x: T) -> utuh:\n    mbalekake 1\n"
            "nulis butuh(A { n: 1 })\n", "jinising")
     pasang("sintetis jinising generik wuda tanpa isian jinising",
            "wangun Wadhah<T>:\n    isi: T\n"
@@ -773,136 +773,136 @@ def kasus_sintetis():
            "iki w: Wadhah<utuh> = Wadhah { isi: 1 }\nnulis w.isi\n",
            "jinising")
     pasang("sintetis jinising generik ora bisa disimpulake",
-           "upomo kosongku<T>() -> dhaptar<T>:\n"
+           "fungsi kosongku<T>() -> dhaptar<T>:\n"
            "    iki d: dhaptar<T> = []\n    mbalekake d\n"
            "iki x = kosongku()\nnulis x\n",
-           "upomo kosongku<T>() -> dhaptar<T>:\n"
+           "fungsi kosongku<T>() -> dhaptar<T>:\n"
            "    iki d: dhaptar<T> = []\n    mbalekake d\n"
            "iki x: dhaptar<utuh> = kosongku()\nnulis dawa(x)\n", "jinising")
     pasang("sintetis jinising watak gandheng kurang",
            "watak Sumber:\n    jinising Asil: BisaKaton\n"
-           "    upomo jupuk(awake) -> Awake.Asil\n"
+           "    fungsi jupuk(awake) -> Awake.Asil\n"
            "wangun E:\n    n: utuh\n"
            "nglakoni Sumber kanggo E:\n"
-           "    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
            "nulis E { n: 1 }.jupuk()\n",
            "watak Sumber:\n    jinising Asil: BisaKaton\n"
-           "    upomo jupuk(awake) -> Awake.Asil\n"
+           "    fungsi jupuk(awake) -> Awake.Asil\n"
            "wangun E:\n    n: utuh\n"
            "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n"
-           "    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
            "nulis E { n: 1 }.jupuk()\n", "jinising")
     pasang("sintetis jinising dinamis tanpa nglakoni",
-           "watak A:\n    upomo a(awake) -> utuh\nwangun E:\n    n: utuh\n"
+           "watak A:\n    fungsi a(awake) -> utuh\nwangun E:\n    n: utuh\n"
            "iki o = dinamis<A>(E { n: 1 })\nnulis o.a()\n",
-           "watak A:\n    upomo a(awake) -> utuh\nwangun E:\n    n: utuh\n"
+           "watak A:\n    fungsi a(awake) -> utuh\nwangun E:\n    n: utuh\n"
            "nglakoni A kanggo E:\n"
-           "    upomo a(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi a(awake) -> utuh:\n        mbalekake awake.n\n"
            "iki o: dinamis<A> = dinamis<A>(E { n: 1 })\nnulis o.a()\n",
            "jinising")
     pasang("sintetis jinising dinamis gandheng ora diiket",
            "watak Sumber:\n    jinising Asil: BisaKaton\n"
-           "    upomo jupuk(awake) -> Awake.Asil\n"
+           "    fungsi jupuk(awake) -> Awake.Asil\n"
            "wangun E:\n    n: utuh\n"
            "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n"
-           "    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
            "iki o: dinamis<Sumber> = dinamis<Sumber>(E { n: 1 })\n"
            "nulis o.jupuk()\n",
            "watak Sumber:\n    jinising Asil: BisaKaton\n"
-           "    upomo jupuk(awake) -> Awake.Asil\n"
+           "    fungsi jupuk(awake) -> Awake.Asil\n"
            "wangun E:\n    n: utuh\n"
            "nglakoni Sumber kanggo E:\n    jinising Asil = utuh\n"
-           "    upomo jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi jupuk(awake) -> utuh:\n        mbalekake awake.n\n"
            "iki o: dinamis<Sumber<Asil=utuh>> = "
            "dinamis<Sumber<Asil=utuh>>(E { n: 1 })\nnulis o.jupuk()\n",
            "jinising")
     pasang("sintetis jinising dinamis cara umum",
-           "watak A:\n    upomo a<T>(awake, x: T) -> T\n"
+           "watak A:\n    fungsi a<T>(awake, x: T) -> T\n"
            "wangun E:\n    n: utuh\n"
            "nglakoni A kanggo E:\n"
-           "    upomo a<T>(awake, x: T) -> T:\n        mbalekake x\n"
+           "    fungsi a<T>(awake, x: T) -> T:\n        mbalekake x\n"
            "iki o: dinamis<A> = dinamis<A>(E { n: 1 })\nnulis o.a(1)\n",
-           "watak A:\n    upomo a(awake) -> utuh\nwangun E:\n    n: utuh\n"
+           "watak A:\n    fungsi a(awake) -> utuh\nwangun E:\n    n: utuh\n"
            "nglakoni A kanggo E:\n"
-           "    upomo a(awake) -> utuh:\n        mbalekake awake.n\n"
+           "    fungsi a(awake) -> utuh:\n        mbalekake awake.n\n"
            "iki o: dinamis<A> = dinamis<A>(E { n: 1 })\nnulis o.a()\n",
            "jinising")
     pasang("sintetis jinising cekelan isian kliru",
-           'iki f = upomo (x: utuh) -> utuh: x + 1\nnulis f("siji")\n',
-           "iki f = upomo (x: utuh) -> utuh: x + 1\nnulis f(1)\n",
+           'iki f = fungsi (x: utuh) -> utuh: x + 1\nnulis f("siji")\n',
+           "iki f = fungsi (x: utuh) -> utuh: x + 1\nnulis f(1)\n",
            "jinising")
     pasang("sintetis jinising cekelan tandatangan kliru",
-           "iki f: upomo(utuh) -> utuh = "
-           "upomo (x: tulisan) -> tulisan: x\nnulis f(1)\n",
-           "iki f: upomo(utuh) -> utuh = "
-           "upomo (x: utuh) -> utuh: x\nnulis f(1)\n", "jinising")
+           "iki f: fungsi(utuh) -> utuh = "
+           "fungsi (x: tulisan) -> tulisan: x\nnulis f(1)\n",
+           "iki f: fungsi(utuh) -> utuh = "
+           "fungsi (x: utuh) -> utuh: x\nnulis f(1)\n", "jinising")
     pasang("sintetis jinising cekelan callback kliru",
-           "upomo terima(g: upomo(utuh) -> utuh) -> utuh:\n"
+           "fungsi terima(g: fungsi(utuh) -> utuh) -> utuh:\n"
            "    mbalekake g(1)\n"
-           "nulis terima(upomo (x: tulisan) -> tulisan: x)\n",
-           "upomo terima(g: upomo(utuh) -> utuh) -> utuh:\n"
+           "nulis terima(fungsi (x: tulisan) -> tulisan: x)\n",
+           "fungsi terima(g: fungsi(utuh) -> utuh) -> utuh:\n"
            "    mbalekake g(1)\n"
-           "nulis terima(upomo (x: utuh) -> utuh: x + 1)\n", "jinising")
+           "nulis terima(fungsi (x: utuh) -> utuh: x + 1)\n", "jinising")
 
     # ---- Jinising: silihan, ngenteni, njero/FFI --------------------
     pasang("sintetis jinising silihan owah saka biasa",
-           "upomo f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(&n)\n"
+           "fungsi f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(&n)\n"
            "nulis n\n",
-           "upomo f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(n)\n"
+           "fungsi f(x: &owah utuh):\n    *x = 1\niki n = 0\nf(n)\n"
            "nulis n\n", "jinising")
     pasang("sintetis jinising deref dudu silihan",
            "iki n = 1\nnulis *n\n",
            "iki n = 1\niki r = &n\nnulis *r\n", "jinising")
     pasang("sintetis jinising ngenteni njaba bebarengan",
            "iki x = ngenteni turu_milidhetik(1)\nnulis x\n",
-           "bebarengan upomo f() -> utuh:\n"
+           "bebarengan fungsi f() -> utuh:\n"
            "    ngenteni turu_milidhetik(1)\n    mbalekake 1\n"
            "nulis lakokake_bebarengan(f())\n", "jinising")
     pasang("sintetis jinising ngenteni dudu tembe",
-           "bebarengan upomo f() -> utuh:\n    iki x = 1\n"
+           "bebarengan fungsi f() -> utuh:\n    iki x = 1\n"
            "    mbalekake ngenteni x\nnulis lakokake_bebarengan(f())\n",
-           "bebarengan upomo f() -> utuh:\n"
+           "bebarengan fungsi f() -> utuh:\n"
            "    ngenteni turu_milidhetik(1)\n    mbalekake 1\n"
            "nulis lakokake_bebarengan(f())\n", "jinising")
     pasang("sintetis memori bebarengan parameter silihan",
-           "bebarengan upomo f(r: &tulisan) -> utuh:\n"
+           "bebarengan fungsi f(r: &tulisan) -> utuh:\n"
            "    mbalekake dawa(r)\nnulis 1\n",
-           "bebarengan upomo f(s: tulisan) -> utuh:\n"
+           "bebarengan fungsi f(s: tulisan) -> utuh:\n"
            "    mbalekake dawa(s)\nnulis lakokake_bebarengan(f(\"halo\"))\n",
            "memori")
     pasang("sintetis kode njero FFI tandatangan parameter",
            'njero "libc.so.6":\n'
-           '    upomo f_c(s: tulisan) -> utuh simbol "strlen"\nnulis 1\n',
+           '    fungsi f_c(s: tulisan) -> utuh simbol "strlen"\nnulis 1\n',
            'njero "libc.so.6":\n'
-           '    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"\n'
+           '    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"\n'
            'nulis strlen_c("halo")\n', "kode")
     pasang("sintetis kode njero FFI tandatangan balen",
            'njero "libc.so.6":\n'
-           '    upomo f_c() -> &tulisan simbol "getenv"\nnulis 1\n',
+           '    fungsi f_c() -> &tulisan simbol "getenv"\nnulis 1\n',
            'njero "libc.so.6":\n'
-           '    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
+           '    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
            "nulis abs_c(0 - 42)\n", "kode")
     pasang("sintetis kode njero FFI simbol dilarang",
            'njero "libc.so.6":\n'
-           '    upomo printf_c(s: &tulisan) -> utuh32 simbol "printf"\n'
+           '    fungsi printf_c(s: &tulisan) -> utuh32 simbol "printf"\n'
            "nulis 1\n",
            'njero "libc.so.6":\n'
-           '    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
+           '    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
            "nulis abs_c(0 - 42)\n", "kode")
     pasang("sintetis jinising njero FFI isian kliru",
            'njero "libc.so.6":\n'
-           '    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
+           '    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
            'nulis abs_c("x")\n',
            'njero "libc.so.6":\n'
-           '    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
+           '    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\n'
            "nulis abs_c(0 - 42)\n", "jinising")
 
     # ---- Memori: pindhah, silihan, balen, cekelan ------------------
     pasang("sintetis memori nganggo sawise dipindah",
-           "upomo jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
+           "fungsi jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
            'iki jeneng = "Arin"\niki pindhahan = jupuk(jeneng)\n'
            "nulis jeneng\n",
-           "upomo jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
+           "fungsi jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
            'iki jeneng = "Arin"\niki pindhahan = jupuk(jeneng)\n'
            "nulis pindhahan\n", "memori")
     pasang("sintetis memori dhaptar dipindah menyang wangun",
@@ -930,32 +930,32 @@ def kasus_sintetis():
            'iki s = "a"\niki r = &s\nnulis *r\niki t = s\nnulis t\n',
            "memori")
     pasang("sintetis memori balen silihan lokal",
-           "upomo k(r: &tulisan) -> &tulisan:\n"
+           "fungsi k(r: &tulisan) -> &tulisan:\n"
            '    iki lokal = "a"\n    mbalekake &lokal\n\n'
            'iki x = "b"\nnulis *k(&x)\n',
-           "upomo k(r: &tulisan) -> &tulisan:\n    mbalekake r\n\n"
+           "fungsi k(r: &tulisan) -> &tulisan:\n    mbalekake r\n\n"
            'iki x = "b"\nnulis *k(&x)\n', "memori")
     pasang("sintetis memori balen silihan sauntara",
-           "upomo k(r: &tulisan) -> &tulisan:\n"
+           "fungsi k(r: &tulisan) -> &tulisan:\n"
            '    mbalekake &"a"\n\niki x = "b"\nnulis *k(&x)\n',
-           "upomo k(r: &tulisan) -> &tulisan:\n    mbalekake r\n\n"
+           "fungsi k(r: &tulisan) -> &tulisan:\n    mbalekake r\n\n"
            'iki x = "b"\nnulis *k(&x)\n', "memori")
     pasang("sintetis memori silihan balen banjur diowahi",
-           "upomo pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n"
+           "fungsi pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n"
            'iki s = "a"\niki r = pilih(&s)\ns = "b"\nnulis *r\n',
-           "upomo pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n"
+           "fungsi pilih(r: &tulisan) -> &tulisan:\n    mbalekake r\n"
            'iki s = "a"\niki r = pilih(&s)\nnulis *r\ns = "b"\nnulis s\n',
            "memori")
     pasang("sintetis memori cekelan nalika silihan owah urip",
            "iki x = 1\niki m = &owah x\n"
-           "iki f = upomo () -> utuh: x\nnulis *m, f()\n",
+           "iki f = fungsi () -> utuh: x\nnulis *m, f()\n",
            "iki x = 1\niki m = &owah x\n*m = 2\n"
-           "iki f = upomo () -> utuh: x\nnulis f()\n", "memori")
+           "iki f = fungsi () -> utuh: x\nnulis f()\n", "memori")
     pasang("sintetis memori cekelan variabel dipindah",
            'iki s = "a"\niki t = s\n'
-           "iki f = upomo () -> tulisan: s\nnulis f()\n",
+           "iki f = fungsi () -> tulisan: s\nnulis f()\n",
            'iki s = "a"\n'
-           "iki f = upomo () -> tulisan: s\nnulis f()\n", "memori")
+           "iki f = fungsi () -> tulisan: s\nnulis f()\n", "memori")
     pasang("sintetis memori pindhah perangan banjur maca",
            "wangun W:\n    jeneng: tulisan\n    umur: utuh\n"
            'iki u = W { jeneng: "a", umur: 1 }\n'
@@ -983,21 +983,21 @@ def kasus_sintetis():
            'iki s = "a"\nyen bener:\n    iki t = salinan(s)\n    nulis t\n'
            "nulis s\n", "memori")
     pasang("sintetis memori isian tabrakan silihan",
-           "upomo f(a: &owah utuh, b: &utuh) -> utuh:\n"
+           "fungsi f(a: &owah utuh, b: &utuh) -> utuh:\n"
            "    mbalekake *b\niki x = 1\nnulis f(&owah x, &x)\n",
-           "upomo f(a: &owah utuh, b: &utuh) -> utuh:\n"
+           "fungsi f(a: &owah utuh, b: &utuh) -> utuh:\n"
            "    mbalekake *b\niki x = 1\niki y = 2\nnulis f(&owah x, &y)\n",
            "memori")
     pasang("sintetis memori cara owah nalika perangan dipinjam",
            "wangun W:\n    jeneng: tulisan\n    umur: utuh\n"
            "nglakoni W:\n"
-           "    upomo nambah(&owah awake):\n"
+           "    fungsi nambah(&owah awake):\n"
            "        awake.umur = awake.umur + 1\n"
            'iki u = W { jeneng: "a", umur: 1 }\n'
            "iki r = &u.jeneng\nu.nambah()\nnulis *r\n",
            "wangun W:\n    jeneng: tulisan\n    umur: utuh\n"
            "nglakoni W:\n"
-           "    upomo nambah(&owah awake):\n"
+           "    fungsi nambah(&owah awake):\n"
            "        awake.umur = awake.umur + 1\n"
            'iki u = W { jeneng: "a", umur: 1 }\n'
            "iki r = &u.jeneng\nnulis *r\nu.nambah()\nnulis u.umur\n",
@@ -1021,7 +1021,7 @@ jeneng = "Dien"
 nulis jeneng
 """, 0)
     tambah("sintetis sah memori reborrow", """\
-upomo owahi(m: &owah utuh):
+fungsi owahi(m: &owah utuh):
     iki n = &owah *m
     *n = *n + 1
     *m = *m + 10
@@ -1038,7 +1038,7 @@ nulis x
 wangun W:
     umur: utuh
 nglakoni W:
-    upomo nambah(&owah awake, n: utuh):
+    fungsi nambah(&owah awake, n: utuh):
         awake.umur = awake.umur + n
 iki d = [1, 2]
 tambah(d, dawa(d))
@@ -1071,55 +1071,55 @@ nulis *r, u.umur, u.biji
     pasang("sintetis modul impor kutip berkas ilang",
            'nganggo "ora-ana.jowo" dadi x\nnulis 1\n',
            {"utama.jowo": 'nganggo "alat.jowo" dadi x\nnulis x.f()\n',
-            "alat.jowo": "upomo f() -> utuh:\n    mbalekake 1\n"},
+            "alat.jowo": "fungsi f() -> utuh:\n    mbalekake 1\n"},
            "modul")
     pasang("sintetis modul puteran impor",
            {"utama.jowo": "nganggo a\nnulis a.f()\n",
-            "a.jowo": "nganggo b\n\nupomo f() -> utuh:\n"
+            "a.jowo": "nganggo b\n\nfungsi f() -> utuh:\n"
                       "    mbalekake b.g()\n",
-            "b.jowo": "nganggo a\n\nupomo g() -> utuh:\n"
+            "b.jowo": "nganggo a\n\nfungsi g() -> utuh:\n"
                       "    mbalekake 1\n"},
            {"utama.jowo": "nganggo a\nnulis a.f()\n",
-            "a.jowo": "nganggo b\n\nupomo f() -> utuh:\n"
+            "a.jowo": "nganggo b\n\nfungsi f() -> utuh:\n"
                       "    mbalekake b.g()\n",
-            "b.jowo": "upomo g() -> utuh:\n    mbalekake 1\n"},
+            "b.jowo": "fungsi g() -> utuh:\n    mbalekake 1\n"},
            "modul")
     pasang("sintetis modul alias ganda",
            "nganggo data dadi x\nnganggo sistem dadi x\nnulis 1\n",
            "nganggo data dadi x\nnganggo sistem dadi y\nnulis 1\n", "modul")
     pasang("sintetis modul alias tabrakan jeneng lokal",
-           "upomo data() -> utuh:\n    mbalekake 1\n"
+           "fungsi data() -> utuh:\n    mbalekake 1\n"
            "nganggo sistem dadi data\nnulis data()\n",
-           "upomo data() -> utuh:\n    mbalekake 1\n"
+           "fungsi data() -> utuh:\n    mbalekake 1\n"
            "nganggo sistem dadi s\nnulis data()\n", "modul")
     pasang("sintetis modul isi pranyatan",
            {"utama.jowo": "nganggo a\nnulis a.f()\n",
-            "a.jowo": 'nulis "mlaku"\n\nupomo f() -> utuh:\n'
+            "a.jowo": 'nulis "mlaku"\n\nfungsi f() -> utuh:\n'
                       "    mbalekake 1\n"},
            {"utama.jowo": "nganggo a\nnulis a.f()\n",
-            "a.jowo": "upomo f() -> utuh:\n    mbalekake 1\n"},
+            "a.jowo": "fungsi f() -> utuh:\n    mbalekake 1\n"},
            "modul")
     pasang("sintetis modul galat jinising ing modul impor",
            {"utama.jowo": "nganggo alat\nnulis alat.f()\n",
-            "alat.jowo": 'upomo f() -> utuh:\n'
+            "alat.jowo": 'fungsi f() -> utuh:\n'
                          '    mbalekake "saka modul"\n'},
            {"utama.jowo": "nganggo alat\nnulis alat.f()\n",
-            "alat.jowo": "upomo f() -> utuh:\n    mbalekake 1\n"},
+            "alat.jowo": "fungsi f() -> utuh:\n    mbalekake 1\n"},
            "jinising")
     pasang("sintetis modul galat jeneng ing modul impor",
            {"utama.jowo": "nganggo alat\nnulis alat.f()\n",
-            "alat.jowo": "upomo f() -> utuh:\n    mbalekake ora_ana\n"},
+            "alat.jowo": "fungsi f() -> utuh:\n    mbalekake ora_ana\n"},
            {"utama.jowo": "nganggo alat\nnulis alat.f()\n",
-            "alat.jowo": "upomo f() -> utuh:\n    mbalekake 1\n"},
+            "alat.jowo": "fungsi f() -> utuh:\n    mbalekake 1\n"},
            "jeneng")
     pasang("sintetis modul isian anggota modul kliru",
            {"utama.jowo": 'nganggo "alat.jowo" dadi alat\n'
                           'nulis alat.pindho("siji")\n',
-            "alat.jowo": "upomo pindho(n: utuh) -> utuh:\n"
+            "alat.jowo": "fungsi pindho(n: utuh) -> utuh:\n"
                          "    mbalekake n * 2\n"},
            {"utama.jowo": 'nganggo "alat.jowo" dadi alat\n'
                           "nulis alat.pindho(21)\n",
-            "alat.jowo": "upomo pindho(n: utuh) -> utuh:\n"
+            "alat.jowo": "fungsi pindho(n: utuh) -> utuh:\n"
                          "    mbalekake n * 2\n"},
            "jinising")
 
@@ -1132,10 +1132,10 @@ nulis *r, u.umur, u.biji
     pasang("sintetis sintaks literal i64 ngluwihi wates",
            "iki x = 9223372036854775808\nnulis x\n",
            "iki x = 9223372036854775807\nnulis x\n", "sintaks")
-    pasang("sintetis kode upomo ganda",
-           "upomo f() -> utuh:\n    mbalekake 1\n"
-           "upomo f() -> utuh:\n    mbalekake 2\nnulis f()\n",
-           "upomo f() -> utuh:\n    mbalekake 1\nnulis f()\n", "kode")
+    pasang("sintetis kode fungsi ganda",
+           "fungsi f() -> utuh:\n    mbalekake 1\n"
+           "fungsi f() -> utuh:\n    mbalekake 2\nnulis f()\n",
+           "fungsi f() -> utuh:\n    mbalekake 1\nnulis f()\n", "kode")
     tambah("sintetis sah dhasar kaya fitur", """\
 wangun Siswa:
     jeneng: tulisan
@@ -1143,16 +1143,16 @@ wangun Siswa:
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
-upomo etung() -> asil<utuh, tulisan>:
+fungsi etung() -> asil<utuh, tulisan>:
     iki n = para(84, 2)?
     mbalekake Kasil(n)
 iki kelas = [Siswa { jeneng: "Arin", biji: 82 }]
 iki bonus = 5
-iki tambah_bonus = upomo (x: utuh) -> utuh: x + bonus
+iki tambah_bonus = fungsi (x: utuh) -> utuh: x + bonus
 cocogake etung():
     Kasil(n): nulis n, kelas[0].jeneng, tambah_bonus(1)
     Kliru(e): nulis e
@@ -1254,10 +1254,10 @@ BASIS_FUZZ = [
     jeneng: tulisan
     biji: utuh
 
-upomo campur(a: utuh, b: tulisan) -> tulisan:
+fungsi campur(a: utuh, b: tulisan) -> tulisan:
     mbalekake b + a
 
-upomo tambah_siji(n: utuh) -> utuh:
+fungsi tambah_siji(n: utuh) -> utuh:
     mbalekake n + 1
 
 iki kelas = [Siswa { jeneng: "Arin", biji: 82 }]
@@ -1278,18 +1278,18 @@ liyane:
     Siap
     Gagal(tulisan)
 
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
 
-upomo etung() -> asil<utuh, tulisan>:
+fungsi etung() -> asil<utuh, tulisan>:
     iki n = para(84, 2)?
     mbalekake Kasil(n + 1)
 
 iki peta_biji = {"arin": 82}
 iki bonus = 5
-iki tambah_bonus = upomo (x: utuh) -> utuh: x + bonus
+iki tambah_bonus = fungsi (x: utuh) -> utuh: x + bonus
 iki k = Kahanan.Siap
 cocogake k:
     Siap: nulis "siap", tambah_bonus(1)
@@ -1306,20 +1306,20 @@ cocogake mbok:
     isi: T
 
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi
 
 watak Etung:
-    upomo cacah(awake) -> utuh
+    fungsi cacah(awake) -> utuh
 
 wangun E:
     n: utuh
 
 nglakoni Etung kanggo E:
-    upomo cacah(awake) -> utuh:
+    fungsi cacah(awake) -> utuh:
         mbalekake awake.n
 
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
@@ -1334,7 +1334,7 @@ nulis jeneng
 ]
 
 TEMBUNG_KUNCI_FUZZ = {
-    "iki", "upomo", "mbalekake", "yen", "liyane", "kanggo", "ing",
+    "iki", "fungsi", "mbalekake", "yen", "liyane", "kanggo", "ing",
     "nganti", "nalika", "bener", "salah", "lan", "ora", "wangun",
     "pamilih", "cocogake", "nglakoni", "watak", "turunan", "nganggo",
     "dadi", "jembar", "bebarengan", "ngenteni", "dinamis", "nulis",
@@ -1347,7 +1347,7 @@ TEMBUNG_KUNCI_FUZZ = {
 def mutasi_semantik(rng, basis):
     """Mutasi sing biasane tetep lolos sintaks nanging ngrusak
     semantik: ganti identifier, literal utuh dadi tulisan, busak
-    upomo, duplikasi &owah, ijol isian beda jinising,
+    fungsi, duplikasi &owah, ijol isian beda jinising,
     potong/sisip pranyatan."""
     for _ in range(8):
         jinis = rng.randrange(7)
@@ -1364,10 +1364,10 @@ def mutasi_semantik(rng, basis):
             if panggonan:
                 m = rng.choice(panggonan)
                 asil = basis[:m.start()] + '"teks"' + basis[m.end():]
-        elif jinis == 2:  # busak blok upomo utawa baris iki
+        elif jinis == 2:  # busak blok fungsi utawa baris iki
             baris = basis.split("\n")
             wiwit = [i for i, b in enumerate(baris)
-                     if re.match(r"(bebarengan )?upomo ", b)]
+                     if re.match(r"(bebarengan )?fungsi ", b)]
             if wiwit and rng.random() < 0.7:
                 i = rng.choice(wiwit)
                 j = i + 1
@@ -1418,7 +1418,7 @@ def mutasi_semantik(rng, basis):
 
 
 POTONGAN_FUZZ = [
-    "yen", "liyane:", "upomo", "iki", "nulis", "nganggo", "njero",
+    "yen", "liyane:", "fungsi", "iki", "nulis", "nganggo", "njero",
     "(", ")", "[", "]", "{", "}", '"', "'", ":", ",", "=", "==", "+",
     "-", "*", "<", ">", "&owah", "->", "# komentar\n", "\n", "    ",
     "\t", "9223372036854775808", "3.14", "bener", "salah", "café",

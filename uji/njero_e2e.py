@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""E2E upomo njero Jowo: API gui/webkit terlihat di berkas
+"""E2E fungsi njero Jowo: API gui/webkit terlihat di berkas
 pustakanya sendiri, komponen GUI Jowo, badan asli di
 pustaka/*/asli.jowo (nol Rust sejak v0.34.0).
 
 Sing dibuktekake:
 
 - Baseline beku uji/baseline_api_0_1_3.json (semua 14 extension,
-  ditangkap dari tabel lama v0.1.3 sebagai riwayat): upomo
+  ditangkap dari tabel lama v0.1.3 sebagai riwayat): fungsi
   .jowo gui/webkit dan Tahap 3A
   data/json/tanggal/unicode kalebu alias lawas
   persis padha kajaba siji owahan jeneng sing disengaja ing Jowo
   v0.2.0, warnani_wojo dadi warnani_jowo; wiwit Tahap 3C v0.8.0
   ora ana tabel statis maneh (web/socket/http/situs/css pungkasan
   pindah menyang .jowo). Baseline lawas ora diowahi diam-diam.
-- Probe drift: program Jowo dibangkitake SAKA upomo njero iku
-  dhewe, nimbali kabeh upomo gui, webkit, lan trapan (13,
+- Probe drift: program Jowo dibangkitake SAKA fungsi njero iku
+  dhewe, nimbali kabeh fungsi gui, webkit, lan trapan (13,
   v0.18.0; Linux lan cross Windows) mawa argumen dummy
   saben jinising lan callback mawa jeneng, dikompile Linux tanpa
   dilakokake; gui uga cross Windows yen mingw + std target ana
@@ -23,17 +23,17 @@ Sing dibuktekake:
   asli Jowo gagal di sini, bukan di pengguna.
 - Prilaku lawas: alias baku+lawas, koersi utuh -> pecahan lan
   dhaptar<utuh> grafik, callback cekelan ditolak, pandeleng+gui
-  bebarengan, variabel/upomo lawas jeneng njero tetep mlaku,
+  bebarengan, variabel/fungsi lawas jeneng njero tetep mlaku,
   rapikake/peling wangun njero.
 - Panolakan: njero ing kode pangguna, modul lokal, sing disarang
-  (upomo lan cekelan), -c, stdin, REPL; lan salinan JOWO_PUSTAKA
+  (fungsi lan cekelan), -c, stdin, REPL; lan salinan JOWO_PUSTAKA
   sing rusak (blok ilang, extension ora diimpor, extension internal,
   blok kaping pindho, jinising njaba whitelist, callback wangun liya,
-  utuh_lawas parameter, jeneng/alias ganda, tabrakan upomo .jowo
-  berkas dhewe lan terusan, upomo dibusak, upomo tanpa simbol
+  utuh_lawas parameter, jeneng/alias ganda, tabrakan fungsi .jowo
+  berkas dhewe lan terusan, fungsi dibusak, fungsi tanpa simbol
   runtime) — kabeh galat sakubeng pustaka rusak, dudu Bosok.
 - Komponen panyurung/isian_katandha/bilah_kahanan dijalankan
-  sungguhan di Xvfb, cache tidak basi saat upomo berubah
+  sungguhan di Xvfb, cache tidak basi saat fungsi berubah
   (tanda entri cache + jebakan rustc), dan penautan yang dipilih
   sadar: nganggo gui di Linux menautkan GTK3 bila diimpor walau
   hanya membaca tetapan, program tanpa GUI tidak.
@@ -71,9 +71,9 @@ JINISING = {
     "utuh_lawas": "UtuhLawas", "bolean": "Bool", "tulisan": "Teks", "&dhaptar<tulisan>": "RefDhaptarTulisan",
     "&dhaptar<pecahan>": "RefDhaptarPecahan",
     "dhaptar<tulisan>": "DhaptarTulisan",
-    "upomo()": "Callback",
-    "upomo(sambungan,panjaluk)": "CallbackHttp",
-    "upomo(tulisan)->tulisan": "CallbackPrentah",
+    "fungsi()": "Callback",
+    "fungsi(sambungan,panjaluk)": "CallbackHttp",
+    "fungsi(tulisan)->tulisan": "CallbackPrentah",
     # Jinising layanan (blok njero nyusul bareng API portabel).
     "&panjaluk": "RefPanjaluk", "&sambungan": "RefSocket",
     "&panyimpen": "RefPanyimpen",
@@ -93,22 +93,22 @@ JINISING = {
     "mbokmenawa<pecahan>": "MbokPecahan",
     "mbokmenawa<json>": "MbokJson",
     "tanggal": "Tanggal", "asil<tanggal,tulisan>": "AsilTanggal",
-    "upomo(sambungan,panjaluk)->kosong": "CallbackHttp",
+    "fungsi(sambungan,panjaluk)->kosong": "CallbackHttp",
     "kosong": "Unit",
     # Jinising Tahap 3C web/socket/http/situs/css.
     "sambungan": "Sambungan", "panjaluk": "Panjaluk",
     # Jinising v0.22.0: siyap rute, WebSocket event, rerembugan
     # PG idempoten, konfigurasi.
-    "upomo()->bolean": "CallbackSiyap",
-    "upomo(sambungan,tulisan)->kosong": "CallbackWs",
-    "upomo(utuh)->bolean": "CallbackPg",
+    "fungsi()->bolean": "CallbackSiyap",
+    "fungsi(sambungan,tulisan)->kosong": "CallbackWs",
+    "fungsi(utuh)->bolean": "CallbackPg",
     "asil<dhaptar<tulisan>,tulisan>": "AsilDhaptarTulisan",
 }
 DUMMY = {
     "&tulisan": '"x"', "pecahan": "1.5", "utuh": "1",
     "bolean": "bener", "&dhaptar<tulisan>": '["x"]',
-    "&dhaptar<pecahan>": "[1.5]", "upomo()": "aksi_kosong",
-    "upomo(tulisan)->tulisan": "aksi_prentah",
+    "&dhaptar<pecahan>": "[1.5]", "fungsi()": "aksi_kosong",
+    "fungsi(tulisan)->tulisan": "aksi_prentah",
 }
 
 
@@ -171,7 +171,7 @@ def pisah(teks):
     return [x.strip() for x in metu]
 
 
-def upomo_njero(berkas):
+def fungsi_njero(berkas):
     """Waca blok njero saka berkas pustaka apa anane."""
     metu, ing_blok = [], False
     for baris in berkas.read_text(encoding="utf-8").splitlines():
@@ -183,9 +183,9 @@ def upomo_njero(berkas):
         if not ing_blok:
             continue
         isi = baris.strip()
-        if not isi.startswith("upomo "):
+        if not isi.startswith("fungsi "):
             continue
-        jeneng, sisa = isi[len("upomo "):].split("(", 1)
+        jeneng, sisa = isi[len("fungsi "):].split("(", 1)
         jero, pungkasan = 1, None
         for i, aksara in enumerate(sisa):
             jero += (aksara == "(") - (aksara == ")")
@@ -209,21 +209,21 @@ def upomo_njero(berkas):
     return metu
 
 
-def wangun_baseline(upomo):
-    return {"jeneng": upomo["lawas"] or upomo["jeneng"],
-            "baku": upomo["jeneng"] if upomo["lawas"] else None,
+def wangun_baseline(fungsi):
+    return {"jeneng": fungsi["lawas"] or fungsi["jeneng"],
+            "baku": fungsi["jeneng"] if fungsi["lawas"] else None,
             "params": [JINISING.get(j, f"?{j}")
-                       for _, j in upomo["params"]],
-            "balik": JINISING.get(upomo["balik"],
-                                  f"?{upomo['balik']}")}
+                       for _, j in fungsi["params"]],
+            "balik": JINISING.get(fungsi["balik"],
+                                  f"?{fungsi['balik']}")}
 
 
-def program_probe(modul, upomo):
+def program_probe(modul, fungsi):
     baris = [f"nganggo {modul}", "",
-             "upomo aksi_kosong():", '    nulis "aksi"', "",
-             "upomo aksi_prentah(isi: tulisan) -> tulisan:",
+             "fungsi aksi_kosong():", '    nulis "aksi"', "",
+             "fungsi aksi_prentah(isi: tulisan) -> tulisan:",
              "    mbalekake isi", ""]
-    for i, d in enumerate(upomo):
+    for i, d in enumerate(fungsi):
         argumen = ", ".join(DUMMY[j] for _, j in d["params"])
         baris.append(f"iki asil{i} = {modul}.{d['jeneng']}({argumen})")
     return "\n".join(baris) + "\n"
@@ -240,34 +240,34 @@ def main():
     gtk = ana_pustaka("libgtk-3.so.0")
     webkit_ana = ana_pustaka("libwebkit2gtk-4.1.so.0")
 
-    gui = upomo_njero(OYOD / "pustaka" / "gui" / "utama.jowo")
-    wk = upomo_njero(OYOD / "pustaka" / "webkit" / "utama.jowo")
+    gui = fungsi_njero(OYOD / "pustaka" / "gui" / "utama.jowo")
+    wk = fungsi_njero(OYOD / "pustaka" / "webkit" / "utama.jowo")
     berkas_trapan = OYOD / "pustaka" / "trapan" / "utama.jowo"
-    trapan = upomo_njero(berkas_trapan) if berkas_trapan.is_file() else []
-    layanan = upomo_njero(OYOD / "pustaka" / "layanan" / "utama.jowo")
+    trapan = fungsi_njero(berkas_trapan) if berkas_trapan.is_file() else []
+    layanan = fungsi_njero(OYOD / "pustaka" / "layanan" / "utama.jowo")
     tahap3a = {
-        "data": upomo_njero(OYOD / "pustaka" / "data" / "papan.jowo"),
-        "json": upomo_njero(OYOD / "pustaka" / "lawas" / "json.jowo"),
-        "tanggal": upomo_njero(OYOD / "pustaka" / "lawas" / "tanggal.jowo"),
-        "unicode": upomo_njero(OYOD / "pustaka" / "lawas" / "unicode.jowo"),
+        "data": fungsi_njero(OYOD / "pustaka" / "data" / "papan.jowo"),
+        "json": fungsi_njero(OYOD / "pustaka" / "lawas" / "json.jowo"),
+        "tanggal": fungsi_njero(OYOD / "pustaka" / "lawas" / "tanggal.jowo"),
+        "unicode": fungsi_njero(OYOD / "pustaka" / "lawas" / "unicode.jowo"),
     }
     tahap3b = {
-        "proses": upomo_njero(OYOD / "pustaka" / "lawas" / "proses.jowo"),
-        "media": upomo_njero(OYOD / "pustaka" / "media" / "utama.jowo"),
+        "proses": fungsi_njero(OYOD / "pustaka" / "lawas" / "proses.jowo"),
+        "media": fungsi_njero(OYOD / "pustaka" / "media" / "utama.jowo"),
     }
     tahap3c = {
-        "web": upomo_njero(OYOD / "pustaka" / "lawas" / "jagad_maya.jowo"),
-        "socket": upomo_njero(OYOD / "pustaka" / "lawas" / "socket.jowo"),
-        "http": upomo_njero(OYOD / "pustaka" / "lawas" / "http.jowo"),
-        "situs": upomo_njero(OYOD / "pustaka" / "web" / "situs.jowo"),
-        "css": upomo_njero(OYOD / "pustaka" / "web" / "css.jowo"),
+        "web": fungsi_njero(OYOD / "pustaka" / "lawas" / "jagad_maya.jowo"),
+        "socket": fungsi_njero(OYOD / "pustaka" / "lawas" / "socket.jowo"),
+        "http": fungsi_njero(OYOD / "pustaka" / "lawas" / "http.jowo"),
+        "situs": fungsi_njero(OYOD / "pustaka" / "web" / "situs.jowo"),
+        "css": fungsi_njero(OYOD / "pustaka" / "web" / "css.jowo"),
     }
-    priksa("blok njero gui 158 upomo, webkit 62, alias 8+15",
+    priksa("blok njero gui 158 fungsi, webkit 62, alias 8+15",
            len(gui) == 158 and len(wk) == 62
            and sum(1 for d in gui if d["lawas"]) == 8
            and sum(1 for d in wk if d["lawas"]) == 15,
            f"gui {len(gui)} webkit {len(wk)}")
-    priksa("blok njero trapan 13 upomo (v0.18.0)",
+    priksa("blok njero trapan 13 fungsi (v0.18.0)",
            berkas_trapan.is_file() and len(trapan) == 13,
            f"trapan {len(trapan)}"
            + ("" if berkas_trapan.is_file()
@@ -285,8 +285,8 @@ def main():
         {"jeneng": "tombol_kapencet", "baku": None, "params": [],
          "balik": "Teks"},
     ]
-    for ext, upomo in (("gui", gui), ("webkit", wk)):
-        saiki = [wangun_baseline(d) for d in upomo]
+    for ext, fungsi in (("gui", gui), ("webkit", wk)):
+        saiki = [wangun_baseline(d) for d in fungsi]
         # Beda sing diidini saka baseline sejarah: API sing ngemot
         # jeneng lawas diganti jeneng Jowo ing v0.2.0, lan tambahan
         # gui ing ndhuwur.
@@ -294,34 +294,34 @@ def main():
                  else d for d in baseline["extension"][ext]]
         if ext == "gui":
             karep = karep + tambahan_gui
-        priksa(f"upomo {ext} .jowo persis baseline v0.1.3 + rename warnani_jowo"
+        priksa(f"fungsi {ext} .jowo persis baseline v0.1.3 + rename warnani_jowo"
                + (" + 2 API perluasan GUI" if ext == "gui" else ""),
                saiki == karep,
                next((f"{a} != {b}" for a, b in zip(saiki, karep) if a != b),
                     f"cacahe {len(saiki)} lawan {len(karep)}"))
     # Layanan pindhah menyang blok njero bareng API portabel
-    # kripto/WebSocket klien/OAuth2: 47 upomo lawas kudu persis
+    # kripto/WebSocket klien/OAuth2: 47 fungsi lawas kudu persis
     # baseline (urutan diklompokake maneh ing berkas pustaka, mula
     # dibandhingake miturut jeneng). Cacah saiki 168 ing v0.29.0
-    # (kalebu 8 upomo bind/kolom bertipe SQLite/PostgreSQL
+    # (kalebu 8 fungsi bind/kolom bertipe SQLite/PostgreSQL
     # lan varian bebarengan njero).
     layanan_saiki = {d["jeneng"]: wangun_baseline(d) for d in layanan}
     layanan_lawas = {d["jeneng"]: d for d in baseline["extension"]["layanan"]}
-    priksa("blok njero layanan 168 upomo, 47 lawas persis baseline",
+    priksa("blok njero layanan 168 fungsi, 47 lawas persis baseline",
            len(layanan) == 168
            and all(layanan_saiki.get(j) == d
                    for j, d in layanan_lawas.items()),
            f"layanan {len(layanan)}; beda "
            f"{[j for j, d in layanan_lawas.items() if layanan_saiki.get(j) != d]}")
-    for ext, upomo in tahap3a.items():
-        saiki = [wangun_baseline(d) for d in upomo]
+    for ext, fungsi in tahap3a.items():
+        saiki = [wangun_baseline(d) for d in fungsi]
         karep = baseline["extension"][ext]
-        priksa(f"upomo {ext} .jowo persis baseline v0.1.3 (Tahap 3A)",
+        priksa(f"fungsi {ext} .jowo persis baseline v0.1.3 (Tahap 3A)",
                saiki == karep,
                next((f"{a} != {b}" for a, b in zip(saiki, karep) if a != b),
                     f"cacahe {len(saiki)} lawan {len(karep)}"))
-    # Tahap 3B: proses 23 upomo (19 baseline + 4 API dalan
-    # v0.1.5) lan media 15 upomo saiki ing .jowo, persis baseline.
+    # Tahap 3B: proses 23 fungsi (19 baseline + 4 API dalan
+    # v0.1.5) lan media 15 fungsi saiki ing .jowo, persis baseline.
     tambahan_proses = [
         {"jeneng": "ing_windows", "baku": None, "params": [], "balik": "Bool"},
         {"jeneng": "dalan_mutlak", "baku": None, "params": ["RefTeks"],
@@ -331,15 +331,15 @@ def main():
         {"jeneng": "dalan_padha", "baku": None,
          "params": ["RefTeks", "RefTeks"], "balik": "Bool"},
     ]
-    for ext, upomo in tahap3b.items():
-        saiki = [wangun_baseline(d) for d in upomo]
+    for ext, fungsi in tahap3b.items():
+        saiki = [wangun_baseline(d) for d in fungsi]
         if ext == "proses":
-            # Sistem tuwuh ngluwihi baseline: 53 upomo ing
+            # Sistem tuwuh ngluwihi baseline: 53 fungsi ing
             # v0.18.0 (proses + sistem sak paket); baseline 19 +
             # 4 API dalan kudu tetep ana persis, ora ilang/owah.
             miturut_jeneng = {d["jeneng"]: d for d in saiki}
             lawas = baseline["extension"][ext] + tambahan_proses
-            priksa("upomo proses .jowo 62, baseline v0.1.3 + 4 API dalan utuh (Tahap 3B)",
+            priksa("fungsi proses .jowo 62, baseline v0.1.3 + 4 API dalan utuh (Tahap 3B)",
                    len(saiki) == 62
                    and all(miturut_jeneng.get(d["jeneng"]) == d
                            for d in lawas),
@@ -347,7 +347,7 @@ def main():
                    f"{[d['jeneng'] for d in lawas if miturut_jeneng.get(d['jeneng']) != d]}")
             continue
         karep = baseline["extension"][ext]
-        priksa(f"upomo {ext} .jowo persis baseline v0.1.3 (Tahap 3B)",
+        priksa(f"fungsi {ext} .jowo persis baseline v0.1.3 (Tahap 3B)",
                saiki == karep,
                next((f"{a} != {b}" for a, b in zip(saiki, karep) if a != b),
                     f"cacahe {len(saiki)} lawan {len(karep)}"))
@@ -356,24 +356,24 @@ def main():
     # tambahan sabanjure) lan situs 24 (13 baseline + 8 v0.22.0
     # + 3 bebarengan), baseline tetep ana persis.
     cacah_3c = {"http": 68, "situs": 24}
-    for ext, upomo in tahap3c.items():
-        saiki = [wangun_baseline(d) for d in upomo]
+    for ext, fungsi in tahap3c.items():
+        saiki = [wangun_baseline(d) for d in fungsi]
         karep = baseline["extension"][ext]
         if ext in cacah_3c:
             miturut_jeneng = {d["jeneng"]: d for d in saiki}
-            priksa(f"upomo {ext} .jowo {cacah_3c[ext]}, baseline v0.1.3 utuh (Tahap 3C)",
+            priksa(f"fungsi {ext} .jowo {cacah_3c[ext]}, baseline v0.1.3 utuh (Tahap 3C)",
                    len(saiki) == cacah_3c[ext]
                    and all(miturut_jeneng.get(d["jeneng"]) == d
                            for d in karep),
                    f"cacahe {len(saiki)} lawan {cacah_3c[ext]}; beda "
                    f"{[d['jeneng'] for d in karep if miturut_jeneng.get(d['jeneng']) != d]}")
             continue
-        priksa(f"upomo {ext} .jowo persis baseline v0.1.3 (Tahap 3C)",
+        priksa(f"fungsi {ext} .jowo persis baseline v0.1.3 (Tahap 3C)",
                saiki == karep,
                next((f"{a} != {b}" for a, b in zip(saiki, karep) if a != b),
                     f"cacahe {len(saiki)} lawan {len(karep)}"))
     # Badan asli modul ringkas ada di pustaka/*/asli.jowo dan
-    # upomo njero di utama.jowo; tidak ada tabel statis Rust.
+    # fungsi njero di utama.jowo; tidak ada tabel statis Rust.
     priksa("badan asli pustaka Jowo ada (gui/webkit/webview2/layanan)",
            all((OYOD / "pustaka" / m / "asli.jowo").is_file()
                for m in ("gui", "webkit", "webview2", "layanan",
@@ -386,7 +386,7 @@ def main():
     else:
         sumber = gawe(w / "probe", "gui.jowo", program_probe("gui", gui))
         r = lakokake([JOWO, sumber, "-o", w / "probe" / "gui-app"])
-        priksa("probe 158 upomo gui kompile Linux (ora dilakokake)",
+        priksa("probe 158 fungsi gui kompile Linux (ora dilakokake)",
                r.returncode == 0 and (w / "probe" / "gui-app").is_file(),
                r.stdout + r.stderr)
     if not gtk or not webkit_ana:
@@ -395,17 +395,17 @@ def main():
     else:
         sumber = gawe(w / "probe", "webkit.jowo", program_probe("webkit", wk))
         r = lakokake([JOWO, sumber, "-o", w / "probe" / "webkit-app"])
-        priksa("probe 62 upomo webkit kompile Linux (ora dilakokake)",
+        priksa("probe 62 fungsi webkit kompile Linux (ora dilakokake)",
                r.returncode == 0 and (w / "probe" / "webkit-app").is_file(),
                r.stdout + r.stderr)
     if not gtk or not webkit_ana or not trapan:
         lewati("probe trapan Linux",
                "libgtk-3.so.0, libwebkit2gtk-4.1.so.0, utawa "
-               "upomo trapan ora ana")
+               "fungsi trapan ora ana")
     else:
         sumber = gawe(w / "probe", "trapan.jowo", program_probe("trapan", trapan))
         r = lakokake([JOWO, sumber, "-o", w / "probe" / "trapan-app"])
-        priksa("probe 13 upomo trapan kompile Linux (ora dilakokake)",
+        priksa("probe 13 fungsi trapan kompile Linux (ora dilakokake)",
                r.returncode == 0 and (w / "probe" / "trapan-app").is_file(),
                r.stdout + r.stderr)
     # Cross Windows backend asli: kompile PE saja (bukan bukti
@@ -413,7 +413,7 @@ def main():
     sumber = gawe(w / "probe", "gui.jowo", program_probe("gui", gui))
     r = lakokake([JOWO, sumber, "-o", w / "probe" / "gui-win",
                   "--target", TARGET_WINDOWS])
-    priksa("probe 158 upomo gui cross Windows (kompile saja)",
+    priksa("probe 158 fungsi gui cross Windows (kompile saja)",
            r.returncode == 0
            and (w / "probe" / "gui-win.exe").is_file(),
            r.stdout + r.stderr)
@@ -422,22 +422,22 @@ def main():
                       program_probe("trapan", trapan))
         r = lakokake([JOWO, sumber, "-o", w / "probe" / "trapan-win",
                       "--target", TARGET_WINDOWS])
-        priksa("probe 13 upomo trapan cross Windows (kompile saja)",
+        priksa("probe 13 fungsi trapan cross Windows (kompile saja)",
                r.returncode == 0
                and (w / "probe" / "trapan-win.exe").is_file(),
                r.stdout + r.stderr)
     else:
-        lewati("probe trapan cross Windows", "upomo trapan ora ana")
+        lewati("probe trapan cross Windows", "fungsi trapan ora ana")
 
     # ---- Prilaku lawas ----------------------------------------------------
     sumber = gawe(w / "prilaku", "utama.jowo", '''nganggo gui
 nganggo pandeleng
 nganggo webkit
 
-upomo aksi():
+fungsi aksi():
     nulis "aksi"
 
-upomo prentah(isi: tulisan) -> tulisan:
+fungsi prentah(isi: tulisan) -> tulisan:
     mbalekake isi
 
 iki a = gui.jendela("u", "U", 800, 600)
@@ -464,22 +464,22 @@ nulis gui.JEMBAR_BAKU, pandeleng.DHUWUR_BAKU, a, b, c, d, e, f, g, h, i, j, k, l
 
     sumber = gawe(w / "prilaku", "cekelan.jowo", '''nganggo gui
 
-iki x = gui.tombol("u", "t", "T", upomo () -> utuh: 1)
+iki x = gui.tombol("u", "t", "T", fungsi () -> utuh: 1)
 ''')
     r = lakokake([JOWO, "hansip", sumber])
     priksa("callback cekelan tetep ditolak",
            r.returncode != 0
-           and "callback kudu jeneng upomo" in (r.stdout + r.stderr),
+           and "callback kudu jeneng fungsi" in (r.stdout + r.stderr),
            r.stdout + r.stderr)
 
-    sumber = gawe(w / "prilaku", "jeneng_njero.jowo", '''upomo njero(n: utuh) -> utuh:
+    sumber = gawe(w / "prilaku", "jeneng_njero.jowo", '''fungsi njero(n: utuh) -> utuh:
     mbalekake n * 2
 
 iki njero_lawas = njero(20)
 nulis njero_lawas + 2
 ''')
     r = lakokake([JOWO, "hansip", sumber])
-    priksa("upomo lawas jeneng njero tetep mlaku (tembung kontekstual)",
+    priksa("fungsi lawas jeneng njero tetep mlaku (tembung kontekstual)",
            r.returncode == 0 and "Hansip: aman" in r.stdout,
            r.stdout + r.stderr)
     sumber = gawe(w / "prilaku", "variabel_njero.jowo",
@@ -492,20 +492,20 @@ nulis njero_lawas + 2
     sumber = gawe(w / "prilaku", "wangun.jowo", '''nganggo _gui
 
 njero _gui:
-    upomo tombol( jendela:&tulisan,id:&tulisan,aksi:upomo())->bolean
-    upomo tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan)->bolean   lawas   label
-    upomo berkas() -> dhaptar<tulisan> lawas berkas_diseret
-    upomo prentah(aksi: upomo(tulisan)->tulisan) -> bolean
+    fungsi tombol( jendela:&tulisan,id:&tulisan,aksi:fungsi())->bolean
+    fungsi tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan)->bolean   lawas   label
+    fungsi berkas() -> dhaptar<tulisan> lawas berkas_diseret
+    fungsi prentah(aksi: fungsi(tulisan)->tulisan) -> bolean
 ''')
     r = lakokake([JOWO, "rapikake", "--cithak", sumber])
-    priksa("rapikake upomo(), lawas, jinising umum + lawas, callback prentah",
+    priksa("rapikake fungsi(), lawas, jinising umum + lawas, callback prentah",
            r.returncode == 0 and r.stdout == '''nganggo _gui
 
 njero _gui:
-    upomo tombol(jendela: &tulisan, id: &tulisan, aksi: upomo()) -> bolean
-    upomo tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
-    upomo berkas() -> dhaptar<tulisan> lawas berkas_diseret
-    upomo prentah(aksi: upomo(tulisan) -> tulisan) -> bolean
+    fungsi tombol(jendela: &tulisan, id: &tulisan, aksi: fungsi()) -> bolean
+    fungsi tandha(jendela: &tulisan, id: &tulisan, teks: &tulisan) -> bolean lawas label
+    fungsi berkas() -> dhaptar<tulisan> lawas berkas_diseret
+    fungsi prentah(aksi: fungsi(tulisan) -> tulisan) -> bolean
 ''', r.stdout + r.stderr)
     r = lakokake([JOWO, "peling", "--kenceng", sumber])
     priksa("peling berkas njero tanpa peling",
@@ -513,20 +513,20 @@ njero _gui:
            r.stdout + r.stderr)
 
     # ---- Panolakan pangguna ----------------------------------------------
-    blok = ('njero _gui:\n    upomo jendela(id: &tulisan) '
+    blok = ('njero _gui:\n    fungsi jendela(id: &tulisan) '
             '-> bolean\n')
     kasus = [
         ("layang utama", "nganggo gui\n\n" + blok,
          "mung oleh ing berkas pustaka baku dhewe"),
-        ("disarang ing upomo",
-         "upomo f():\n    njero _gui:\n"
-         "        upomo jendela(id: &tulisan) -> bolean\n",
-         "dudu ing njero upomo, blok, utawa cekelan"),
+        ("disarang ing fungsi",
+         "fungsi f():\n    njero _gui:\n"
+         "        fungsi jendela(id: &tulisan) -> bolean\n",
+         "dudu ing njero fungsi, blok, utawa cekelan"),
         ("disarang ing cekelan",
-         "iki f = upomo () -> utuh:\n    njero _gui:\n"
-         "        upomo jendela(id: &tulisan) -> bolean\n"
+         "iki f = fungsi () -> utuh:\n    njero _gui:\n"
+         "        fungsi jendela(id: &tulisan) -> bolean\n"
          "    mbalekake 1\n",
-         "dudu ing njero upomo, blok, utawa cekelan"),
+         "dudu ing njero fungsi, blok, utawa cekelan"),
     ]
     for i, (jeneng, isi, tandha) in enumerate(kasus):
         sumber = gawe(w / "tolak", f"kasus{i}.jowo", isi)
@@ -554,7 +554,7 @@ njero _gui:
                r.stdout + r.stderr)
     r = lakokake([JOWO, "-i"], cwd=w,
                  isian="njero _gui:\n"
-                       "    upomo jendela(id: &tulisan) -> bolean\n"
+                       "    fungsi jendela(id: &tulisan) -> bolean\n"
                        "\n40 + 2\n")
     priksa("njero pangguna ditolak: REPL, sesi tetep urip",
            "mung oleh ing berkas pustaka baku dhewe" in r.stderr
@@ -599,78 +599,78 @@ njero _gui:
         "kaping-pindho",
         lambda p: (p / "gui" / "utama.jowo").write_text(
             (p / "gui" / "utama.jowo").read_text(encoding="utf-8")
-            + "\nnjero _gui:\n    upomo liya() -> bolean\n",
+            + "\nnjero _gui:\n    fungsi liya() -> bolean\n",
             encoding="utf-8")),
         "kaping pindho kanggo extension '_gui'")
     priksa_rusak("blok media kaping pindho", salinan_rusak(
         "internal",
         lambda p: (p / "media" / "utama.jowo").write_text(
             (p / "media" / "utama.jowo").read_text(encoding="utf-8")
-            + "\nnjero _media:\n    upomo liya() -> bolean\n",
+            + "\nnjero _media:\n    fungsi liya() -> bolean\n",
             encoding="utf-8"),
         program="nganggo media\n\nnulis 1\n"),
         "kaping pindho kanggo extension '_media'")
     priksa_rusak("jinising njaba whitelist", salinan_rusak(
         "jinising",
         lambda p: sunting(p / "gui" / "utama.jowo",
-                          "upomo jendela(id: &tulisan,",
-                          "upomo jendela(id: &wangun_asing,")),
+                          "fungsi jendela(id: &tulisan,",
+                          "fungsi jendela(id: &wangun_asing,")),
         "ora ana ing whitelist extension native")
     priksa_rusak("callback wangun liya", salinan_rusak(
         "callback",
         lambda p: sunting(p / "gui" / "utama.jowo",
-                          "aksi: upomo()) -> bolean",
-                          "aksi: upomo(utuh)) -> bolean")),
+                          "aksi: fungsi()) -> bolean",
+                          "aksi: fungsi(utuh)) -> bolean")),
         "ora ana ing whitelist extension native")
     priksa_rusak("utuh_lawas parameter", salinan_rusak(
         "utuh-lawas",
         lambda p: sunting(p / "gui" / "utama.jowo",
-                          "upomo jendela(id: &tulisan,",
-                          "upomo jendela(id: utuh_lawas,")),
+                          "fungsi jendela(id: &tulisan,",
+                          "fungsi jendela(id: utuh_lawas,")),
         "'utuh_lawas' mung oleh dadi balen")
     priksa_rusak("jeneng ganda", salinan_rusak(
         "ganda",
         lambda p: sunting(p / "gui" / "utama.jowo", "\nnjero _gui:\n",
                           "\nnjero _gui:\n"
-                          "    upomo jendela() -> bolean\n")),
+                          "    fungsi jendela() -> bolean\n")),
         "ing blok 'njero _gui' ganda")
     priksa_rusak("alias lawas ganda", salinan_rusak(
         "alias-ganda",
         lambda p: sunting(p / "gui" / "utama.jowo", "\nnjero _gui:\n",
                           "\nnjero _gui:\n"
-                          "    upomo label() -> bolean\n")),
+                          "    fungsi label() -> bolean\n")),
         "ing blok 'njero _gui' ganda")
-    priksa_rusak("tabrakan upomo .jowo berkas dhewe", salinan_rusak(
+    priksa_rusak("tabrakan fungsi .jowo berkas dhewe", salinan_rusak(
         "tabrakan-dhewe",
         lambda p: sunting(p / "gui" / "utama.jowo", "\nnjero _gui:\n",
-                          "upomo tandha(a: &tulisan) -> bolean:\n"
+                          "fungsi tandha(a: &tulisan) -> bolean:\n"
                           "    mbalekake bener\n\nnjero _gui:\n")),
         "jeneng 'tandha' tabrakan")
     priksa_rusak("tabrakan terusan komponen", salinan_rusak(
         "tabrakan-terusan",
         lambda p: (p / "gui" / "komponen.jowo").write_text(
             (p / "gui" / "komponen.jowo").read_text(encoding="utf-8")
-            + "\nupomo label(a: &tulisan) -> bolean:\n"
+            + "\nfungsi label(a: &tulisan) -> bolean:\n"
               "    mbalekake bener\n",
             encoding="utf-8")),
         "jeneng 'label' tabrakan")
     r = salinan_rusak(
-        "upomo-dibusak",
+        "fungsi-dibusak",
         lambda p: sunting(p / "gui" / "utama.jowo",
-                          "    upomo jendela(id: &tulisan, judhul: "
+                          "    fungsi jendela(id: &tulisan, judhul: "
                           "&tulisan, jembar: pecahan, dhuwur: pecahan) "
                           "-> bolean\n", ""),
         program='nganggo gui\n\niki x = gui.jendela("u", "U", 1, 1)\n')
-    priksa("upomo dibusak saka salinan: pesen cetha",
+    priksa("fungsi dibusak saka salinan: pesen cetha",
            r.returncode != 0 and "jendela" in r.stderr,
            r.stdout + r.stderr)
     r = salinan_rusak(
         "tanpa-simbol",
         lambda p: sunting(p / "gui" / "utama.jowo", "\nnjero _gui:\n",
                           "\nnjero _gui:\n"
-                          "    upomo anyar_asing() -> bolean\n"),
+                          "    fungsi anyar_asing() -> bolean\n"),
         prentah=("-o", "tanpa-simbol-binari"))
-    priksa("upomo tanpa simbol runtime ditolak kompile backend asli",
+    priksa("fungsi tanpa simbol runtime ditolak kompile backend asli",
            r.returncode != 0 and "anyar_asing" in (r.stdout + r.stderr),
            r.stdout + r.stderr)
 
@@ -680,7 +680,7 @@ njero _gui:
     else:
         sumber = gawe(w / "komponen", "utama.jowo", '''nganggo gui
 
-upomo uji():
+fungsi uji():
     nulis "tandha:", gui.isine("jeneng_tandha")
     nulis "isian:", gui.isine("jeneng")
     nulis "kahanan:", gui.isine("kahanan")
@@ -745,7 +745,7 @@ nulis "mlaku:", gui.mlaku()
                (r.stdout + r.stderr + r2.stdout + r2.stderr))
 
     if not gtk:
-        lewati("cache upomo owah", "libgtk-3.so.0 ora ana")
+        lewati("cache fungsi owah", "libgtk-3.so.0 ora ana")
     else:
         d = w / "cache-uji"
         pustaka = d / "pustaka"
@@ -771,13 +771,13 @@ nulis "mlaku:", gui.mlaku()
         tandha1 = tandha_entri()
         r2 = lakokake([JOWO, sumber], env=env)
         hit_utuh = tandha_entri() == tandha1
-        # Nama parameter upomo berubah: perilaku sama, tetapi
+        # Nama parameter fungsi berubah: perilaku sama, tetapi
         # sumber modul yang dimuat berubah, cache tidak boleh basi.
         sunting(pustaka / "gui" / "utama.jowo",
-                "upomo jendela(id: &tulisan,",
-                "upomo jendela(id_jendela: &tulisan,")
+                "fungsi jendela(id: &tulisan,",
+                "fungsi jendela(id_jendela: &tulisan,")
         r3 = lakokake([JOWO, sumber], env=env)
-        priksa("cache: hit entri utuh, upomo berubah hasil benar, jebakan utuh",
+        priksa("cache: hit entri utuh, fungsi berubah hasil benar, jebakan utuh",
                r.returncode == r2.returncode == r3.returncode == 0
                and r.stdout == r2.stdout == r3.stdout == "800\n"
                and hit_utuh and not tandha.exists(),

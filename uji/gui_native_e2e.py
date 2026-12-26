@@ -195,13 +195,13 @@ nganggo pandeleng
 wadah cacah_owah: utuh = 0
 wadah menu_klik: utuh = 0
 
-upomo owah_aksi():
+fungsi owah_aksi():
     cacah_owah = cacah_owah + 1
 
-upomo menu_aksi():
+fungsi menu_aksi():
     menu_klik = menu_klik + 1
 
-upomo uji():
+fungsi uji():
     nulis "katon:", pandeleng.katon("utama"), pandeleng.katon("tabel"), pandeleng.katon("cathetan")
     nulis "cacah:", pandeleng.cacah_baris_tabel("tabel"), pandeleng.cacah_baris_tabel("ora-ana")
     nulis "kothak:", pandeleng.kothak_tabel("tabel", 1, 0), pandeleng.kothak_tabel("tabel", 1, 2), "[" + pandeleng.kothak_tabel("tabel", 9, 0) + "]"
@@ -253,7 +253,7 @@ nulis "mlaku:", pandeleng.mlaku()
 DIALOG = '''
 nganggo pandeleng
 
-upomo uji():
+fungsi uji():
     nulis "pesen:", pandeleng.dialog_pesen("utama", "PesenUji", "Halo saka dialog")
     nulis "takon ya:", pandeleng.dialog_takon("utama", "TakonUji", "Terusake?")
     nulis "takon batal:", pandeleng.dialog_takon("utama", "TakonUji2", "Terusake maneh?")
@@ -488,7 +488,7 @@ def uji_jinising(td):
         "indeks tabel pecahan": 'nganggo pandeleng\nnulis pandeleng.kothak_tabel("t", 1.5, 0)\n',
         "dialog isian kurang": 'nganggo pandeleng\nnulis pandeleng.dialog_takon("utama", "x")\n',
         "pilihan dhaptar utuh": 'nganggo pandeleng\npandeleng.pilihan("a", "b", [1, 2])\n',
-        "callback menu dudu upomo": 'nganggo pandeleng\npandeleng.menu_tumindak("m", "i", "L", "dudu")\n',
+        "callback menu dudu fungsi": 'nganggo pandeleng\npandeleng.menu_tumindak("m", "i", "L", "dudu")\n',
         "ngembang dudu bolean": 'nganggo pandeleng\npandeleng.atur_ngembang("a", "ya")\n',
     }
     for jeneng, isi in ala.items():

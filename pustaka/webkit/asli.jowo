@@ -1,12 +1,12 @@
 # asli.jowo — logika backend asli modul webkit (Tahap 3E v0.10.0):
-# browser lan trapan desktop WebKitGTK 4.1 Linux ing bahasa Jowo.
+# browser dan trapan desktop WebKitGTK 4.1 Linux di bahasa Jowo.
 #
 # Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
 # kompiler memuatnya sebagai runtime Jowo internal sesudah
 # data/sistem, hanya bila program memakai modul webkit atau trapan
 # di backend asli Linux. Deklarasi API publiknya satu sumber
-# kebenaran di webkit/utama.jowo (62 upomo) dan
-# trapan/utama.jowo (13 upomo, sejak v0.18.0); berkas ini
+# kebenaran di webkit/utama.jowo (62 fungsi) dan
+# trapan/utama.jowo (13 fungsi, sejak v0.18.0); berkas ini
 # menyediakan fungsi wk_<nama> untuk webkit dan tp_<nama> untuk
 # trapan. Backend Rust tetap memakai
 # native/webkit_linux.rs; jalur backend asli tidak memakai berkas
@@ -19,7 +19,7 @@
 # libgtk-3.so.0, libgdk-3.so.0, libgobject-2.0.so.0,
 # libglib-2.0.so.0, libsoup-3.0.so.0, libgio-2.0.so.0 (plus
 # libc.so.6 untuk setenv render). Bila pustaka tidak ada, API
-# gagal jelas bahasa Indonesia lewat stderr dan nilai balen
+# gagal jelas bahasa Indonesia lewat stderr dan nilai kembalian
 # salah/kosong, bukan crash. Tanda tangan C mengikuti header
 # WebKitGTK 4.1 yang sama dengan yang diverifikasi native
 # (2.52.6); int32 dari C ditanda-extend sendiri di sini.
@@ -33,42 +33,42 @@
 # dan host itu, hanya sampai program ditutup. Unduhan hanya untuk
 # navigasi pengguna/program, bukan redirect/subresource otomatis;
 # nama berkas unduhan dibersihkan anti-traversal dan tidak pernah
-# menimpa berkas lama. Piranti hanya membaca respons utama yang
+# menimpa berkas lama. Perangkat hanya membaca respons utama yang
 # sudah diterima WebKit: tanpa permintaan baru, tanpa intersepsi
 # MITM, tanpa CA khusus, tanpa nilai kuki/token/Authorization/
 # bodi; query/fragment/userinfo alamat disembunyikan. Trapan
 # hanya melayani aset wadhahnya sendiri lewat skema lokal
 # trapan-jowo:// (alias trapan-wojo://), berkas tersembunyi dan
-# jalan keluar wadhah ditolak, CSP mengunci jaringan ke skema
+# jalan keluar wadah ditolak, CSP mengunci jaringan ke skema
 # trapan sendiri + data:/blob:, dan jembatan window.jowo hanya
 # ada di jendela trapan. Render CPU otomatis di proot/Andronix
 # seperti native (paksa lewat JOWO_WEBKIT_RENDER=cpu|gpu).
 #
-# Kahanan proses ana ing jembar 25 (blok mentah, sirah 32):
-#   0 init (0 durung, 1 siap, 2 gagal)   8 konteks browser
-#   16 owah_pungkasan teks               24 panyedhiya css dhasar
-#   32 panyedhiya css pangguna           40 berkas_gaya teks
+# Kahanan proses ada di luas 25 (blok mentah, header 32):
+#   0 init (0 belum, 1 siap, 2 gagal)   8 konteks browser
+#   16 owah_pungkasan teks               24 penyedia css dasar
+#   32 penyedia css pengguna           40 berkas_gaya teks
 #   48 galat_gaya teks                   56 gaya_wis_dicoba
 #   64 tema_program teks                 72 tema_dhasar teks
 #   80 tema_aktif teks                   88 gaya_eksplisit teks
-#   96 tampilan_segarkan                 104 konteks unduhan kadhaptar
-#   112 pangaturan wis dimuat            120..168 pangaturan teks:
-#        120 golek, 128 cithakan, 136 proxy_cara, 144 proxy_uri,
+#   96 tampilan_segarkan                 104 konteks unduhan terdaftar
+#   112 pengaturan sudah dimuat            120..168 pengaturan teks:
+#        120 cari, 128 cithakan, 136 proxy_cara, 144 proxy_uri,
 #        152 abaikan, 160 pangeling, 168 tema
 #   176..232 cache pustaka dinamis: 176 webkit, 184 javascriptcore,
 #        192 gtk, 200 gdk, 208 gobject, 216 glib, 224 soup, 232 gio
-#   240 galat pungkasan trapan/pustaka   248 wis ngelingake pustaka
-#   1024 jendela: 32 x 1024 (geser ing wk_mlebu lan kanca-kancane)
+#   240 galat akhir trapan/pustaka   248 sudah ngelingake pustaka
+#   1024 jendela: 32 x 1024 (geser di wk_mlebu dan kanca-kancane)
 #   33792 unduhan: 32 jendela x 20 x 192
-#   156672 prentah trapan: 32 jendela x 32 x 96
+#   156672 perintah trapan: 32 jendela x 32 x 96
 # Total isi 254976 bita, dialokasi 32 + 262144. Kata teks
 # diinisialisasi "" di wk_st(). Data callback C adalah indeks
-# jendela + 1 (utawa kode gabungan kanggo tampilan), dudu
-# penunjuk heap, dadi callback basi mung ketemu slot kosong.
-# Konteks cb_daftar/ffi_daftar ora tau dibebasake (umur proses
-# GUI), kaya native sing ngleak data id.
+# jendela + 1 (atau kode gabungan untuk tampilan), bukan
+# penunjuk heap, jadi callback basi hanya ditemukan slot kosong.
+# Konteks cb_daftar/ffi_daftar tidak pernah dibebaskan (umur proses
+# GUI), seperti native yang ngleak data id.
 
-upomo wk_st() -> utuh:
+fungsi wk_st() -> utuh:
     iki st = __asli_wadah(25)
     yen st == 0:
         st = alokasi(32 + 262144, 0)
@@ -98,90 +98,90 @@ upomo wk_st() -> utuh:
         __asli_simpen_wadah(25, st)
     mbalekake st
 
-upomo wk_mlebu_mentah(st: utuh, indeks: utuh) -> utuh:
+fungsi wk_mlebu_mentah(st: utuh, indeks: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(st, 32 + 1024 + indeks * 1024)
 
-upomo wk_unduhan_mentah(st: utuh, indeks: utuh, slot: utuh) -> utuh:
+fungsi wk_unduhan_mentah(st: utuh, indeks: utuh, slot: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(st, 32 + 33792 + (indeks * 20 + slot) * 192)
 
-upomo wk_prentah_mentah(st: utuh, indeks: utuh, slot: utuh) -> utuh:
+fungsi wk_prentah_mentah(st: utuh, indeks: utuh, slot: utuh) -> utuh:
     mbalekake __asli_tambah_bungkus(st, 32 + 156672 + (indeks * 32 + slot) * 96)
 
-upomo wk_cfg(geser: utuh) -> utuh:
+fungsi wk_cfg(geser: utuh) -> utuh:
     mbalekake muat(wk_st(), 32 + geser)
 
-upomo wk_atur_cfg(geser: utuh, nilai: utuh) -> kosong:
+fungsi wk_atur_cfg(geser: utuh, nilai: utuh) -> kosong:
     simpen(wk_st(), 32 + geser, nilai)
 
-upomo wk_teks_st(geser: utuh) -> tulisan:
+fungsi wk_teks_st(geser: utuh) -> tulisan:
     mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(wk_st(), 32 + geser)))
 
-upomo wk_simpen_teks_st(geser: utuh, nilai: tulisan) -> kosong:
+fungsi wk_simpen_teks_st(geser: utuh, nilai: tulisan) -> kosong:
     iki st = wk_st()
     decref(muat(st, 32 + geser))
     simpen(st, 32 + geser, __asli_incref(__asli_kata(nilai)))
 
-upomo wk_mlebu(indeks: utuh) -> utuh:
+fungsi wk_mlebu(indeks: utuh) -> utuh:
     mbalekake wk_mlebu_mentah(wk_st(), indeks)
 
-upomo wk_teks_mlebu(mlebu: utuh, geser: utuh) -> tulisan:
+fungsi wk_teks_mlebu(mlebu: utuh, geser: utuh) -> tulisan:
     mbalekake __asli_tulisan_saka_kata(__asli_incref(muat(mlebu, geser)))
 
-upomo wk_simpen_teks_mlebu(mlebu: utuh, geser: utuh, nilai: tulisan) -> kosong:
+fungsi wk_simpen_teks_mlebu(mlebu: utuh, geser: utuh, nilai: tulisan) -> kosong:
     decref(muat(mlebu, geser))
     simpen(mlebu, geser, __asli_incref(__asli_kata(nilai)))
 
-# Indeks jendela aktif kanthi id iku, utawa -1.
-upomo wk_indeks(id: tulisan) -> utuh:
+# Indeks jendela aktif dengan id itu, atau -1.
+fungsi wk_indeks(id: tulisan) -> utuh:
     kanggo i ing 0 nganti 31:
         iki mlebu = wk_mlebu(i)
         yen muat(mlebu, 0) != 0 lan wk_teks_mlebu(mlebu, 8) == id:
             mbalekake i
     mbalekake 0 - 1
 
-upomo wk_slot_kosong() -> utuh:
+fungsi wk_slot_kosong() -> utuh:
     kanggo i ing 0 nganti 31:
         yen muat(wk_mlebu(i), 0) == 0:
             mbalekake i
     mbalekake 0 - 1
 
-# ===== Pambiyantu tulisan =====
+# ===== Pembantu tulisan =====
 
-upomo wk_ana_nul(t: tulisan) -> bolean:
+fungsi wk_ana_nul(t: tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(t) - 1:
         yen aksara(t, i) == 0:
             mbalekake bener
     mbalekake salah
 
-upomo wk_cstr(t: tulisan) -> utuh:
+fungsi wk_cstr(t: tulisan) -> utuh:
     yen wk_ana_nul(t):
         mbalekake 0
     mbalekake ffi_cstring_saka(t)
 
-upomo wk_bebas_cstr(ptr: utuh, t: tulisan) -> kosong:
+fungsi wk_bebas_cstr(ptr: utuh, t: tulisan) -> kosong:
     yen ptr != 0:
         ffi_bebas_cstring(ptr, dawa(t))
 
-upomo wk_cstr_teks(ptr: utuh) -> tulisan:
+fungsi wk_cstr_teks(ptr: utuh) -> tulisan:
     yen ptr == 0:
         mbalekake ""
     mbalekake tulisan_lossy(ptr, dawa_cstring(ptr))
 
-upomo wk_buf(n: utuh) -> utuh:
+fungsi wk_buf(n: utuh) -> utuh:
     yen n < 0:
         n = 0
     iki buf = alokasi(__asli_tambah_bungkus(32, n), 0)
     mbalekake __asli_tambah_bungkus(buf, 32)
 
-upomo wk_bebas_buf(ptr: utuh, n: utuh) -> kosong:
+fungsi wk_bebas_buf(ptr: utuh, n: utuh) -> kosong:
     yen ptr != 0:
         yen n < 0:
             n = 0
         bebas_blok(__asli_kurang_bungkus(ptr, 32), __asli_tambah_bungkus(32, n))
 
-# Helper tulisan dhewe: web/asli.jowo ora dimuat kanggo program
-# webkit thok, dadi ora oleh gumantung web_*.
-upomo wk_cilik(t: tulisan) -> tulisan:
+# Helper tulisan sendiri: web/asli.jowo tidak dimuat untuk program
+# webkit saja, jadi tidak boleh bergantung web_*.
+fungsi wk_cilik(t: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(t) - 1:
         iki b = aksara(t, i)
@@ -190,14 +190,14 @@ upomo wk_cilik(t: tulisan) -> tulisan:
         asil = asil + wk_teks_bita(b)
     mbalekake asil
 
-upomo wk_teks_bita(b: utuh) -> tulisan:
+fungsi wk_teks_bita(b: utuh) -> tulisan:
     iki p: dhaptar<utuh> = [b]
     mbalekake tulisan_saka_bita(p)
 
-upomo wk_spasi(b: utuh) -> bolean:
+fungsi wk_spasi(b: utuh) -> bolean:
     mbalekake b == 32 utawa b == 9 utawa b == 10 utawa b == 13
 
-upomo wk_trim(t: tulisan) -> tulisan:
+fungsi wk_trim(t: tulisan) -> tulisan:
     iki wiwit = 0
     iki pungkasan = dawa(t)
     nalika wiwit < pungkasan lan wk_spasi(aksara(t, wiwit)):
@@ -206,7 +206,7 @@ upomo wk_trim(t: tulisan) -> tulisan:
         pungkasan = pungkasan - 1
     mbalekake potong_tulisan(t, wiwit, pungkasan)
 
-upomo wk_wiwitan(t: tulisan, awalan: tulisan) -> bolean:
+fungsi wk_wiwitan(t: tulisan, awalan: tulisan) -> bolean:
     yen dawa(awalan) > dawa(t):
         mbalekake salah
     kanggo i ing 0 nganti dawa(awalan) - 1:
@@ -214,7 +214,7 @@ upomo wk_wiwitan(t: tulisan, awalan: tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo wk_pungkasan(t: tulisan, buntut: tulisan) -> bolean:
+fungsi wk_pungkasan(t: tulisan, buntut: tulisan) -> bolean:
     yen dawa(buntut) > dawa(t):
         mbalekake salah
     iki geser = dawa(t) - dawa(buntut)
@@ -223,7 +223,7 @@ upomo wk_pungkasan(t: tulisan, buntut: tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo wk_golek_teks(t: tulisan, pola: tulisan, wiwit: utuh) -> utuh:
+fungsi wk_golek_teks(t: tulisan, pola: tulisan, wiwit: utuh) -> utuh:
     yen dawa(pola) == 0:
         mbalekake wiwit
     iki i = wiwit
@@ -237,10 +237,10 @@ upomo wk_golek_teks(t: tulisan, pola: tulisan, wiwit: utuh) -> utuh:
         i = i + 1
     mbalekake 0 - 1
 
-upomo wk_ngandhut(t: tulisan, pola: tulisan) -> bolean:
+fungsi wk_ngandhut(t: tulisan, pola: tulisan) -> bolean:
     mbalekake wk_golek_teks(t, pola, 0) >= 0
 
-upomo wk_potong(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
+fungsi wk_potong(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
     yen wiwit < 0:
         wiwit = 0
     yen pungkasan > dawa(t):
@@ -249,7 +249,7 @@ upomo wk_potong(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
         pungkasan = wiwit
     mbalekake potong_tulisan(t, wiwit, pungkasan)
 
-upomo wk_pecah(t: tulisan, pamisah: tulisan) -> dhaptar<tulisan>:
+fungsi wk_pecah(t: tulisan, pamisah: tulisan) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     yen dawa(pamisah) == 0:
         tambah(asil, t)
@@ -266,7 +266,7 @@ upomo wk_pecah(t: tulisan, pamisah: tulisan) -> dhaptar<tulisan>:
             wiwit = ketemu + dawa(pamisah)
     mbalekake asil
 
-upomo wk_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
+fungsi wk_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
     iki asil = ""
     kanggo i ing 0 nganti dawa(perangan) - 1:
         yen i > 0:
@@ -274,7 +274,7 @@ upomo wk_gabung(perangan: dhaptar<tulisan>, pamisah: tulisan) -> tulisan:
         asil = asil + perangan[i]
     mbalekake asil
 
-upomo wk_nilai_hex(b: utuh) -> utuh:
+fungsi wk_nilai_hex(b: utuh) -> utuh:
     yen b >= 48 lan b <= 57:
         mbalekake b - 48
     yen b >= 97 lan b <= 102:
@@ -283,7 +283,7 @@ upomo wk_nilai_hex(b: utuh) -> utuh:
         mbalekake b - 55
     mbalekake 0 - 1
 
-upomo wk_dekode_persen(t: tulisan) -> (bolean, tulisan):
+fungsi wk_dekode_persen(t: tulisan) -> (bolean, tulisan):
     iki p: dhaptar<utuh> = []
     iki i = 0
     nalika i < dawa(t):
@@ -301,7 +301,7 @@ upomo wk_dekode_persen(t: tulisan) -> (bolean, tulisan):
             i = i + 1
     mbalekake (bener, tulisan_saka_bita(p))
 
-upomo wk_ganti_kabeh(t: tulisan, lawas: tulisan, anyar: tulisan) -> tulisan:
+fungsi wk_ganti_kabeh(t: tulisan, lawas: tulisan, anyar: tulisan) -> tulisan:
     yen dawa(lawas) == 0:
         mbalekake t
     iki asil = ""
@@ -316,21 +316,21 @@ upomo wk_ganti_kabeh(t: tulisan, lawas: tulisan, anyar: tulisan) -> tulisan:
             i = ketemu + dawa(lawas)
     mbalekake asil
 
-# Tandha-extend int32 saka C (gboolean/gint/enum).
-upomo wk_i32(nilai: utuh) -> utuh:
+# Tandha-extend int32 dari C (gboolean/gint/enum).
+fungsi wk_i32(nilai: utuh) -> utuh:
     iki ngisor = __asli_lan(nilai, 4294967295)
     yen ngisor >= 2147483648:
         mbalekake ngisor - 4294967296
     mbalekake ngisor
 
-upomo wk_kontrol(b: utuh) -> bolean:
+fungsi wk_kontrol(b: utuh) -> bolean:
     mbalekake b < 32 utawa b == 127
 
 # ===== Pustaka dinamis =====
 # Indeks: 0 webkit, 1 javascriptcore, 2 gtk, 3 gdk, 4 gobject,
 # 5 glib, 6 soup, 7 gio.
 
-upomo wk_jeneng_lib(indeks: utuh) -> tulisan:
+fungsi wk_jeneng_lib(indeks: utuh) -> tulisan:
     yen indeks == 0:
         mbalekake "libwebkit2gtk-4.1.so.0"
     yen indeks == 1:
@@ -347,7 +347,7 @@ upomo wk_jeneng_lib(indeks: utuh) -> tulisan:
         mbalekake "libsoup-3.0.so.0"
     mbalekake "libgio-2.0.so.0"
 
-upomo wk_lib(indeks: utuh) -> utuh:
+fungsi wk_lib(indeks: utuh) -> utuh:
     iki cache = wk_cfg(176 + indeks * 8)
     yen cache != 0:
         mbalekake cache
@@ -361,7 +361,7 @@ upomo wk_lib(indeks: utuh) -> utuh:
         wk_atur_cfg(176 + indeks * 8, cekelan)
     mbalekake cekelan
 
-upomo wk_s(indeks: utuh, jeneng: tulisan) -> utuh:
+fungsi wk_s(indeks: utuh, jeneng: tulisan) -> utuh:
     iki lib = wk_lib(indeks)
     yen lib == 0:
         mbalekake 0
@@ -372,8 +372,8 @@ upomo wk_s(indeks: utuh, jeneng: tulisan) -> utuh:
     wk_bebas_cstr(ptr, jeneng)
     mbalekake simbol
 
-# Kabeh pustaka kudu ana; yen ora, pesen cetha sepisan ing stderr.
-upomo wk_pustaka_siyap() -> bolean:
+# Semua pustaka harus ada; jika tidak, pesan jelas sekali di stderr.
+fungsi wk_pustaka_siyap() -> bolean:
     kanggo i ing 0 nganti 7:
         yen wk_lib(i) == 0:
             iki pesen = "Browser Jowo: pustaka sistem " + wk_jeneng_lib(i) + " ora ketemu. Pasangen paket WebKitGTK 4.1 lan GTK3 (tuladhane libwebkit2gtk-4.1-0 ing Debian/Ubuntu), banjur coba maneh."
@@ -386,8 +386,8 @@ upomo wk_pustaka_siyap() -> bolean:
 
 # ===== Render CPU proot (persis native) =====
 
-# Ana variabel lingkungan sing jenenge diwiwiti awalan iki?
-upomo wk_env_ana_awalan(awalan: tulisan) -> bolean:
+# Ada variabel lingkungan yang namanya dimulai awalan ini?
+fungsi wk_env_ana_awalan(awalan: tulisan) -> bolean:
     iki envp = __asli_wadah(2)
     yen envp == 0:
         mbalekake salah
@@ -403,7 +403,7 @@ upomo wk_env_ana_awalan(awalan: tulisan) -> bolean:
         i = i + 1
     mbalekake salah
 
-upomo wk_render_cpu() -> bolean:
+fungsi wk_render_cpu() -> bolean:
     iki paksa = lingkungan("JOWO_WEBKIT_RENDER")
     yen paksa == "":
         paksa = lingkungan("WOJO_WEBKIT_RENDER")
@@ -423,7 +423,7 @@ upomo wk_render_cpu() -> bolean:
         mbalekake ora wk_wiwitan(sisa, "0")
     mbalekake salah
 
-upomo wk_atur_env(jeneng: tulisan, nilai: tulisan) -> kosong:
+fungsi wk_atur_env(jeneng: tulisan, nilai: tulisan) -> kosong:
     yen lingkungan(jeneng) != "":
         mbalekake
     iki ptr_lib = wk_cstr("libc.so.6")
@@ -445,7 +445,7 @@ upomo wk_atur_env(jeneng: tulisan, nilai: tulisan) -> kosong:
     wk_bebas_cstr(a, jeneng)
     wk_bebas_cstr(b, nilai)
 
-upomo wk_siyapake_render() -> kosong:
+fungsi wk_siyapake_render() -> kosong:
     yen ora wk_render_cpu():
         mbalekake
     wk_atur_env("NO_AT_BRIDGE", "1")
@@ -455,8 +455,8 @@ upomo wk_siyapake_render() -> kosong:
     wk_atur_env("LIBGL_ALWAYS_SOFTWARE", "1")
     nulis_galat("Browser Jowo: render CPU (otomatis di proot/Andronix; paksa GPU dengan JOWO_WEBKIT_RENDER=gpu)")
 
-# Init GTK sepisan; gagal tetep gagal (kaya native).
-upomo wk_init() -> bolean:
+# Init GTK sekali; gagal tetap gagal (seperti native).
+fungsi wk_init() -> bolean:
     iki kahanan = wk_cfg(0)
     yen kahanan == 1:
         mbalekake bener
@@ -474,12 +474,12 @@ upomo wk_init() -> bolean:
         nulis_galat("Browser Jowo: ora bisa miwiti GTK3 (layar/X11/Wayland ora kasedhiya). Bukaken saka sesi desktop utawa proot sing duwe tampilan.")
     mbalekake bisa
 
-upomo wk_carane_gambar() -> tulisan:
+fungsi wk_carane_gambar() -> tulisan:
     yen wk_render_cpu():
         mbalekake "cpu"
     mbalekake "gpu"
 
-upomo wk_nomer_undhakan() -> tulisan:
+fungsi wk_nomer_undhakan() -> tulisan:
     yen ora wk_pustaka_siyap():
         mbalekake ""
     iki gedhe = __asli_timbali_c(wk_s(0, "webkit_get_major_version"))
@@ -487,14 +487,14 @@ upomo wk_nomer_undhakan() -> tulisan:
     iki cilik = __asli_timbali_c(wk_s(0, "webkit_get_micro_version"))
     mbalekake utuh_dadi_teks(gedhe) + "." + utuh_dadi_teks(tengah) + "." + utuh_dadi_teks(cilik)
 
-# ===== Pangaturan: panggolekan + proxy + pangeling + tampilan =====
-# Disimpen per panganggo ing berkas "pangaturan" wadhah
-# browser-jowo (migrasi browser-wojo lawas), wangun kunci=nilai
-# persis native. Sandi proxy ora ditampa: ora ana sandi polos ing
-# disk. Proxy liwat WebKitWebsiteDataManager (API 4.1), global
-# siji proses, mung kanggo sambungan anyar.
+# ===== Pengaturan: panggolekan + proxy + pangeling + tampilan =====
+# Disimpan per pengguna di berkas "pangaturan" wadah
+# browser-jowo (migrasi browser-wojo lama), wangun kunci=nilai
+# persis native. Sandi proxy tidak diterima: tidak ada sandi polos di
+# disk. Proxy melalui WebKitWebsiteDataManager (API 4.1), global
+# satu proses, hanya untuk sambungan baru.
 
-upomo wk_dhasar_pangaturan() -> tulisan:
+fungsi wk_dhasar_pangaturan() -> tulisan:
     iki xdg = lingkungan("XDG_CONFIG_HOME")
     yen xdg != "":
         mbalekake xdg
@@ -503,7 +503,7 @@ upomo wk_dhasar_pangaturan() -> tulisan:
         omah = "."
     mbalekake omah + "/.config"
 
-upomo wk_wadhah_pangaturan() -> tulisan:
+fungsi wk_wadhah_pangaturan() -> tulisan:
     iki dhasar = wk_dhasar_pangaturan()
     iki anyar = dhasar + "/browser-jowo"
     iki lawas = dhasar + "/browser-wojo"
@@ -513,7 +513,7 @@ upomo wk_wadhah_pangaturan() -> tulisan:
             mbalekake lawas
     mbalekake anyar
 
-upomo wk_berkas_pangaturan() -> tulisan:
+fungsi wk_berkas_pangaturan() -> tulisan:
     iki x = lingkungan("JOWO_BERKAS_PANGATURAN")
     yen x == "":
         x = lingkungan("WOJO_BERKAS_PANGATURAN")
@@ -521,7 +521,7 @@ upomo wk_berkas_pangaturan() -> tulisan:
         mbalekake x
     mbalekake wk_wadhah_pangaturan() + "/pangaturan"
 
-upomo wk_pangaturan_gawan() -> kosong:
+fungsi wk_pangaturan_gawan() -> kosong:
     wk_simpen_teks_st(120, "duckduckgo")
     wk_simpen_teks_st(128, "https://duckduckgo.com/?q={pitakon}")
     wk_simpen_teks_st(136, "sistem")
@@ -533,7 +533,7 @@ upomo wk_pangaturan_gawan() -> kosong:
         wk_simpen_teks_st(160, "lumrah")
     wk_simpen_teks_st(168, "")
 
-upomo wk_pangaturan_muat() -> kosong:
+fungsi wk_pangaturan_muat() -> kosong:
     yen wk_cfg(112) != 0:
         mbalekake
     wk_atur_cfg(112, 1)
@@ -563,8 +563,8 @@ upomo wk_pangaturan_muat() -> kosong:
     yen wk_priksa_pangaturan() != "":
         wk_pangaturan_gawan()
 
-# "" yen sah, liyane pesen galat persis native.
-upomo wk_priksa_cithakan(c: tulisan) -> tulisan:
+# "" jika sah, lainnya pesan galat persis native.
+fungsi wk_priksa_cithakan(c: tulisan) -> tulisan:
     yen ora wk_wiwitan(c, "https://") lan ora wk_wiwitan(c, "http://"):
         mbalekake "Alamat panggolekan kudu diwiwiti https:// utawa http://."
     yen ora wk_ngandhut(c, "{pitakon}"):
@@ -574,7 +574,7 @@ upomo wk_priksa_cithakan(c: tulisan) -> tulisan:
             mbalekake "Alamat panggolekan ora sah."
     mbalekake ""
 
-upomo wk_priksa_proxy_uri(u: tulisan) -> tulisan:
+fungsi wk_priksa_proxy_uri(u: tulisan) -> tulisan:
     iki sisa = ""
     yen wk_wiwitan(u, "http://"):
         sisa = wk_potong(u, 7, dawa(u))
@@ -615,7 +615,7 @@ upomo wk_priksa_proxy_uri(u: tulisan) -> tulisan:
         mbalekake "Port kudu angka 1-65535."
     mbalekake ""
 
-upomo wk_priksa_pangaturan() -> tulisan:
+fungsi wk_priksa_pangaturan() -> tulisan:
     iki golek = wk_teks_st(120)
     yen golek != "duckduckgo" lan golek != "google" lan golek != "piyambak":
         mbalekake "Panggolekan kudu duckduckgo, google, utawa piyambak."
@@ -638,7 +638,7 @@ upomo wk_priksa_pangaturan() -> tulisan:
         mbalekake "Tampilan ora dikenal."
     mbalekake ""
 
-upomo wk_simpen_pangaturan() -> bolean:
+fungsi wk_simpen_pangaturan() -> bolean:
     iki berkas = wk_berkas_pangaturan()
     iki isi = "panggolekan=" + wk_teks_st(120) + "\n"
     isi = isi + "cithakan=" + wk_teks_st(128) + "\n"
@@ -649,9 +649,9 @@ upomo wk_simpen_pangaturan() -> bolean:
     isi = isi + "tampilan=" + wk_teks_st(168) + "\n"
     mbalekake nulis_berkas(berkas, isi)
 
-# Terapake proxy menyang siji WebView. Mode: 0 sistem, 1 tanpa
+# Terapake proxy ke satu WebView. Mode: 0 sistem, 1 tanpa
 # proxy, 2 manual (WebKitNetworkProxyMode).
-upomo wk_proxy_terapkan(web: utuh) -> bolean:
+fungsi wk_proxy_terapkan(web: utuh) -> bolean:
     yen web == 0:
         mbalekake salah
     iki manager = __asli_timbali_c(wk_s(0, "webkit_web_view_get_website_data_manager"), web)
@@ -698,7 +698,7 @@ upomo wk_proxy_terapkan(web: utuh) -> bolean:
     iki _asil3 = __asli_timbali_c(wk_s(0, "webkit_network_proxy_settings_free"), setelan)
     mbalekake bener
 
-upomo wk_pangaturan_terapkan_kabeh() -> kosong:
+fungsi wk_pangaturan_terapkan_kabeh() -> kosong:
     wk_pangaturan_muat()
     iki irit = wk_teks_st(160) == "irit"
     iki konteks = wk_cfg(8)
@@ -734,7 +734,7 @@ upomo wk_pangaturan_terapkan_kabeh() -> kosong:
                 liyane:
                     wk_ndhelikake(muat(mlebu, 376))
 
-upomo wk_encode_query(t: tulisan) -> tulisan:
+fungsi wk_encode_query(t: tulisan) -> tulisan:
     iki metu = ""
     iki heksa = "0123456789ABCDEF"
     kanggo i ing 0 nganti dawa(t) - 1:
@@ -748,7 +748,7 @@ upomo wk_encode_query(t: tulisan) -> tulisan:
                 metu = metu + "%" + wk_potong(heksa, b / 16, b / 16 + 1) + wk_potong(heksa, b % 16, b % 16 + 1)
     mbalekake metu
 
-upomo wk_golek(id: tulisan, pitakon: tulisan) -> bolean:
+fungsi wk_golek(id: tulisan, pitakon: tulisan) -> bolean:
     wk_pangaturan_muat()
     iki cithakan = "https://duckduckgo.com/?q={pitakon}"
     yen wk_teks_st(120) == "google":
@@ -757,7 +757,7 @@ upomo wk_golek(id: tulisan, pitakon: tulisan) -> bolean:
         cithakan = wk_teks_st(128)
     mbalekake wk_bukak(id, wk_ganti_kabeh(cithakan, "{pitakon}", wk_encode_query(wk_trim(pitakon))))
 
-upomo wk_atur_panggolekan(jinis: tulisan, cithakan: tulisan) -> bolean:
+fungsi wk_atur_panggolekan(jinis: tulisan, cithakan: tulisan) -> bolean:
     wk_pangaturan_muat()
     iki lawas_jinis = wk_teks_st(120)
     iki lawas_cithakan = wk_teks_st(128)
@@ -771,11 +771,11 @@ upomo wk_atur_panggolekan(jinis: tulisan, cithakan: tulisan) -> bolean:
     wk_pangaturan_terapkan_kabeh()
     mbalekake bener
 
-upomo wk_panggolekan() -> tulisan:
+fungsi wk_panggolekan() -> tulisan:
     wk_pangaturan_muat()
     mbalekake wk_teks_st(120) + "; " + wk_teks_st(128)
 
-upomo wk_atur_proxy(cara: tulisan, uri: tulisan, abaikan: tulisan) -> bolean:
+fungsi wk_atur_proxy(cara: tulisan, uri: tulisan, abaikan: tulisan) -> bolean:
     wk_pangaturan_muat()
     iki lawas_cara = wk_teks_st(136)
     iki lawas_uri = wk_teks_st(144)
@@ -791,11 +791,11 @@ upomo wk_atur_proxy(cara: tulisan, uri: tulisan, abaikan: tulisan) -> bolean:
     wk_pangaturan_terapkan_kabeh()
     mbalekake bener
 
-upomo wk_proxy() -> tulisan:
+fungsi wk_proxy() -> tulisan:
     wk_pangaturan_muat()
     mbalekake wk_teks_st(136) + "; " + wk_teks_st(144) + "; " + wk_teks_st(152)
 
-upomo wk_atur_pangeling(cara: tulisan) -> bolean:
+fungsi wk_atur_pangeling(cara: tulisan) -> bolean:
     wk_pangaturan_muat()
     iki lawas = wk_teks_st(160)
     wk_simpen_teks_st(160, wk_cilik(wk_trim(cara)))
@@ -805,15 +805,15 @@ upomo wk_atur_pangeling(cara: tulisan) -> bolean:
     wk_pangaturan_terapkan_kabeh()
     mbalekake bener
 
-upomo wk_pangeling() -> tulisan:
+fungsi wk_pangeling() -> tulisan:
     wk_pangaturan_muat()
     mbalekake wk_teks_st(160)
 
 # ===== Konteks WebKit =====
-# Tekanan pangeling cara irit dipasang nalika konteks digawe
-# (construct-only); kill 0 = proses ora tau dipateni setelan iki.
+# Tekanan pangeling cara irit dipasang ketika konteks dibuat
+# (construct-only); kill 0 = proses tidak pernah dimatikan setelan ini.
 
-upomo wk_gawe_tekanan(mb: utuh) -> utuh:
+fungsi wk_gawe_tekanan(mb: utuh) -> utuh:
     iki x = __asli_timbali_c(wk_s(0, "webkit_memory_pressure_settings_new"))
     yen x == 0:
         mbalekake 0
@@ -824,16 +824,16 @@ upomo wk_gawe_tekanan(mb: utuh) -> utuh:
     iki _e = __asli_timbali_c_d(2, wk_s(0, "webkit_memory_pressure_settings_set_poll_interval"), x, 5.0)
     mbalekake x
 
-upomo wk_gawe_konteks() -> utuh:
+fungsi wk_gawe_konteks() -> utuh:
     mbalekake wk_gawe_konteks_dengan(salah)
 
 # irit_paksa: konteks trapan di mesin render CPU (proot/HP)
 # selalu memakai tekanan memori irit, tidak ditimpa diam-diam
-# oleh pangeling=lumrah di berkas pangaturan browser-jowo.
+# oleh pangeling=wajar di berkas pengaturan browser-jowo.
 # Keputusan eksplisit v0.19.1: trapan adalah aplikasi lokal,
-# bukan browser; pangaturan browser tetap berlaku untuk
+# bukan browser; pengaturan browser tetap berlaku untuk
 # jendela browser webkit biasa.
-upomo wk_gawe_konteks_dengan(irit_paksa: bolean) -> utuh:
+fungsi wk_gawe_konteks_dengan(irit_paksa: bolean) -> utuh:
     wk_pangaturan_muat()
     iki jinis = __asli_timbali_c(wk_s(0, "webkit_web_context_get_type"))
     yen wk_teks_st(160) != "irit" lan ora irit_paksa:
@@ -851,7 +851,7 @@ upomo wk_gawe_konteks_dengan(irit_paksa: bolean) -> utuh:
     iki _c = __asli_timbali_c(wk_s(0, "webkit_memory_pressure_settings_free"), web)
     mbalekake konteks
 
-upomo wk_konteks() -> utuh:
+fungsi wk_konteks() -> utuh:
     iki ana = wk_cfg(8)
     yen ana != 0:
         mbalekake ana
@@ -860,24 +860,24 @@ upomo wk_konteks() -> utuh:
         wk_atur_cfg(8, konteks)
     mbalekake konteks
 
-# ===== Pambiyantu GTK cilik =====
+# ===== Pembantu GTK kecil =====
 
-upomo wk_tuduhake(widget: utuh) -> kosong:
+fungsi wk_tuduhake(widget: utuh) -> kosong:
     yen widget != 0:
         iki _asil = __asli_timbali_c(wk_s(2, "gtk_widget_show"), widget)
 
-upomo wk_ndhelikake(widget: utuh) -> kosong:
+fungsi wk_ndhelikake(widget: utuh) -> kosong:
     yen widget != 0:
         iki _asil = __asli_timbali_c(wk_s(2, "gtk_widget_hide"), widget)
 
-upomo wk_katon_widget(widget: utuh) -> bolean:
+fungsi wk_katon_widget(widget: utuh) -> bolean:
     yen widget == 0:
         mbalekake salah
     mbalekake wk_i32(__asli_timbali_c(wk_s(2, "gtk_widget_get_visible"), widget)) != 0
 
-# jinis: 0 label, 1 placeholder entri, 2 teks entri, 3 judhul
+# jinis: 0 label, 1 placeholder entri, 2 teks entri, 3 judul
 # jendela, 4 tooltip.
-upomo wk_label_teks(widget: utuh, teks: tulisan, jinis: utuh) -> kosong:
+fungsi wk_label_teks(widget: utuh, teks: tulisan, jinis: utuh) -> kosong:
     yen widget == 0:
         mbalekake
     iki c = wk_cstr(teks)
@@ -895,12 +895,12 @@ upomo wk_label_teks(widget: utuh, teks: tulisan, jinis: utuh) -> kosong:
         iki _e = __asli_timbali_c(wk_s(2, "gtk_widget_set_tooltip_text"), widget, c)
     wk_bebas_cstr(c, teks)
 
-upomo wk_entri_teks(widget: utuh) -> tulisan:
+fungsi wk_entri_teks(widget: utuh) -> tulisan:
     yen widget == 0:
         mbalekake ""
     mbalekake wk_cstr_teks(__asli_timbali_c(wk_s(2, "gtk_entry_get_text"), widget))
 
-upomo wk_tambah_kelas(widget: utuh, kelas: tulisan) -> kosong:
+fungsi wk_tambah_kelas(widget: utuh, kelas: tulisan) -> kosong:
     yen widget == 0:
         mbalekake
     iki konteks = __asli_timbali_c(wk_s(2, "gtk_widget_get_style_context"), widget)
@@ -910,8 +910,8 @@ upomo wk_tambah_kelas(widget: utuh, kelas: tulisan) -> kosong:
     yen c != 0:
         iki _a = __asli_timbali_c(wk_s(2, "gtk_style_context_add_class"), konteks, c)
     wk_bebas_cstr(c, kelas)
-    # Alias kompatibilitas wojo-*/jawa-*/jawac-* kaya native, supaya
-    # gaya.css pangguna sadurunge rename tetep mlaku.
+    # Alias kompatibilitas wojo-*/jawa-*/jawac-* seperti native, agar
+    # gaya.css pengguna sebelum rename tetap berjalan.
     yen wk_wiwitan(kelas, "jowo-"):
         iki buntut = wk_potong(kelas, 5, dawa(kelas))
         kanggo i ing 0 nganti 2:
@@ -926,7 +926,7 @@ upomo wk_tambah_kelas(widget: utuh, kelas: tulisan) -> kosong:
                 iki _b = __asli_timbali_c(wk_s(2, "gtk_style_context_add_class"), konteks, c2)
             wk_bebas_cstr(c2, lawas)
 
-upomo wk_sambung(widget: utuh, sinyal: tulisan, handler: utuh, data: utuh, cacah: utuh) -> bolean:
+fungsi wk_sambung(widget: utuh, sinyal: tulisan, handler: utuh, data: utuh, cacah: utuh) -> bolean:
     iki c = wk_cstr(sinyal)
     yen c == 0:
         mbalekake salah
@@ -946,7 +946,7 @@ upomo wk_sambung(widget: utuh, sinyal: tulisan, handler: utuh, data: utuh, cacah
     wk_bebas_cstr(c, sinyal)
     mbalekake asil != 0
 
-upomo wk_ikon_ana(nama: tulisan) -> bolean:
+fungsi wk_ikon_ana(nama: tulisan) -> bolean:
     iki tema = __asli_timbali_c(wk_s(2, "gtk_icon_theme_get_default"))
     yen tema == 0:
         mbalekake salah
@@ -957,7 +957,7 @@ upomo wk_ikon_ana(nama: tulisan) -> bolean:
     wk_bebas_cstr(c, nama)
     mbalekake asil
 
-upomo wk_pasang_ikon(tombol: utuh, ikon: tulisan, cadangan: tulisan) -> kosong:
+fungsi wk_pasang_ikon(tombol: utuh, ikon: tulisan, cadangan: tulisan) -> kosong:
     yen wk_ikon_ana(ikon):
         iki c = wk_cstr(ikon)
         iki gambar = __asli_timbali_c(wk_s(2, "gtk_image_new_from_icon_name"), c, 3)
@@ -971,7 +971,7 @@ upomo wk_pasang_ikon(tombol: utuh, ikon: tulisan, cadangan: tulisan) -> kosong:
             iki _d = __asli_timbali_c(wk_s(2, "gtk_button_set_label"), tombol, c2)
         wk_bebas_cstr(c2, cadangan)
 
-upomo wk_tombol_ikon(ikon: tulisan, cadangan: tulisan, tooltip: tulisan, handler: utuh, data: utuh) -> utuh:
+fungsi wk_tombol_ikon(ikon: tulisan, cadangan: tulisan, tooltip: tulisan, handler: utuh, data: utuh) -> utuh:
     iki tombol = __asli_timbali_c(wk_s(2, "gtk_button_new"))
     wk_tambah_kelas(tombol, "jowo-webkit-tombol")
     wk_pasang_ikon(tombol, ikon, cadangan)
@@ -980,7 +980,7 @@ upomo wk_tombol_ikon(ikon: tulisan, cadangan: tulisan, tooltip: tulisan, handler
     iki _ok = wk_sambung(tombol, "clicked", handler, data, 2)
     mbalekake tombol
 
-upomo wk_tombol_teks(label: tulisan, kelas: tulisan, handler: utuh, data: utuh) -> utuh:
+fungsi wk_tombol_teks(label: tulisan, kelas: tulisan, handler: utuh, data: utuh) -> utuh:
     iki c = wk_cstr(label)
     iki tombol = __asli_timbali_c(wk_s(2, "gtk_button_new_with_label"), c)
     wk_bebas_cstr(c, label)
@@ -989,23 +989,23 @@ upomo wk_tombol_teks(label: tulisan, kelas: tulisan, handler: utuh, data: utuh) 
         iki _ok = wk_sambung(tombol, "clicked", handler, data, 2)
     mbalekake tombol
 
-upomo wk_label_anyar(teks: tulisan, kelas: tulisan) -> utuh:
+fungsi wk_label_anyar(teks: tulisan, kelas: tulisan) -> utuh:
     iki c = wk_cstr(teks)
     iki label = __asli_timbali_c(wk_s(2, "gtk_label_new"), c)
     wk_bebas_cstr(c, teks)
     wk_tambah_kelas(label, kelas)
     mbalekake label
 
-upomo wk_kotak(orientasi: utuh, jarak: utuh, kelas: tulisan) -> utuh:
+fungsi wk_kotak(orientasi: utuh, jarak: utuh, kelas: tulisan) -> utuh:
     iki kotak = __asli_timbali_c(wk_s(2, "gtk_box_new"), orientasi, jarak)
     yen kelas != "":
         wk_tambah_kelas(kotak, kelas)
     mbalekake kotak
 
-upomo wk_pack(kotak: utuh, anak: utuh, ngembang: utuh) -> kosong:
+fungsi wk_pack(kotak: utuh, anak: utuh, ngembang: utuh) -> kosong:
     iki _asil = __asli_timbali_c(wk_s(2, "gtk_box_pack_start"), kotak, anak, ngembang, ngembang, 0)
 
-upomo wk_kabari(indeks: utuh) -> kosong:
+fungsi wk_kabari(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0:
         mbalekake
@@ -1014,35 +1014,35 @@ upomo wk_kabari(indeks: utuh) -> kosong:
     yen konteks != 0:
         iki _asil = ffi_bali_jalan(konteks, 0, 0)
 
-# ===== Gaya CSS pangguna lan tampilan =====
+# ===== Gaya CSS pengguna dan tampilan =====
 # Urutan persis native: berkas eksplisit gaya_berkas() >
-# JOWO_BERKAS_GAYA > pilihan tampilan kasimpen > gaya.css wadhah
-# pangaturan > gawan program gaya(). Provider dhasar prioritas
-# 800, provider pangguna 900. Iki CSS GTK3 kanggo chrome native,
-# dudu CSS kaca web.
+# JOWO_BERKAS_GAYA > pilihan tampilan tersimpan > gaya.css wadah
+# pengaturan > bawaan program gaya(). Provider dasar prioritas
+# 800, provider pengguna 900. Ini CSS GTK3 untuk chrome native,
+# bukan CSS halaman web.
 
-upomo wk_berkas_gaya_dhewe() -> tulisan:
+fungsi wk_berkas_gaya_dhewe() -> tulisan:
     mbalekake wk_wadhah_pangaturan() + "/gaya.css"
 
-upomo wk_berkas_gaya_env() -> tulisan:
+fungsi wk_berkas_gaya_env() -> tulisan:
     iki x = lingkungan("JOWO_BERKAS_GAYA")
     yen x == "":
         x = lingkungan("WOJO_BERKAS_GAYA")
     mbalekake x
 
-upomo wk_berkas_gaya_gawan() -> tulisan:
+fungsi wk_berkas_gaya_gawan() -> tulisan:
     iki env = wk_berkas_gaya_env()
     yen env != "":
         mbalekake env
     mbalekake wk_berkas_gaya_dhewe()
 
-upomo wk_tema_program() -> tulisan:
+fungsi wk_tema_program() -> tulisan:
     iki t = wk_teks_st(64)
     yen t == "":
         mbalekake "peteng"
     mbalekake t
 
-upomo wk_panyedhiya(geser: utuh, prioritas: utuh) -> utuh:
+fungsi wk_panyedhiya(geser: utuh, prioritas: utuh) -> utuh:
     iki ana = wk_cfg(geser)
     yen ana != 0:
         mbalekake ana
@@ -1056,7 +1056,7 @@ upomo wk_panyedhiya(geser: utuh, prioritas: utuh) -> utuh:
     wk_atur_cfg(geser, p)
     mbalekake p
 
-upomo wk_pasang_css(geser: utuh, prioritas: utuh, css: tulisan) -> bolean:
+fungsi wk_pasang_css(geser: utuh, prioritas: utuh, css: tulisan) -> bolean:
     iki p = wk_panyedhiya(geser, prioritas)
     yen p == 0:
         mbalekake salah
@@ -1067,20 +1067,20 @@ upomo wk_pasang_css(geser: utuh, prioritas: utuh, css: tulisan) -> bolean:
     wk_bebas_cstr(c, css)
     mbalekake asil
 
-upomo wk_kosongake_gaya_pangguna() -> kosong:
+fungsi wk_kosongake_gaya_pangguna() -> kosong:
     iki _ok = wk_pasang_css(32, 900, "")
 
-upomo wk_css_tampilan() -> tulisan:
+fungsi wk_css_tampilan() -> tulisan:
     mbalekake "scrolledwindow.jowo-webkit-gulungan { background: transparent; border: none; }\n" + "scrolledwindow.jowo-webkit-gulungan > viewport { background: transparent; border: none; }\n" + "flowboxchild { padding: 0; background: transparent; }\n" + "label.jowo-webkit-tampilan-judhul { font-weight: bold; font-size: 13px; }\n" + "label.jowo-webkit-piranti-isi { font-size: 13px; }\n" + "button.jowo-webkit-pilihan-tampilan { background-image: none; border: 2px solid transparent; border-radius: 10px; padding: 7px 14px; font-size: 13px; box-shadow: none; }\n" + "button.jowo-webkit-pilihan-tampilan:checked { border-color: #e8b44a; font-weight: bold; }\n" + "button.jowo-webkit-pilihan-peteng { background: #191e27; color: #edf0f4; }\n" + "button.jowo-webkit-pilihan-padhang { background: #f7f8fa; color: #1b222c; }\n" + "button.jowo-webkit-pilihan-alas { background: #123528; color: #dff5e8; }\n" + "button.jowo-webkit-pilihan-wengi { background: #16204a; color: #e3e9ff; }\n" + "button.jowo-webkit-pilihan-kembang { background: #351a3d; color: #fbe7f5; }\n" + "button.jowo-webkit-pilihan-kopi { background: #382716; color: #f7ead2; }\n" + "button.jowo-webkit-pilihan-dhewe { background: #4a3a12; color: #ffe1a1; }\n"
 
-upomo wk_css_dhasar(nama: tulisan) -> tulisan:
+fungsi wk_css_dhasar(nama: tulisan) -> tulisan:
     yen nama == "peteng":
         mbalekake "window.jowo-webkit-jendela { background: #14181f; }\n" + "box.jowo-webkit-toolbar { background: #191e27; padding: 7px 10px; border-bottom: 1px solid #262e3a; }\n" + "button.jowo-webkit-tombol { background-image: none; background: transparent; color: #d7dde6; border: 1px solid transparent; border-radius: 999px; padding: 6px; box-shadow: none; }\n" + "button.jowo-webkit-tombol:hover { background: #262e3a; color: #ffffff; }\n" + "button.jowo-webkit-tombol:disabled { color: #525d6b; }\n" + "entry.jowo-webkit-alamat { background: #222933; color: #edf0f4; border: 1px solid #313a47; border-radius: 999px; padding: 8px 16px; caret-color: #e8b44a; box-shadow: none; }\n" + "entry.jowo-webkit-alamat:focus { background: #262e3a; border-color: #e8b44a; }\n" + "progressbar.jowo-webkit-progres-muat trough { background: #191e27; border: none; min-height: 3px; }\n" + "progressbar.jowo-webkit-progres-muat progress { background: #e8b44a; border: none; min-height: 3px; }\n" + "box.jowo-webkit-panel-unduhan { background: #191e27; padding: 12px 14px; border-top: 1px solid #262e3a; }\n" + "label.jowo-webkit-panel-judhul { color: #edf0f4; font-weight: bold; font-size: 14px; }\n" + "label.jowo-webkit-unduhan-label { color: #c3ccd7; font-size: 13px; }\n" + "progressbar.jowo-webkit-progres trough { background: #262e3a; border: none; border-radius: 3px; min-height: 6px; }\n" + "progressbar.jowo-webkit-progres progress { background: #e8b44a; border: none; border-radius: 3px; min-height: 6px; }\n" + "button.jowo-webkit-tombol-teks { background-image: none; background: #222933; color: #edf0f4; border: 1px solid #313a47; border-radius: 10px; padding: 5px 12px; box-shadow: none; }\n" + "box.jowo-webkit-panel-tls { background: #211c16; padding: 10px 14px; border-bottom: 1px solid #5a4632; }\n" + "label.jowo-webkit-tls-label { color: #f0d9b5; font-size: 13px; }\n" + "label.jowo-webkit-status { background: #2a1c1a; color: #f08a80; font-size: 12px; padding: 8px 14px; }\n" + "box.jowo-webkit-panel { background: #1e242f; border-bottom: 1px solid #2a323f; padding: 18px 22px; }\n" + "box.jowo-webkit-strip-galat { background: #2a1c1a; padding: 10px 14px; }\n" + "label.jowo-webkit-judhul-gedhe { color: #edf0f4; font-weight: bold; font-size: 17px; }\n" + "label.jowo-webkit-label { color: #edf0f4; font-size: 13px; }\n" + "label.jowo-webkit-pitutur { color: #6f7b8a; font-size: 12px; }\n" + "label.jowo-webkit-galat { color: #f08a80; font-size: 12px; }\n" + "entry.jowo-webkit-kolom, combobox.jowo-webkit-kolom button { background-image: none; background: #222933; color: #edf0f4; border: 1px solid #313a47; border-radius: 10px; padding: 8px 12px; box-shadow: none; }\n" + "button.jowo-webkit-chip { background-image: none; background: #3a2f18; color: #e8b44a; border: none; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: bold; box-shadow: none; }\n" + "button.jowo-webkit-utama { background-image: none; background: #e8b44a; color: #211806; border: 1px solid #e8b44a; border-radius: 10px; padding: 7px 20px; font-weight: bold; box-shadow: none; }\n" + wk_css_tampilan()
     yen nama == "padhang":
         mbalekake "window.jowo-webkit-jendela { background: #eef1f4; }\n" + "box.jowo-webkit-toolbar { background: #f7f8fa; padding: 7px 10px; border-bottom: 1px solid #dde3e9; }\n" + "button.jowo-webkit-tombol { background-image: none; background: transparent; color: #39434f; border: 1px solid transparent; border-radius: 999px; padding: 6px; box-shadow: none; }\n" + "button.jowo-webkit-tombol:hover { background: #e4e9ee; color: #141a21; }\n" + "button.jowo-webkit-tombol:disabled { color: #aeb8c2; }\n" + "entry.jowo-webkit-alamat { background: #e9edf1; color: #1b222c; border: 1px solid #d3d9e0; border-radius: 999px; padding: 8px 16px; caret-color: #9a6500; box-shadow: none; }\n" + "entry.jowo-webkit-alamat:focus { background: #ffffff; border-color: #9a6500; }\n" + "progressbar.jowo-webkit-progres-muat trough { background: #f7f8fa; border: none; min-height: 3px; }\n" + "progressbar.jowo-webkit-progres-muat progress { background: #c98a12; border: none; min-height: 3px; }\n" + "box.jowo-webkit-panel-unduhan { background: #f7f8fa; padding: 12px 14px; border-top: 1px solid #dde3e9; }\n" + "label.jowo-webkit-panel-judhul { color: #1b222c; font-weight: bold; font-size: 14px; }\n" + "label.jowo-webkit-unduhan-label { color: #46515e; font-size: 13px; }\n" + "progressbar.jowo-webkit-progres trough { background: #dde3e9; border: none; border-radius: 3px; min-height: 6px; }\n" + "progressbar.jowo-webkit-progres progress { background: #c98a12; border: none; border-radius: 3px; min-height: 6px; }\n" + "button.jowo-webkit-tombol-teks { background-image: none; background: #ffffff; color: #1b222c; border: 1px solid #d3d9e0; border-radius: 10px; padding: 5px 12px; box-shadow: none; }\n" + "box.jowo-webkit-panel-tls { background: #fdf3e3; padding: 10px 14px; border-bottom: 1px solid #e3c99a; }\n" + "label.jowo-webkit-tls-label { color: #5f4514; font-size: 13px; }\n" + "label.jowo-webkit-status { background: #fdecea; color: #a52f24; font-size: 12px; padding: 8px 14px; }\n" + "box.jowo-webkit-panel { background: #ffffff; border-bottom: 1px solid #dde3e9; padding: 18px 22px; }\n" + "box.jowo-webkit-strip-galat { background: #fdecea; padding: 10px 14px; }\n" + "label.jowo-webkit-judhul-gedhe { color: #1b222c; font-weight: bold; font-size: 17px; }\n" + "label.jowo-webkit-label { color: #1b222c; font-size: 13px; }\n" + "label.jowo-webkit-pitutur { color: #66727f; font-size: 12px; }\n" + "label.jowo-webkit-galat { color: #a52f24; font-size: 12px; }\n" + "entry.jowo-webkit-kolom, combobox.jowo-webkit-kolom button { background-image: none; background: #e9edf1; color: #1b222c; border: 1px solid #d3d9e0; border-radius: 10px; padding: 8px 12px; box-shadow: none; }\n" + "button.jowo-webkit-chip { background-image: none; background: #f7e8c8; color: #9a6500; border: none; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: bold; box-shadow: none; }\n" + "button.jowo-webkit-utama { background-image: none; background: #c98a12; color: #211806; border: 1px solid #c98a12; border-radius: 10px; padding: 7px 20px; font-weight: bold; box-shadow: none; }\n" + wk_css_tampilan()
     mbalekake ""
 
-upomo wk_terapkan_dhasar(nama: tulisan) -> bolean:
+fungsi wk_terapkan_dhasar(nama: tulisan) -> bolean:
     iki css = wk_css_dhasar(nama)
     yen css == "" utawa ora wk_init():
         mbalekake salah
@@ -1089,9 +1089,9 @@ upomo wk_terapkan_dhasar(nama: tulisan) -> bolean:
     wk_simpen_teks_st(72, nama)
     mbalekake bener
 
-# Palet tema warna; cithakan padha, mung warnane beda. TLS lan
-# galat tetep warna bebaya sing padha ing kabeh tema.
-upomo wk_css_palet(tema: tulisan) -> tulisan:
+# Palet tema warna; cithakan sama, hanya warnane beda. TLS dan
+# galat tetap warna bebaya yang sama di semua tema.
+fungsi wk_css_palet(tema: tulisan) -> tulisan:
     iki w: dhaptar<tulisan> = []
     yen tema == "alas":
         w = ["#0d1f18", "#123528", "#2f7d5c", "#1a4634", "#dff5e8", "#256b4e", "#122b20", "#5f7d6c", "#1d3d2e", "#b7e26b", "#081711", "#ecfff3", "#0d241a", "#8fd0aa", "#102016", "#102a20", "#8fae9c"]
@@ -1129,13 +1129,13 @@ upomo wk_css_palet(tema: tulisan) -> tulisan:
     css = css + "label.jowo-webkit-galat { color: #ffb0a6; font-size: 12px; }\n"
     mbalekake css
 
-upomo wk_tampilan_kasathet(tema: tulisan) -> kosong:
+fungsi wk_tampilan_kasathet(tema: tulisan) -> kosong:
     wk_simpen_teks_st(80, tema)
     wk_simpen_teks_st(48, "")
     wk_simpen_teks_st(40, wk_berkas_gaya_dhewe())
     wk_atur_cfg(56, 1)
 
-upomo wk_gaya_gagal(berkas: tulisan, galat: tulisan) -> bolean:
+fungsi wk_gaya_gagal(berkas: tulisan, galat: tulisan) -> bolean:
     wk_kosongake_gaya_pangguna()
     iki pesen = "Gaya CSS " + berkas + " ora dienggo: " + galat + "."
     nulis_galat("Browser Jowo: " + pesen)
@@ -1144,8 +1144,8 @@ upomo wk_gaya_gagal(berkas: tulisan, galat: tulisan) -> bolean:
     wk_atur_cfg(56, 1)
     mbalekake salah
 
-# Momot berkas gaya; meneng yen berkas gawan durung ana.
-upomo wk_momot_gaya(berkas: tulisan, meneng_yen_ora_ana: bolean) -> bolean:
+# Memuat berkas gaya; diam jika berkas bawaan belum ada.
+fungsi wk_momot_gaya(berkas: tulisan, meneng_yen_ora_ana: bolean) -> bolean:
     yen ora wk_init():
         mbalekake salah
     iki (asil_stat, mode, ukuran) = stat_dalan(berkas, bener)
@@ -1167,7 +1167,7 @@ upomo wk_momot_gaya(berkas: tulisan, meneng_yen_ora_ana: bolean) -> bolean:
         mbalekake wk_gaya_gagal(berkas, "ora bisa diwaca dadi UTF-8")
     yen wk_ana_nul(isi):
         mbalekake wk_gaya_gagal(berkas, "ngemot bita nol")
-    # @import ing komentar dudu prentah.
+    # @import di komentar bukan perintah.
     iki tanpa_komentar = ""
     iki sisa = isi
     iki rampung = salah
@@ -1185,7 +1185,7 @@ upomo wk_momot_gaya(berkas: tulisan, meneng_yen_ora_ana: bolean) -> bolean:
                 sisa = wk_potong(sisa, pungkasan + 2, dawa(sisa))
     yen wk_ngandhut(wk_cilik(tanpa_komentar), "@import"):
         mbalekake wk_gaya_gagal(berkas, "@import ora didhukung; tulis kabeh aturan ing berkas iki")
-    # Priksa ing provider sauntara dhisik; CSS ala ora tau mlebu layar.
+    # Periksa di provider sementara dulu; CSS ala tidak pernah masuk layar.
     iki coba = __asli_timbali_c(wk_s(2, "gtk_css_provider_new"))
     yen coba == 0:
         mbalekake wk_gaya_gagal(berkas, "GTK ora bisa gawe provider CSS")
@@ -1218,7 +1218,7 @@ upomo wk_momot_gaya(berkas: tulisan, meneng_yen_ora_ana: bolean) -> bolean:
     wk_atur_cfg(56, 1)
     mbalekake bener
 
-upomo wk_terapkan_tampilan(tema: tulisan) -> bolean:
+fungsi wk_terapkan_tampilan(tema: tulisan) -> bolean:
     yen ora wk_init():
         mbalekake salah
     yen tema == "peteng" utawa tema == "padhang":
@@ -1243,13 +1243,13 @@ upomo wk_terapkan_tampilan(tema: tulisan) -> bolean:
         mbalekake asil
     mbalekake salah
 
-upomo wk_dalan_ringkes(dalan: tulisan) -> tulisan:
+fungsi wk_dalan_ringkes(dalan: tulisan) -> tulisan:
     iki omah = lingkungan("HOME")
     yen omah != "" lan wk_wiwitan(dalan, omah):
         mbalekake "~" + wk_potong(dalan, dawa(omah), dawa(dalan))
     mbalekake dalan
 
-upomo wk_pesen_tampilan() -> tulisan:
+fungsi wk_pesen_tampilan() -> tulisan:
     iki galat = wk_teks_st(48)
     yen galat != "":
         mbalekake galat
@@ -1260,7 +1260,7 @@ upomo wk_pesen_tampilan() -> tulisan:
         mbalekake "Berkas dhewe: " + wk_dalan_ringkes(wk_berkas_gaya_dhewe()) + ". Pilihan langsung kasimpen."
     mbalekake "Pilihan langsung kasimpen. Berkas dhewe = " + wk_dalan_ringkes(wk_berkas_gaya_dhewe()) + "."
 
-upomo wk_jeneng_tampilan(indeks: utuh) -> tulisan:
+fungsi wk_jeneng_tampilan(indeks: utuh) -> tulisan:
     yen indeks == 0:
         mbalekake "peteng"
     yen indeks == 1:
@@ -1275,7 +1275,7 @@ upomo wk_jeneng_tampilan(indeks: utuh) -> tulisan:
         mbalekake "kopi"
     mbalekake "dhewe"
 
-upomo wk_segarkan_tampilan() -> kosong:
+fungsi wk_segarkan_tampilan() -> kosong:
     iki aktif = wk_teks_st(80)
     iki pesen = wk_pesen_tampilan()
     wk_atur_cfg(96, 1)
@@ -1292,7 +1292,7 @@ upomo wk_segarkan_tampilan() -> kosong:
             wk_label_teks(muat(mlebu, 368), pesen, 0)
     wk_atur_cfg(96, 0)
 
-upomo wk_pilih_tampilan(tema: tulisan) -> kosong:
+fungsi wk_pilih_tampilan(tema: tulisan) -> kosong:
     iki sadurunge = wk_teks_st(80)
     yen sadurunge == "":
         sadurunge = wk_tema_program()
@@ -1314,7 +1314,7 @@ upomo wk_pilih_tampilan(tema: tulisan) -> kosong:
         wk_simpen_teks_st(48, "Tampilan wis dipasang, nanging ora bisa disimpen ing berkas pangaturan.")
     wk_segarkan_tampilan()
 
-upomo wk_tampilan_wiwitan_biasa() -> kosong:
+fungsi wk_tampilan_wiwitan_biasa() -> kosong:
     wk_pangaturan_muat()
     iki dipilih = wk_teks_st(168)
     yen dipilih != "":
@@ -1330,7 +1330,7 @@ upomo wk_tampilan_wiwitan_biasa() -> kosong:
         mbalekake
     iki _ok2 = wk_terapkan_tampilan(wk_tema_program())
 
-upomo wk_gaya_wiwitan() -> kosong:
+fungsi wk_gaya_wiwitan() -> kosong:
     yen wk_cfg(56) != 0:
         mbalekake
     iki berkas_env = wk_berkas_gaya_env()
@@ -1346,7 +1346,7 @@ upomo wk_gaya_wiwitan() -> kosong:
         mbalekake
     wk_tampilan_wiwitan_biasa()
 
-upomo wk_gaya(nama: tulisan) -> bolean:
+fungsi wk_gaya(nama: tulisan) -> bolean:
     yen nama != "peteng" lan nama != "padhang":
         mbalekake salah
     yen ora wk_init():
@@ -1362,7 +1362,7 @@ upomo wk_gaya(nama: tulisan) -> bolean:
         mbalekake bener
     mbalekake wk_terapkan_tampilan(nama)
 
-upomo wk_gaya_berkas(jalur: tulisan) -> bolean:
+fungsi wk_gaya_berkas(jalur: tulisan) -> bolean:
     yen wk_trim(jalur) == "":
         mbalekake salah
     iki ok = wk_momot_gaya(wk_trim(jalur), salah)
@@ -1376,7 +1376,7 @@ upomo wk_gaya_berkas(jalur: tulisan) -> bolean:
     wk_segarkan_tampilan()
     mbalekake ok
 
-upomo wk_momot_maneh_gaya() -> bolean:
+fungsi wk_momot_maneh_gaya() -> bolean:
     iki eksplisit = wk_teks_st(88)
     iki ana = wk_teks_st(40)
     iki ok = salah
@@ -1389,13 +1389,13 @@ upomo wk_momot_maneh_gaya() -> bolean:
     wk_segarkan_tampilan()
     mbalekake ok
 
-upomo wk_berkas_gaya() -> tulisan:
+fungsi wk_berkas_gaya() -> tulisan:
     iki ana = wk_teks_st(40)
     yen ana == "":
         mbalekake wk_berkas_gaya_gawan()
     mbalekake ana
 
-upomo wk_galat_gaya() -> tulisan:
+fungsi wk_galat_gaya() -> tulisan:
     mbalekake wk_teks_st(48)
 
 # ===== Alamat, host, TLS =====
@@ -1403,8 +1403,8 @@ upomo wk_galat_gaya() -> tulisan:
 # Normalkan alamat: http/https/file/about:blank/data: apa adanya,
 # jalur absolut jadi file://, host telanjang diberi http (lokal)
 # atau https. Skema lain (javascript: dan kawan-kawan) ditolak
-# kanthi mbalekake "". Persis native.
-upomo wk_normalkan(url: tulisan) -> tulisan:
+# dengan mengembalikan "". Persis native.
+fungsi wk_normalkan(url: tulisan) -> tulisan:
     iki u = wk_trim(url)
     yen u == "":
         mbalekake ""
@@ -1457,7 +1457,7 @@ upomo wk_normalkan(url: tulisan) -> tulisan:
         mbalekake "http://" + u
     mbalekake "https://" + u
 
-upomo wk_host(uri: tulisan) -> tulisan:
+fungsi wk_host(uri: tulisan) -> tulisan:
     iki sisa = uri
     iki panggon = wk_golek_teks(uri, "://", 0)
     yen panggon >= 0:
@@ -1469,12 +1469,12 @@ upomo wk_host(uri: tulisan) -> tulisan:
             pungkasan = i
     mbalekake wk_potong(sisa, 0, pungkasan)
 
-upomo wk_lokal(uri: tulisan) -> bolean:
+fungsi wk_lokal(uri: tulisan) -> bolean:
     iki h = wk_cilik(wk_host(uri))
     mbalekake wk_wiwitan(uri, "file://") utawa h == "localhost" utawa wk_wiwitan(h, "localhost:") utawa wk_wiwitan(h, "127.") utawa wk_wiwitan(h, "[::1]")
 
-# Host murni: tanpa pangguna, sandi, port, utawa kurung IPv6.
-upomo wk_host_murni(uri: tulisan) -> tulisan:
+# Host murni: tanpa pengguna, sandi, port, atau kurung IPv6.
+fungsi wk_host_murni(uri: tulisan) -> tulisan:
     iki panguwasa = wk_host(uri)
     iki keong = 0 - 1
     kanggo i ing 0 nganti dawa(panguwasa) - 1:
@@ -1494,9 +1494,9 @@ upomo wk_host_murni(uri: tulisan) -> tulisan:
         panguwasa = wk_potong(panguwasa, 0, dawa(panguwasa) - 1)
     mbalekake wk_cilik(panguwasa)
 
-# Lokal kanggo pengecualian sertifikat iku sempit: localhost,
-# *.localhost, 127.0.0.0/8, ::1 wae. LAN/privat/umum ora kalebu.
-upomo wk_host_lokal(host: tulisan) -> bolean:
+# Lokal untuk pengecualian sertifikat itu sempit: localhost,
+# *.localhost, 127.0.0.0/8, ::1 saja. LAN/privat/umum tidak termasuk.
+fungsi wk_host_lokal(host: tulisan) -> bolean:
     yen host == "localhost" utawa wk_pungkasan(host, ".localhost") utawa host == "::1":
         mbalekake bener
     iki perangan = wk_pecah(host, ".")
@@ -1518,7 +1518,7 @@ upomo wk_host_lokal(host: tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo wk_lolos_html(t: tulisan) -> tulisan:
+fungsi wk_lolos_html(t: tulisan) -> tulisan:
     iki asil = wk_ganti_kabeh(t, "&", "&amp;")
     asil = wk_ganti_kabeh(asil, "<", "&lt;")
     asil = wk_ganti_kabeh(asil, ">", "&gt;")
@@ -1526,7 +1526,7 @@ upomo wk_lolos_html(t: tulisan) -> tulisan:
     asil = wk_ganti_kabeh(asil, "'", "&#39;")
     mbalekake asil
 
-upomo wk_katrangan_flags_tls(flags: utuh) -> tulisan:
+fungsi wk_katrangan_flags_tls(flags: utuh) -> tulisan:
     iki bageyan: dhaptar<tulisan> = []
     yen __asli_lan(flags, 1) != 0:
         tambah(bageyan, "panguwasa sertifikat (CA) ora dikenal utawa ora dipercaya sistem")
@@ -1546,7 +1546,7 @@ upomo wk_katrangan_flags_tls(flags: utuh) -> tulisan:
         mbalekake "sabab persise ora diwenehake WebKit"
     mbalekake wk_gabung(bageyan, "; ")
 
-upomo wk_busak_tls(indeks: utuh) -> kosong:
+fungsi wk_busak_tls(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0:
         mbalekake
@@ -1561,18 +1561,18 @@ upomo wk_busak_tls(indeks: utuh) -> kosong:
     yen sertifikat != 0:
         iki _a = __asli_timbali_c(wk_s(4, "g_object_unref"), sertifikat)
 
-upomo wk_nan(x: pecahan) -> bolean:
+fungsi wk_nan(x: pecahan) -> bolean:
     iki bita = __asli_pecahan_bita(x)
     mbalekake __asli_lan(__asli_geser_tengen_logis(bita, 52), 2047) == 2047 lan __asli_lan(bita, 4503599627370495) != 0
 
-upomo wk_dimensi(nilai: pecahan) -> utuh:
+fungsi wk_dimensi(nilai: pecahan) -> utuh:
     yen wk_nan(nilai) utawa nilai < 1.0 utawa nilai > 16384.0:
         mbalekake 0 - 1
     mbalekake pecahan_utuh(nilai + 0.5)
 
 # ===== Unduhan =====
 
-upomo wk_folder_unduhan_jalur() -> tulisan:
+fungsi wk_folder_unduhan_jalur() -> tulisan:
     iki f = lingkungan("JOWO_FOLDER_UNDUHAN")
     yen f == "":
         f = lingkungan("WOJO_FOLDER_UNDUHAN")
@@ -1587,19 +1587,19 @@ upomo wk_folder_unduhan_jalur() -> tulisan:
         omah = "."
     mbalekake omah + "/Downloads"
 
-upomo wk_wadhah_unduhan() -> tulisan:
+fungsi wk_wadhah_unduhan() -> tulisan:
     mbalekake wk_folder_unduhan_jalur()
 
-upomo wk_cacah_aksara(t: tulisan) -> utuh:
+fungsi wk_cacah_aksara(t: tulisan) -> utuh:
     iki cacah = 0
     kanggo i ing 0 nganti dawa(t) - 1:
         yen __asli_lan(aksara(t, i), 192) != 128:
             cacah = cacah + 1
     mbalekake cacah
 
-# Nama berkas aman saka saran server: mung komponen pungkasan,
-# tanpa dalan, aksara kontrol, utawa titik ing ngarep.
-upomo wk_nama_aman(saran: tulisan) -> tulisan:
+# Nama berkas aman dari saran server: hanya komponen akhir,
+# tanpa jalur, aksara kontrol, atau titik di depan.
+fungsi wk_nama_aman(saran: tulisan) -> tulisan:
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(saran) - 1:
         iki b = aksara(saran, i)
@@ -1643,7 +1643,7 @@ upomo wk_nama_aman(saran: tulisan) -> tulisan:
         nama = dipotong + ext
     mbalekake nama
 
-upomo wk_pecah_nama(nama: tulisan) -> (tulisan, tulisan):
+fungsi wk_pecah_nama(nama: tulisan) -> (tulisan, tulisan):
     iki titik = 0 - 1
     kanggo i ing 0 nganti dawa(nama) - 1:
         yen aksara(nama, i) == 46:
@@ -1652,9 +1652,9 @@ upomo wk_pecah_nama(nama: tulisan) -> (tulisan, tulisan):
         mbalekake (wk_potong(nama, 0, titik), wk_potong(nama, titik, dawa(nama)))
     mbalekake (nama, "")
 
-# Tujuan sing durung dienggo; berkas lawas lan unduhan mlaku ora
-# tau ditimpa.
-upomo wk_tujuan_bebas(indeks: utuh, nama: tulisan) -> tulisan:
+# Tujuan yang belum dipakai; berkas lawas dan unduhan berjalan tidak
+# pernah ditimpa.
+fungsi wk_tujuan_bebas(indeks: utuh, nama: tulisan) -> tulisan:
     iki folder = wk_folder_unduhan_jalur()
     iki _gawe = pros_os_gawe_wadhah(folder)
     iki (oyot, ext) = wk_pecah_nama(nama)
@@ -1673,7 +1673,7 @@ upomo wk_tujuan_bebas(indeks: utuh, nama: tulisan) -> tulisan:
             mbalekake jalur
     mbalekake folder + "/" + oyot + "-anyar" + ext
 
-upomo wk_uri_berkas(jalur: tulisan) -> tulisan:
+fungsi wk_uri_berkas(jalur: tulisan) -> tulisan:
     iki uri = "file://"
     iki heksa = "0123456789ABCDEF"
     kanggo i ing 0 nganti dawa(jalur) - 1:
@@ -1684,7 +1684,7 @@ upomo wk_uri_berkas(jalur: tulisan) -> tulisan:
             uri = uri + "%" + wk_potong(heksa, b / 16, b / 16 + 1) + wk_potong(heksa, b % 16, b % 16 + 1)
     mbalekake uri
 
-upomo wk_format_bita(n: utuh) -> tulisan:
+fungsi wk_format_bita(n: utuh) -> tulisan:
     yen n < 1024:
         mbalekake utuh_dadi_teks(n) + " B"
     yen n < 1048576:
@@ -1698,30 +1698,30 @@ upomo wk_format_bita(n: utuh) -> tulisan:
         sisa_teks = "0" + sisa_teks
     mbalekake utuh_dadi_teks(wutuh) + "." + sisa_teks + " GB"
 
-upomo wk_format_siji(n: utuh, pamisah: utuh) -> tulisan:
+fungsi wk_format_siji(n: utuh, pamisah: utuh) -> tulisan:
     iki wutuh = n / pamisah
     iki sisa = (n % pamisah) * 10 / pamisah
     mbalekake utuh_dadi_teks(wutuh) + "." + utuh_dadi_teks(sisa)
 
-upomo wk_unduhan_mlebu(indeks: utuh, slot: utuh) -> utuh:
+fungsi wk_unduhan_mlebu(indeks: utuh, slot: utuh) -> utuh:
     mbalekake wk_unduhan_mentah(wk_st(), indeks, slot)
 
-# Slot unduhan pungkasan sing aktif, utawa -1.
-upomo wk_unduhan_pungkasan(indeks: utuh) -> utuh:
+# Slot unduhan akhir yang aktif, atau -1.
+fungsi wk_unduhan_pungkasan(indeks: utuh) -> utuh:
     iki pungkasan = 0 - 1
     kanggo u ing 0 nganti 19:
         yen muat(wk_unduhan_mlebu(indeks, u), 96) != 0:
             pungkasan = u
     mbalekake pungkasan
 
-upomo wk_unduhan_saka_ptr(indeks: utuh, ptr: utuh) -> utuh:
+fungsi wk_unduhan_saka_ptr(indeks: utuh, ptr: utuh) -> utuh:
     kanggo u ing 0 nganti 19:
         iki mlebu_u = wk_unduhan_mlebu(indeks, u)
         yen muat(mlebu_u, 96) != 0 lan muat(mlebu_u, 0) == ptr lan ptr != 0:
             mbalekake u
     mbalekake 0 - 1
 
-upomo wk_segarkan_unduhan(indeks: utuh, slot: utuh) -> kosong:
+fungsi wk_segarkan_unduhan(indeks: utuh, slot: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     iki mlebu_u = wk_unduhan_mlebu(indeks, slot)
     yen muat(mlebu, 0) == 0 utawa muat(mlebu_u, 96) == 0:
@@ -1756,12 +1756,12 @@ upomo wk_segarkan_unduhan(indeks: utuh, slot: utuh) -> kosong:
     wk_ndhelikake(muat(mlebu, 96))
 
 # Handler callback internal: (data, a, b, c, d) -> utuh, data =
-# indeks jendela + 1 kajaba disebut liya.
-upomo wk_handler_batal_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+# indeks jendela + 1 kecuali disebut lain.
+fungsi wk_handler_batal_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
-    # Tombol batal nggawa data gabungan (indeks+1)*100+slot.
+    # Tombol batal membawa data gabungan (indeks+1)*100+slot.
     iki slot = data % 100
     iki indeks2 = data / 100 - 1
     yen indeks2 >= 0 lan indeks2 <= 31 lan slot <= 19:
@@ -1770,7 +1770,7 @@ upomo wk_handler_batal_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -
             iki _x = __asli_timbali_c(wk_s(0, "webkit_download_cancel"), muat(mlebu_u, 0))
     mbalekake 0
 
-upomo wk_handler_decide_destination(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_decide_destination(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 1
@@ -1803,7 +1803,7 @@ upomo wk_handler_decide_destination(data: utuh, a: utuh, b: utuh, c: utuh, d: ut
     wk_segarkan_unduhan(indeks, slot)
     mbalekake 1
 
-upomo wk_handler_received_data(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_received_data(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -1823,7 +1823,7 @@ upomo wk_handler_received_data(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -
         wk_segarkan_unduhan(indeks, slot)
     mbalekake 0
 
-upomo wk_handler_unduhan_gagal(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_unduhan_gagal(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -1839,7 +1839,7 @@ upomo wk_handler_unduhan_gagal(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -
     wk_segarkan_unduhan(indeks, slot)
     mbalekake 0
 
-upomo wk_handler_unduhan_rampung(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_unduhan_rampung(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -1854,14 +1854,14 @@ upomo wk_handler_unduhan_rampung(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh)
     yen ditampa > 0:
         simpen(mlebu_u, 40, ditampa)
     wk_segarkan_unduhan(indeks, slot)
-    # Copot identitas pointer dhisik, banjur culake ref kita.
+    # Copot identitas pointer dulu, lalu lepaskan ref kita.
     simpen(mlebu_u, 0, 0)
     yen a != 0:
         iki _x = __asli_timbali_c(wk_s(4, "g_object_unref"), a)
     wk_kabari(indeks)
     mbalekake 0
 
-upomo wk_handler_download_started(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_download_started(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki web = __asli_timbali_c(wk_s(0, "webkit_download_get_web_view"), b)
     iki indeks = 0 - 1
     kanggo i ing 0 nganti 31:
@@ -1871,7 +1871,7 @@ upomo wk_handler_download_started(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh
     yen indeks < 0:
         mbalekake 0
     iki mlebu2 = wk_mlebu(indeks)
-    # Riwayat rampung diwatesi 20 larik; sing aktif ora dipangkas.
+    # Riwayat selesai dibatasi 20 larik; yang aktif tidak dipangkas.
     iki slot = 0 - 1
     kanggo u ing 0 nganti 19:
         yen slot < 0 lan muat(wk_unduhan_mlebu(indeks, u), 96) == 0:
@@ -1926,14 +1926,14 @@ upomo wk_handler_download_started(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh
     wk_kabari(indeks)
     mbalekake 0
 
-# ===== Piranti priksa kaca =====
-# Panel aman: maca wangsulan utama sing wis ditampa WebKit dhewe.
-# Ora ana panjaluk anyar, proxy, intersepsi/MITM, CA khusus, utawa
-# owah-owahan panjaluk/wangsulan. Mung header keamanan sing
-# dipilih; nilai kuki ora tau disimpen/dituduhake; query/fragment/
-# userinfo alamat didhelikake supaya token ora bocor.
+# ===== Perangkat periksa halaman =====
+# Panel aman: membaca jawaban utama yang sudah diterima WebKit sendiri.
+# Tidak ada permintaan baru, proxy, intersepsi/MITM, CA khusus, atau
+# perubahan panjaluk/wangsulan. Hanya header keamanan yang
+# dipilih; nilai kuki tidak pernah disimpan/ditunjukkan; query/fragment/
+# userinfo alamat disembunyikan agar token tidak bocor.
 
-upomo wk_uri_aman(uri: tulisan) -> tulisan:
+fungsi wk_uri_aman(uri: tulisan) -> tulisan:
     iki pungkasan = dawa(uri)
     kanggo i ing 0 nganti dawa(uri) - 1:
         iki b = aksara(uri, i)
@@ -1952,7 +1952,7 @@ upomo wk_uri_aman(uri: tulisan) -> tulisan:
             mbalekake skema + wk_potong(sisa, keong + 1, dawa(sisa))
     mbalekake tanpa_query
 
-upomo wk_teks_ringkes(t: tulisan, wates: utuh) -> tulisan:
+fungsi wk_teks_ringkes(t: tulisan, wates: utuh) -> tulisan:
     iki resik = ""
     kanggo i ing 0 nganti dawa(t) - 1:
         yen wk_kontrol(aksara(t, i)):
@@ -1974,8 +1974,8 @@ upomo wk_teks_ringkes(t: tulisan, wates: utuh) -> tulisan:
         cacah = cacah + 1
     mbalekake metu + "…"
 
-# Saka siji Set-Cookie mung jeneng lan benderane; nilai dibuwang.
-upomo wk_kuki_aman(mentah: tulisan) -> tulisan:
+# Dari satu Set-Cookie hanya nama dan benderane; nilai dibuang.
+fungsi wk_kuki_aman(mentah: tulisan) -> tulisan:
     iki bageyan = wk_pecah(mentah, ";")
     yen dawa(bageyan) == 0:
         mbalekake ""
@@ -2011,19 +2011,19 @@ upomo wk_kuki_aman(mentah: tulisan) -> tulisan:
         mbalekake jeneng + " — HttpOnly+Secure+SameSite"
     mbalekake jeneng + " — tanpa: " + wk_gabung(kurang, ", ")
 
-upomo wk_header_oleh(header: dhaptar<tulisan>, jeneng: tulisan) -> tulisan:
+fungsi wk_header_oleh(header: dhaptar<tulisan>, jeneng: tulisan) -> tulisan:
     kanggo i ing 0 nganti dawa(header) / 2 - 1:
         yen header[i * 2] == jeneng:
             mbalekake header[i * 2 + 1]
     mbalekake ""
 
-upomo wk_header_ana(header: dhaptar<tulisan>, jeneng: tulisan) -> bolean:
+fungsi wk_header_ana(header: dhaptar<tulisan>, jeneng: tulisan) -> bolean:
     kanggo i ing 0 nganti dawa(header) / 2 - 1:
         yen header[i * 2] == jeneng:
             mbalekake bener
     mbalekake salah
 
-upomo wk_piranti_teks(indeks: utuh) -> tulisan:
+fungsi wk_piranti_teks(indeks: utuh) -> tulisan:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0:
         mbalekake ""
@@ -2050,7 +2050,7 @@ upomo wk_piranti_teks(indeks: utuh) -> tulisan:
     iki kuki: dhaptar<tulisan> = []
     iki sirah = __asli_timbali_c(wk_s(0, "webkit_uri_response_get_http_headers"), wangsulan)
     yen sirah != 0:
-        # SoupMessageHeadersIter iku gpointer dummy[3].
+        # SoupMessageHeadersIter itu gpointer dummy[3].
         iki iter = wk_buf(24)
         iki _a = __asli_timbali_c(wk_s(6, "soup_message_headers_iter_init"), iter, sirah)
         iki rampung = salah
@@ -2122,10 +2122,10 @@ upomo wk_piranti_teks(indeks: utuh) -> tulisan:
     metu = metu + "\n\nSumber: wangsulan utama sing wis ditampa WebKit kanggo kaca iki. Panel ora ngirim panjaluk anyar, ora intersepsi, lan ora maca lalu lintas aplikasi liya."
     mbalekake metu
 
-upomo wk_header_pilih(nama: tulisan) -> bolean:
+fungsi wk_header_pilih(nama: tulisan) -> bolean:
     mbalekake nama == "strict-transport-security" utawa nama == "content-security-policy" utawa nama == "x-content-type-options" utawa nama == "x-frame-options" utawa nama == "referrer-policy" utawa nama == "permissions-policy" utawa nama == "cross-origin-opener-policy" utawa nama == "cross-origin-resource-policy" utawa nama == "server" utawa nama == "x-powered-by" utawa nama == "content-type"
 
-upomo wk_piranti_tls(web: utuh) -> tulisan:
+fungsi wk_piranti_tls(web: utuh) -> tulisan:
     iki kothak = wk_buf(16)
     simpen(__asli_kurang_bungkus(kothak, 32), 32, 0)
     simpen(__asli_kurang_bungkus(kothak, 32), 40, 0)
@@ -2160,7 +2160,7 @@ upomo wk_piranti_tls(web: utuh) -> tulisan:
     metu = metu + "\nVersi TLS ora diwenehake API WebKitGTK."
     mbalekake metu
 
-upomo wk_piranti_header(header: dhaptar<tulisan>) -> tulisan:
+fungsi wk_piranti_header(header: dhaptar<tulisan>) -> tulisan:
     iki csp = wk_header_oleh(header, "content-security-policy")
     iki jeneng: dhaptar<tulisan> = ["strict-transport-security", "content-security-policy", "x-content-type-options", "anti-clickjacking", "referrer-policy", "permissions-policy", "cross-origin-opener-policy", "cross-origin-resource-policy"]
     iki apik: dhaptar<bolean> = []
@@ -2217,12 +2217,12 @@ upomo wk_piranti_header(header: dhaptar<tulisan>) -> tulisan:
             metu = metu + "\nAwas " + siji2 + ": " + wk_header_oleh(header, siji2) + " — mbukak teknologi/versi, pikiren didhelikake."
     mbalekake metu
 
-upomo wk_piranti_segarkan(indeks: utuh) -> kosong:
+fungsi wk_piranti_segarkan(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) != 0 lan muat(mlebu, 416) != 0:
         wk_label_teks(muat(mlebu, 416), wk_piranti_teks(indeks), 0)
 
-upomo wk_handler_kuki(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_kuki(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2237,7 +2237,7 @@ upomo wk_handler_kuki(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki kuki: dhaptar<tulisan> = []
     iki simpul = dhaptar
     nalika simpul != 0:
-        # GList { data; next; prev; }; nilai kuki ora tau dijupuk.
+        # GList { data; next; prev; }; nilai kuki tidak pernah diambil.
         iki cookie = muat(simpul, 0)
         yen cookie != 0:
             iki jeneng = wk_cstr_teks(__asli_timbali_c(wk_s(6, "soup_cookie_get_name"), cookie))
@@ -2268,7 +2268,7 @@ upomo wk_handler_kuki(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
             wk_piranti_segarkan(indeks)
     mbalekake 0
 
-upomo wk_piranti_jupuk_kuki(indeks: utuh, uri: tulisan) -> kosong:
+fungsi wk_piranti_jupuk_kuki(indeks: utuh, uri: tulisan) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0 utawa muat(mlebu, 464) != 0:
         mbalekake
@@ -2287,7 +2287,7 @@ upomo wk_piranti_jupuk_kuki(indeks: utuh, uri: tulisan) -> kosong:
             iki _a = __asli_timbali_c(wk_s(0, "webkit_cookie_manager_get_cookies"), kuki_manager, c, 0, __asli_cb_trampolin(3), konteks)
     wk_bebas_cstr(c, uri)
 
-upomo wk_bukak_piranti(id: tulisan) -> bolean:
+fungsi wk_bukak_piranti(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -2298,15 +2298,15 @@ upomo wk_bukak_piranti(id: tulisan) -> bolean:
     wk_tuduhake(muat(mlebu, 408))
     mbalekake bener
 
-upomo wk_katrangan_piranti(id: tulisan) -> tulisan:
+fungsi wk_katrangan_piranti(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_piranti_teks(indeks)
 
-# ===== Chrome browser: segarkan lan handler =====
+# ===== Chrome browser: segarkan dan handler =====
 
-upomo wk_segarkan_ikon_alamat(entri: utuh, uri: tulisan) -> kosong:
+fungsi wk_segarkan_ikon_alamat(entri: utuh, uri: tulisan) -> kosong:
     iki ikon = "go-home-symbolic"
     iki tooltip = "Halaman awal"
     yen wk_lokal(uri):
@@ -2329,7 +2329,7 @@ upomo wk_segarkan_ikon_alamat(entri: utuh, uri: tulisan) -> kosong:
         wk_bebas_cstr(c2, tooltip)
         iki _c = __asli_timbali_c(wk_s(2, "gtk_entry_set_icon_activatable"), entri, 0, 0)
 
-upomo wk_segarkan(indeks: utuh) -> kosong:
+fungsi wk_segarkan(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0 utawa muat(mlebu, 464) != 0:
         mbalekake
@@ -2377,7 +2377,7 @@ upomo wk_segarkan(indeks: utuh) -> kosong:
     liyane:
         wk_ndhelikake(muat(mlebu, 40))
 
-upomo wk_handler_progres(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_progres(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2391,7 +2391,7 @@ upomo wk_handler_progres(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
         iki _x = __asli_timbali_c_d(2, wk_s(2, "gtk_progress_bar_set_fraction"), muat(mlebu, 72), f)
     mbalekake 0
 
-upomo wk_handler_load_changed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_load_changed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2434,7 +2434,7 @@ upomo wk_handler_load_changed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) ->
     wk_kabari(indeks)
     mbalekake 0
 
-upomo wk_handler_load_failed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_load_failed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2454,7 +2454,7 @@ upomo wk_handler_load_failed(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> 
     wk_kabari(indeks)
     mbalekake 0
 
-upomo wk_kaca_tls(indeks: utuh) -> tulisan:
+fungsi wk_kaca_tls(indeks: utuh) -> tulisan:
     iki mlebu = wk_mlebu(indeks)
     iki host = wk_teks_mlebu(mlebu, 136)
     iki pituduh = "<p>Iki situs internet, mula Browser Jowo <b>ora menehi tombol nerusake</b>: nerusake sertifikat sing ditolak bisa mbukak sandi lan data menyang pihak sing salah. Priksa tanggal lan jam sistem, paket <b>ca-certificates</b> lan <b>glib-networking</b>, banjur coba maneh. Yen mung situs iki sing gagal dene situs HTTPS liyane bisa, sertifikat situs iki dhewe sing mbokmenawa salah. Yen kabeh HTTPS gagal ing WebKit nanging curl bisa, rantai kapercayan GnuTLS/GIO ing njero proot sing kudu didandani, dudu verifikasine sing dipateni.</p>"
@@ -2475,7 +2475,7 @@ upomo wk_kaca_tls(indeks: utuh) -> tulisan:
     html = html + "</main></body></html>"
     mbalekake html
 
-upomo wk_handler_kaca_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_kaca_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2488,10 +2488,10 @@ upomo wk_handler_kaca_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utu
             wk_segarkan(indeks)
     mbalekake 0
 
-# load-failed-with-tls-errors: verifikasi ora dipateni; kaca
-# tetep ditolak. Wangsulan TRUE supaya kaca galat dhewe sing
-# jujur dituduhake, dudu kaca gawan WebKit.
-upomo wk_handler_load_failed_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+# load-failed-with-tls-errors: verifikasi tidak dimatikan; halaman
+# tetap ditolak. Jawaban TRUE agar halaman galat sendiri yang
+# jujur ditunjukkan, bukan halaman bawaan WebKit.
+fungsi wk_handler_load_failed_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 1
@@ -2528,14 +2528,14 @@ upomo wk_handler_load_failed_tls(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh)
     wk_kabari(indeks)
     mbalekake 1
 
-upomo wk_handler_notify(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_notify(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         wk_segarkan(indeks)
         wk_kabari(indeks)
     mbalekake 0
 
-upomo wk_handler_js(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_js(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2576,7 +2576,7 @@ upomo wk_handler_js(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     wk_kabari(indeks)
     mbalekake 0
 
-upomo wk_handler_destroy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_destroy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2594,13 +2594,13 @@ upomo wk_handler_destroy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
         iki _c = __asli_timbali_c(wk_s(2, "gtk_main_quit"))
     mbalekake 0
 
-upomo wk_handler_timer(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_timer(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki _asil = ffi_bali_jalan(data, 0, 0)
     mbalekake 0
 
-# Timer muat maneh trapan sawise crash kapisan (anti-beku
-# v0.19.1): data = indeks+1, kaya handler crash liyane.
-upomo wk_handler_crash_muat_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+# Timer muat lagi trapan setelah crash pertama (anti-beku
+# v0.19.1): data = indeks+1, seperti handler crash lainnya.
+fungsi wk_handler_crash_muat_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2608,7 +2608,7 @@ upomo wk_handler_crash_muat_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh
             iki _ok = wk_uripake_maneh(wk_teks_mlebu(mlebu, 8))
     mbalekake 0
 
-upomo wk_handler_crash(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_crash(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2628,15 +2628,15 @@ upomo wk_handler_crash(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     wk_simpen_teks_mlebu(mlebu, 216, "galat")
     wk_simpen_teks_mlebu(mlebu, 224, teks)
     yen muat(mlebu, 464) != 0:
-        # Trapan anti-beku v0.19.1: WebProcess mati ora oleh
-        # ninggal gambar beku. Crash kapisan: banner Indonesia
-        # + muat maneh sepisan sawise 800 ms. Crash kapindho
-        # sajrone 60 detik: tandhani gagal (offset 512) lan
-        # tutup jendela supaya trapan.mlaku bali gagal lan
-        # sing nimbali (IDE) tiba menyang native cadangan.
-        # Berkas ing disk aman; owahan durung kasimpen ing tab
-        # HTML sing crash bisa ilang lan iku diomongake cetha.
-        # Offset: 488 cacah crash, 504 epoch ms crash pungkasan,
+        # Trapan anti-beku v0.19.1: WebProcess mati tidak boleh
+        # ninggal gambar beku. Crash pertama: banner Indonesia
+        # + muat lagi sekali setelah 800 ms. Crash kedua
+        # selama 60 detik: tandai gagal (offset 512) dan
+        # tutup jendela agar trapan.mlaku kembali gagal dan
+        # yang memanggil (IDE) tiba ke native cadangan.
+        # Berkas di disk aman; perubahan belum tersimpan di tab
+        # HTML yang crash bisa hilang dan itu dibicarakan jelas.
+        # Offset: 488 jumlah crash, 504 epoch ms crash akhir,
         # 512 gendera gagal trapan.
         iki saiki_ms = wektu_epoch_ms_saiki()
         iki crash_pungkasan = muat(mlebu, 504)
@@ -2672,10 +2672,10 @@ upomo wk_handler_crash(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     wk_kabari(indeks)
     mbalekake 0
 
-# Policy: unduhan mung sumber utama bingkai utama sing dijaluk
-# pangguna/program; tautan jendela anyar dibukak ing jendela
-# sing padha. Trapan mung skema dhewe + data:/blob:/about:.
-upomo wk_handler_decide_policy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+# Policy: unduhan hanya sumber utama bingkai utama yang diminta
+# pangguna/program; tautan jendela baru dibuka di jendela
+# yang sama. Trapan hanya skema sendiri + data:/blob:/about:.
+fungsi wk_handler_decide_policy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2756,19 +2756,19 @@ upomo wk_handler_decide_policy(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -
         wk_kabari(indeks)
     mbalekake 1
 
-upomo wk_handler_bali(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_bali(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki _ok = wk_bali(wk_teks_mlebu(wk_mlebu(indeks), 8))
     mbalekake 0
 
-upomo wk_handler_maju(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_maju(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki _ok = wk_maju(wk_teks_mlebu(wk_mlebu(indeks), 8))
     mbalekake 0
 
-upomo wk_handler_muat_utawa_mandheg(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_muat_utawa_mandheg(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki id = wk_teks_mlebu(wk_mlebu(indeks), 8)
@@ -2779,13 +2779,13 @@ upomo wk_handler_muat_utawa_mandheg(data: utuh, a: utuh, b: utuh, c: utuh, d: ut
         wk_segarkan(indeks)
     mbalekake 0
 
-upomo wk_handler_omah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_omah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki _ok = wk_omah(wk_teks_mlebu(wk_mlebu(indeks), 8))
     mbalekake 0
 
-upomo wk_handler_panel_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_panel_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki panel = muat(wk_mlebu(indeks), 80)
@@ -2795,20 +2795,20 @@ upomo wk_handler_panel_unduhan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -
             wk_tuduhake(panel)
     mbalekake 0
 
-upomo wk_bukak_wadhah(dalan: tulisan) -> kosong:
+fungsi wk_bukak_wadhah(dalan: tulisan) -> kosong:
     iki _gawe = pros_os_gawe_wadhah(dalan)
     iki argumen: dhaptar<tulisan> = [dalan]
     iki _id = sis_lakokake_latar("xdg-open", argumen, "", "", 60, 65536)
 
-upomo wk_handler_bukak_folder(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_bukak_folder(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     wk_bukak_wadhah(wk_folder_unduhan_jalur())
     mbalekake 0
 
-upomo wk_handler_bukak_wadhah_gaya(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_bukak_wadhah_gaya(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     wk_bukak_wadhah(wk_wadhah_pangaturan())
     mbalekake 0
 
-upomo wk_alamat_utawa_golek(indeks: utuh, teks: tulisan) -> bolean:
+fungsi wk_alamat_utawa_golek(indeks: utuh, teks: tulisan) -> bolean:
     iki t = wk_trim(teks)
     yen t == "":
         mbalekake salah
@@ -2825,7 +2825,7 @@ upomo wk_alamat_utawa_golek(indeks: utuh, teks: tulisan) -> bolean:
         mbalekake wk_bukak(id, t)
     mbalekake wk_indeks(id, t)
 
-upomo wk_handler_alamat(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_alamat(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2833,7 +2833,7 @@ upomo wk_handler_alamat(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
             iki _ok = wk_alamat_utawa_golek(indeks, wk_entri_teks(muat(mlebu, 32)))
     mbalekake 0
 
-upomo wk_handler_tls_coba(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_tls_coba(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2841,13 +2841,13 @@ upomo wk_handler_tls_coba(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utu
             iki _ok = wk_bukak(wk_teks_mlebu(mlebu, 8), wk_teks_mlebu(mlebu, 128))
     mbalekake 0
 
-upomo wk_handler_tls_terus(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_tls_terus(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki _ok = wk_terusake_sertifikat_lokal(wk_teks_mlebu(wk_mlebu(indeks), 8))
     mbalekake 0
 
-upomo wk_handler_piranti(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_piranti(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2862,25 +2862,25 @@ upomo wk_handler_piranti(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
                 wk_tuduhake(panel)
     mbalekake 0
 
-upomo wk_handler_piranti_tutup(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_piranti_tutup(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         wk_ndhelikake(muat(wk_mlebu(indeks), 408))
     mbalekake 0
 
-upomo wk_handler_piranti_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_piranti_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         wk_piranti_segarkan(indeks)
     mbalekake 0
 
-upomo wk_handler_crash_coba(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_crash_coba(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki _ok = wk_uripake_maneh(wk_teks_mlebu(wk_mlebu(indeks), 8))
     mbalekake 0
 
-upomo wk_setelan_isi(indeks: utuh) -> kosong:
+fungsi wk_setelan_isi(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     yen muat(mlebu, 0) == 0:
         mbalekake
@@ -2907,7 +2907,7 @@ upomo wk_setelan_isi(indeks: utuh) -> kosong:
     wk_label_teks(muat(mlebu, 304), "", 0)
     wk_segarkan_tampilan()
 
-upomo wk_handler_setelan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_setelan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         iki mlebu = wk_mlebu(indeks)
@@ -2920,7 +2920,7 @@ upomo wk_handler_setelan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
             wk_tuduhake(panel)
     mbalekake 0
 
-upomo wk_bukak_setelan(id: tulisan) -> bolean:
+fungsi wk_bukak_setelan(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -2928,20 +2928,20 @@ upomo wk_bukak_setelan(id: tulisan) -> bolean:
     wk_tuduhake(muat(wk_mlebu(indeks), 248))
     mbalekake bener
 
-upomo wk_handler_setelan_batal(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_setelan_batal(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks >= 0 lan indeks <= 31:
         wk_ndhelikake(muat(wk_mlebu(indeks), 248))
     mbalekake 0
 
-upomo wk_handler_gaya_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_gaya_maneh(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     yen wk_teks_st(88) != "":
         iki _ok = wk_momot_maneh_gaya()
     liyane:
         wk_pilih_tampilan("dhewe")
     mbalekake 0
 
-upomo wk_handler_setelan_simpen(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_setelan_simpen(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake 0
@@ -2993,7 +2993,7 @@ upomo wk_handler_setelan_simpen(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) 
         wk_label_teks(muat(mlebu, 304), "Ora bisa nyimpen pangaturan.", 0)
     mbalekake 0
 
-upomo wk_handler_tampilan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_tampilan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     yen wk_cfg(96) != 0:
         mbalekake 0
     iki tema_indeks = data % 100
@@ -3003,7 +3003,7 @@ upomo wk_handler_tampilan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utu
 
 # ===== Jendela browser =====
 
-upomo wk_combo(isi: dhaptar<tulisan>) -> utuh:
+fungsi wk_combo(isi: dhaptar<tulisan>) -> utuh:
     iki combo = __asli_timbali_c(wk_s(2, "gtk_combo_box_text_new"))
     wk_tambah_kelas(combo, "jowo-webkit-kolom")
     kanggo i ing 0 nganti dawa(isi) - 1:
@@ -3013,7 +3013,7 @@ upomo wk_combo(isi: dhaptar<tulisan>) -> utuh:
         wk_bebas_cstr(c, isi[i])
     mbalekake combo
 
-upomo wk_larik_setelan(label_teks: tulisan, kolom: utuh) -> utuh:
+fungsi wk_larik_setelan(label_teks: tulisan, kolom: utuh) -> utuh:
     iki larik = wk_kotak(0, 12, "")
     iki label = wk_label_anyar(label_teks, "jowo-webkit-label")
     iki _a = __asli_timbali_c(wk_s(2, "gtk_widget_set_size_request"), label, 165, 0 - 1)
@@ -3021,13 +3021,13 @@ upomo wk_larik_setelan(label_teks: tulisan, kolom: utuh) -> utuh:
     wk_pack(larik, kolom, 1)
     mbalekake larik
 
-upomo wk_entri_setelan(pitutur: tulisan) -> utuh:
+fungsi wk_entri_setelan(pitutur: tulisan) -> utuh:
     iki entri = __asli_timbali_c(wk_s(2, "gtk_entry_new"))
     wk_tambah_kelas(entri, "jowo-webkit-kolom")
     wk_label_teks(entri, pitutur, 1)
     mbalekake entri
 
-upomo wk_gulungan(isi: utuh, dhuwur: utuh, kurang: utuh) -> utuh:
+fungsi wk_gulungan(isi: utuh, dhuwur: utuh, kurang: utuh) -> utuh:
     iki gulungan = __asli_timbali_c(wk_s(2, "gtk_scrolled_window_new"), 0, 0)
     wk_tambah_kelas(gulungan, "jowo-webkit-gulungan")
     iki _a = __asli_timbali_c(wk_s(2, "gtk_scrolled_window_set_policy"), gulungan, 2, 1)
@@ -3042,7 +3042,7 @@ upomo wk_gulungan(isi: utuh, dhuwur: utuh, kurang: utuh) -> utuh:
     iki _e = __asli_timbali_c(wk_s(2, "gtk_container_add"), gulungan, isi)
     mbalekake gulungan
 
-upomo wk_mlebu_resik(indeks: utuh) -> kosong:
+fungsi wk_mlebu_resik(indeks: utuh) -> kosong:
     iki mlebu = wk_mlebu(indeks)
     kanggo g ing 0 nganti 127:
         iki geser = g * 8
@@ -3068,7 +3068,7 @@ upomo wk_mlebu_resik(indeks: utuh) -> kosong:
         simpen(mlebu_p, 8, 0)
         simpen(mlebu_p, 16, 0)
 
-upomo wk_panel_setelan_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, dhaptar<utuh>, utuh):
+fungsi wk_panel_setelan_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, dhaptar<utuh>, utuh):
     # Panel setelan inline.
     iki panel_setelan = wk_kotak(1, 10, "jowo-webkit-panel")
     wk_tambah_kelas(panel_setelan, "jowo-webkit-panel-setelan")
@@ -3146,8 +3146,8 @@ upomo wk_panel_setelan_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, ut
     wk_pack(panel_setelan, larik_tombol, 0)
     mbalekake (panel_setelan, combo_golek, entri_cithakan, combo_proxy, combo_pangeling, entri_proxy, entri_abaikan, label_setelan_galat, tombol_tampilan, label_tampilan)
 
-upomo wk_panel_piranti_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, utuh, utuh):
-    # Panel piranti.
+fungsi wk_panel_piranti_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, utuh, utuh):
+    # Panel perangkat.
     iki panel_piranti = wk_kotak(1, 10, "jowo-webkit-panel")
     wk_tambah_kelas(panel_piranti, "jowo-webkit-panel-piranti")
     iki sirah_piranti = wk_kotak(0, 8, "")
@@ -3175,7 +3175,7 @@ upomo wk_panel_piranti_gawe(data: utuh, dhuwur_i: utuh) -> (utuh, utuh, utuh, ut
     iki _ellipsize = __asli_timbali_c(wk_s(2, "gtk_label_set_ellipsize"), status_label, 3)
     mbalekake (panel_piranti, label_piranti, panel_crash, label_crash, status_label)
 
-upomo wk_chrome_gawe(ptr: utuh, data: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh):
+fungsi wk_chrome_gawe(ptr: utuh, data: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh, utuh):
     iki kotak = wk_kotak(1, 0, "")
     iki toolbar = wk_kotak(0, 4, "jowo-webkit-toolbar")
     iki tombol_bali = wk_tombol_ikon("go-previous-symbolic", "←", "Bali (Alt+Kiwa)", __asli_alamat_rt("wk_handler_bali"), data)
@@ -3240,7 +3240,7 @@ upomo wk_chrome_gawe(ptr: utuh, data: utuh) -> (utuh, utuh, utuh, utuh, utuh, ut
     wk_pack(panel, sirah, 0)
     wk_pack(panel, kosong, 0)
     wk_pack(panel, daftar, 0)
-    # Panel TLS native; tombol nerusake mung kanggo host lokal.
+    # Panel TLS native; tombol meneruskan hanya untuk host lokal.
     iki panel_tls = wk_kotak(0, 8, "jowo-webkit-panel-tls")
     iki label_tls = wk_label_anyar("Sertifikat TLS ditolak", "jowo-webkit-tls-label")
     iki _wrap = __asli_timbali_c(wk_s(2, "gtk_label_set_line_wrap"), label_tls, 1)
@@ -3251,7 +3251,7 @@ upomo wk_chrome_gawe(ptr: utuh, data: utuh) -> (utuh, utuh, utuh, utuh, utuh, ut
     wk_pack(panel_tls, tombol_tls_terus, 0)
     mbalekake (kotak, toolbar, entri, tombol_bali, tombol_maju, tombol_muat, bar_muat, web, panel, daftar, kosong, panel_tls, label_tls, tombol_tls_terus, chip_proxy)
 
-upomo wk_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean:
+fungsi wk_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean:
     iki jembar_i = wk_dimensi(jembar)
     iki dhuwur_i = wk_dimensi(dhuwur)
     yen wk_ana_nul(judhul) utawa jembar_i < 0 utawa dhuwur_i < 0:
@@ -3348,7 +3348,7 @@ upomo wk_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecahan)
     iki _fokus = __asli_timbali_c(wk_s(2, "gtk_widget_grab_focus"), web)
     mbalekake bener
 
-upomo wk_akselerator(widget: utuh, sinyal: tulisan, grup: utuh, tombol: utuh, modifier: utuh) -> kosong:
+fungsi wk_akselerator(widget: utuh, sinyal: tulisan, grup: utuh, tombol: utuh, modifier: utuh) -> kosong:
     iki c = wk_cstr(sinyal)
     yen c != 0:
         iki _a = __asli_timbali_c(wk_s(2, "gtk_widget_add_accelerator"), widget, c, grup, tombol, modifier, 0)
@@ -3356,7 +3356,7 @@ upomo wk_akselerator(widget: utuh, sinyal: tulisan, grup: utuh, tombol: utuh, mo
 
 # ===== API browser =====
 
-upomo wk_bukak(id: tulisan, url: tulisan) -> bolean:
+fungsi wk_bukak(id: tulisan, url: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3383,7 +3383,7 @@ upomo wk_bukak(id: tulisan, url: tulisan) -> bolean:
     wk_bebas_cstr(c, uri)
     mbalekake bener
 
-upomo wk_momot_html(id: tulisan, html: tulisan) -> bolean:
+fungsi wk_momot_html(id: tulisan, html: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3400,7 +3400,7 @@ upomo wk_momot_html(id: tulisan, html: tulisan) -> bolean:
     wk_bebas_cstr(c, html)
     mbalekake bener
 
-upomo wk_aksi_web(id: tulisan, simbol: tulisan) -> bolean:
+fungsi wk_aksi_web(id: tulisan, simbol: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3413,13 +3413,13 @@ upomo wk_aksi_web(id: tulisan, simbol: tulisan) -> bolean:
     iki _a = __asli_timbali_c(wk_s(0, simbol), muat(mlebu, 24))
     mbalekake bener
 
-upomo wk_bali(id: tulisan) -> bolean:
+fungsi wk_bali(id: tulisan) -> bolean:
     mbalekake wk_aksi_web(id, "webkit_web_view_go_back")
 
-upomo wk_maju(id: tulisan) -> bolean:
+fungsi wk_maju(id: tulisan) -> bolean:
     mbalekake wk_aksi_web(id, "webkit_web_view_go_forward")
 
-upomo wk_momot_maneh(id: tulisan) -> bolean:
+fungsi wk_momot_maneh(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks >= 0:
         iki mlebu = wk_mlebu(indeks)
@@ -3427,47 +3427,47 @@ upomo wk_momot_maneh(id: tulisan) -> bolean:
             mbalekake wk_bukak(id, wk_teks_mlebu(mlebu, 128))
     mbalekake wk_aksi_web(id, "webkit_web_view_reload")
 
-upomo wk_mandheg(id: tulisan) -> bolean:
+fungsi wk_mandheg(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
     iki _a = __asli_timbali_c(wk_s(0, "webkit_web_view_stop_loading"), muat(wk_mlebu(indeks), 24))
     mbalekake bener
 
-upomo wk_bool_web(id: tulisan, simbol: tulisan) -> bolean:
+fungsi wk_bool_web(id: tulisan, simbol: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
     mbalekake wk_i32(__asli_timbali_c(wk_s(0, simbol), muat(wk_mlebu(indeks), 24))) != 0
 
-upomo wk_bisa_bali(id: tulisan) -> bolean:
+fungsi wk_bisa_bali(id: tulisan) -> bolean:
     mbalekake wk_bool_web(id, "webkit_web_view_can_go_back")
 
-upomo wk_bisa_maju(id: tulisan) -> bolean:
+fungsi wk_bisa_maju(id: tulisan) -> bolean:
     mbalekake wk_bool_web(id, "webkit_web_view_can_go_forward")
 
-upomo wk_lagi_momot(id: tulisan) -> bolean:
+fungsi wk_lagi_momot(id: tulisan) -> bolean:
     mbalekake wk_bool_web(id, "webkit_web_view_is_loading")
 
-upomo wk_alamat(id: tulisan) -> tulisan:
+fungsi wk_alamat(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_cstr_teks(__asli_timbali_c(wk_s(0, "webkit_web_view_get_uri"), muat(wk_mlebu(indeks), 24)))
 
-upomo wk_judhul_kaca(id: tulisan) -> tulisan:
+fungsi wk_judhul_kaca(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_cstr_teks(__asli_timbali_c(wk_s(0, "webkit_web_view_get_title"), muat(wk_mlebu(indeks), 24)))
 
-upomo wk_majune(id: tulisan) -> pecahan:
+fungsi wk_majune(id: tulisan) -> pecahan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake 0.0
     mbalekake __asli_timbali_c_d_balik(0, wk_s(0, "webkit_web_view_get_estimated_load_progress"), muat(wk_mlebu(indeks), 24))
 
-upomo wk_nomer_http(id: tulisan) -> utuh:
+fungsi wk_nomer_http(id: tulisan) -> utuh:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake 0
@@ -3479,19 +3479,19 @@ upomo wk_nomer_http(id: tulisan) -> utuh:
         mbalekake 0
     mbalekake __asli_timbali_c(wk_s(0, "webkit_uri_response_get_status_code"), wangsulan)
 
-upomo wk_kahanan(id: tulisan) -> tulisan:
+fungsi wk_kahanan(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_teks_mlebu(wk_mlebu(indeks), 216)
 
-upomo wk_galat(id: tulisan) -> tulisan:
+fungsi wk_galat(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_teks_mlebu(wk_mlebu(indeks), 224)
 
-upomo wk_katrangan_tls(id: tulisan) -> tulisan:
+fungsi wk_katrangan_tls(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
@@ -3503,9 +3503,9 @@ upomo wk_katrangan_tls(id: tulisan) -> tulisan:
         lokal = "bener"
     mbalekake "host=" + wk_teks_mlebu(mlebu, 136) + "; flags=" + utuh_dadi_teks(muat(mlebu, 144)) + "; lokal=" + lokal + "; " + wk_katrangan_flags_tls(muat(mlebu, 144)) + "; " + wk_teks_mlebu(mlebu, 128)
 
-# Pengecualian sertifikat eksplisit, sempit, sauntara: mung galat
-# TLS sing lagi dituduhake lan host lokal.
-upomo wk_terusake_sertifikat_lokal(id: tulisan) -> bolean:
+# Pengecualian sertifikat eksplisit, sempit, sauntara: hanya galat
+# TLS yang lagi ditunjukkan dan host lokal.
+fungsi wk_terusake_sertifikat_lokal(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3524,7 +3524,7 @@ upomo wk_terusake_sertifikat_lokal(id: tulisan) -> bolean:
     wk_bebas_cstr(c, host)
     mbalekake wk_bukak(id, wk_teks_mlebu(mlebu, 128))
 
-upomo wk_lakokake_js(id: tulisan, js: tulisan) -> bolean:
+fungsi wk_lakokake_js(id: tulisan, js: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3538,29 +3538,29 @@ upomo wk_lakokake_js(id: tulisan, js: tulisan) -> bolean:
     wk_bebas_cstr(c, js)
     mbalekake bener
 
-upomo wk_asil_js(id: tulisan) -> tulisan:
+fungsi wk_asil_js(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
     mbalekake wk_teks_mlebu(wk_mlebu(indeks), 232)
 
-upomo wk_nalika_owah(id: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
+fungsi wk_nalika_owah(id: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
     simpen(wk_mlebu(indeks), 240, ffi_daftar(cekelan, bungkus))
     mbalekake bener
 
-upomo wk_owah_pungkasan() -> tulisan:
+fungsi wk_owah_pungkasan() -> tulisan:
     mbalekake wk_teks_st(16)
 
-upomo wk_katon(id: tulisan) -> bolean:
+fungsi wk_katon(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
     mbalekake wk_i32(__asli_timbali_c(wk_s(2, "gtk_widget_get_mapped"), muat(wk_mlebu(indeks), 16))) != 0
 
-upomo wk_sawise(milidetik: pecahan, cekelan: utuh, bungkus: utuh) -> bolean:
+fungsi wk_sawise(milidetik: pecahan, cekelan: utuh, bungkus: utuh) -> bolean:
     yen wk_nan(milidetik) utawa milidetik < 0.0 utawa milidetik > 4294967295.0 utawa ora wk_init():
         mbalekake salah
     iki konteks_ffi = ffi_daftar(cekelan, bungkus)
@@ -3568,10 +3568,10 @@ upomo wk_sawise(milidetik: pecahan, cekelan: utuh, bungkus: utuh) -> bolean:
     iki ms = pecahan_utuh(milidetik + 0.5)
     mbalekake __asli_timbali_c(wk_s(5, "g_timeout_add"), ms, __asli_cb_trampolin(1), konteks) != 0
 
-upomo wk_kaca_omah_bawaan() -> tulisan:
+fungsi wk_kaca_omah_bawaan() -> tulisan:
     mbalekake "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Beranda</title><style>body{font-family:system-ui,sans-serif;background:#14181f;color:#edf0f4;margin:0}main{max-width:640px;margin:12vh auto;padding:24px}h1{font-size:40px;letter-spacing:-.02em;margin:0 0 8px}p{color:#a7b0bd;line-height:1.6}</style></head><body><main><h1>Sugeng rawuh</h1><p>Golek utawa tulis alamat di kolom atas, lalu tekan Enter.</p></main></body></html>"
 
-upomo wk_atur_omah(id: tulisan, tujuan: tulisan) -> bolean:
+fungsi wk_atur_omah(id: tulisan, tujuan: tulisan) -> bolean:
     yen wk_trim(tujuan) == "":
         mbalekake salah
     iki indeks = wk_indeks(id)
@@ -3588,7 +3588,7 @@ upomo wk_atur_omah(id: tulisan, tujuan: tulisan) -> bolean:
         simpen(mlebu, 184, 0)
     mbalekake bener
 
-upomo wk_omah(id: tulisan) -> bolean:
+fungsi wk_omah(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3599,7 +3599,7 @@ upomo wk_omah(id: tulisan) -> bolean:
         mbalekake wk_momot_html(id, wk_teks_mlebu(mlebu, 176))
     mbalekake wk_bukak(id, wk_teks_mlebu(mlebu, 176))
 
-upomo wk_unduh(id: tulisan, url: tulisan) -> bolean:
+fungsi wk_unduh(id: tulisan, url: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3615,13 +3615,13 @@ upomo wk_unduh(id: tulisan, url: tulisan) -> bolean:
     wk_bebas_cstr(c, uri)
     yen unduhan == 0:
         mbalekake salah
-    # Balene transfer-full; yen download-started wis ndhaptar lan
-    # nyekel ref dhewe, ref balen iki diculake.
+    # Kembaliannya transfer-full; jika download-started sudah ndhaptar dan
+    # memegang ref sendiri, ref kembalian ini diculake.
     yen wk_unduhan_saka_ptr(indeks, unduhan) >= 0:
         iki _a = __asli_timbali_c(wk_s(4, "g_object_unref"), unduhan)
     mbalekake bener
 
-upomo wk_kahanan_unduhan(id: tulisan) -> tulisan:
+fungsi wk_kahanan_unduhan(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake "durung"
@@ -3630,7 +3630,7 @@ upomo wk_kahanan_unduhan(id: tulisan) -> tulisan:
         mbalekake "durung"
     mbalekake wk_teks_mlebu(wk_unduhan_mlebu(indeks, slot), 24)
 
-upomo wk_majune_unduhan(id: tulisan) -> pecahan:
+fungsi wk_majune_unduhan(id: tulisan) -> pecahan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake 0.0
@@ -3639,7 +3639,7 @@ upomo wk_majune_unduhan(id: tulisan) -> pecahan:
         mbalekake 0.0
     mbalekake __asli_bita_pecahan(muat(wk_unduhan_mlebu(indeks, slot), 32))
 
-upomo wk_berkas_unduhan(id: tulisan) -> tulisan:
+fungsi wk_berkas_unduhan(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
@@ -3648,7 +3648,7 @@ upomo wk_berkas_unduhan(id: tulisan) -> tulisan:
         mbalekake ""
     mbalekake wk_teks_mlebu(wk_unduhan_mlebu(indeks, slot), 16)
 
-upomo wk_galat_unduhan(id: tulisan) -> tulisan:
+fungsi wk_galat_unduhan(id: tulisan) -> tulisan:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake ""
@@ -3657,13 +3657,13 @@ upomo wk_galat_unduhan(id: tulisan) -> tulisan:
         mbalekake ""
     mbalekake wk_teks_mlebu(wk_unduhan_mlebu(indeks, slot), 56)
 
-upomo wk_cacah_unduhan(id: tulisan) -> utuh:
+fungsi wk_cacah_unduhan(id: tulisan) -> utuh:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake 0
     mbalekake muat(wk_mlebu(indeks), 208)
 
-upomo wk_batalake_unduhan(id: tulisan) -> bolean:
+fungsi wk_batalake_unduhan(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3676,7 +3676,7 @@ upomo wk_batalake_unduhan(id: tulisan) -> bolean:
     iki _a = __asli_timbali_c(wk_s(0, "webkit_download_cancel"), muat(mlebu_u, 0))
     mbalekake bener
 
-upomo wk_uripake_maneh(id: tulisan) -> bolean:
+fungsi wk_uripake_maneh(id: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -3696,7 +3696,7 @@ upomo wk_uripake_maneh(id: tulisan) -> bolean:
     wk_ndhelikake(muat(mlebu, 384))
     mbalekake wk_bukak(id, uri)
 
-upomo wk_mlaku() -> bolean:
+fungsi wk_mlaku() -> bolean:
     yen ora wk_init():
         mbalekake salah
     iki ana = salah
@@ -3710,7 +3710,7 @@ upomo wk_mlaku() -> bolean:
     iki _a = __asli_timbali_c(wk_s(2, "gtk_main"))
     mbalekake bener
 
-upomo wk_tutup() -> bolean:
+fungsi wk_tutup() -> bolean:
     yen wk_cfg(0) != 1:
         mbalekake salah
     yen __asli_timbali_c(wk_s(2, "gtk_main_level")) == 0:
@@ -3719,13 +3719,13 @@ upomo wk_tutup() -> bolean:
     mbalekake bener
 
 # ===== Trapan desktop HTML/CSS/JS =====
-# Jendela mung WebView; aset dilayani skema lokal
-# trapan-jowo://<id>/... saka siji wadhah, konteks dhewe, dudu
-# server HTTP lan dudu file://. Jembatan window.jowo mung ana ing
-# jendela trapan; browser ora tau ndhaptarake pangolah pesen.
-# Wates: pesen/wangsulan prentah 256 KiB, aset 32 MiB.
+# Jendela hanya WebView; aset dilayani skema lokal
+# trapan-jowo://<id>/... dari satu wadah, konteks sendiri, bukan
+# server HTTP dan bukan file://. Jembatan window.jowo hanya ada di
+# jendela trapan; browser tidak pernah mendaftarkan pangolah pesan.
+# Wates: pesen/wangsulan perintah 256 KiB, aset 32 MiB.
 
-upomo wk_id_trapan_sah(id: tulisan) -> bolean:
+fungsi wk_id_trapan_sah(id: tulisan) -> bolean:
     yen id == "" utawa dawa(id) > 63:
         mbalekake salah
     kanggo i ing 0 nganti dawa(id) - 1:
@@ -3735,7 +3735,7 @@ upomo wk_id_trapan_sah(id: tulisan) -> bolean:
     iki pisanan = aksara(id, 0)
     mbalekake (pisanan >= 97 lan pisanan <= 122) utawa (pisanan >= 48 lan pisanan <= 57)
 
-upomo wk_uri_trapan_oleh(indeks: utuh, uri: tulisan) -> bolean:
+fungsi wk_uri_trapan_oleh(indeks: utuh, uri: tulisan) -> bolean:
     iki id = wk_teks_mlebu(wk_mlebu(indeks), 8)
     iki u = wk_trim(uri)
     yen u == "about:blank" utawa wk_wiwitan(u, "data:") utawa wk_wiwitan(u, "blob:trapan-jowo://") utawa wk_wiwitan(u, "blob:trapan-wojo://"):
@@ -3749,10 +3749,10 @@ upomo wk_uri_trapan_oleh(indeks: utuh, uri: tulisan) -> bolean:
             mbalekake sisa == id utawa wk_wiwitan(sisa, id + "/")
     mbalekake salah
 
-# Wadhah relatif: saka wadhah binari dhisik, banjur cwd; calon
-# mung ditampa yen index.html ana. Asile kanonik utawa "" lan
-# galate ing wk_teks_st(240) kanggo dicithak sing nelpon.
-upomo wk_wadhah_trapan(wadhah: tulisan) -> tulisan:
+# Wadah relatif: dari wadah binari dulu, lalu cwd; calon
+# hanya diterima jika index.html ada. Hasilnya kanonik atau "" dan
+# galatnya di wk_teks_st(240) untuk dicetak yang nelpon.
+fungsi wk_wadhah_trapan(wadhah: tulisan) -> tulisan:
     iki calon: dhaptar<tulisan> = []
     iki label: dhaptar<tulisan> = []
     yen wk_wiwitan(wadhah, "/"):
@@ -3777,7 +3777,7 @@ upomo wk_wadhah_trapan(wadhah: tulisan) -> tulisan:
     wk_simpen_teks_st(240, "wadhah trapan '" + wadhah + "' ora ketemu utawa ora ana index.html. Sing digoleki:\n" + digoleki + "\nCara ndandani: selehna binari ing wadhah trapan, lakokake saka wadhah trapan, utawa wenehana dalan mutlak (tuladhane asil wadhah_gawan(\"index.html\"))")
     mbalekake ""
 
-upomo wk_mime(dalan: tulisan) -> tulisan:
+fungsi wk_mime(dalan: tulisan) -> tulisan:
     iki titik = 0 - 1
     kanggo i ing 0 nganti dawa(dalan) - 1:
         yen aksara(dalan, i) == 46:
@@ -3821,7 +3821,7 @@ upomo wk_mime(dalan: tulisan) -> tulisan:
         mbalekake "video/webm"
     mbalekake "application/octet-stream"
 
-upomo wk_aset_gagal(panjaluk: utuh, kode: utuh, pesen: tulisan) -> kosong:
+fungsi wk_aset_gagal(panjaluk: utuh, kode: utuh, pesen: tulisan) -> kosong:
     iki c_wilayah = wk_cstr("trapan-jowo")
     iki wilayah = __asli_timbali_c(wk_s(5, "g_quark_from_static_string"), c_wilayah)
     wk_bebas_cstr(c_wilayah, "trapan-jowo")
@@ -3835,7 +3835,7 @@ upomo wk_aset_gagal(panjaluk: utuh, kode: utuh, pesen: tulisan) -> kosong:
     yen galat != 0:
         iki _b = __asli_timbali_c(wk_s(5, "g_error_free"), galat)
 
-upomo wk_handler_aset_trapan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi wk_handler_aset_trapan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         wk_aset_gagal(a, 404, "trapan ora ana")
@@ -3860,7 +3860,7 @@ upomo wk_handler_aset_trapan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> 
     iki relatif = dalan
     nalika dawa(relatif) > 0 lan aksara(relatif, 0) == 47:
         relatif = wk_potong(relatif, 1, dawa(relatif))
-    # Mung komponen lumrah sing ora ndhelik.
+    # Hanya komponen wajar yang tidak bersembunyi.
     yen relatif != "":
         iki perangan = wk_pecah(relatif, "/")
         kanggo i ing 0 nganti dawa(perangan) - 1:
@@ -3917,14 +3917,14 @@ upomo wk_handler_aset_trapan(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> 
         wk_sirah_tambah(sirah, "Access-Control-Allow-Origin", asal)
         wk_sirah_tambah(sirah, "Vary", "Origin")
     iki _c = __asli_timbali_c(wk_s(0, "webkit_uri_scheme_response_set_http_headers"), wangsulan, sirah)
-    # sirah transfer full menyang wangsulan, aja di-unref maneh.
+    # header transfer penuh ke jawaban, jangan di-unref lagi.
     iki _d = __asli_timbali_c(wk_s(0, "webkit_uri_scheme_request_finish_with_response"), a, wangsulan)
     iki _e = __asli_timbali_c(wk_s(4, "g_object_unref"), wangsulan)
     iki _f = __asli_timbali_c(wk_s(4, "g_object_unref"), aliran)
     wk_bebas_cstr(c_jinis, jinis)
     mbalekake 0
 
-upomo wk_sirah_tambah(sirah: utuh, jeneng: tulisan, nilai: tulisan) -> kosong:
+fungsi wk_sirah_tambah(sirah: utuh, jeneng: tulisan, nilai: tulisan) -> kosong:
     iki c_jeneng = wk_cstr(jeneng)
     iki c_nilai = wk_cstr(nilai)
     yen c_jeneng != 0 lan c_nilai != 0:
@@ -3932,11 +3932,11 @@ upomo wk_sirah_tambah(sirah: utuh, jeneng: tulisan, nilai: tulisan) -> kosong:
     wk_bebas_cstr(c_jeneng, jeneng)
     wk_bebas_cstr(c_nilai, nilai)
 
-# ===== JSON kanggo prentah trapan lan isi_* =====
-# Pengurai saka data/asli.jowo (jsn_urai_nilai); kunci ganda ing
-# objek sing padha ditolak pengurai iku.
+# ===== JSON untuk perintah trapan dan isi_* =====
+# Pengurai dari data/asli.jowo (jsn_urai_nilai); kunci ganda di
+# objek yang sama ditolak pengurai itu.
 
-upomo wk_json_urai(teks: tulisan) -> (bolean, __Json):
+fungsi wk_json_urai(teks: tulisan) -> (bolean, __Json):
     yen dawa(teks) > 8388608:
         mbalekake (salah, __Json.Nul)
     iki posisi: dhaptar<utuh> = [0]
@@ -3950,7 +3950,7 @@ upomo wk_json_urai(teks: tulisan) -> (bolean, __Json):
         mbalekake (salah, __Json.Nul)
     mbalekake (bener, v)
 
-upomo wk_json_tulis(v: __Json) -> tulisan:
+fungsi wk_json_tulis(v: __Json) -> tulisan:
     iki asil = ""
     cocogake v:
         Nul:
@@ -3988,11 +3988,11 @@ upomo wk_json_tulis(v: __Json) -> tulisan:
             asil = asil + "}"
     mbalekake asil
 
-upomo wk_pecahan_teks(x: pecahan) -> tulisan:
-    # Format pecahan JSON saka runtime (dadi_tulisan bita).
+fungsi wk_pecahan_teks(x: pecahan) -> tulisan:
+    # Format pecahan JSON dari runtime (dadi_tulisan bita).
     mbalekake dadi_tulisan(__asli_pecahan_bita(x), __asli_wadah(7), 0)
 
-upomo wk_isi_nilai(data: tulisan, jeneng: tulisan) -> (bolean, __Json):
+fungsi wk_isi_nilai(data: tulisan, jeneng: tulisan) -> (bolean, __Json):
     iki (sah, v) = wk_json_urai(data)
     yen ora sah:
         mbalekake (salah, __Json.Nul)
@@ -4006,7 +4006,7 @@ upomo wk_isi_nilai(data: tulisan, jeneng: tulisan) -> (bolean, __Json):
             asil = (salah, __Json.Nul)
     mbalekake asil
 
-upomo wk_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
+fungsi wk_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
     iki (ana, v) = wk_isi_nilai(data, jeneng)
     yen ora ana:
         mbalekake ""
@@ -4018,7 +4018,7 @@ upomo wk_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
             asil = ""
     mbalekake asil
 
-upomo wk_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
+fungsi wk_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
     iki (ana, v) = wk_isi_nilai(data, jeneng)
     yen ora ana:
         mbalekake 0
@@ -4033,7 +4033,7 @@ upomo wk_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
             asil = 0
     mbalekake asil
 
-upomo wk_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
+fungsi wk_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
     iki (ana, v) = wk_isi_nilai(data, jeneng)
     yen ora ana:
         mbalekake 0.0
@@ -4047,7 +4047,7 @@ upomo wk_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
             asil = 0.0
     mbalekake asil
 
-upomo wk_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
+fungsi wk_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
     iki (ana, v) = wk_isi_nilai(data, jeneng)
     yen ora ana:
         mbalekake salah
@@ -4059,13 +4059,13 @@ upomo wk_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
             asil = salah
     mbalekake asil
 
-upomo wk_isi_json(data: tulisan, jeneng: tulisan) -> tulisan:
+fungsi wk_isi_json(data: tulisan, jeneng: tulisan) -> tulisan:
     iki (ana, v) = wk_isi_nilai(data, jeneng)
     yen ora ana:
         mbalekake "null"
     mbalekake wk_json_tulis(v)
 
-upomo wk_jeneng_prentah_sah(jeneng: tulisan) -> bolean:
+fungsi wk_jeneng_prentah_sah(jeneng: tulisan) -> bolean:
     yen jeneng == "" utawa dawa(jeneng) > 128:
         mbalekake salah
     kanggo i ing 0 nganti dawa(jeneng) - 1:
@@ -4074,7 +4074,7 @@ upomo wk_jeneng_prentah_sah(jeneng: tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo wk_prentah_tolak(wangsulan: utuh, pesen: tulisan) -> utuh:
+fungsi wk_prentah_tolak(wangsulan: utuh, pesen: tulisan) -> utuh:
     iki c = wk_cstr(pesen)
     yen c == 0:
         c = wk_cstr("galat prentah")
@@ -4087,7 +4087,7 @@ upomo wk_prentah_tolak(wangsulan: utuh, pesen: tulisan) -> utuh:
 # Jembatan dulu mem-parse request, me-serialisasi ulang data,
 # lalu mem-parse ulang respons hanya untuk mencari kunci
 # "galat"; dengan pengurai lama yang kuadratik itu belasan
-# detik untuk string 16 ribu aksara. Sekarang: request tetap
+# detik untuk tulisan 16 ribu aksara. Sekarang: request tetap
 # divalidasi penuh sekali (wk_json_urai, sudah linear), data
 # diambil sebagai potongan mentah aslinya (tanpa serialisasi
 # ulang, angka persis seperti dikirim JS), dan respons hanya
@@ -4095,13 +4095,13 @@ upomo wk_prentah_tolak(wangsulan: utuh, pesen: tulisan) -> utuh:
 # membangun pohon. Respons bukan JSON sah tidak lagi ditolak
 # di sini: JSON.parse di JS yang menolak Promise-nya, sama
 # seperti galat handler lain; batas 256 KiB tetap dijaga.
-upomo wk_json_spasi_ing(t: tulisan, i: utuh) -> utuh:
+fungsi wk_json_spasi_ing(t: tulisan, i: utuh) -> utuh:
     nalika i < dawa(t) lan (aksara(t, i) == 32 utawa aksara(t, i) == 9 utawa aksara(t, i) == 10 utawa aksara(t, i) == 13):
         i = i + 1
     mbalekake i
 
-# Posisi sesudah kutip penutup, utawa -1 bila tidak sah.
-upomo wk_json_lompat_tulisan(t: tulisan, i: utuh) -> utuh:
+# Posisi sesudah kutip penutup, atau -1 bila tidak sah.
+fungsi wk_json_lompat_tulisan(t: tulisan, i: utuh) -> utuh:
     yen i >= dawa(t) utawa aksara(t, i) != 34:
         mbalekake -1
     i = i + 1
@@ -4122,10 +4122,10 @@ upomo wk_json_lompat_tulisan(t: tulisan, i: utuh) -> utuh:
             i = i + 1
     mbalekake -1
 
-# Posisi sesudah satu nilai JSON, utawa -1. Wadah bersarang
-# dihitung kedalamannya (wates 128 sama pengurai), tulisan
+# Posisi sesudah satu nilai JSON, atau -1. Wadah bersarang
+# dihitung kedalamannya (batas 128 sama pengurai), tulisan
 # dilewati utuh; token angka/literal dibatasi aksara token.
-upomo wk_json_lompat_nilai(t: tulisan, i: utuh) -> utuh:
+fungsi wk_json_lompat_nilai(t: tulisan, i: utuh) -> utuh:
     i = wk_json_spasi_ing(t, i)
     yen i >= dawa(t):
         mbalekake -1
@@ -4171,7 +4171,7 @@ upomo wk_json_lompat_nilai(t: tulisan, i: utuh) -> utuh:
     mbalekake i
 
 # Kunci objek tingkat atas didekode hanya bila ada escape.
-upomo wk_json_kunci(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
+fungsi wk_json_kunci(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
     iki mentah = potong_tulisan(t, wiwit, pungkasan)
     yen ora wk_ngandhut(mentah, "\\"):
         mbalekake potong_tulisan(mentah, 1, dawa(mentah) - 1)
@@ -4182,10 +4182,10 @@ upomo wk_json_kunci(t: tulisan, wiwit: utuh, pungkasan: utuh) -> tulisan:
         mbalekake ""
     mbalekake kunci
 
-# (ketemu, nilai mentah) kunci tingkat atas; kunci terakhir
+# (ditemukan, nilai mentah) kunci tingkat atas; kunci terakhir
 # menang, sama seperti wk_isi_nilai lama. Struktur yang
-# rusak di tengah mengembalikan tidak ketemu.
-upomo wk_json_objek_mentah(t: tulisan, jeneng: tulisan) -> (bolean, tulisan):
+# rusak di tengah mengembalikan tidak ditemukan.
+fungsi wk_json_objek_mentah(t: tulisan, jeneng: tulisan) -> (bolean, tulisan):
     iki i = wk_json_spasi_ing(t, 0)
     yen i >= dawa(t) utawa aksara(t, i) != 123:
         mbalekake (salah, "")
@@ -4220,7 +4220,7 @@ upomo wk_json_objek_mentah(t: tulisan, jeneng: tulisan) -> (bolean, tulisan):
 
 # Pesan "galat" tingkat atas respons handler, "" bila tidak
 # ada/bukan tulisan. Tanpa parse ulang pohon respons.
-upomo wk_json_galat_wangsulan(t: tulisan) -> tulisan:
+fungsi wk_json_galat_wangsulan(t: tulisan) -> tulisan:
     iki (ketemu, mentah) = wk_json_objek_mentah(t, "galat")
     yen ora ketemu utawa dawa(mentah) == 0 utawa aksara(mentah, 0) != 34:
         mbalekake ""
@@ -4231,8 +4231,8 @@ upomo wk_json_galat_wangsulan(t: tulisan) -> tulisan:
         mbalekake ""
     mbalekake galat
 
-# JS -> Jowo liwat script-message-with-reply-received::jowo.
-upomo wk_handler_prentah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+# JS -> Jowo melalui script-message-with-reply-received::jowo.
+fungsi wk_handler_prentah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     iki indeks = data - 1
     yen indeks < 0 utawa indeks > 31:
         mbalekake wk_prentah_tolak(c, "dudu jendela trapan")
@@ -4290,7 +4290,7 @@ upomo wk_handler_prentah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
         mbalekake wk_prentah_tolak(c, "prentah '" + jeneng + "' ora dikenal")
     iki kata_argumen = __asli_incref(__asli_kata(data_json))
     # BungkusTeks kompiler aritase 2 (cekelan, tulisan); ffi_bali_jalan
-    # ngirim 3 isian lan ambruk, dadi bungkus ditimbali langsung.
+    # mengirim 3 isian dan ambruk, jadi bungkus dipanggil langsung.
     iki kata_asil = __asli_timbali_alamat_aman(muat(konteks, 16), muat(konteks, 8), kata_argumen)
     decref(kata_argumen)
     yen kata_asil == 0:
@@ -4318,7 +4318,7 @@ upomo wk_handler_prentah(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh
         iki _c = __asli_timbali_c(wk_s(4, "g_object_unref"), nilai)
     mbalekake 1
 
-upomo wk_jembatan_js() -> tulisan:
+fungsi wk_jembatan_js() -> tulisan:
     iki js = "(function () {\n"
     js = js + "  if (location.protocol !== \"trapan-jowo:\" && location.protocol !== \"trapan-wojo:\") return;\n"
     js = js + "  var singRungokake = Object.create(null);\n"
@@ -4333,15 +4333,15 @@ upomo wk_jembatan_js() -> tulisan:
     js = js + "        .postMessage(JSON.stringify({ jeneng: String(jeneng), data: data === undefined ? null : data }))\n"
     js = js + "        .then(function (teks) { return JSON.parse(teks); });\n"
     js = js + "    },\n"
-    js = js + "    rungokake: function (jeneng, upomo) {\n"
-    js = js + "      (singRungokake[jeneng] = singRungokake[jeneng] || []).push(upomo);\n"
+    js = js + "    rungokake: function (jeneng, fungsi) {\n"
+    js = js + "      (singRungokake[jeneng] = singRungokake[jeneng] || []).push(fungsi);\n"
     js = js + "    }\n"
     js = js + "  });\n"
     js = js + "  window.wojo = window.jowo;\n"
     js = js + "})();\n"
     mbalekake js
 
-upomo wk_jendela_trapan(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean:
+fungsi wk_jendela_trapan(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean:
     iki jembar_i = wk_dimensi(jembar)
     iki dhuwur_i = wk_dimensi(dhuwur)
     yen wk_ana_nul(judhul) utawa jembar_i < 0 utawa dhuwur_i < 0:
@@ -4406,8 +4406,8 @@ upomo wk_jendela_trapan(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: p
         iki _tambah_skrip = __asli_timbali_c(wk_s(0, "webkit_user_content_manager_add_script"), manager, skrip)
         iki _culake = __asli_timbali_c(wk_s(0, "webkit_user_script_unref"), skrip)
     wk_bebas_cstr(c_jembatan, jembatan)
-    # Banner crash trapan (anti-beku): didhelikake nganti
-    # WebProcess mati; label + tombol Coba maneh kaya browser.
+    # Banner crash trapan (anti-beku): disembunyikan sampai
+    # WebProcess mati; label + tombol Coba lagi seperti browser.
     iki kotak_trapan = wk_kotak(1, 0, "")
     iki panel_crash_trapan = wk_kotak(0, 12, "jowo-webkit-strip-galat")
     iki label_crash_trapan = wk_label_anyar("Proses web mati", "jowo-webkit-galat")
@@ -4443,8 +4443,8 @@ upomo wk_jendela_trapan(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: p
     iki _tuduh = __asli_timbali_c(wk_s(2, "gtk_widget_show_all"), ptr)
     wk_ndhelikake(panel_crash_trapan)
     wk_pangaturan_terapkan_kabeh()
-    # Setelan hemat trapan ditegaskan sesudah pangaturan
-    # browser diterapkan, supaya tidak ditimpa diam-diam
+    # Setelan hemat trapan ditegaskan sesudah pengaturan
+    # browser diterapkan, agar tidak ditimpa diam-diam
     # (v0.19.1): cache dokumen paling kecil, page-cache dan
     # smooth-scrolling mati, akselerasi perangkat keras mati
     # total di mesin render CPU (proot/HP).
@@ -4463,7 +4463,7 @@ upomo wk_jendela_trapan(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: p
     wk_bebas_cstr(c_uri, uri)
     mbalekake bener
 
-upomo wk_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
+fungsi wk_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
     yen ora wk_jeneng_prentah_sah(jeneng):
         mbalekake salah
     iki indeks = wk_indeks(id)
@@ -4489,7 +4489,7 @@ upomo wk_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungku
     simpen(mlebu_p2, 16, 1)
     mbalekake bener
 
-upomo wk_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bolean:
+fungsi wk_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bolean:
     iki indeks = wk_indeks(id)
     yen indeks < 0:
         mbalekake salah
@@ -4532,14 +4532,14 @@ upomo wk_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bo
 # wk_* pertama yang masih hidup bila ada, tanpa induk bila belum
 # ada, seperti dialog_pesen webview2 di Windows.
 
-upomo tp_catat_galat(pesen: tulisan) -> kosong:
+fungsi tp_catat_galat(pesen: tulisan) -> kosong:
     wk_simpen_teks_st(240, pesen)
 
-upomo tp_gagal(pesen: tulisan) -> bolean:
+fungsi tp_gagal(pesen: tulisan) -> bolean:
     tp_catat_galat(pesen)
     mbalekake salah
 
-upomo tp_galat_pustaka() -> tulisan:
+fungsi tp_galat_pustaka() -> tulisan:
     kanggo i ing 0 nganti 7:
         yen wk_lib(i) == 0:
             mbalekake "Pustaka sistem " + wk_jeneng_lib(i) + " tidak ditemukan. Pasang paket WebKitGTK 4.1 dan GTK3 (mis. libwebkit2gtk-4.1-0 di Debian/Ubuntu), lalu coba lagi."
@@ -4547,28 +4547,28 @@ upomo tp_galat_pustaka() -> tulisan:
 
 # Pustaka siap? Bila tidak, galat bahasa Indonesia (menimpa pesan
 # stderr wk_pustaka_siyap di slot yang sama).
-upomo tp_pustaka_siyap() -> bolean:
+fungsi tp_pustaka_siyap() -> bolean:
     yen wk_pustaka_siyap():
         mbalekake bener
     tp_catat_galat(tp_galat_pustaka())
     mbalekake salah
 
 # GTK siap? Membedakan pustaka hilang dari layar tidak ada.
-upomo tp_init_siyap() -> bolean:
+fungsi tp_init_siyap() -> bolean:
     yen wk_init():
         mbalekake bener
     yen ora tp_pustaka_siyap():
         mbalekake salah
     mbalekake tp_gagal("Tidak bisa memulai GTK3: layar X11/Wayland tidak tersedia. Jalankan dari sesi desktop atau proot yang punya tampilan.")
 
-upomo tp_galat_pungkasan() -> tulisan:
+fungsi tp_galat_pungkasan() -> tulisan:
     mbalekake wk_teks_st(240)
 
-upomo tp_kasedhiya() -> bolean:
+fungsi tp_kasedhiya() -> bolean:
     tp_catat_galat("")
     mbalekake tp_pustaka_siyap()
 
-upomo tp_jendela(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
+fungsi tp_jendela(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     tp_catat_galat("")
     yen wk_ana_nul(judhul):
         mbalekake tp_gagal("Judul jendela trapan mengandung NUL.")
@@ -4590,7 +4590,7 @@ upomo tp_jendela(id: tulisan, judhul: tulisan, wadhah: tulisan, jembar: utuh, dh
         mbalekake tp_gagal("Jendela trapan gagal dibuat. Rincian: " + rincian2)
     mbalekake tp_gagal("Jendela trapan gagal dibuat: konteks WebKit/GTK tidak bisa dibuat (pustaka atau layar bermasalah).")
 
-upomo tp_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
+fungsi tp_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungkus: utuh) -> bolean:
     tp_catat_galat("")
     yen ora wk_jeneng_prentah_sah(jeneng):
         mbalekake tp_gagal("Nama perintah trapan '" + jeneng + "' tidak sah: 1-128 aksara huruf, angka, _, -, atau titik.")
@@ -4610,7 +4610,7 @@ upomo tp_ndhaptarake_prentah(id: tulisan, jeneng: tulisan, cekelan: utuh, bungku
         mbalekake bener
     mbalekake tp_gagal("Perintah trapan '" + jeneng + "' gagal didaftarkan di jendela '" + id + "'.")
 
-upomo tp_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bolean:
+fungsi tp_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bolean:
     tp_catat_galat("")
     iki indeks = wk_indeks(id)
     yen indeks < 0:
@@ -4628,25 +4628,25 @@ upomo tp_kirim_kadadeyan(id: tulisan, jeneng: tulisan, data_json: tulisan) -> bo
         mbalekake bener
     mbalekake tp_gagal("Kejadian trapan '" + jeneng + "' gagal dikirim ke jendela '" + id + "'.")
 
-upomo tp_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
+fungsi tp_isi_tulisan(data: tulisan, jeneng: tulisan) -> tulisan:
     mbalekake wk_isi_tulisan(data, jeneng)
 
-upomo tp_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
+fungsi tp_isi_utuh(data: tulisan, jeneng: tulisan) -> utuh:
     mbalekake wk_isi_utuh(data, jeneng)
 
-upomo tp_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
+fungsi tp_isi_pecahan(data: tulisan, jeneng: tulisan) -> pecahan:
     mbalekake wk_isi_pecahan(data, jeneng)
 
-upomo tp_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
+fungsi tp_isi_bolean(data: tulisan, jeneng: tulisan) -> bolean:
     mbalekake wk_isi_bolean(data, jeneng)
 
-upomo tp_isi_json(data: tulisan, jeneng: tulisan) -> tulisan:
+fungsi tp_isi_json(data: tulisan, jeneng: tulisan) -> tulisan:
     mbalekake wk_isi_json(data, jeneng)
 
-# Ukuran area gulir dialog pesan: paling akeh 640x420 lan
-# paling akeh 90% layar dikurangi ruang tombol/pinggir,
-# supaya ora terpotong ing 1024x640 utawa 800x480 (v0.19.1).
-upomo wk_ukuran_dialog() -> (utuh, utuh):
+# Ukuran area gulir dialog pesan: paling banyak 640x420 dan
+# paling banyak 90% layar dikurangi ruang tombol/pinggir,
+# agar tidak terpotong di 1024x640 atau 800x480 (v0.19.1).
+fungsi wk_ukuran_dialog() -> (utuh, utuh):
     iki jembar = 640
     iki dhuwur = 420
     iki layar = __asli_timbali_c(wk_s(3, "gdk_screen_get_default"))
@@ -4670,7 +4670,7 @@ upomo wk_ukuran_dialog() -> (utuh, utuh):
         dhuwur = 180
     mbalekake (jembar, dhuwur)
 
-upomo tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
+fungsi tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
     tp_catat_galat("")
     yen wk_ana_nul(judhul) utawa wk_ana_nul(pesen):
         mbalekake tp_gagal("dialog_pesen trapan: judul atau pesan mengandung NUL.")
@@ -4704,8 +4704,8 @@ upomo tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
         iki _rusak = __asli_timbali_c(wk_s(2, "gtk_widget_destroy"), dialog)
         mbalekake tp_gagal("Dialog pesan trapan gagal dibuat.")
     iki _bungkus = __asli_timbali_c(wk_s(2, "gtk_label_set_line_wrap"), label, 1)
-    # Wrap word-char (PANGO_WRAP_WORD_CHAR=2) + wates aksara:
-    # pesen dawa ora meksa dialog ngluwihi layar (v0.19.1).
+    # Wrap word-char (PANGO_WRAP_WORD_CHAR=2) + batas aksara:
+    # pesan panjang tidak meksa dialog melebihi layar (v0.19.1).
     iki _bungkus_cara = __asli_timbali_c(wk_s(2, "gtk_label_set_line_wrap_mode"), label, 2)
     iki (jembar_dialog, dhuwur_dialog) = wk_ukuran_dialog()
     iki aksara_maks = jembar_dialog / 8
@@ -4725,8 +4725,8 @@ upomo tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
     yen isi == 0:
         iki _rusak2 = __asli_timbali_c(wk_s(2, "gtk_widget_destroy"), dialog)
         mbalekake tp_gagal("Dialog pesan trapan gagal dibuat.")
-    # Isi digulir ing njero dialog paling akeh 90% layar;
-    # tombol Tutup tetep katon (v0.19.1).
+    # Isi digulir di dalam dialog paling banyak 90% layar;
+    # tombol Tutup tetap terlihat (v0.19.1).
     iki gulir = __asli_timbali_c(wk_s(2, "gtk_scrolled_window_new"), 0, 0)
     yen gulir != 0:
         iki _kawicaksanan = __asli_timbali_c(wk_s(2, "gtk_scrolled_window_set_policy"), gulir, 2, 0)
@@ -4748,7 +4748,7 @@ upomo tp_dialog_pesen(judhul: tulisan, pesen: tulisan) -> bolean:
         mbalekake tp_gagal("Dialog pesan trapan gagal ditampilkan.")
     mbalekake bener
 
-upomo tp_mlaku() -> bolean:
+fungsi tp_mlaku() -> bolean:
     tp_catat_galat("")
     yen ora tp_init_siyap():
         mbalekake salah
@@ -4767,7 +4767,7 @@ upomo tp_mlaku() -> bolean:
             mbalekake tp_gagal("Proses web tampilan HTML/CSS mati dua kali dalam 60 detik, jadi tampilan HTML/CSS dihentikan. Berkas di disk aman; perubahan yang belum disimpan di tab HTML bisa hilang.")
     mbalekake bener
 
-upomo tp_tutup() -> bolean:
+fungsi tp_tutup() -> bolean:
     tp_catat_galat("")
     yen wk_cfg(0) != 1:
         mbalekake tp_gagal("GTK belum dimulai atau belum ada jendela trapan; tidak ada putaran utama yang bisa dihentikan.")

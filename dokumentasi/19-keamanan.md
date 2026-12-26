@@ -14,10 +14,10 @@
 
 Setelah bab ini kamu tahu aturan keamanan praktis memakai Jowo: masukan
 pengguna, SQL, sandi dan kunci, sesi/CSRF, unggahan, TLS, FFI, dan batas
-produksi yang jujur. Bab ini ringkasan pemakai; audit internalnya di
+produksinya. Bab ini ringkasan pemakai; audit internalnya di
 `AUDIT-KEAMANAN.md` dan panduan deploy di `PRODUKSI.md`.
 
-## Konsep: yang sudah dijaga runtime, yang tetap urusan aplikasi
+## Konsep: urusan runtime dan urusan aplikasi
 
 Runtime Jowo menjaga banyak hal: HTML diloloskan, alamat tautan
 disaring, SQL hanya berparameter, sandi Argon2id, token sesi acak,
@@ -30,7 +30,7 @@ siapa boleh apa (auth/izin), memanggil pemeriksaan CSRF pada perubahan
 keadaan, menyimpan kunci/token dengan benar, cadangan dan uji pulih,
 dan tidak membuka layanan lokal ke jaringan tanpa sadar.
 
-**Batas produksi jujur:** fondasi server publik, sesi bersama,
+**Batas produksi:** fondasi server publik, sesi bersama,
 lockout, MFA, reset sandi, dan HTTP/2 sudah ada, tetapi belum
 ada audit independen. Temuan audit internal tingkat sedang
 (B-01..B-08) dan rendah (C-01..C-05) diperbaiki pada v0.38.0,
@@ -46,13 +46,13 @@ Pola dari `uji/fixtures/contoh-lama/layanan_aman/utama.jowo` (Linux, modul `laya
 ```jowo
 nganggo layanan
 
-upomo ndhaftar(jeneng: &tulisan, sandi: &tulisan) -> asil<utuh, tulisan>:
+fungsi ndhaftar(jeneng: &tulisan, sandi: &tulisan) -> asil<utuh, tulisan>:
     iki cithakan = layanan.sandi_digawe(sandi)?
     iki db = layanan.bukak_panyimpen("layanan.db")?
     iki n = layanan.lakokake(db, "INSERT INTO panganggo (jeneng, cithakan) VALUES (?, ?)", [jeneng, cithakan])?
     mbalekake Kasil(n)
 
-upomo sandi_bener(jeneng: &tulisan, sandi: &tulisan) -> asil<bolean, tulisan>:
+fungsi sandi_bener(jeneng: &tulisan, sandi: &tulisan) -> asil<bolean, tulisan>:
     iki db = layanan.bukak_panyimpen("layanan.db")?
     iki baris = layanan.takon_panyimpen(db, "SELECT cithakan FROM panganggo WHERE jeneng = ?", [jeneng])?
     yen dawa(baris) == 0:
@@ -202,4 +202,4 @@ langkah di `PRODUKSI.md` bagian panduan deploy aman, termasuk contoh
 
 ## Batas `bebaya`/`aman` v0.20.0
 
-`bebaya` adalah batas audit bentuk baru, bukan mematikan Hansip dan bukan bukti seluruh program bebas FFI tak tergerbang: `njero` lama tetap tepercaya/aman demi kompatibilitas. `aman upomo` dibuktikan Hansip tidak memakai `bebaya`, `njaba` non-aman, gabungan mentah, atau penunjuk mentah; `aman` pada `njaba` adalah janji tanda tangan C. Rincian di [23 — Tujuh belas kata v0.20.0](23-tujuh-belas-kata-v0200.md).
+`bebaya` adalah batas audit bentuk baru, bukan mematikan Hansip dan bukan bukti seluruh program bebas FFI tak tergerbang: `njero` lama tetap tepercaya/aman demi kompatibilitas. `aman fungsi` dibuktikan Hansip tidak memakai `bebaya`, `njaba` non-aman, gabungan mentah, atau penunjuk mentah; `aman` pada `njaba` adalah janji tanda tangan C. Rincian di [23 — Tujuh belas kata v0.20.0](23-tujuh-belas-kata-v0200.md).

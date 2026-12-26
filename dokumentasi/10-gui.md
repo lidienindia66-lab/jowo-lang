@@ -19,25 +19,24 @@ Windows (Win32), selama API yang dipakai didukung keduanya.
 
 ## Konsep
 
-- Satu kode pengguna: `nganggo gui`. Di Linux runtime-nya **GTK3 asli**,
-  di Windows **Win32 asli**. Pengguna tidak menulis `win32.CreateWindow`
+- Satu kode pengguna: `nganggo gui`. Di Linux runtime-nya GTK3 asli, di
+  Windows Win32 asli. Pengguna tidak menulis `win32.CreateWindow`
   sendiri, dan ini bukan HTML/WebKit.
 - Setiap widget punya **id tulisan yang unik global**, misalnya `"utama"`,
   `"jeneng"`, `"tambah"`. Induk widget adalah id jendela atau wadah
   (`baris`, `kolom`, `gulung`, tab, dan sebagainya).
-- Callback adalah **upomo bernama tanpa parameter**. Keadaan dibaca di
+- Callback adalah **fungsi bernama tanpa parameter**. Keadaan dibaca di
   dalam callback dengan getter, misalnya `gui.isine("jeneng")` atau
   `gui.baris_kapilih("tabel")`.
 - Kegagalan ditandai jelas: `salah` untuk `bolean`, `""` untuk tulisan,
   `-1` untuk hitungan. Id ganda, induk tidak ada, atau id tidak sah
   menghasilkan `salah`, bukan crash.
 - GUI hanya dari thread utama.
-- `gui` mempunyai **158 API**, upomonya satu sumber di
+- `gui` mempunyai 158 API, fungsinya satu sumber di
   `pustaka/gui/utama.jowo`, 158 API jalan di backend asli
   Linux dan Windows. Hansip tidak memeriksa target, jadi
   `jowo hansip` aman belum berarti modul platformnya cocok.
-- Sejak v0.10.0 Tahap 3E backend asli mendukung `gui` **158 API
-  penuh** tanpa rustc: Linux GTK3 dari logika Jowo
+- Sejak v0.10.0 Tahap 3E backend asli mendukung `gui` 158 API penuh tanpa rustc: Linux GTK3 dari logika Jowo
   `pustaka/gui/asli.jowo` (5.458 baris) dan Windows PE Win32 dari
   `pustaka/gui/asli_windows.jowo` (6.772 baris), termasuk 35 API
   yang di backend Rust Windows gagal jelas. GTK/Win32 tetap
@@ -51,8 +50,8 @@ Windows (Win32), selama API yang dipakai didukung keduanya.
   (proot) perlu desktop/layar dan GTK3; tanpa layar `gui.jendela` atau
   `gui.mlaku` mengembalikan `salah`.
 
-Bukti yang jujur: `gui_jowo.exe` dilaporkan jalan normal di perangkat pengguna
-pengguna (18 Des 2026) untuk kontrol yang dipakainya. Itu bukan bukti
+Soal buktinya: `gui_jowo.exe` dilaporkan jalan normal di perangkat pengguna
+(18 Des 2026) untuk kontrol yang dipakainya. Itu bukan bukti
 semua API Win32, bukan PC Windows, dan bukan bukti browser WebView2.
 Bukti v0.10.0 Tahap 3E baru VM/Xvfb/Wine (Tahap 3E 23/23,
 gui_native 61, contoh `uji/fixtures/contoh-lama/tahap3e_gui/` lulus Xvfb dan Wine,
@@ -68,14 +67,14 @@ jalan di GTK dan Win32 backend asli:
 ```jowo
 nganggo gui
 
-upomo tambah():
+fungsi tambah():
     iki jeneng = gui.isine("jeneng")
     yen jeneng == "":
         gui.atur_isi("kahanan", "Jeneng isih kosong")
         mbalekake
     gui.atur_isi("kahanan", "Halo, " + jeneng)
 
-upomo tutup_aksi():
+fungsi tutup_aksi():
     gui.tutup()
 
 yen ora gui.jendela("utama", "Halo GUI", 420, 280):
@@ -98,7 +97,7 @@ Di Linux ARM64 dengan layar:
 1. `jowo hansip gui-kecil.jowo`
 2. `jowo gui-kecil.jowo`
 
-Untuk  kompile dari Linux menjadi `.exe` backend asli
+Untuk kompile dari Linux menjadi `.exe` backend asli
 (tanpa `rustc`), lalu salin `.exe`-nya ke Windows dan klik:
 
 ```bash
@@ -115,7 +114,7 @@ gui-kecil.exe
 
 ### Keluaran
 
-Jendela berjudul “Halo GUI” muncul dan **menunggu** sampai tombol Tutup
+Jendela berjudul “Halo GUI” muncul dan menunggu sampai tombol Tutup
 ditekan atau jendela ditutup. Menulis nama lalu menekan Sapa mengubah label
 kahanan menjadi `Halo, <nama>`. Ini beda dari program konsol seperti
 `uji/fixtures/contoh-lama/halo.jowo` yang mencetak lalu selesai, sehingga `.exe`-nya memang
@@ -127,7 +126,7 @@ langsung keluar begitu diklik — itu bukan crash.
   Selalu periksa hasilnya; tanpa layar hasilnya `salah`.
 - `gui.judhul(induk, id, teks)`, `gui.tandha(induk, id, teks)` (label,
   nama lama `label`), `gui.isian(induk, id, awal)` (kotak teks satu baris).
-- `gui.tombol(induk, id, label, aksi)` — `aksi` adalah nama upomo
+- `gui.tombol(induk, id, label, aksi)` — `aksi` adalah nama fungsi
   tanpa parameter, ditulis tanpa tanda kurung: `tambah`, bukan `tambah()`.
 - `gui.isine(id) -> tulisan` membaca isi isian/papan/pilihan/tombol;
   `gui.atur_isi(id, teks)` menggantinya. Untuk tombol, yang diganti tulisan
@@ -138,7 +137,7 @@ langsung keluar begitu diklik — itu bukan crash.
 
 ## Kelompok API penting
 
-Tanda tangan persis semua 158 upomo ada di `pustaka/gui/utama.jowo`
+Tanda tangan persis semua 158 fungsi ada di `pustaka/gui/utama.jowo`
 (blok `njero _gui:`). Kelompoknya:
 
 - **Jendela dan dasar:** `jendela`, `mlaku`, `tutup`, `gaya` (tema
@@ -177,8 +176,7 @@ Tanda tangan persis semua 158 upomo ada di `pustaka/gui/utama.jowo`
   `atur_kursor`, `nalika_kursor_owah`, `atur_bisa_diowahi`,
   `atur_ukuran_aksara`, `pilih_tulisan`.
 - **Pohon berkas:** `wit_berkas`, `dalan_wit_kapilih`, `anyarake_wit`,
-  `nalika_aktif_wit`, dan kawan-kawannya. Dimuat malas, yang tersembunyi
-  dilewati.
+  `nalika_aktif_wit`, dan kawan-kawannya. Dimuat seperlunya; yang tersembunyi dilewati.
 - **Gambar/grafik/kanvas:** `gambar`, `atur_gambar`, `grafik`,
   `atur_dhata_grafik`, `kanvas` dan bentuk-bentuknya, jalan
   di backend asli Windows.
@@ -197,8 +195,8 @@ Tetapan ukuran bawaan: `gui.JEMBAR_BAKU` dan `gui.DHUWUR_BAKU`.
 - `uji/fixtures/contoh-lama/halo_windows/utama.jowo` — jendela siap klik, API aman dua
   platform.
 - `uji/fixtures/contoh-lama/gui_jowo/utama.jowo` — Barang Toko: menu, tabel, pilihan, isian
-  angka, centhang, papan tulisan, bilah maju, dialog berkas CSV. Inilah
-  contoh yang terbukti membuka jendela Win32 di Windows.
+  angka, centhang, papan tulisan, bilah maju, dialog berkas CSV. Contoh ini
+  terbukti membuka jendela Win32 di Windows.
 - `uji/fixtures/contoh-lama/gui_barang/`, `uji/fixtures/contoh-lama/gui_absensi/`, `uji/fixtures/contoh-lama/galeri_gui/`
   (galeri memakai kanvas/grid/popover: Linux atau backend asli
   Windows), `uji/fixtures/contoh-lama/dasbor_toko/`, `uji/fixtures/contoh-lama/tahap3e_gui/` (contoh
@@ -223,7 +221,7 @@ jowo uji/fixtures/contoh-lama/gui_jowo/utama.jowo
 
 ## Kesalahan umum
 
-- **Menulis `tambah()` sebagai callback.** Callback adalah nama upomo
+- **Menulis `tambah()` sebagai callback.** Callback adalah nama fungsi
   tanpa kurung dan tanpa parameter; keadaan dibaca lewat getter.
 - **Id ganda.** Setiap id unik global; memakai ulang id yang masih hidup
   mengembalikan `salah`. Id halaman tab yang sudah ditutup boleh dipakai

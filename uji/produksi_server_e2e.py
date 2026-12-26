@@ -61,29 +61,29 @@ def port_kosong():
 SERVER = '''nganggo web
 nganggo sistem
 
-upomo angka(jeneng: &tulisan, baku: utuh) -> utuh:
+fungsi angka(jeneng: &tulisan, baku: utuh) -> utuh:
     cocogake sistem.sakubeng_utuh_aman(jeneng, baku, 0, 100000000):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake baku
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"tandha\\":\\"" + web.http_tandha_panjaluk(p) + "\\",\\"dalan\\":\\"" + web.http_jalur(p) + "\\"}")
 
-upomo wujud_isi(p: &panjaluk) -> tulisan:
+fungsi wujud_isi(p: &panjaluk) -> tulisan:
     iki berkas = 0
     yen web.http_unggahan_ana(p):
         berkas = 1
     mbalekake "{\\"ukuran\\":" + dadi_tulisan(web.http_ukuran_isi(p)) + ",\\"berkas\\":" + dadi_tulisan(berkas) + ",\\"isi_dawa\\":" + dadi_tulisan(dawa(web.http_isi(p))) + "}"
 
-upomo kirim_isi(klien: sambungan, p: panjaluk):
+fungsi kirim_isi(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, wujud_isi(p))
 
-upomo unggah(klien: sambungan, p: panjaluk):
+fungsi unggah(klien: sambungan, p: panjaluk):
     cocogake web.http_unggahan_simpen(p, sakubeng("TUJUAN_UJI")):
         Kasil(dalan): web.rute_json(klien, 201, wujud_isi(p))
         Kliru(e): web.rute_galat_json(klien, 500, e)
 
-upomo busak_unggahan(klien: sambungan, p: panjaluk):
+fungsi busak_unggahan(klien: sambungan, p: panjaluk):
     iki ana = 0
     yen web.http_unggahan_dalan(p) != "":
         ana = 1
@@ -92,16 +92,16 @@ upomo busak_unggahan(klien: sambungan, p: panjaluk):
         busak = 1
     web.rute_json(klien, 200, "{\\"dalan_ana\\":" + dadi_tulisan(ana) + ",\\"busak\\":" + dadi_tulisan(busak) + "}")
 
-upomo lambat(klien: sambungan, p: panjaluk):
+fungsi lambat(klien: sambungan, p: panjaluk):
     turu(1.5)
     web.rute_json(klien, 200, "{\\"rampung\\":true}")
 
-upomo panik(klien: sambungan, p: panjaluk):
+fungsi panik(klien: sambungan, p: panjaluk):
     iki d: dhaptar<utuh> = []
     iki x = d[7]
     web.rute_pesen_json(klien, 200, dadi_tulisan(x))
 
-upomo metrik_dhewe(klien: sambungan, p: panjaluk):
+fungsi metrik_dhewe(klien: sambungan, p: panjaluk):
     iki siyap = 0
     yen web.http_siyap():
         siyap = 1
@@ -136,17 +136,17 @@ nulis "mandheg rapi rampung"
 KLI = '''nganggo web
 nganggo sistem
 
-upomo utuh_saka(jeneng: &tulisan) -> tulisan:
+fungsi utuh_saka(jeneng: &tulisan) -> tulisan:
     cocogake sistem.sakubeng_utuh_aman(jeneng, 8080, 1, 65535):
         Kasil(n): mbalekake dadi_tulisan(n)
         Kliru(e): mbalekake "kliru:" + e
 
-upomo tulisan_saka(jeneng: &tulisan) -> tulisan:
+fungsi tulisan_saka(jeneng: &tulisan) -> tulisan:
     cocogake sistem.sakubeng_tulisan_aman(jeneng, "baku"):
         Kasil(n): mbalekake n
         Kliru(e): mbalekake "kliru:" + e
 
-upomo bolean_saka(jeneng: &tulisan) -> tulisan:
+fungsi bolean_saka(jeneng: &tulisan) -> tulisan:
     cocogake sistem.sakubeng_bolean_aman(jeneng, salah):
         Kasil(n): mbalekake dadi_tulisan(n)
         Kliru(e): mbalekake "kliru:" + e
@@ -161,7 +161,7 @@ nulis "pangaturan-bener", web.http_atur_sambungan_akeh(10000), web.http_atur_ter
 
 TLS = '''nganggo layanan
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     kirim_tulisan(klien, 200, "tls terus\\n")
 
 iki w = atur_wates_sambungan(16, 100000)

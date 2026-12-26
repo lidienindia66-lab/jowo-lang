@@ -114,15 +114,15 @@ pamilih Kahanan:
     Gagal(tulisan)
     Loro(utuh, tulisan)
 
-upomo golek(peta_skor: &peta<tulisan, utuh>, kunci: tulisan) -> mbokmenawa<utuh>:
+fungsi golek(peta_skor: &peta<tulisan, utuh>, kunci: tulisan) -> mbokmenawa<utuh>:
     mbalekake jupuk(peta_skor, kunci)
 
-upomo maca_biji(u: &Panganggo) -> asil<utuh, tulisan>:
+fungsi maca_biji(u: &Panganggo) -> asil<utuh, tulisan>:
     yen dawa(u.biji) == 0:
         mbalekake Kliru("durung ana biji")
     mbalekake Kasil(u.biji[0])
 
-upomo utama_biji(u: &Panganggo) -> asil<utuh, tulisan>:
+fungsi utama_biji(u: &Panganggo) -> asil<utuh, tulisan>:
     iki b = maca_biji(u)?
     mbalekake Kasil(b * 2 + 1)
 
@@ -154,7 +154,7 @@ liyane:
 tambah(jeneng_kabeh, u.jeneng)
 nulis dadi_utuh("42"), dadi_tulisan(7), dadi_pecahan(3)
 ''',
-    "silihan": '''upomo dawa_jeneng(s: &tulisan) -> utuh:
+    "silihan": '''fungsi dawa_jeneng(s: &tulisan) -> utuh:
     mbalekake dawa(s)
 
 iki jeneng = "Arin Cantik"
@@ -201,37 +201,37 @@ iki MINUS = -7
 wangun Kothak:
     isi: utuh
 
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     mbalekake n * 2
 '''
 
 BENIH["fitur_rust"] = '''wangun Wong:
     jeneng: tulisan
     umur: utuh
-    pengolah: upomo(utuh) -> utuh
+    pengolah: fungsi(utuh) -> utuh
 watak Ringkes:
-    upomo ringkesan(awake) -> tulisan
+    fungsi ringkesan(awake) -> tulisan
 nglakoni Ringkes kanggo Wong:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake rakit_tulisan("{} {:03} {:.1}", awake.jeneng, awake.pengolah(awake.umur), 1.5)
 nglakoni Wong:
-    upomo nambah(&owah awake, n: utuh):
+    fungsi nambah(&owah awake, n: utuh):
         awake.umur = awake.umur + n
-upomo pisanan<T: BisaKaton>(d: dhaptar<T>) -> T:
+fungsi pisanan<T: BisaKaton>(d: dhaptar<T>) -> T:
     mbalekake d[0]
 pamilih Kahanan:
     Siap
     Gagal(tulisan)
 iki bonus = 5
-iki f = upomo (x: utuh) -> utuh:
+iki f = fungsi (x: utuh) -> utuh:
     mbalekake x + bonus
 iki w = Wong { jeneng: "Arin", umur: 20, pengolah: f }
 w.nambah(1)
 iki t: (tulisan, (utuh, utuh)) = ("x", (2, 3))
 iki (jeneng, njero) = t
 nulis w.ringkesan(), jeneng, njero.1, pisanan([1, 2])
-nulis owahi_saben([1, 2], f), saring([1, 2], upomo (x: utuh) -> bolean: x > 1)
-nulis lipet([1, 2], 0, upomo (a: utuh, x: utuh) -> utuh: a + x)
+nulis owahi_saben([1, 2], f), saring([1, 2], fungsi (x: utuh) -> bolean: x > 1)
+nulis lipet([1, 2], 0, fungsi (a: utuh, x: utuh) -> utuh: a + x)
 kanggo x ing [1, 2]:
     nulis x
 cocogake Kahanan.Gagal("dawa"):
@@ -283,7 +283,7 @@ def gawe_korpus(w):
 
 TEMBUNG = re.compile(r"[^\W\d]\w*|\d+\.?\d*|==|!=|<=|>=|->|[^\s\w]", re.UNICODE)
 SISIPAN = [
-    "iki", "upomo", "yen", "liyane", "nalika", "kanggo", "ing", "nganti",
+    "iki", "fungsi", "yen", "liyane", "nalika", "kanggo", "ing", "nganti",
     # Tembung kunci lawas v0.15.0: kudu galat migrasi sing rapi ing
     # panggonan apa wae, ora panic utawa nggantung.
     "ayo", "kriya", "fungsi",
@@ -436,7 +436,7 @@ PANGILAN = [("f", 1), ("g", 2), ("dawa", 1), ("tambah", 2),
             ("potong_tulisan", 3), ("ngandhut", 2), ("json_utuh", 2),
             ("sakubeng_utuh", 2), ("dhata.saka_csv", 1),
             ("dhata.akeh_baris", 1), ("dhata.bener", 1),
-            ("Kahanan.Gagal", 1), ("Kahanan.Loro", 2), ("ora_ana_upomo", 1)]
+            ("Kahanan.Gagal", 1), ("Kahanan.Loro", 2), ("ora_ana_fungsi", 1)]
 
 
 def ekspresi_acak(acak, jero=0):
@@ -473,7 +473,7 @@ def ekspresi_acak(acak, jero=0):
     return f"({e()})"
 
 
-def pranyatan_acak(acak, mlebu, jero, ing_upomo, etungan):
+def pranyatan_acak(acak, mlebu, jero, ing_fungsi, etungan):
     pad = "    " * mlebu
     cara = acak.randrange(12 if jero < 3 else 7)
     if cara == 0:
@@ -489,13 +489,13 @@ def pranyatan_acak(acak, mlebu, jero, ing_upomo, etungan):
         return [f"{pad}{tujuwan} = {ekspresi_acak(acak)}"]
     if cara == 3:
         return [f"{pad}{ekspresi_acak(acak)}"]
-    if cara == 4 and ing_upomo:
+    if cara == 4 and ing_fungsi:
         return [f"{pad}mbalekake {ekspresi_acak(acak)}"]
     if cara in (4, 5, 6):
         return [f"{pad}iki {acak.choice(VARIABEL)} = {ekspresi_acak(acak)}"]
     awak = lambda: [b for _ in range(acak.randint(1, 3))
                     for b in pranyatan_acak(acak, mlebu + 1, jero + 1,
-                                            ing_upomo, etungan)]
+                                            ing_fungsi, etungan)]
     if cara == 7:
         baris = [f"{pad}yen {ekspresi_acak(acak)}:"] + awak()
         if acak.random() < 0.5:
@@ -603,8 +603,8 @@ def pranyatan_jinak(acak, mlebu, jero, etungan):
 
 def program_acak(acak):
     jinak = acak.random() < 0.5
-    tandha_f = ("upomo f(a: utuh) -> utuh:" if jinak else
-                f"upomo f(a: {acak.choice(JINISING)}) -> {acak.choice(JINISING)}:")
+    tandha_f = ("fungsi f(a: utuh) -> utuh:" if jinak else
+                f"fungsi f(a: {acak.choice(JINISING)}) -> {acak.choice(JINISING)}:")
     baris = [
         "nganggo dhata", "wadah cacah: utuh = 0", "",
         "wangun Wong:", "    jeneng: tulisan", "    umur: utuh",
@@ -627,7 +627,7 @@ def program_acak(acak):
     else:
         baris += [b for _ in range(acak.randint(1, 4))
                   for b in pranyatan_acak(acak, 1, 0, True, etungan)]
-    baris += ["", "upomo g(a: utuh, b: tulisan) -> utuh:",
+    baris += ["", "fungsi g(a: utuh, b: tulisan) -> utuh:",
               "    mbalekake a + dawa(b)", "",
               "iki a = 1", "iki b = 1.5", 'iki s = "Arin"',
               "iki t = bener", "iki d = [1, 2, 3]",
@@ -712,7 +712,7 @@ def kasus_tetep():
     tambah("jero_dhaptar", "nulis " + "[" * n + "1" + "]" * n + "\n", 1)
     tambah("jero_peta", "nulis " + '{"a": ' * n + "1" + "}" * n + "\n", 1)
     tambah("jero_panggilan",
-           "upomo f(a: utuh) -> utuh:\n    mbalekake a\nnulis "
+           "fungsi f(a: utuh) -> utuh:\n    mbalekake a\nnulis "
            + "f(" * n + "1" + ")" * n + "\n", 1)
     tambah("jero_campur", "nulis " + "-(" * n + "1" + ")" * n + "\n", 1)
     tambah("jero_jinising", "iki x: " + "dhaptar<" * n + "utuh" + ">" * n + " = []\n", 1)
@@ -728,8 +728,8 @@ def kasus_tetep():
     for i in range(300):
         cocog += " " * (2 * i) + "cocogake 1:\n" + " " * (2 * i + 1) + "_:\n"
     tambah("jero_cocogake", cocog + " " * 600 + "nulis 1\n", 1)
-    tambah("jero_upomo_njero",
-           "".join(" " * i + f"upomo f{i}():\n" for i in range(300))
+    tambah("jero_fungsi_njero",
+           "".join(" " * i + f"fungsi f{i}():\n" for i in range(300))
            + " " * 300 + "nulis 1\n", 1)
 
     # Rante dawa sing diparse nganggo puteran nanging wit-e jero.
@@ -757,14 +757,14 @@ def kasus_tetep():
     tambah("jinising_wates", "iki x: " + "dhaptar<" * 63 + "utuh" + ">" * 63 + " = []\n", 0)
     tambah("dhaptar_sarang_sah", "iki x = " + "[" * 150 + "1" + "]" * 150 + "\n", 0)
     tambah("panggilan_sarang_sah",
-           "upomo f(a: utuh) -> utuh:\n    mbalekake a\nnulis "
+           "fungsi f(a: utuh) -> utuh:\n    mbalekake a\nnulis "
            + "f(" * 150 + "1" + ")" * 150 + "\n", 0)
 
     # Jembar nanging cethek: ora oleh kuadratik utawa macet.
     tambah("akeh_pranyatan",
            "".join(f"iki x{i} = {i}\nnulis x{i}\n" for i in range(15000)), 0)
-    tambah("akeh_upomo",
-           "".join(f"upomo f{i}(a: utuh) -> utuh:\n    mbalekake a + {i}\n"
+    tambah("akeh_fungsi",
+           "".join(f"fungsi f{i}(a: utuh) -> utuh:\n    mbalekake a + {i}\n"
                    for i in range(5000))
            + "".join(f"nulis f{i}(1)\n" for i in range(0, 5000, 7)), 0)
     tambah("akeh_isian", "nulis " + ",".join(["1"] * 20000) + "\n", 0)
@@ -781,7 +781,7 @@ def kasus_tetep():
            + "".join(f"    {i}: nulis {i}\n" for i in range(5000))
            + "    _: nulis 0\n", 0)
     tambah("akeh_parameter",
-           "upomo f(" + ", ".join(f"a{i}: utuh" for i in range(2000))
+           "fungsi f(" + ", ".join(f"a{i}: utuh" for i in range(2000))
            + ") -> utuh:\n    mbalekake a0\nnulis f("
            + ", ".join(["1"] * 2000) + ")\n", 0)
     tambah("rante_wangun",
@@ -792,8 +792,8 @@ def kasus_tetep():
                    for i in range(4000)), 1)
     # Panggilan/akses menyang definisi pungkasan: telusuran jeneng
     # kudu indeks, dudu nelusur kabeh definisi saben kaping.
-    tambah("akeh_upomo_pungkasan",
-           "".join(f"upomo f{i}() -> utuh:\n    mbalekake 1\n"
+    tambah("akeh_fungsi_pungkasan",
+           "".join(f"fungsi f{i}() -> utuh:\n    mbalekake 1\n"
                    for i in range(20000)) + "nulis f19999()\n" * 20000, 0)
     tambah("akeh_akses_perangan", "wangun W:\n"
            + "".join(f"    f{i}: utuh\n" for i in range(5000))
@@ -815,7 +815,7 @@ def kasus_tetep():
             ("blok_kosong", "yen bener:\nnulis 1\n"),
             ("blok_kosong_pungkasan", "yen bener:\n"),
             ("liyane_dhewe", "liyane:\n    nulis 1\n"),
-            ("upomo_tanpa_awak", "upomo f():\n"),
+            ("fungsi_tanpa_awak", "fungsi f():\n"),
             ("wangun_kosong", "wangun W:\nnulis 1\n"),
             ("pamilih_kosong", "pamilih P:\n    # kosong\nnulis 1\n"),
             ("cocogake_kosong", "cocogake 1:\nnulis 1\n"),
@@ -823,22 +823,22 @@ def kasus_tetep():
             ("iki_tanpa_jeneng", "iki = 1\n"),
             ("iki_tembung_kunci", "iki yen = 1\n"),
             ("tetepan_aneh", "1 = 2\n"),
-            ("tetepan_panggilan", "upomo f() -> utuh:\n    mbalekake 1\nf() = 2\n"),
+            ("tetepan_panggilan", "fungsi f() -> utuh:\n    mbalekake 1\nf() = 2\n"),
             ("mbalekake_njaba", "mbalekake 1\n"),
             ("kanggo_rusak", "kanggo i 0 nganti 3:\n    nulis i\n"),
-            ("parameter_kembar", "upomo f(a: utuh, a: utuh):\n    nulis a\n"),
+            ("parameter_kembar", "fungsi f(a: utuh, a: utuh):\n    nulis a\n"),
             ("perangan_kembar", "wangun W:\n    x: utuh\n    x: utuh\n"),
-            ("definisi_kembar", "upomo f():\n    nulis 1\nupomo f():\n    nulis 2\n"),
+            ("definisi_kembar", "fungsi f():\n    nulis 1\nfungsi f():\n    nulis 2\n"),
             ("jinising_ora_ana", "iki x: ora_ana = 1\n"),
             ("generik_aneh", "iki x: dhaptar<utuh, utuh> = []\n"),
             ("generik_kosong", "iki x: dhaptar<> = []\n"),
             ("generik_ora_ditutup", "iki x: dhaptar<utuh = []\n"),
-            ("silihan_loro", "upomo f(a: &&utuh):\n    nulis 1\n"),
+            ("silihan_loro", "fungsi f(a: &&utuh):\n    nulis 1\n"),
             ("wangun_dhewe", "wangun W:\n    x: W\n"),
             ("wangun_muter", "wangun A:\n    x: B\nwangun B:\n    x: A\n"),
             ("wangun_mbok_muter", "wangun W:\n    x: mbokmenawa<W>\n"),
             ("pamilih_muter", "pamilih P:\n    V(P)\n"),
-            ("jembar_njero", "upomo f():\n    wadah x: utuh = 0\n"),
+            ("jembar_njero", "fungsi f():\n    wadah x: utuh = 0\n"),
             ("jembar_aneh", "wadah x: pecahan = 1.5\n"),
             ("nganggo_njero", "yen bener:\n    nganggo dhata\n"),
             ("pustaka_ora_ana", "nganggo ora_ana_pustaka\n"),
@@ -852,10 +852,10 @@ def kasus_tetep():
             ("khusus_kurang", "iki p: peta<tulisan, utuh> = {}\nnulis jupuk(p)\n"),
             ("kasil_kosong", "iki x: asil<utuh, tulisan> = Kasil()\n"),
             ("tambah_siji", "tambah(1)\n"),
-            ("panggilan_ora_ana", "ora_ana_upomo(1, 2, 3)\n"),
+            ("panggilan_ora_ana", "ora_ana_fungsi(1, 2, 3)\n"),
             ("modul_ora_diimpor", "nulis alat.f(1)\n"),
             ("indeks_tulisan", 'iki x = [1]\nnulis x["a"]\n'),
-            ("pitakon_aneh", "upomo f() -> utuh:\n    mbalekake 1?\n"),
+            ("pitakon_aneh", "fungsi f() -> utuh:\n    mbalekake 1?\n"),
             ("pola_aneh", "cocogake 1:\n    1 + 2: nulis 1\n"),
             ("pola_varian_ora_ana", "cocogake 1:\n    OraAnaVarian(x): nulis x\n"),
             ("silihan_dipindah", "iki s = \"a\"\niki t = s\nnulis s\n"),
@@ -866,8 +866,8 @@ def kasus_tetep():
     # baris; kalorone prilaku lawas sing disengaja.
     tambah("tab_spasi", "yen bener:\n\t nulis 1\n \tnulis 2\n", 0)
     tambah("pranyatan_kembar", "nulis 1 nulis 2\n", 0)
-    tambah("upomo_rekursif",
-           "upomo f(n: utuh) -> utuh:\n    mbalekake f(n)\nnulis 1\n", 0)
+    tambah("fungsi_rekursif",
+           "fungsi f(n: utuh) -> utuh:\n    mbalekake f(n)\nnulis 1\n", 0)
     return k
 
 
@@ -891,36 +891,36 @@ def kasus_modul(w, wates_wektu):
             ukuran += len(bita)
         priksa(f"modul/{jeneng}", d / utama, ukuran, wates_wektu, dikarepake)
 
-    upomo = "upomo f() -> utuh:\n    mbalekake 1\n"
+    fungsi = "fungsi f() -> utuh:\n    mbalekake 1\n"
     gawe("dhewe", {"utama.jowo": 'nganggo "utama.jowo" dadi dhewe\nnulis 1\n'}, dikarepake=1)
     gawe("puteran_loro", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis a.f()\n',
-        "a.jowo": 'nganggo "b.jowo" dadi b\n' + upomo,
-        "b.jowo": 'nganggo "a.jowo" dadi a\n' + upomo}, dikarepake=1)
+        "a.jowo": 'nganggo "b.jowo" dadi b\n' + fungsi,
+        "b.jowo": 'nganggo "a.jowo" dadi a\n' + fungsi}, dikarepake=1)
     gawe("puteran_utama", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis 1\n',
-        "a.jowo": 'nganggo "utama.jowo" dadi u\n' + upomo}, dikarepake=1)
+        "a.jowo": 'nganggo "utama.jowo" dadi u\n' + fungsi}, dikarepake=1)
     gawe("inten", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnganggo "b.jowo" dadi b\nnulis a.f(), b.f()\n',
-        "a.jowo": 'nganggo "dhasar.jowo" dadi d\n' + upomo,
-        "b.jowo": 'nganggo "dhasar.jowo" dadi d\n' + upomo,
-        "dhasar.jowo": upomo}, dikarepake=0)
+        "a.jowo": 'nganggo "dhasar.jowo" dadi d\n' + fungsi,
+        "b.jowo": 'nganggo "dhasar.jowo" dadi d\n' + fungsi,
+        "dhasar.jowo": fungsi}, dikarepake=0)
     gawe("alias_kembar", {
         "utama.jowo": 'nganggo "a.jowo" dadi x\nnganggo "a.jowo" dadi x\n',
-        "a.jowo": upomo}, dikarepake=1)
+        "a.jowo": fungsi}, dikarepake=1)
     gawe("alias_tabrakan", {
-        "utama.jowo": 'nganggo "a.jowo" dadi f\n' + upomo,
-        "a.jowo": upomo}, dikarepake=1)
+        "utama.jowo": 'nganggo "a.jowo" dadi f\n' + fungsi,
+        "a.jowo": fungsi}, dikarepake=1)
     gawe("dudu_jowo", {
-        "utama.jowo": 'nganggo "a.txt" dadi a\n', "a.txt": upomo}, dikarepake=1)
+        "utama.jowo": 'nganggo "a.txt" dadi a\n', "a.txt": fungsi}, dikarepake=1)
     gawe("wadhah", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\n', "a.jowo": None}, dikarepake=1)
     gawe("non_utf8", {
-        "utama.jowo": 'nganggo "a.jowo" dadi a\n', "a.jowo": b"upomo \xff():\n"},
+        "utama.jowo": 'nganggo "a.jowo" dadi a\n', "a.jowo": b"fungsi \xff():\n"},
         dikarepake=1)
     gawe("jero_njero_modul", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis a.f()\n',
-        "a.jowo": "upomo f() -> utuh:\n    mbalekake " + "(" * 20000 + "1"
+        "a.jowo": "fungsi f() -> utuh:\n    mbalekake " + "(" * 20000 + "1"
                   + ")" * 20000 + "\n"}, dikarepake=1)
     gawe("pranyatan_modul", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\n', "a.jowo": "nulis 1\n"},
@@ -929,20 +929,20 @@ def kasus_modul(w, wates_wektu):
     # sing tetep ditolak publik wadah lan akses alias.jeneng.
     gawe("jembar_modul", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis a.f(), a.f()\n',
-        "a.jowo": "wadah x: utuh = 0\nupomo f() -> utuh:\n"
+        "a.jowo": "wadah x: utuh = 0\nfungsi f() -> utuh:\n"
                   "    x = x + 1\n    mbalekake x\n"},
         dikarepake=0)
     gawe("jembar_modul_publik", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis a.f()\n',
-        "a.jowo": "publik wadah x: utuh = 0\n" + upomo},
+        "a.jowo": "publik wadah x: utuh = 0\n" + fungsi},
         dikarepake=1)
     gawe("jembar_modul_alias", {
         "utama.jowo": 'nganggo "a.jowo" dadi a\nnulis a.x\n',
-        "a.jowo": "wadah x: utuh = 0\n" + upomo},
+        "a.jowo": "wadah x: utuh = 0\n" + fungsi},
         dikarepake=1)
     gawe("munggah", {
         "njero/utama.jowo": 'nganggo "../a.jowo" dadi a\nnulis a.f()\n',
-        "a.jowo": upomo}, utama="njero/utama.jowo", dikarepake=0)
+        "a.jowo": fungsi}, utama="njero/utama.jowo", dikarepake=0)
     gawe("titik_titik", {
         "utama.jowo": 'nganggo "' + "../" * 200 + 'ora-ana.jowo" dadi a\n'},
         dikarepake=1)
@@ -955,17 +955,17 @@ def kasus_modul(w, wates_wektu):
         for i in range(cacah):
             layang[f"m{i}.jowo"] = (
                 (f'nganggo "m{i + 1}.jowo" dadi sabanjure\n' if i + 1 < cacah else "")
-                + upomo)
+                + fungsi)
         gawe(jeneng, layang, dikarepake=dikarepake)
     # Puteran sing dawa: pesen rante ora oleh raksasa.
     layang = {"utama.jowo": 'nganggo "m0.jowo" dadi m\nnulis 1\n'}
     for i in range(100):
-        layang[f"m{i}.jowo"] = f'nganggo "m{(i + 1) % 100}.jowo" dadi sabanjure\n' + upomo
+        layang[f"m{i}.jowo"] = f'nganggo "m{(i + 1) % 100}.jowo" dadi sabanjure\n' + fungsi
     gawe("puteran_dawa", layang, dikarepake=1)
     # Akeh modul cethek.
     layang = {"utama.jowo": "".join(f'nganggo "m{i}.jowo" dadi a{i}\n'
                                     for i in range(600)) + "nulis a0.f()\n"}
-    layang.update({f"m{i}.jowo": upomo for i in range(600)})
+    layang.update({f"m{i}.jowo": fungsi for i in range(600)})
     gawe("jembar_600", layang, dikarepake=0)
 
 

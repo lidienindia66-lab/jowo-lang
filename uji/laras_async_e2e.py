@@ -142,7 +142,7 @@ nganggo data
 
 # Penangan job bebarengan: nulis cathetan nganggo storage
 # bebarengan; job panik kudu dadi gagal katon, dudu worker mati.
-bebarengan upomo pangolah_kerja_bebarengan(jeneng: tulisan, isi: tulisan) -> bolean:
+bebarengan fungsi pangolah_kerja_bebarengan(jeneng: tulisan, isi: tulisan) -> bolean:
     yen jeneng == "tulis-cathetan":
         ngenteni turu_milidhetik(10)
         cocogake ngenteni laras.simpen_berkas_bebarengan("cathetan.txt", isi):
@@ -156,30 +156,30 @@ bebarengan upomo pangolah_kerja_bebarengan(jeneng: tulisan, isi: tulisan) -> bol
         mbalekake asil == 1
     mbalekake salah
 
-upomo halo(klien: sambungan, p: panjaluk):
+fungsi halo(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "halo")
 
-bebarengan upomo alon200(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon200(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(200)
     laras.wangsul_teks(klien, 200, "alon200")
 
-bebarengan upomo alon50(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon50(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(50)
     laras.wangsul_teks(klien, 200, "alon50")
 
-bebarengan upomo alon2000(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi alon2000(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(2000)
     laras.wangsul_teks(klien, 200, "alon2000")
 
-bebarengan upomo rusak(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi rusak(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(10)
@@ -187,7 +187,7 @@ bebarengan upomo rusak(klien: sambungan, p: panjaluk) -> kosong:
     iki asil = 1 / nol
     laras.wangsul_teks(klien, 200, dadi_tulisan(asil))
 
-upomo dashboard(klien: sambungan, p: panjaluk):
+fungsi dashboard(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     cocogake laras.sapa(p):
@@ -196,7 +196,7 @@ upomo dashboard(klien: sambungan, p: panjaluk):
         OraAna:
             laras.wangsul_teks(klien, 200, "dashboard tamu")
 
-upomo kaca_karyawan(klien: sambungan, p: panjaluk):
+fungsi kaca_karyawan(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki isi = ""
@@ -217,7 +217,7 @@ upomo kaca_karyawan(klien: sambungan, p: panjaluk):
             isi = isi + "galat " + galat
     laras.wangsul_teks(klien, 200, isi)
 
-upomo tambah_karyawan(klien: sambungan, p: panjaluk):
+fungsi tambah_karyawan(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki aturan = ["jeneng:wajib|teks|dawa_min:3|dawa_maks:80", "email:wajib|email|dawa_maks:120", "departemen_id:wajib|utuh"]
@@ -233,7 +233,7 @@ upomo tambah_karyawan(klien: sambungan, p: panjaluk):
         OraAna:
             iki _liwat = 0
 
-bebarengan upomo statistik(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi statistik(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     iki q = laras.takon("karyawan")
@@ -248,7 +248,7 @@ bebarengan upomo statistik(klien: sambungan, p: panjaluk) -> kosong:
     iki _b = data.json_atur(&owah objek, "bebarengan", data.json_saka_bolean(bener))
     laras.wangsul_json(klien, 200, objek)
 
-bebarengan upomo gawe_async(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi gawe_async(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(20)
@@ -266,7 +266,7 @@ bebarengan upomo gawe_async(klien: sambungan, p: panjaluk) -> kosong:
         OraAna:
             iki _liwat = 0
 
-bebarengan upomo sapa_async(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi sapa_async(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     cocogake ngenteni laras.auth_sapa_bebarengan(p):
@@ -275,7 +275,7 @@ bebarengan upomo sapa_async(klien: sambungan, p: panjaluk) -> kosong:
         OraAna:
             laras.galat_json(klien, 401, "Durung mlebu.")
 
-bebarengan upomo kerja_async(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi kerja_async(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     iki isi = data.json_objek_kosong()
@@ -345,7 +345,7 @@ def kompile(sumber, metu, wadah):
 def uji_hansip(wadah):
     print("== Hansip pangolah bebarengan ==")
     salah1 = ('nganggo laras\nnganggo web\n'
-              'upomo halo(klien: sambungan, p: panjaluk):\n'
+              'fungsi halo(klien: sambungan, p: panjaluk):\n'
               '    laras.wangsul_teks(klien, 200, "halo")\n'
               'iki a = laras.rute_jupuk_bebarengan!("/halo", halo)\n')
     asil = kompile(salah1, "salah1", wadah)
@@ -353,7 +353,7 @@ def uji_hansip(wadah):
         asil.returncode != 0 and "Bosok" in (asil.stdout + asil.stderr),
         asil.stdout + asil.stderr)
     salah2 = ('nganggo laras\nnganggo web\n'
-              'bebarengan upomo halo(klien: sambungan, p: panjaluk) -> kosong:\n'
+              'bebarengan fungsi halo(klien: sambungan, p: panjaluk) -> kosong:\n'
               '    laras.wangsul_teks(klien, 200, "halo")\n'
               'iki a = laras.rute_jupuk!("/halo", halo)\n')
     asil = kompile(salah2, "salah2", wadah)

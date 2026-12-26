@@ -27,7 +27,7 @@ Sesudah bab ini kamu bisa:
 ## Konsep: pemilik dan pinjaman
 
 Setiap nilai punya pemilik (variabel yang menyimpannya).
-Kadang kamu hanya perlu **meminjam** nilai itu sebentar —
+Kadang kamu hanya perlu meminjam nilai itu sebentar —
 membacanya atau mengubahnya — tanpa mengambil alih
 kepemilikannya. Hansip memeriksa pinjaman ini sebelum kompile,
 supaya tidak ada dua pihak mengubah nilai yang sama bersamaan
@@ -43,7 +43,7 @@ Dua macam pinjaman:
 Tanda `*` di depan pinjaman artinya "isi yang dipinjam":
 `*r` membaca isinya, `*m = 20` mengubah isinya.
 
-Kabar baiknya: pinjaman berakhir pada pemakaian terakhirnya,
+Pinjaman berakhir pada pemakaian terakhirnya,
 bukan di akhir blok. Sesudah pinjaman terakhir dipakai,
 pemiliknya boleh dipakai lagi di blok yang sama.
 
@@ -60,7 +60,7 @@ iki skor = 10
 iki m = &owah skor
 *m = 20
 nulis skor
-upomo sapa(jeneng: &tulisan):
+fungsi sapa(jeneng: &tulisan):
     nulis "Halo,", *jeneng
 sapa(&jeneng)
 nulis jeneng
@@ -111,9 +111,9 @@ jowo --backend=asli uji/fixtures/contoh-lama/pinjam.jowo
 
 Meminjam hasil panggilan langsung juga boleh, misalnya
 `sapa(&gawe_jeneng())`: nilai sementara itu dimiliki slot
-tersembunyi di upomo pemanggil, dibebaskan sebelum slot
+tersembunyi di fungsi pemanggil, dibebaskan sebelum slot
 yang sama dipakai lagi (misalnya putaran berikutnya) dan
-paling lambat saat upomo pemanggil kembali, jadi pola
+paling lambat saat fungsi pemanggil kembali, jadi pola
 itu di dalam putaran panjang tidak menumpuk memori arena
 (sejak v0.37.0; sebelumnya tiap `&hasil_panggilan()` heap
 bocor sampai proses selesai). Mengembalikan pinjaman
@@ -158,7 +158,7 @@ hubungan itu ditulis dengan nama lifetime `'a` (sejak
 v0.17.0):
 
 ```jowo
-upomo pilih<'a>(a: &'a tulisan, b: &'a tulisan) -> &'a tulisan:
+fungsi pilih<'a>(a: &'a tulisan, b: &'a tulisan) -> &'a tulisan:
     mbalekake a
 
 iki s = "halo"
@@ -176,7 +176,7 @@ wangun Panyekel<'a>:
     isi: &'a tulisan
 ```
 
-Kabar baiknya: pola lama tidak wajib menulis lifetime. Satu
+Pola lama tidak wajib menulis lifetime. Satu
 parameter pinjaman yang dikembalikan dan cara `awake` tetap
 jalan seperti contoh `sapa` di atas (elision). Lifetime hanya
 ditulis bila hubungannya perlu disebut, misalnya dua masukan
@@ -184,7 +184,7 @@ pinjaman atau wangun berisi pinjaman. Pinjaman lokal yang
 lolos keluar dari lingkupnya tetap ditolak Hansip.
 
 Catatan backend: backend asli menolak sebagian bentuk
-upomo/holder berlifetime bernama yang belum didukung
+fungsi/holder berlifetime bernama yang belum didukung
 dengan pesan jelas,
 sedangkan pinjaman elision lama, FnMut, drop, dan interior di
 bawah jalan di backend asli. Contoh lengkapnya:
@@ -193,8 +193,8 @@ bawah jalan di backend asli. Contoh lengkapnya:
 
 ## Cekelan yang mengingat, drop, dan mutasi interior
 
-Tiga kemampuan v0.17.0 yang berkaitan dengan memori, ringkas
-saja di bab ini (rincinya di `SPESIFIKASI.md` §6a dan §9,
+Bab ini membahas tiga kemampuan v0.17.0 yang berkaitan dengan memori secara
+ringkas (rincinya di `SPESIFIKASI.md` §6a dan §9,
 contoh lengkapnya di `uji/fixtures/contoh-lama/pinjam.jowo`):
 
 **Cekelan FnMut.** Cekelan lama menangkap salinan dan
@@ -203,15 +203,15 @@ mutasinya tidak bertahan. Dengan tangkapan eksplisit
 
 ```jowo
 iki etung = 0
-iki f = upomo nyekel(pindhah etung) () -> utuh:
+iki f = fungsi nyekel(pindhah etung) () -> utuh:
     etung = etung + 1
     mbalekake etung
 nulis f()
 nulis f()
 ```
 
-Keluaran `1` lalu `2`. Jinisingnya `upomo_owah() -> utuh`;
-ada juga `upomo_siji(...)` yang hanya boleh dipanggil
+Keluaran `1` lalu `2`. Jinisingnya `fungsi_owah() -> utuh`;
+ada juga `fungsi_siji(...)` yang hanya boleh dipanggil
 sekali. Cekelan yang meminjam (`nyekel(&x)`) hanya boleh hidup
 di lingkupnya, tidak boleh disimpan keluar.
 
@@ -224,7 +224,7 @@ wangun Berkas:
     jeneng: tulisan
 
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 
 iki a = Berkas { jeneng: "siji" }
@@ -259,7 +259,7 @@ iki k = gawe_kothak(1)
 pasang_kothak(k, 41)
 nulis waca_kothak(k) + 1
 iki o = gawe_owah_njero(10)
-nulis karo_owah_njero(o, upomo (r: &owah utuh) -> utuh:
+nulis karo_owah_njero(o, fungsi (r: &owah utuh) -> utuh:
     *r = *r + 5
     mbalekake *r
 )
@@ -268,7 +268,7 @@ nulis karo_owah_njero(o, upomo (r: &owah utuh) -> utuh:
 Keluaran `42` lalu `15`. Masuk lagi ke `owah_njero` yang
 sedang dipinjam adalah galat jelas, bukan kerusakan diam-diam.
 Sama untuk `bareng`: membaca, memasang, atau mengubah `bareng`
-yang sama dari dalam upomo `owahi_bareng` adalah trap
+yang sama dari dalam fungsi `owahi_bareng` adalah trap
 jelas, bukan macet. `BisaSalin` adalah sifat pegangan:
 `salinan()` pada `bareng<T>`/`pangirim<T>`/`panampa<T>` selalu
 boleh berapa pun isinya karena hanya pegangannya yang
@@ -279,7 +279,7 @@ digandakan, sedangkan `kothak`/`owah_njero`/`kunci_waca`/
 
 1. Buat `iki rega = 5000`, pinjam dengan `&`, cetak isinya,
    lalu cetak `rega` lagi.
-2. Buat fungsi `upomo tambah_siji(n: &owah utuh)` yang
+2. Buat fungsi `fungsi tambah_siji(n: &owah utuh)` yang
    menambah isi pinjaman dengan 1 (`*n = *n + 1`), panggil
    dengan variabelmu, cetak hasilnya.
 3. Sengaja buat dua `&owah` bersamaan seperti contoh penolakan
@@ -299,7 +299,7 @@ digandakan, sedangkan `kothak`/`owah_njero`/`kunci_waca`/
   Pinjaman berguna saat fungsi cukup membaca/mengubah nilai
   milik pemanggil.
 
-Batas jujur: pemeriksaan Hansip masih punya batas.
+Batasnya: pemeriksaan Hansip masih punya batas.
 Async inti dan `dinamis` jalan di backend
 asli; ulir sungguhan dihapus v0.34.0 (migrasi async inti).
 Drop pada trap backend asli tidak menjalankan `Pungkasan`;

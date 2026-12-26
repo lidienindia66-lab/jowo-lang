@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regresi v0.44.0: RSS sesudah gelombang async harus surut saat
-# menganggur, program kecil tetap ramping, dan gelombang berikut
+# diam, program kecil tetap ramping, dan gelombang berikut
 # tetap benar. Komentar Indonesia; keluaran uji Indonesia.
 import os, socket, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -38,7 +38,7 @@ def main():
         lulus+=ok; gagal+=not ok
     with tempfile.TemporaryDirectory() as td:
         td=Path(td)
-        halo=td/'halo.jowo'; halo.write_text('upomo utama():\n    nulis "halo"\nutama()\n')
+        halo=td/'halo.jowo'; halo.write_text('fungsi utama():\n    nulis "halo"\nutama()\n')
         subprocess.run([str(JOWO),'bangun',str(halo),'-o',str(td/'halo')],check=True,capture_output=True)
         cek('program kecil ramping',(td/'halo').stat().st_size<32768,str((td/'halo').stat().st_size))
         src=ROOT.parent/'benchmark-jowo-0.41.0/jowo-inti/utama.jowo'
@@ -68,7 +68,7 @@ def main():
                     d+=b
                 ok+=b' 200 ' in d[:20]; s.close()
             cek('400 tunggu benar',ok==400,f'{ok}/400')
-            # Beri reactor beberapa detik menganggur untuk sapuan idle.
+            # Beri reactor beberapa detik diam untuk sapuan idle.
             for _ in range(50):
                 req(19446,'/halo'); time.sleep(.1)
             sesudah=rss(p.pid)

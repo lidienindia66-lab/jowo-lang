@@ -57,7 +57,7 @@ penjelasannya.
 > asli PE. Backend rust semua fitur tetap bawaan dan di Windows
 > tetap butuh rustc gnu. Bukti Wine (`uji/backend_pe_e2e.py`);
 > PC sungguhan belum terbukti. Rincian
-> [CATATAN-JOWO-0.5.0.md](CATATAN-JOWO-0.5.0.md).
+> catatan rilis versi itu.
 >
 > **v0.5.1 (19 Desember 2026)** adalah patch kecil di atas v0.5.0
 > tanpa perubahan sintaks/API: memperbaiki pemuatan DLL pengguna
@@ -72,7 +72,7 @@ penjelasannya.
 > Bukti v0.5.1 baru Wine/VM/qemu; PC Windows
 > sungguhan untuk v0.5.1 **belum** terbukti. Paket v0.5.0 jangan
 > dipakai lagi untuk FFI DLL pengguna. Rincian
-> [CATATAN-JOWO-0.5.1.md](CATATAN-JOWO-0.5.1.md).
+> catatan rilis versi itu.
 >
 > **v0.5.2 (19 Desember 2026)** menyamakan batas waktu
 > `sistem.lakokake` backend asli PE ke kontrak publik: `wates_detik`
@@ -82,7 +82,7 @@ penjelasannya.
 > harus diubah menjadi `5`; `5000` kini ditolak `-1`. Bukti v0.5.2
 > baru VM/Wine/qemu; PC sungguhan belum terbukti. Pakai
 > paket v0.5.2. Rincian
-> [CATATAN-JOWO-0.5.2.md](CATATAN-JOWO-0.5.2.md).
+> catatan rilis versi itu.
 
 > **v0.11.0 Tahap 4A (19 Desember 2026):** front-end kompiler
 > ditulis Jowo (`kompiler/*.jowo`, 4.317 baris) menjadi binari
@@ -95,7 +95,7 @@ penjelasannya.
 > x86_64 VM (halo, editor 6 modul/6.323 simpul, impor `gui`,
 > berkas pustaka terbesar `--siji-berkas`). Paket v0.11.0
 > menyusul. Rincian
-> [CATATAN-JOWO-0.11.0.md](CATATAN-JOWO-0.11.0.md).
+> catatan rilis versi itu.
 >
 > **v0.10.0 Tahap 3E (19 Desember 2026):** GUI dan WebView2
 > Windows pindah ke logika backend asli Jowo
@@ -112,13 +112,13 @@ penjelasannya.
 > Windows backend asli PE tampil di Wine; screenshot di
 > `uji/bukti-tahap3e/`. Bukti baru VM/Xvfb/Wine; PC
 > Windows, dan WebView2 Runtime/situs sungguhan belum terbukti.
-> Rincian [CATATAN-JOWO-0.10.0.md](CATATAN-JOWO-0.10.0.md).
+> Rincian catatan rilis versi itu.
 >
 > **v0.9.0 Tahap 3D (19 Desember 2026):** `layanan` pindah ke
 > logika backend asli Jowo; backend asli PE memakai
 > BCrypt/Schannel/SQLite DLL untuk kripto/HTTPS/WebSocket/HTTP
 > aman/OAuth2, Argon2id/PostgreSQL Windows ditolak jelas.
-> Rincian [CATATAN-JOWO-0.9.0.md](CATATAN-JOWO-0.9.0.md).
+> Rincian catatan rilis versi itu.
 
 Kode pengguna tidak berubah: program `.jowo` yang sama, `nganggo gui`
 yang sama. Di Linux runtime GUI-nya GTK3 asli; di Windows runtime
@@ -138,7 +138,7 @@ eksperimental dan belum terbukti situs/PC Windows, kompile
 v0.2.0 belum lepas Rust ([RENCANA-LEPAS-RUST.md](RENCANA-LEPAS-RUST.md)). Profil WebView2 lama
 `wojo` dipindah ke `jowo` hanya bila profil baru belum ada. Paket/
 skrip Wojo lama jangan dipakai untuk v0.2.0. Rincian rilis di
-[CATATAN-JOWO-0.2.0.md](CATATAN-JOWO-0.2.0.md); blok riwayat di bawah adalah catatan Wojo
+catatan rilis versi itu; blok riwayat di bawah adalah catatan Wojo
 v0.1.0–v0.1.5 apa adanya, bukan klaim baru v0.2.0.
 
 ## `jowo-ngarep` di Windows (Tahap 4A)
@@ -254,13 +254,13 @@ di VM saat patch dibuat; uji Wine-nya sudah disiapkan di
 untuk binari baru ini, belum PC Windows. Paket v0.2.0 yang sudah
 terbit tidak diubah; memasukkannya ke paket patch/0.2.1 keputusan
 koordinator rilis (daftar perubahan paket di
-[CATATAN-PATCH-WINDOWS-KLIK.md](CATATAN-PATCH-WINDOWS-KLIK.md)).
+catatan rilis versi itu).
 
 ## Jowo v0.2.2: perluasan GUI umum (untuk Kasir Windows v1.1.0)
 
 Di Jowo v0.2.2, `gui` naik 156 menjadi **158 API** dan
 Win32 jalan **123 dari 158** (35 sisa yang sama tetap gagal jelas).
-Paket v0.2.2 di [CATATAN-JOWO-0.2.2.md](CATATAN-JOWO-0.2.2.md); angka v0.1.5/v0.2.0 di
+Paket v0.2.2 di catatan rilis versi itu; angka v0.1.5/v0.2.0 di
 riwayat bawah tetap angka rilis itu.
 
 - **`gui.busak_kelas(id, kelas) -> bolean`** — melepas kelas
@@ -289,7 +289,7 @@ riwayat bawah tetap angka rilis itu.
   diabaikan GTK), jadi runtime Linux membacanya sendiri untuk
   tombol/tandha — pemilih terakhir `label`/`button` (atau tanpa
   jenis) berkelas, tanpa semu/id/atribut, leluhur diabaikan —
-  dan mencopot upomonya dari CSS yang diberikan ke GTK
+  dan mencopot fungsinya dari CSS yang diberikan ke GTK
   supaya tidak ada peringatan. Satu CSS yang sama jalan di
   keduanya.
 - **`gui.atur_isi(id, teks)` untuk tombol** — di Win32 maupun GTK
@@ -307,12 +307,12 @@ riwayat bawah tetap angka rilis itu.
 > bukan PC Windows sungguhan.** Pengguna belum punya PC, jadi belum
 > ada yang boleh mengklaim lebih. Rupa, huruf, dan perilaku kontrol
 > bisa berbeda di Windows 10/11 sungguhan. Angka v0.1.0 di
-> `CATATAN-WOJO-0.1.md` tetap angka rilis itu; pohon v0.1.1: hansip
+> catatan rilis versi itu tetap angka rilis itu; pohon v0.1.1: hansip
 > 69/69, editor 197, `cargo test` 9/9, regresi 46 lulus, 0 gagal,
 > 0 dilewati (VM/Xvfb/qemu/Wine/PostgreSQL sesuai suite-nya), dan
 > sesudah penyesuaian `jowo uji` hansip diverifikasi lagi 69/69 +
 > proyek. Paket final terpisah dan tidak diklaim terverifikasi di
-> sini. Perubahan v0.1.1 di `CATATAN-WOJO-0.1.1.md` dan
+> sini. Perubahan v0.1.1 di catatan rilis versi itu dan
 > SPESIFIKASI §12a: gerbang **Hansip** (pemuat sintaks/modul,
 > nama/impor+tipe, ownership/pinjam, codegen in-memory, peling
 > bocor) sebelum `rustc`/binari, dengan batasan target/ikon
@@ -334,7 +334,7 @@ riwayat bawah tetap angka rilis itu.
 > bukan PC Windows sungguhan. Suite itu tidak membuktikan cache
 > gaya v0.1.2 sendiri di Windows (server ujinya tidak memakai
 > `css_gaya`); benchmark v0.1.2 loopback Linux di
-> `CATATAN-WOJO-0.1.2.md`, dan SHA-256 paket di
+> catatan rilis versi itu, dan SHA-256 paket di
 > `wojo-0.1.2-SHA256SUMS.txt` di samping paket. Label dan angka
 > v0.1.2 itu tetap v0.1.2. v0.1.3 hanya merapikan `pustaka/` jadi
 > paket modul utama ber-`utama.jowo` plus `lawas/` dengan resolver
@@ -353,8 +353,8 @@ riwayat bawah tetap angka rilis itu.
 > WebKitGTK 2.52.6), `struktur_pustaka` 41/41, `cargo test` 10/10.
 > Itu cross-compile + Wine, bukan PC Windows sungguhan. Status
 > verifikasi paket final dilaporkan bersama paketnya. Rincian struktur di
-> `CATATAN-WOJO-0.1.3.md`, SHA-256 paket di
-> `wojo-0.1.3-SHA256SUMS.txt` di samping paket. **v0.1.4:** upomo
+> catatan rilis versi itu, SHA-256 paket di
+> `wojo-0.1.3-SHA256SUMS.txt` di samping paket. **v0.1.4:** fungsi
 > `njero` `gui` 156/`webkit` 62/`webview2` 19 terlihat di pustakanya,
 > tiga komponen GUI Jowo, runtime di `native/`, modul utama kedelapan
 > `webview2` (browser Microsoft Edge WebView2, eksperimental), dan
@@ -364,7 +364,7 @@ riwayat bawah tetap angka rilis itu.
 > tanpa Runtime `0x80070002` rapi, mock COM untuk uji 52/52 — **belum
 > PC Windows, belum Runtime sungguhan, belum situs tampil**; pemilik
 > belum punya PC, dan v0.1.3/v0.1.4 juga belum di HP (v0.1.2 lancar).
-> Angka regresi final v0.1.4 di CATATAN-WOJO-0.1.4.md, SHA-256 paket
+> Angka regresi final v0.1.4 di catatan rilis versi itu, SHA-256 paket
 > di `wojo-0.1.4-SHA256SUMS.txt` di samping paket. **v0.1.5:** atas
 > pilihan pemilik melengkapi Win32 supaya editor yang sama bisa jalan
 > (bukan IDE Windows ringan terpisah) — GUI Win32 88 menjadi **121 dari
@@ -377,7 +377,7 @@ riwayat bawah tetap angka rilis itu.
 > bukan WebView2 sungguhan**; pemilik hanya punya HP Redmi A5, kode
 > Rust terkompile dilaporkan jalan di perangkat pengguna HP-nya tetapi GUI/IDE
 > Jowo di sana belum, dan v0.1.3/v0.1.4/v0.1.5 belum di HP (v0.1.2
-> lancar). Angka regresi final v0.1.5 di CATATAN-WOJO-0.1.5.md,
+> lancar). Angka regresi final v0.1.5 di catatan rilis versi itu,
 > SHA-256 paket di `wojo-0.1.5-SHA256SUMS.txt` di samping paket.
 > Dokumen ini yang mengatur ketersediaan modul/API di Windows.
 
@@ -640,7 +640,7 @@ dengan jelas, bukan ditebak: `padding`, `margin`,
 (selain aksen `border-top` tab), dan rupa menu asli/bilah
 gulung/centhang. Salah bila CSS kosong, lebih dari 65.536 byte,
 mengandung NUL, atau sintaksnya rusak (kurung tidak imbang,
-upomo tanpa titik dua, komentar tidak ditutup). `atur_kelas`
+fungsi tanpa titik dua, komentar tidak ditutup). `atur_kelas`
 dan `busak_kelas` 1..=64 karakter/angka/`-`/`_`, persis GTK.
 
 Sebagian, jujur: `tema`/CSS mengatur latar/tulisan jendela, wadah,
@@ -720,7 +720,7 @@ PC v0.10.0.
 | `webkit` | **Ditolak jelas saat kompile** (pesan menunjuk `webview2`). WebKitGTK Linux saja; berkas pustakanya di zip Windows stub berkomentar agar penolakannya jelas, bukan galat instalasi |
 | `webview2` | **Backend asli sejak v0.10.0 Tahap 3E** (logika Jowo `pustaka/webview2/asli.jowo`), backend Rust lama (riwayat ≤v0.33.0) dulu ada. Browser Microsoft Edge WebView2, 20 API, satu jendela/proses; butuh Evergreen Runtime terpasang + loader resmi di samping `.exe` (disalin juga untuk backend asli), belum didukung tanpa WebView2 Runtime karena Runtime tidak ada. Belum PC/Runtime/situs sungguhan (di bawah) |
 
-Batas lain yang jujur:
+Keterbatasan lainnya:
 
 - Izin berkas Unix tidak ada artinya: berkas hasil penulisan atomik
   menerima ACL bawaan folder, **bukan 0600**. Nama berkas yang

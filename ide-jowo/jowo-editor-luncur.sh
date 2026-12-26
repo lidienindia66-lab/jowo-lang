@@ -2,7 +2,7 @@
 # Peluncur Jowo IDE untuk menu aplikasi (jowo-editor-luncur).
 #
 # Menu aplikasi meluncurkan editor dengan lingkungan yang jauh
-# lebih miskin daripada terminal: PATH bisa tanpa folder
+# lebih terbatas daripada terminal: PATH bisa tanpa folder
 # perintah pengguna, DISPLAY/XAUTHORITY bisa kosong atau
 # menunjuk sesi lama, HOME bisa berbeda dari terminal, dan
 # folder kerja bisa "/". Di terminal editor yang sama terbuka

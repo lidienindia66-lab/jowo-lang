@@ -69,7 +69,7 @@ iki t = a + b
 nulis t, t + t, a, b
 """, "107 93 700 14 2 -14 -2\n15625 0\n100 100 100 100 0 0 99 -100 -100\n107 214 100 7\n"),
     ("compare-branch", """
-upomo tandha(x: utuh) -> utuh:
+fungsi tandha(x: utuh) -> utuh:
     yen x < 0:
         mbalekake -1
     yen x == 0:
@@ -96,11 +96,11 @@ nalika j != 0:
 nulis h
 """, "-1 0 1 2 3 9\n5050\n5050\n"),
     ("call-akhir", """
-upomo fib(n: utuh) -> utuh:
+fungsi fib(n: utuh) -> utuh:
     yen n < 2:
         mbalekake n
     mbalekake fib(n - 1) + fib(n - 2)
-upomo dobel(x: utuh) -> utuh:
+fungsi dobel(x: utuh) -> utuh:
     mbalekake x * 2
 iki a = dobel(21) + 1
 iki b = 100 - dobel(10)
@@ -139,7 +139,7 @@ nalika k < dawa(d):
     g = g + d[k]
     k = k + 1
 nulis g, d[0], d[999]
-upomo dawa_loro(t: &tulisan) -> utuh:
+fungsi dawa_loro(t: &tulisan) -> utuh:
     mbalekake dawa(t) * 2
 iki t = "halo"
 nulis dawa_loro(t), t
@@ -166,9 +166,9 @@ FFI = [
     # yen dikirim minangka float, g_variant_get_double maca sampah.
     ("variadic-pecahan32", """
 njero "libglib-2.0.so.0":
-    upomo g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
-    upomo g_variant_get_double_c(v: penunjuk) -> pecahan simbol "g_variant_get_double"
-    upomo g_variant_unref_c(v: penunjuk) -> kosong simbol "g_variant_unref"
+    fungsi g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
+    fungsi g_variant_get_double_c(v: penunjuk) -> pecahan simbol "g_variant_get_double"
+    fungsi g_variant_unref_c(v: penunjuk) -> kosong simbol "g_variant_unref"
 iki x: pecahan32 = dadi_pecahan32(1.5)
 iki v = g_variant_new_c("d", x)
 nulis g_variant_get_double_c(v)
@@ -178,10 +178,10 @@ g_variant_unref_c(v)
     # pecahan32 ing posisi spill kudu tetep dipromosikake.
     ("variadic-spill-stack", """
 njero "libglib-2.0.so.0":
-    upomo g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
-    upomo g_variant_get_child_value_c(v: penunjuk, i: utuh) -> penunjuk simbol "g_variant_get_child_value"
-    upomo g_variant_get_double_c(v: penunjuk) -> pecahan simbol "g_variant_get_double"
-    upomo g_variant_unref_c(v: penunjuk) -> kosong simbol "g_variant_unref"
+    fungsi g_variant_new_c(format: &tulisan, sisa: variadic) -> penunjuk simbol "g_variant_new"
+    fungsi g_variant_get_child_value_c(v: penunjuk, i: utuh) -> penunjuk simbol "g_variant_get_child_value"
+    fungsi g_variant_get_double_c(v: penunjuk) -> pecahan simbol "g_variant_get_double"
+    fungsi g_variant_unref_c(v: penunjuk) -> kosong simbol "g_variant_unref"
 iki x: pecahan32 = dadi_pecahan32(9.5)
 iki v = g_variant_new_c("(dddddddd)", 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, x)
 iki pungkasan = g_variant_get_child_value_c(v, 7)
@@ -194,7 +194,7 @@ g_variant_unref_c(v)
     # Parameter tetep pecahan32 (non-variadic) ora kena dipromosikake.
     ("tetep-pecahan32", """
 njero "libm.so.6":
-    upomo sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
+    fungsi sqrtf_c(x: pecahan32) -> pecahan32 simbol "sqrtf"
 iki x: pecahan32 = dadi_pecahan32(2.25)
 iki y: pecahan32 = sqrtf_c(x)
 nulis y + y

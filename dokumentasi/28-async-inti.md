@@ -10,19 +10,19 @@
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-Async adalah milik **inti Jowo**, bukan Laras. Laras hanya
+Async adalah milik inti Jowo, bukan Laras. Laras hanya
 framework yang memakai runtime ini. Program async bisa ditulis
-tanpa `nganggo laras`, dan sejak v0.26.0 berjalan di **backend
-asli** (bukan hanya oracle Rust).
+tanpa `nganggo laras`, dan sejak v0.26.0 berjalan di backend
+asli.
 
 ## Contoh paling kecil
 
 ```jowo
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki g1 = wiwit_gaweyan(turu_banjur(250, 1))
     iki g2 = wiwit_gaweyan(turu_banjur(250, 2))
     iki total = 0
@@ -42,7 +42,7 @@ Dua turu 250 ms berjalan bersamaan, jadi totalnya sekitar
 
 ## Cara kerja
 
-- Satu ulir kooperatif per proses. Ini **bukan** multithread:
+- Satu ulir kooperatif per proses. Ini bukan multithread:
   tugas bergantian hanya di titik `ngenteni`.
 - Tiap tugas berjalan di stack fiber sendiri (512 KiB virtual,
   dengan guard page di Linux). Variabel lokal dan `Pungkasan`
@@ -70,7 +70,7 @@ baris `total 42`. Urutan antarbaris dari tugas yang berjalan
 bersamaan tetap tidak ditentukan (siapa sampai di `nulis`
 lebih dulu, dia yang keluar lebih dulu), tetapi tiap baris
 utuh. Akibat lain yang disengaja: efek samping evaluasi
-isian (termasuk `nulis` di dalam upomo yang dipanggil)
+isian (termasuk `nulis` di dalam fungsi yang dipanggil)
 selalu muncul sebelum baris `nulis` itu sendiri, sama
 seperti argumen `print`/`println!` dievaluasi sebelum
 dicetak.
@@ -105,11 +105,11 @@ dicetak.
 - Deadlock (semua tugas parkir tanpa timer/fd) berhenti dengan
   pesan deadlock yang jelas, bukan diam selamanya.
 
-## Batas jujur v0.26.0
+## Keterbatasan v0.26.0
 
 - Satu ulir kooperatif: kode yang memblokir tetap memblokir
   executor. Tidak ada preemption.
-- Cara async di dalam `nglakoni` (`bebarengan upomo` sebagai
+- Cara async di dalam `nglakoni` (`bebarengan fungsi` sebagai
   cara) belum didukung parser.
 - `tampa_saluran` sinkron di luar executor yang kosong tetapi
   pengirim masih ada menghasilkan panik deadlock jelas di
@@ -137,7 +137,7 @@ tidak ada ulir/proses per permintaan.
 
 | API | Arti |
 |---|---|
-| `web.rute_jupuk_bebarengan(pola, pangolah)` | rute GET pangolah `bebarengan upomo` |
+| `web.rute_jupuk_bebarengan(pola, pangolah)` | rute GET pangolah `bebarengan fungsi` |
 | `web.rute_kirim_bebarengan(pola, pangolah)` | rute POST pangolah bebarengan |
 | `web.rute_dalan_bebarengan(cara, pola, pangolah)` | rute cara apa pun (`"PUT"` dll.) |
 | `web.http_layani_bebarengan(port, pangolah)` | pangolah mentah bebarengan |
@@ -145,7 +145,7 @@ tidak ada ulir/proses per permintaan.
 | `web.http_atur_wates_handler(detik)` | batas waktu pangolah bebarengan; 0 = mati (bawaan), 1..86400 |
 
 Pangolah bebarengan berbentuk
-`bebarengan upomo nangani(klien: sambungan, p: panjaluk) -> kosong`.
+`bebarengan fungsi nangani(klien: sambungan, p: panjaluk) -> kosong`.
 Hansip menolak pangolah sinkron untuk rute bebarengan dengan
 pesan jelas. Di dalam pangolah boleh `ngenteni` timer, saluran,
 TCP async, dan `wiwit_gaweyan`; `web.rute_isi_dalan(p, "id")`
@@ -208,7 +208,7 @@ API di bawah ini milik modul inti `layanan` (dan `web` untuk
 template), bisa dipakai dari pangolah web bebarengan dan
 program async biasa tanpa `nganggo laras`. Laras hanya
 framework yang nanti memakainya (tahap 4); fondasi tidak
-mengenal nama/kunci khusus Laras. Semua upomo
+mengenal nama/kunci khusus Laras. Semua fungsi
 `bebarengan` dipanggil dengan `ngenteni`. Satu ulir
 kooperatif per worker tetap berlaku: yang menunggu soket
 parkir fiber, yang FFI/CPU sinkron tetap memblokir executor

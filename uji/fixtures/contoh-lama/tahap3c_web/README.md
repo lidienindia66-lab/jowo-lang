@@ -96,7 +96,7 @@ lalu buka `http://127.0.0.1:18765/` di browser. Di Windows
 tidak ada berhenti rapi lewat sinyal; Ctrl+C mematikan proses
 servernya langsung. Itu perbedaan yang disengaja, bukan galat.
 
-## Batas jujur contoh ini
+## Keterbatasan contoh ini
 
 - Alamat backend asli hanya IPv4/`localhost` tanpa DNS/IPv6;
   contoh memakai `127.0.0.1`. Backend Rust menerima hostname

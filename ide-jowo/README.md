@@ -1,6 +1,6 @@
 # Source IDE Jowo — mode Raster Hitam Perak
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.46.1.
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.0.
 > Backend asli adalah satu-satunya backend, jadi memasang
 > dan mengompile tidak membutuhkan rustc; flag lama
 > `--backend=rust`/`--rust` ditolak sebagai galat migrasi.
@@ -8,8 +8,8 @@
 > Windows x86_64. Bagian yang menyebut versi lama adalah
 > riwayat, bukan petunjuk untuk versi sekarang.
 
-Folder ini juga **contoh aplikasi besar** yang ditulis dengan
-Jowo sendiri: editor kode lengkap dengan pohon proyek, tab,
+Folder ini juga contoh aplikasi besar yang ditulis dengan
+Jowo sendiri: editor kode dengan pohon proyek, tab,
 pencarian berkas, autocomplete, dan tombol Bangun/Jalan.
 Kalau kamu ingin melihat seperti apa aplikasi Jowo yang utuh,
 mulai dari sini, lalu bandingkan dengan `contoh-kasir/`
@@ -18,7 +18,7 @@ Cara mengompile IDE ini sendiri ada di bawah.
 
 Ini source IDE Jowo, yang juga diberikan terpisah sebagai
 `ide-jowo-source-v<versi>.tar.gz` supaya kamu bisa
-mengompile IDE-nya sendiri. Tampilannya **Hitam Perak**
+mengompile IDE-nya sendiri. Tampilannya Hitam Perak
 (v0.19.0), mode Otomatisnya memakai renderer raster buatan
 Jowo sendiri sejak v0.36.0, dan IDE mengenali proyek situs
 skrip serta contoh async/Laras. Strukturnya
@@ -201,7 +201,7 @@ Pewarnaan HTML dan panel Struktur native/HTML mengenal
 `tetep`, `publik`, `modul`, `makro`, `bebaya`, `njaba`,
 `ngasilake`, `coba`, `gabungan`, `paket`, `gawan`, `ngendi`,
 `dhewe`, `tandha`, `abstrak`, `warisan`, dan `aman`, termasuk
-upomo berawalan `publik`/`aman`/`bebaya`/`warisan` dan
+fungsi berawalan `publik`/`aman`/`bebaya`/`warisan` dan
 `abstrak wangun`. Tidak ada button palsu baru; Hansip IDE
 memakai gerbang kompiler yang sama. Bukti v0.20.0 baru
 VM/Xvfb/Wine/qemu; HP/PC Windows belum terbukti.
@@ -210,7 +210,7 @@ VM/Xvfb/Wine/qemu; HP/PC Windows belum terbukti.
 
 IDE tidak berubah dari v0.19.1; yang baru para/sisa pambagi
 konstanta tanpa idiv/sdiv/udiv dan frasa Hansip "lagi
-dienggo" (rincian `CATATAN-JOWO-0.19.2.md` di akar repo).
+dienggo" (rincian catatan rilis versi itu di akar repo).
 Bukti v0.19.2 baru VM/Xvfb/Wine/qemu; HP/PC Windows belum
 terbukti. Pengguna melaporkan IDE v0.19.1 lancar di HP dan
 kompile tiga target berhasil.
@@ -229,7 +229,7 @@ crash proses web trapan banner+muat ulang sekali lalu
 fallback Native, penanda mode-aman antar-startup, dialog
 Bantuan responsif
 ≤90% layar. Rincian dan batas bukti di
-`CATATAN-JOWO-0.19.1.md` di akar repo. Bukti v0.19.1 baru
+catatan rilis versi itu di akar repo. Bukti v0.19.1 baru
 VM/Xvfb/Wine/qemu; HP proot/PC belum terbukti.
 
 ## Baru di v0.19.0: IDE Hitam Perak
@@ -369,7 +369,7 @@ tanpa Runtime itu native cadangan yang dipakai.
   sebelum jendela dibuka, supaya skrip bisa mengukur waktu
   mulai/RSS tanpa menggantung di dialog. Tanpa flag ini
   perilaku normal tidak berubah.
-- Catatan rilisnya di `CATATAN-JOWO-0.23.0.md` (IDE
-  performa: `CATATAN-JOWO-0.19.1.md`), bab
+- Catatan rilisnya di catatan rilis versi itu (IDE
+  performa: catatan rilis versi itu), bab
   editornya di `dokumentasi/17-editor.md`, bab trapannya di
   `dokumentasi/22-trapan-lintas-platform.md`.

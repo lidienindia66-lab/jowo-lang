@@ -12,7 +12,7 @@
 # Berkas ini BUKAN modul publik dan tidak diimpor bersama
 # platform_windows.jowo: keduanya mendefinisikan API yang sama
 # persis (awalan tr_platform_) dan impor keduanya sekaligus
-# pasti tabrakan nama; selain itu njero "libc.so.6" ditolak
+# pasti tabrakan nama; selain itu dalam "libc.so.6" ditolak
 # Hansip untuk target Windows. Integrasi memilih tepat satu
 # berkas menurut target, misalnya renderer raster mengimpor
 # berkas ini dengan alias di Linux:
@@ -37,7 +37,7 @@
 #     berarti seluruh bingkai. Persegi dijepit ke bingkai.
 #     Gambar ditempel 1:1 di pojok kiri atas area klien; bila
 #     ukuran bingkai beda dengan jendela, renderer yang
-#     menyesuaikan lewat kejadian owah ukuran.
+#     menyesuaikan lewat kejadian berubah ukuran.
 #   tr_platform_poll() -> kejadian (tanpa menunggu)
 #   tr_platform_tunggu(wates_ms) -> kejadian
 #     wates_ms < 0 menunggu tanpa batas, 0 sama dengan poll.
@@ -50,33 +50,33 @@
 #   tr_platform_galat() -> tulisan (galat terakhir, Indonesia)
 #
 # Kejadian adalah tuple 7 unsur:
-#   (kode, x, y, tombol, kunci, pangowah, teks)
+#   (kode, x, y, tombol, kunci, pengubah, teks)
 # Kode kejadian (konstanta TR_PLATFORM_* di bawah):
 #   0 kosong (tidak ada kejadian / waktu habis)
 #   1 mouse gerak        x,y posisi; tombol 0
-#   2 mouse tekan        x,y; tombol 1 kiri 2 tengah 3 kanan
+#   2 mouse sampai        x,y; tombol 1 kiri 2 tengah 3 kanan
 #                        4/5 tombol tambahan
-#   3 mouse cul (lepas)  sama dengan tekan
+#   3 mouse cul (lepas)  sama dengan sampai
 #   4 mouse gulung       x,y; tombol +1 gulung naik, -1 turun;
 #                        kunci 1 bila mendatar, 0 bila tegak
 #   5 tombol tekan       kunci kode tombol (di bawah), teks ""
 #   6 tombol cul         kunci kode tombol
 #   7 teks               teks UTF-8 yang diketik, kunci
 #                        kodepoint pertamanya
-#   8 owah ukuran        x lebar baru, y tinggi baru
-#   9 katon maneh        daerah yang harus digambar ulang:
+#   8 berubah ukuran        x lebar baru, y tinggi baru
+#   9 terlihat lagi        daerah yang harus digambar ulang:
 #        (expose)        x,y pojok; tombol lebar, kunci tinggi
-#   10 fokus mlebu       jendela mendapat fokus papan ketik
-#   11 fokus metu        jendela kehilangan fokus
+#   10 fokus masuk       jendela mendapat fokus papan ketik
+#   11 fokus keluar        jendela kehilangan fokus
 #   12 tutup             pengguna meminta jendela ditutup
 #                        (WM_DELETE_WINDOW / sambungan putus);
 #                        jendela tetap ada sampai tutup()
-#   13 mouse mlebu       penunjuk masuk jendela, x,y
-#   14 mouse metu        penunjuk keluar jendela, x,y
-# Pangowah adalah bitmask: 1 Shift, 2 Ctrl, 4 Alt, 8 Super,
+#   13 mouse masuk       penunjuk masuk jendela, x,y
+#   14 mouse keluar        penunjuk keluar jendela, x,y
+# Pengubah adalah bitmask: 1 Shift, 2 Ctrl, 4 Alt, 8 Super,
 # 16 mouse kiri tertekan, 32 mouse kanan, 64 mouse tengah,
 # 128 pengulangan tombol (khusus Windows; X11 tidak membedakan
-# pengulangan dari tekan biasa di lapisan ini).
+# pengulangan dari sampai biasa di lapisan ini).
 # Kode tombol (kunci): huruf = ASCII huruf besar (65..90),
 # angka/tanda baca = ASCII tombol tanpa Shift, spasi 32,
 # Enter 13, Tab 9, Escape 27, Backspace 8, Delete 127,
@@ -84,10 +84,10 @@
 # End 1006, PageUp 1007, PageDown 1008, Insert 1009,
 # F1..F12 1011..1022,
 # Shift 1031, Ctrl 1032, Alt 1033, Super 1034, CapsLock 1035.
-# Mengetik menghasilkan dua kejadian berurutan: tombol tekan
+# Mengetik menghasilkan dua kejadian berurutan: tombol sampai
 # lalu teks (bila ada aksara dan Ctrl/Alt tidak tertekan).
 #
-# Batas jujur lapisan ini: hanya X11 (di Wayland lewat
+# Keterbatasan lapisan ini: hanya X11 (di Wayland lewat
 # XWayland bila DISPLAY tersedia), satu jendela, tanpa
 # XInput2/IME/dead-key komposisi (keysym Unicode dasar saja),
 # clipboard teks UTF-8/STRING tanpa INCR (teks sangat besar
@@ -111,7 +111,7 @@ iki TR_PLATFORM_FOKUS_METU = 11
 iki TR_PLATFORM_TUTUP = 12
 iki TR_PLATFORM_MOUSE_MLEBU = 13
 iki TR_PLATFORM_MOUSE_METU = 14
-# Sambungan layar pedhot atau jendela dihancurkan dari luar:
+# Sambungan layar putus atau jendela dihancurkan dari luar:
 # bukan penutupan normal oleh pengguna, jadi renderer harus
 # melaporkannya sebagai kegagalan, bukan selesai diam-diam.
 iki TR_PLATFORM_PEDHOT = 15
@@ -175,30 +175,30 @@ wadah _trp_tutup_diantre: bolean = salah
 # adalah jalan mengubah daftar bita UTF-8 menjadi tulisan:
 # runtime menyalin string C dari penunjuk hasil memchr.
 njero dinamis "libc.so.6":
-    upomo _trp_c_socket(domain: utuh32, jinis: utuh32, protokol: utuh32) -> utuh32 simbol "socket"
-    upomo _trp_c_connect(fd: utuh32, alamat: &dhaptar<utuh>, dawa: utuh32) -> utuh32 simbol "connect"
-    upomo _trp_c_close(fd: utuh32) -> utuh32 simbol "close"
-    upomo _trp_c_read(fd: utuh32, buf: &owah utuh, cacah: utuh) -> utuh simbol "read"
-    upomo _trp_c_write(fd: utuh32, buf: &dhaptar<utuh>, cacah: utuh) -> utuh simbol "write"
-    upomo _trp_c_poll(fds: &owah utuh, cacah: utuh, wates: utuh32) -> utuh32 simbol "poll"
-    upomo _trp_c_clock_gettime(jam: utuh32, wektu: &owah utuh) -> utuh32 simbol "clock_gettime"
-    upomo _trp_c_errno() -> penunjuk simbol "__errno_location"
-    upomo _trp_c_memchr_teks(buf: &dhaptar<utuh>, aksara: utuh32, cacah: utuh) -> tulisan_c simbol "memchr"
+    fungsi _trp_c_socket(domain: utuh32, jinis: utuh32, protokol: utuh32) -> utuh32 simbol "socket"
+    fungsi _trp_c_connect(fd: utuh32, alamat: &dhaptar<utuh>, dawa: utuh32) -> utuh32 simbol "connect"
+    fungsi _trp_c_close(fd: utuh32) -> utuh32 simbol "close"
+    fungsi _trp_c_read(fd: utuh32, buf: &owah utuh, cacah: utuh) -> utuh simbol "read"
+    fungsi _trp_c_write(fd: utuh32, buf: &dhaptar<utuh>, cacah: utuh) -> utuh simbol "write"
+    fungsi _trp_c_poll(fds: &owah utuh, cacah: utuh, wates: utuh32) -> utuh32 simbol "poll"
+    fungsi _trp_c_clock_gettime(jam: utuh32, wektu: &owah utuh) -> utuh32 simbol "clock_gettime"
+    fungsi _trp_c_errno() -> penunjuk simbol "__errno_location"
+    fungsi _trp_c_memchr_teks(buf: &dhaptar<utuh>, aksara: utuh32, cacah: utuh) -> tulisan_c simbol "memchr"
 
-upomo _trp_galat_atur(pesen: tulisan) -> kosong:
+fungsi _trp_galat_atur(pesen: tulisan) -> kosong:
     _trp_galat = pesen
 
-upomo tr_platform_galat() -> tulisan:
+fungsi tr_platform_galat() -> tulisan:
     mbalekake _trp_galat
 
-upomo _trp_errno() -> utuh:
+fungsi _trp_errno() -> utuh:
     bebaya:
         iki p = _trp_c_errno()
         yen ora penunjuk_ana(p):
             mbalekake 0
         mbalekake penunjuk_maca_utuh(p) % 4294967296
 
-upomo _trp_saiki_ms() -> utuh:
+fungsi _trp_saiki_ms() -> utuh:
     yen dawa(_trp_kata) < 2:
         _trp_kata = [0, 0]
     bebaya:
@@ -209,17 +209,17 @@ upomo _trp_saiki_ms() -> utuh:
 
 # --- Pembantu bita keluar (daftar bita little-endian) ---
 
-upomo _trp_b8(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
+fungsi _trp_b8(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
     tambah(*buf, nilai % 256)
 
-upomo _trp_b16(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
+fungsi _trp_b16(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
     iki v = nilai % 65536
     yen v < 0:
         v = v + 65536
     tambah(*buf, v % 256)
     tambah(*buf, v / 256)
 
-upomo _trp_b32(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
+fungsi _trp_b32(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
     iki v = nilai % 4294967296
     yen v < 0:
         v = v + 4294967296
@@ -228,15 +228,15 @@ upomo _trp_b32(buf: &owah dhaptar<utuh>, nilai: utuh) -> kosong:
     tambah(*buf, v / 65536 % 256)
     tambah(*buf, v / 16777216)
 
-upomo _trp_bteks(buf: &owah dhaptar<utuh>, teks: &tulisan) -> kosong:
+fungsi _trp_bteks(buf: &owah dhaptar<utuh>, teks: &tulisan) -> kosong:
     kanggo i ing 0 nganti dawa(*teks) - 1:
         tambah(*buf, aksara(*teks, i))
 
-upomo _trp_pad4(buf: &owah dhaptar<utuh>) -> kosong:
+fungsi _trp_pad4(buf: &owah dhaptar<utuh>) -> kosong:
     nalika dawa(*buf) % 4 != 0:
         tambah(*buf, 0)
 
-upomo _trp_atur16(buf: &owah dhaptar<utuh>, geser: utuh, nilai: utuh) -> kosong:
+fungsi _trp_atur16(buf: &owah dhaptar<utuh>, geser: utuh, nilai: utuh) -> kosong:
     iki v = nilai % 65536
     yen v < 0:
         v = v + 65536
@@ -245,26 +245,26 @@ upomo _trp_atur16(buf: &owah dhaptar<utuh>, geser: utuh, nilai: utuh) -> kosong:
 
 # --- Pembaca medan paket masuk (_trp_paket) ---
 
-upomo _trp_p8(geser: utuh) -> utuh:
+fungsi _trp_p8(geser: utuh) -> utuh:
     yen geser < 0 utawa geser >= dawa(_trp_paket):
         mbalekake 0
     mbalekake _trp_paket[geser]
 
-upomo _trp_p16(geser: utuh) -> utuh:
+fungsi _trp_p16(geser: utuh) -> utuh:
     mbalekake _trp_p8(geser) + _trp_p8(geser + 1) * 256
 
-upomo _trp_pi16(geser: utuh) -> utuh:
+fungsi _trp_pi16(geser: utuh) -> utuh:
     iki v = _trp_p16(geser)
     yen v >= 32768:
         mbalekake v - 65536
     mbalekake v
 
-upomo _trp_p32(geser: utuh) -> utuh:
+fungsi _trp_p32(geser: utuh) -> utuh:
     mbalekake _trp_p8(geser) + _trp_p8(geser + 1) * 256 + _trp_p8(geser + 2) * 65536 + _trp_p8(geser + 3) * 16777216
 
 # Daftar bita UTF-8 menjadi tulisan; bita NUL dibuang karena
 # tulisan hasil salinan string C berhenti di NUL pertama.
-upomo _trp_bita_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
+fungsi _trp_bita_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tulisan:
     iki resik: dhaptar<utuh> = []
     kanggo i ing 0 nganti cacah - 1:
         iki b = (*bita)[wiwit + i]
@@ -272,13 +272,13 @@ upomo _trp_bita_dadi_teks(bita: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> tul
             tambah(resik, b)
     yen dawa(resik) == 0:
         mbalekake ""
-    # Terminator NUL: salinan tulisan_c maca nganti NUL.
+    # Terminator NUL: salinan tulisan_c membaca sampai NUL.
     tambah(resik, 0)
     bebaya:
         mbalekake _trp_c_memchr_teks(&resik, dadi_utuh32(resik[0]), dawa(resik))
 
 # Tambahkan satu kodepoint sebagai UTF-8 ke daftar bita.
-upomo _trp_tambah_utf8(buf: &owah dhaptar<utuh>, kode: utuh) -> kosong:
+fungsi _trp_tambah_utf8(buf: &owah dhaptar<utuh>, kode: utuh) -> kosong:
     yen kode < 128:
         tambah(*buf, kode)
         mbalekake
@@ -296,18 +296,18 @@ upomo _trp_tambah_utf8(buf: &owah dhaptar<utuh>, kode: utuh) -> kosong:
     tambah(*buf, 128 + kode / 64 % 64)
     tambah(*buf, 128 + kode % 64)
 
-upomo _trp_kode_dadi_teks(kode: utuh) -> tulisan:
+fungsi _trp_kode_dadi_teks(kode: utuh) -> tulisan:
     iki buf: dhaptar<utuh> = []
     _trp_tambah_utf8(&owah buf, kode)
     mbalekake _trp_bita_dadi_teks(&buf, 0, dawa(buf))
 
 # --- Antrean kejadian ---
 
-upomo _trp_antre_ana() -> bolean:
+fungsi _trp_antre_ana() -> bolean:
     mbalekake _trp_antre_sirah * 6 < dawa(_trp_antre)
 
-upomo _trp_antre_tambah(kode: utuh, x: utuh, y: utuh, tombol: utuh, kunci: utuh, pangowah: utuh, teks: tulisan) -> kosong:
-    # Gerak mouse dan expose beruntun digabung supaya antrean
+fungsi _trp_antre_tambah(kode: utuh, x: utuh, y: utuh, tombol: utuh, kunci: utuh, pangowah: utuh, teks: tulisan) -> kosong:
+    # Gerak mouse dan expose beruntun digabung agar antrean
     # tidak banjir saat penunjuk bergerak atau jendela digeser.
     iki cacah = dawa(_trp_antre) / 6
     yen cacah > _trp_antre_sirah:
@@ -343,7 +343,7 @@ upomo _trp_antre_tambah(kode: utuh, x: utuh, y: utuh, tombol: utuh, kunci: utuh,
     tambah(_trp_antre, pangowah)
     tambah(_trp_antre_teks, teks)
 
-upomo _trp_antre_jupuk() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+fungsi _trp_antre_jupuk() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
     iki dhasar = _trp_antre_sirah * 6
     iki asil = (_trp_antre[dhasar], _trp_antre[dhasar + 1], _trp_antre[dhasar + 2], _trp_antre[dhasar + 3], _trp_antre[dhasar + 4], _trp_antre[dhasar + 5], _trp_antre_teks[_trp_antre_sirah])
     _trp_antre_sirah = _trp_antre_sirah + 1
@@ -356,8 +356,8 @@ upomo _trp_antre_jupuk() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
 # --- Aliran byte masuk dari soket X11 ---
 
 # Tunggu dan baca satu potongan dari soket ke aliran.
-# Bali 1 ada data, 0 waktu habis, -1 sambungan putus/galat.
-upomo _trp_aliran_isi(wates_ms: utuh) -> utuh:
+# Kembali 1 ada data, 0 waktu habis, -1 sambungan putus/galat.
+fungsi _trp_aliran_isi(wates_ms: utuh) -> utuh:
     yen _trp_pedhot utawa _trp_fd < 0:
         mbalekake -1
     iki slot: utuh = _trp_fd + 4294967296
@@ -389,7 +389,7 @@ upomo _trp_aliran_isi(wates_ms: utuh) -> utuh:
             mbalekake -1
         # Bongkar kata little-endian menjadi bita aliran. Kata
         # bisa negatif (bit tertinggi menyala), jadi pisahkan
-        # separuh ngisor/ndhuwur 32 bita tanpa luapan i64.
+        # separuh bawah/atas 32 bita tanpa luapan i64.
         iki sisa = n
         iki indeks = 0
         nalika sisa > 0:
@@ -412,7 +412,7 @@ upomo _trp_aliran_isi(wates_ms: utuh) -> utuh:
             indeks = indeks + 1
     mbalekake 1
 
-upomo _trp_pangkat256(pangkat: utuh) -> utuh:
+fungsi _trp_pangkat256(pangkat: utuh) -> utuh:
     yen pangkat == 0:
         mbalekake 1
     yen pangkat == 1:
@@ -421,9 +421,9 @@ upomo _trp_pangkat256(pangkat: utuh) -> utuh:
         mbalekake 65536
     mbalekake 16777216
 
-# Pastikan aliran memegang paling tidak cacah bita.
+# Pastikan aliran memegang paling tidak jumlah bita.
 # wates_ms < 0 berarti menunggu tanpa batas.
-upomo _trp_aliran_pasti(cacah: utuh, wates_ms: utuh) -> bolean:
+fungsi _trp_aliran_pasti(cacah: utuh, wates_ms: utuh) -> bolean:
     iki tenggat: utuh = -1
     yen wates_ms >= 0:
         tenggat = _trp_saiki_ms() + wates_ms
@@ -444,10 +444,10 @@ upomo _trp_aliran_pasti(cacah: utuh, wates_ms: utuh) -> bolean:
             mbalekake salah
     mbalekake bener
 
-# Baca satu paket X11 utuh (kejadian/galat 32 bita, wangsulan
-# 32 + dawa*4 bita) ke _trp_paket.
-# Bali 1 paket siap, 0 waktu habis, -1 sambungan putus.
-upomo _trp_waca_paket(wates_ms: utuh) -> utuh:
+# Baca satu paket X11 utuh (kejadian/galat 32 bita, jawaban
+# 32 + panjang*4 bita) ke _trp_paket.
+# Kembali 1 paket siap, 0 waktu habis, -1 sambungan putus.
+fungsi _trp_waca_paket(wates_ms: utuh) -> utuh:
     yen _trp_pedhot:
         mbalekake -1
     yen ora _trp_aliran_pasti(32, wates_ms):
@@ -485,7 +485,7 @@ upomo _trp_waca_paket(wates_ms: utuh) -> utuh:
 
 # --- Kirim permintaan ---
 
-upomo _trp_kirim(buf: &dhaptar<utuh>) -> bolean:
+fungsi _trp_kirim(buf: &dhaptar<utuh>) -> bolean:
     iki geser = 0
     nalika geser < dawa(*buf):
         iki n: utuh = -1
@@ -493,7 +493,7 @@ upomo _trp_kirim(buf: &dhaptar<utuh>) -> bolean:
             bebaya:
                 n = _trp_c_write(dadi_utuh32(_trp_fd), buf, dawa(*buf))
         liyane:
-            # write parsial: kirim sisanya sebagai daftar anyar.
+            # write parsial: kirim sisanya sebagai daftar baru.
             iki sisa: dhaptar<utuh> = []
             kanggo i ing geser nganti dawa(*buf) - 1:
                 tambah(sisa, (*buf)[i])
@@ -512,8 +512,8 @@ upomo _trp_kirim(buf: &dhaptar<utuh>) -> bolean:
         geser = geser + n
     mbalekake bener
 
-# Kirim satu permintaan; bali nomer urutnya atau -1.
-upomo _trp_panjaluk(buf: &dhaptar<utuh>) -> utuh:
+# Kirim satu permintaan; kembali nomor urutnya atau -1.
+fungsi _trp_panjaluk(buf: &dhaptar<utuh>) -> utuh:
     yen _trp_fd < 0 utawa _trp_pedhot:
         mbalekake -1
     yen ora _trp_kirim(buf):
@@ -521,10 +521,10 @@ upomo _trp_panjaluk(buf: &dhaptar<utuh>) -> utuh:
     _trp_urutan = _trp_urutan + 1
     mbalekake _trp_urutan
 
-# Tunggu wangsulan permintaan urutan; kejadian sing teka
-# sadurunge diolah lan diantrekan. Wangsulan ana ing
-# _trp_paket yen bali bener.
-upomo _trp_wangsulan(urutan: utuh) -> bolean:
+# Tunggu jawaban permintaan urutan; kejadian yang datang
+# sebelum diolah dan diantrekan. Jawaban ada di
+# _trp_paket jika kembali bener.
+fungsi _trp_wangsulan(urutan: utuh) -> bolean:
     iki tenggat = _trp_saiki_ms() + 5000
     nalika bener:
         iki sisa = tenggat - _trp_saiki_ms()
@@ -551,9 +551,9 @@ upomo _trp_wangsulan(urutan: utuh) -> bolean:
         _trp_olah_paket()
     mbalekake salah
 
-# InternAtom; mung_ana bener berarti ora nggawe atom anyar.
-# Bali 0 yen atom ora ana utawa permintaan gagal.
-upomo _trp_atom(jeneng: tulisan, mung_ana: bolean) -> utuh:
+# InternAtom; mung_ana bener berarti tidak membuat atom baru.
+# Kembali 0 jika atom tidak ada atau permintaan gagal.
+fungsi _trp_atom(jeneng: tulisan, mung_ana: bolean) -> utuh:
     iki buf: dhaptar<utuh> = []
     _trp_b8(&owah buf, 16)
     yen mung_ana:
@@ -574,13 +574,13 @@ upomo _trp_atom(jeneng: tulisan, mung_ana: bolean) -> utuh:
         mbalekake 0
     mbalekake _trp_p32(8)
 
-upomo _trp_id_anyar() -> utuh:
+fungsi _trp_id_anyar() -> utuh:
     iki id = _trp_rid_dhasar + _trp_id_sabanjure
     _trp_id_sabanjure = _trp_id_sabanjure + 1
     mbalekake id
 
-# GetKeyboardMapping: keysym saben kode tombol fisik.
-upomo _trp_anyari_papan() -> kosong:
+# GetKeyboardMapping: keysym setiap kode tombol fisik.
+fungsi _trp_anyari_papan() -> kosong:
     yen _trp_lagi_papan:
         mbalekake
     _trp_lagi_papan = bener
@@ -603,11 +603,11 @@ upomo _trp_anyari_papan() -> kosong:
     _trp_lagi_papan = salah
 
 
-# Tabel keysym cadangan miturut kode tombol evdev+8 (pc105)
-# kanggo server X sing peta papan ketike kosong (tuladha Xvfb
-# tanpa data xkb) utawa keysym tingkat kasebut kosong. Indeks
-# 0 = kode tombol 9 (Escape) nganti 135 (Menu).
-upomo _trp_keysym_gawan(kode_tombol: utuh, tingkat: utuh) -> utuh:
+# Tabel keysym cadangan menurut kode tombol evdev+8 (pc105)
+# untuk server X yang peta papan ketike kosong (contoh Xvfb
+# tanpa data xkb) atau keysym tingkat kasebut kosong. Indeks
+# 0 = kode tombol 9 (Escape) sampai 135 (Menu).
+fungsi _trp_keysym_gawan(kode_tombol: utuh, tingkat: utuh) -> utuh:
     iki tabel: dhaptar<utuh> = [65307, 49, 50, 51, 52, 53, 54, 55, 56, 57, 48, 45, 61, 65288, 65289, 113, 119, 101, 114, 116, 121, 117, 105, 111, 112, 91, 93, 65293, 65507, 97, 115, 100, 102, 103, 104, 106, 107, 108, 59, 39, 96, 65505, 92, 122, 120, 99, 118, 98, 110, 109, 44, 46, 47, 65506, 65450, 65513, 32, 65509, 65470, 65471, 65472, 65473, 65474, 65475, 65476, 65477, 65478, 65479, 65407, 65300, 65463, 65464, 65465, 65453, 65460, 65461, 65462, 65451, 65457, 65458, 65459, 65456, 65454, 0, 0, 0, 65480, 65481, 0, 0, 0, 0, 0, 0, 0, 65421, 65508, 65455, 65377, 65514, 0, 65360, 65362, 65365, 65361, 65363, 65367, 65364, 65366, 65379, 65535, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65515, 65516, 65383]
     yen kode_tombol < 9 utawa kode_tombol > 135:
         mbalekake 0
@@ -660,7 +660,7 @@ upomo _trp_keysym_gawan(kode_tombol: utuh, tingkat: utuh) -> utuh:
         mbalekake 63
     mbalekake ks
 
-upomo _trp_keysym_saka(kode_tombol: utuh, tingkat: utuh) -> utuh:
+fungsi _trp_keysym_saka(kode_tombol: utuh, tingkat: utuh) -> utuh:
     yen kode_tombol < _trp_tombol_sithik utawa kode_tombol > _trp_tombol_akeh utawa _trp_keysym_saben == 0:
         mbalekake _trp_keysym_gawan(kode_tombol, tingkat)
     iki tingkat_aman = tingkat
@@ -670,8 +670,8 @@ upomo _trp_keysym_saka(kode_tombol: utuh, tingkat: utuh) -> utuh:
     yen indeks < 0 utawa indeks >= dawa(_trp_keysym):
         mbalekake 0
     iki ks = _trp_keysym[indeks]
-    # Tingkat ndhuwur kosong: pakai tingkat ngisor (huruf
-    # gedhe diitung saka huruf cilik dening sing nimbali).
+    # Tingkat atas kosong: pakai tingkat bawah (huruf
+    # besar dihitung dari huruf kecil oleh yang memanggil).
     yen ks == 0:
         iki cadangan = _trp_keysym_gawan(kode_tombol, tingkat)
         yen cadangan != 0:
@@ -680,8 +680,8 @@ upomo _trp_keysym_saka(kode_tombol: utuh, tingkat: utuh) -> utuh:
             mbalekake _trp_keysym_saka(kode_tombol, 0)
     mbalekake ks
 
-# Keysym dadi kode tombol seragam (delengen sirah berkas).
-upomo _trp_keysym_kunci(ks: utuh) -> utuh:
+# Keysym jadi kode tombol seragam (lihat header berkas).
+fungsi _trp_keysym_kunci(ks: utuh) -> utuh:
     yen ks >= 97 lan ks <= 122:
         mbalekake ks - 32
     yen ks >= 32 lan ks <= 126:
@@ -736,8 +736,8 @@ upomo _trp_keysym_kunci(ks: utuh) -> utuh:
         mbalekake 48 + ks - 65456
     mbalekake 0
 
-# Keysym dadi teks sing diketik, "" yen dudu aksara.
-upomo _trp_keysym_teks(ks: utuh) -> tulisan:
+# Keysym jadi teks yang diketik, "" jika bukan aksara.
+fungsi _trp_keysym_teks(ks: utuh) -> tulisan:
     yen ks >= 32 lan ks <= 126:
         mbalekake _trp_kode_dadi_teks(ks)
     yen ks >= 160 lan ks <= 255:
@@ -746,8 +746,8 @@ upomo _trp_keysym_teks(ks: utuh) -> tulisan:
         mbalekake _trp_kode_dadi_teks(ks - 16777216)
     mbalekake ""
 
-# Bitmask pangowah saka medan state kejadian X11.
-upomo _trp_pangowah(state: utuh) -> utuh:
+# Bitmask pengubah dari medan state kejadian X11.
+fungsi _trp_pangowah(state: utuh) -> utuh:
     iki asil = 0
     yen state % 2 == 1:
         asil = asil + 1
@@ -765,8 +765,8 @@ upomo _trp_pangowah(state: utuh) -> utuh:
         asil = asil + 64
     mbalekake asil
 
-# ChangeProperty format 8 (bita) ing jendela apa wae.
-upomo _trp_owahi_properti_bita(jendela: utuh, properti: utuh, jinis: utuh, data: &dhaptar<utuh>) -> bolean:
+# ChangeProperty format 8 (bita) di jendela apa saja.
+fungsi _trp_owahi_properti_bita(jendela: utuh, properti: utuh, jinis: utuh, data: &dhaptar<utuh>) -> bolean:
     iki buf: dhaptar<utuh> = []
     _trp_b8(&owah buf, 18)
     _trp_b8(&owah buf, 0)
@@ -787,7 +787,7 @@ upomo _trp_owahi_properti_bita(jendela: utuh, properti: utuh, jinis: utuh, data:
     mbalekake _trp_panjaluk(&buf) >= 0
 
 # ChangeProperty format 32 (daftar atom/utuh).
-upomo _trp_owahi_properti_utuh(jendela: utuh, properti: utuh, jinis: utuh, data: &dhaptar<utuh>) -> bolean:
+fungsi _trp_owahi_properti_utuh(jendela: utuh, properti: utuh, jinis: utuh, data: &dhaptar<utuh>) -> bolean:
     iki buf: dhaptar<utuh> = []
     _trp_b8(&owah buf, 18)
     _trp_b8(&owah buf, 0)
@@ -806,10 +806,10 @@ upomo _trp_owahi_properti_utuh(jendela: utuh, properti: utuh, jinis: utuh, data:
     _trp_atur16(&owah buf, 2, dawa_panjaluk)
     mbalekake _trp_panjaluk(&buf) >= 0
 
-# Wangsuli SelectionRequest: aplikasi liya njaluk clipboard
-# sing diduweni jendela kita. Tansah diwangsuli, ora tau
-# dadi kejadian kanggo renderer.
-upomo _trp_wangsuli_pilihan() -> kosong:
+# Wangsuli SelectionRequest: aplikasi lain meminta clipboard
+# yang dimiliki jendela kita. Selalu diwangsuli, tidak pernah
+# jadi kejadian untuk renderer.
+fungsi _trp_wangsuli_pilihan() -> kosong:
     iki wektu = _trp_p32(4)
     iki sing_njaluk = _trp_p32(12)
     iki pilihan = _trp_p32(16)
@@ -831,7 +831,7 @@ upomo _trp_wangsuli_pilihan() -> kosong:
                 bisa = _trp_owahi_properti_bita(sing_njaluk, properti_wangsulan, sasaran, &data)
     yen ora bisa:
         properti_wangsulan = 0
-    # SendEvent SelectionNotify menyang sing njaluk.
+    # SendEvent SelectionNotify ke yang meminta.
     iki buf: dhaptar<utuh> = []
     _trp_b8(&owah buf, 25)
     _trp_b8(&owah buf, 0)
@@ -850,8 +850,8 @@ upomo _trp_wangsuli_pilihan() -> kosong:
         tambah(buf, 0)
     iki _urutan = _trp_panjaluk(&buf)
 
-# Olah satu paket kejadian ing _trp_paket dadi antrean.
-upomo _trp_olah_paket() -> kosong:
+# Olah satu paket kejadian di _trp_paket jadi antrean.
+fungsi _trp_olah_paket() -> kosong:
     iki jinis = _trp_p8(0) % 128
     iki rincian = _trp_p8(1)
     yen jinis == 2 utawa jinis == 3:
@@ -868,13 +868,13 @@ upomo _trp_olah_paket() -> kosong:
             yen kunci == 1033 lan pangowah / 4 % 2 == 0:
                 pangowah = pangowah + 4
             _trp_antre_tambah(TR_PLATFORM_TOMBOL_TEKAN, 0, 0, 0, kunci, pangowah, "")
-            # Teks mung yen Ctrl/Alt ora kapencet.
+            # Teks hanya jika Ctrl/Alt tidak terpencet.
             yen pangowah / 2 % 2 == 0 lan pangowah / 4 % 2 == 0:
                 iki tingkat = 0
                 yen state % 2 == 1:
                     tingkat = 1
                 iki ks = _trp_keysym_saka(rincian, tingkat)
-                # CapsLock nggedhekake huruf wae.
+                # CapsLock nggedhekake huruf saja.
                 yen state / 2 % 2 == 1 lan ks >= 97 lan ks <= 122:
                     ks = ks - 32
                 iki teks = _trp_keysym_teks(ks)
@@ -893,7 +893,7 @@ upomo _trp_olah_paket() -> kosong:
             _trp_antre_tambah(TR_PLATFORM_TOMBOL_CUL, 0, 0, 0, kunci, pangowah, "")
         mbalekake
     yen jinis == 4 utawa jinis == 5:
-        # ButtonPress/ButtonRelease, kalebu roda mouse 4..7.
+        # ButtonPress/ButtonRelease, termasuk roda mouse 4..7.
         iki x = _trp_pi16(24)
         iki y = _trp_pi16(26)
         iki pangowah = _trp_pangowah(_trp_p16(28))
@@ -942,8 +942,8 @@ upomo _trp_olah_paket() -> kosong:
         _trp_antre_tambah(TR_PLATFORM_MOUSE_METU, _trp_pi16(24), _trp_pi16(26), 0, 0, _trp_pangowah(_trp_p16(28)), "")
         mbalekake
     yen jinis == 9:
-        # FocusIn; rincian 3 (NotifyNonlinearVirtual) lan
-        # kancane tetep fokus mlebu kanggo renderer.
+        # FocusIn; rincian 3 (NotifyNonlinearVirtual) dan
+        # kancane tetap fokus masuk untuk renderer.
         _trp_antre_tambah(TR_PLATFORM_FOKUS_MLEBU, 0, 0, 0, 0, 0, "")
         mbalekake
     yen jinis == 10:
@@ -955,7 +955,7 @@ upomo _trp_olah_paket() -> kosong:
     yen jinis == 17:
         # DestroyNotify: jendela dihancurkan pengelola jendela
         # atau server layar, bukan ditutup pengguna lewat
-        # WM_DELETE_WINDOW. Laporkan sebagai pedhot supaya
+        # WM_DELETE_WINDOW. Laporkan sebagai putus agar
         # aplikasi tidak mengira sesi selesai normal.
         yen _trp_p32(4) == _trp_jendela lan ora _trp_tutup_diantre:
             _trp_tutup_diantre = bener
@@ -963,7 +963,7 @@ upomo _trp_olah_paket() -> kosong:
             _trp_antre_tambah(TR_PLATFORM_PEDHOT, 0, 0, 0, 0, 0, "")
         mbalekake
     yen jinis == 22:
-        # ConfigureNotify: ukuran anyar area klien.
+        # ConfigureNotify: ukuran baru area klien.
         iki jembar_anyar = _trp_p16(20)
         iki dhuwur_anyar = _trp_p16(22)
         yen jembar_anyar != _trp_jembar utawa dhuwur_anyar != _trp_dhuwur:
@@ -972,7 +972,7 @@ upomo _trp_olah_paket() -> kosong:
             _trp_antre_tambah(TR_PLATFORM_OWAH_UKURAN, jembar_anyar, dhuwur_anyar, 0, 0, 0, "")
         mbalekake
     yen jinis == 29:
-        # SelectionClear: clipboard dijupuk aplikasi liya.
+        # SelectionClear: clipboard diambil aplikasi lain.
         yen _trp_p32(12) == _trp_atom_clipboard:
             _trp_clip_duwe = salah
         mbalekake
@@ -984,22 +984,22 @@ upomo _trp_olah_paket() -> kosong:
         _trp_pilihan_properti = _trp_p32(20)
         mbalekake
     yen jinis == 33:
-        # ClientMessage: WM_DELETE_WINDOW saka pangatur jendela.
+        # ClientMessage: WM_DELETE_WINDOW dari pangatur jendela.
         yen _trp_p32(8) == _trp_atom_protokol lan _trp_p32(12) == _trp_atom_tutup:
-            # Saben panjaluk tutup dilapurake; aplikasi oleh
-            # nglirwakake lan panjaluk sabanjure teka maneh.
+            # Setiap permintaan tutup dilapurake; aplikasi oleh
+            # nglirwakake dan permintaan selanjutnya datang lagi.
             _trp_antre_tambah(TR_PLATFORM_TUTUP, 0, 0, 0, 0, 0, "")
         mbalekake
     yen jinis == 34:
         _trp_anyari_papan()
         mbalekake
-    # Kejadian liya (Map/Unmap/Property/Visibility lan
-    # sapanunggalane) sengaja ora diterusake.
+    # Kejadian lain (Map/Unmap/Property/Visibility dan
+    # sapanunggalane) sengaja tidak diteruskan.
 
-# --- Sambungan menyang server X11 ---
+# --- Sambungan ke server X11 ---
 
-# Urai angka desimal ing teks[wiwit..pungkasan); -1 yen rusak.
-upomo _trp_angka(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> utuh:
+# Urai angka desimal di teks[sejak..pungkasan); -1 jika rusak.
+fungsi _trp_angka(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> utuh:
     yen pungkasan <= wiwit:
         mbalekake -1
     iki asil = 0
@@ -1012,9 +1012,9 @@ upomo _trp_angka(teks: &tulisan, wiwit: utuh, pungkasan: utuh) -> utuh:
             mbalekake -1
     mbalekake asil
 
-# Cookie MIT-MAGIC-COOKIE-1 kanggo nomer tampilan saka
-# berkas XAUTHORITY (utawa ~/.Xauthority). Kosong yen ora ana.
-upomo _trp_kuki(nomer: tulisan) -> dhaptar<utuh>:
+# Cookie MIT-MAGIC-COOKIE-1 untuk nomor tampilan dari
+# berkas XAUTHORITY (atau ~/.Xauthority). Kosong jika tidak ada.
+fungsi _trp_kuki(nomer: tulisan) -> dhaptar<utuh>:
     iki dalan = lingkungan("XAUTHORITY")
     yen dawa(dalan) == 0:
         iki omah = lingkungan("HOME")
@@ -1033,8 +1033,8 @@ upomo _trp_kuki(nomer: tulisan) -> dhaptar<utuh>:
     nalika pos + 2 <= dawa(isi):
         iki kulawarga = isi[pos] * 256 + isi[pos + 1]
         pos = pos + 2
-        # Papat medan dawa-u16BE + data: alamat, nomer, jeneng,
-        # data cookie dhewe.
+        # Empat medan dawa-u16BE + data: alamat, nomor, nama,
+        # data cookie sendiri.
         iki medan_wiwit: dhaptar<utuh> = []
         iki medan_dawa: dhaptar<utuh> = []
         iki sah = bener
@@ -1067,8 +1067,8 @@ upomo _trp_kuki(nomer: tulisan) -> dhaptar<utuh>:
             iki cookie: dhaptar<utuh> = []
             kanggo i ing 0 nganti medan_dawa[3] - 1:
                 tambah(cookie, isi[medan_wiwit[3] + i])
-            # Kulawarga lokal (256) luwih disenengi tinimbang
-            # cathetan kapisan sing cocog.
+            # Kulawarga lokal (256) lebih disenengi daripada
+            # catatan pertama yang cocok.
             yen dawa(ketemu) == 0 utawa kulawarga == 256:
                 ketemu = cookie
             yen kulawarga == 256:
@@ -1076,7 +1076,7 @@ upomo _trp_kuki(nomer: tulisan) -> dhaptar<utuh>:
     mbalekake ketemu
 
 # Sambung soket Unix /tmp/.X11-unix/X<nomer>.
-upomo _trp_sambung_unix(nomer: utuh) -> bolean:
+fungsi _trp_sambung_unix(nomer: utuh) -> bolean:
     bebaya:
         iki fd = utuh32_dadi_utuh(_trp_c_socket(1, 1, 0))
         yen fd < 0:
@@ -1096,8 +1096,8 @@ upomo _trp_sambung_unix(nomer: utuh) -> bolean:
         _trp_fd = fd
     mbalekake bener
 
-# Sambung TCP menyang alamat IPv4 titik-papat port 6000+nomer.
-upomo _trp_sambung_tcp(inang: &tulisan, nomer: utuh) -> bolean:
+# Sambung TCP ke alamat IPv4 titik-papat port 6000+nomor.
+fungsi _trp_sambung_tcp(inang: &tulisan, nomer: utuh) -> bolean:
     iki bageyan: dhaptar<utuh> = []
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(*inang):
@@ -1134,8 +1134,8 @@ upomo _trp_sambung_tcp(inang: &tulisan, nomer: utuh) -> bolean:
         _trp_fd = fd
     mbalekake bener
 
-# Urai DISPLAY lan sambung. Bali nomer layar utawa -1.
-upomo _trp_sambung() -> utuh:
+# Urai DISPLAY dan sambung. Kembali nomor layar atau -1.
+fungsi _trp_sambung() -> utuh:
     iki tampilan = lingkungan("DISPLAY")
     yen dawa(tampilan) == 0:
         _trp_galat_atur("DISPLAY kosong: ora ana server X11; ing Wayland butuh XWayland, ing proot butuh server X sing mlaku")
@@ -1176,15 +1176,15 @@ upomo _trp_sambung() -> utuh:
         liyane:
             yen ora _trp_sambung_tcp(&inang, nomer):
                 mbalekake -1
-    # Simpen nomer tampilan kanggo cookie liwat galat kosong:
-    # sing nimbali maca saka _trp_nomer_tampilan.
+    # Simpan nomor tampilan untuk cookie melalui galat kosong:
+    # yang memanggil membaca dari _trp_nomer_tampilan.
     _trp_nomer_tampilan = nomer
     mbalekake layar
 
 wadah _trp_nomer_tampilan: utuh = 0
 
-# Geser bit paling ngisor saka topeng kanal visual.
-upomo _trp_geser_topeng(topeng: utuh) -> utuh:
+# Geser bit paling bawah dari topeng kanal visual.
+fungsi _trp_geser_topeng(topeng: utuh) -> utuh:
     iki geser = 0
     iki sisa = topeng
     nalika sisa > 0 lan sisa % 2 == 0:
@@ -1192,10 +1192,10 @@ upomo _trp_geser_topeng(topeng: utuh) -> utuh:
         geser = geser + 1
     mbalekake geser
 
-# Kirim permintaan setup (karo cookie yen ana) lan urai
-# wangsulane: oyod, visual, jero, topeng kanal, wates
-# permintaan, kode tombol. layar iku indeks layar DISPLAY.
-upomo _trp_setup(layar: utuh) -> bolean:
+# Kirim permintaan setup (dengan cookie jika ada) dan urai
+# jawabannya: akar, visual, dalam, topeng kanal, batas
+# permintaan, kode tombol. layar itu indeks layar DISPLAY.
+fungsi _trp_setup(layar: utuh) -> bolean:
     iki cookie = _trp_kuki(dadi_tulisan(_trp_nomer_tampilan))
     iki jeneng_auth = "MIT-MAGIC-COOKIE-1"
     iki buf: dhaptar<utuh> = []
@@ -1258,8 +1258,8 @@ upomo _trp_setup(layar: utuh) -> bolean:
     yen layar >= cacah_layar:
         _trp_galat_atur("layar X11 nomer " + dadi_tulisan(layar) + " ora ana")
         mbalekake salah
-    # Mlaku menyang layar sing dijaluk, nglewati jero/visual
-    # layar sadurunge.
+    # Berjalan ke layar yang diminta, nglewati jero/visual
+    # layar sebelum.
     kanggo s ing 0 nganti layar - 1:
         iki cacah_jero = _trp_p8(geser + 39)
         geser = geser + 40
@@ -1271,8 +1271,8 @@ upomo _trp_setup(layar: utuh) -> bolean:
     iki visual_oyod = _trp_p32(geser + 32)
     iki jero_oyod = _trp_p8(geser + 38)
     iki cacah_jero_oyod = _trp_p8(geser + 39)
-    # Golek visual oyod; yen jero dudu 24/32, golek visual
-    # TrueColor jero 24 utawa 32 ing layar iki.
+    # Cari visual akar; jika dalam bukan 24/32, cari visual
+    # TrueColor dalam 24 atau 32 di layar ini.
     iki ketemu = salah
     iki geser_jero = geser + 40
     kanggo d ing 1 nganti cacah_jero_oyod:
@@ -1304,22 +1304,22 @@ upomo _trp_setup(layar: utuh) -> bolean:
         mbalekake salah
     mbalekake bener
 
-upomo _trp_pangkat2(pangkat: utuh) -> utuh:
+fungsi _trp_pangkat2(pangkat: utuh) -> utuh:
     iki asil = 1
     kanggo i ing 1 nganti pangkat:
         asil = asil * 2
     mbalekake asil
 
-upomo tr_platform_kabukak() -> bolean:
+fungsi tr_platform_kabukak() -> bolean:
     mbalekake _trp_kabukak
 
-upomo tr_platform_jembar() -> utuh:
+fungsi tr_platform_jembar() -> utuh:
     mbalekake _trp_jembar
 
-upomo tr_platform_dhuwur() -> utuh:
+fungsi tr_platform_dhuwur() -> utuh:
     mbalekake _trp_dhuwur
 
-upomo tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
+fungsi tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     yen _trp_kabukak:
         _trp_galat_atur("jendela raster wis kabukak; siji jendela saben proses")
         mbalekake salah
@@ -1384,13 +1384,13 @@ upomo tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     _trp_b32(&owah buf_gc, 0)
     yen _trp_panjaluk(&buf_gc) < 0:
         mbalekake salah
-    # Judhul: WM_NAME (STRING) lan _NET_WM_NAME (UTF8_STRING).
+    # Judul: WM_NAME (STRING) dan _NET_WM_NAME (UTF8_STRING).
     iki data_judhul: dhaptar<utuh> = []
     _trp_bteks(&owah data_judhul, &judhul)
     iki _ok1 = _trp_owahi_properti_bita(_trp_jendela, 39, 31, &data_judhul)
     yen _trp_atom_judhul != 0 lan _trp_atom_utf8 != 0:
         iki _ok2 = _trp_owahi_properti_bita(_trp_jendela, _trp_atom_judhul, _trp_atom_utf8, &data_judhul)
-    # WM_CLASS: conto lan kelas, dipisah NUL.
+    # WM_CLASS: conto dan kelas, dipisah NUL.
     iki data_kelas: dhaptar<utuh> = []
     iki conto_kelas = "jowo-trapan"
     _trp_bteks(&owah data_kelas, &conto_kelas)
@@ -1399,7 +1399,7 @@ upomo tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     _trp_bteks(&owah data_kelas, &jeneng_kelas)
     tambah(data_kelas, 0)
     iki _ok3 = _trp_owahi_properti_bita(_trp_jendela, 67, 31, &data_kelas)
-    # WM_PROTOCOLS: njaluk WM_DELETE_WINDOW tinimbang dipateni.
+    # WM_PROTOCOLS: meminta WM_DELETE_WINDOW daripada dimatikan.
     yen _trp_atom_protokol != 0 lan _trp_atom_tutup != 0:
         iki protokol: dhaptar<utuh> = [_trp_atom_tutup]
         iki _ok4 = _trp_owahi_properti_utuh(_trp_jendela, _trp_atom_protokol, 4, &protokol)
@@ -1417,7 +1417,7 @@ upomo tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     _trp_galat = ""
     mbalekake bener
 
-upomo tr_platform_tutup() -> bolean:
+fungsi tr_platform_tutup() -> bolean:
     yen ora _trp_kabukak lan _trp_fd < 0:
         mbalekake bener
     yen _trp_fd >= 0 lan ora _trp_pedhot:
@@ -1444,10 +1444,10 @@ upomo tr_platform_tutup() -> bolean:
     _trp_gc = 0
     mbalekake bener
 
-# Tempel daerah kotor bingkai BGRA nganggo PutImage ZPixmap,
-# dipotong saben baris supaya ora ngluwihi wates dawa
-# permintaan server (ora nganggo ekstensi big-requests).
-upomo tr_platform_tampil(piksel: &dhaptar<utuh>, jembar: utuh, dhuwur: utuh, reged_x: utuh, reged_y: utuh, reged_jembar: utuh, reged_dhuwur: utuh) -> bolean:
+# Tempel daerah kotor bingkai BGRA memakai PutImage ZPixmap,
+# dipotong setiap baris agar tidak melebihi batas panjang
+# permintaan server (tidak memakai ekstensi big-requests).
+fungsi tr_platform_tampil(piksel: &dhaptar<utuh>, jembar: utuh, dhuwur: utuh, reged_x: utuh, reged_y: utuh, reged_jembar: utuh, reged_dhuwur: utuh) -> bolean:
     yen ora _trp_kabukak:
         _trp_galat_atur("jendela durung kabukak")
         mbalekake salah
@@ -1520,8 +1520,8 @@ upomo tr_platform_tampil(piksel: &dhaptar<utuh>, jembar: utuh, dhuwur: utuh, reg
         y = y + baris
     mbalekake bener
 
-# Entuk kejadian sabanjure; wates_ms < 0 tanpa batas.
-upomo tr_platform_tunggu(wates_ms: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+# Dapat kejadian selanjutnya; wates_ms < 0 tanpa batas.
+fungsi tr_platform_tunggu(wates_ms: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
     yen _trp_antre_ana():
         mbalekake _trp_antre_jupuk()
     yen ora _trp_kabukak:
@@ -1550,8 +1550,8 @@ upomo tr_platform_tunggu(wates_ms: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh,
             terusake
         yen asil == 0:
             mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
-        # Sambungan ke server X11 pedhot: laporkan sekali
-        # sebagai kegagalan, bukan penutupan normal, supaya
+        # Sambungan ke server X11 putus: laporkan sekali
+        # sebagai kegagalan, bukan penutupan normal, agar
         # aplikasi bisa memberi pesan atau memakai cadangan
         # alih-alih keluar diam-diam dengan kode nol.
         yen ora _trp_tutup_diantre:
@@ -1562,12 +1562,12 @@ upomo tr_platform_tunggu(wates_ms: utuh) -> (utuh, utuh, utuh, utuh, utuh, utuh,
         mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
     mbalekake (TR_PLATFORM_KOSONG, 0, 0, 0, 0, 0, "")
 
-upomo tr_platform_poll() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
+fungsi tr_platform_poll() -> (utuh, utuh, utuh, utuh, utuh, utuh, tulisan):
     mbalekake tr_platform_tunggu(0)
 
 # --- Clipboard (selection CLIPBOARD) ---
 
-upomo tr_platform_clipboard_tulis(teks: tulisan) -> bolean:
+fungsi tr_platform_clipboard_tulis(teks: tulisan) -> bolean:
     yen ora _trp_kabukak:
         _trp_galat_atur("jendela durung kabukak")
         mbalekake salah
@@ -1581,7 +1581,7 @@ upomo tr_platform_clipboard_tulis(teks: tulisan) -> bolean:
     _trp_b32(&owah buf, 0)
     yen _trp_panjaluk(&buf) < 0:
         mbalekake salah
-    # Priksa kepemilikan kanthi GetSelectionOwner.
+    # Periksa kepemilikan dengan GetSelectionOwner.
     iki buf_priksa: dhaptar<utuh> = []
     _trp_b8(&owah buf_priksa, 23)
     _trp_b8(&owah buf_priksa, 0)
@@ -1597,9 +1597,9 @@ upomo tr_platform_clipboard_tulis(teks: tulisan) -> bolean:
     _trp_clip_duwe = bener
     mbalekake bener
 
-# Waca properti clipboard sawise SelectionNotify; data bisa
-# luwih gedhe tinimbang siji wangsulan, diwaca bertahap.
-upomo _trp_waca_properti_clipboard() -> tulisan:
+# Baca properti clipboard setelah SelectionNotify; data bisa
+# lebih besar daripada satu jawaban, dibaca bertahap.
+fungsi _trp_waca_properti_clipboard() -> tulisan:
     iki kabeh: dhaptar<utuh> = []
     iki geser = 0
     nalika bener:
@@ -1631,19 +1631,19 @@ upomo _trp_waca_properti_clipboard() -> tulisan:
             mandheg
     mbalekake _trp_bita_dadi_teks(&kabeh, 0, dawa(kabeh))
 
-upomo tr_platform_clipboard_waca() -> tulisan:
+fungsi tr_platform_clipboard_waca() -> tulisan:
     yen ora _trp_kabukak:
         _trp_galat_atur("jendela durung kabukak")
         mbalekake ""
     yen _trp_clip_duwe:
         mbalekake salinan(_trp_clip_teks)
-    # Coba UTF8_STRING dhisik, banjur STRING lawas.
+    # Coba UTF8_STRING dulu, lalu STRING lama.
     iki sasaran_coba: dhaptar<utuh> = [_trp_atom_utf8, 31]
     kanggo coba ing 0 nganti 1:
         iki sasaran = sasaran_coba[coba]
         yen sasaran == 0:
             terusake
-        # Busak properti lawas supaya ora maca sisa.
+        # Hapus properti lama agar tidak membaca sisa.
         iki buf_busak: dhaptar<utuh> = []
         _trp_b8(&owah buf_busak, 19)
         _trp_b8(&owah buf_busak, 0)

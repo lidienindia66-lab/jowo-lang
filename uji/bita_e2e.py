@@ -12,7 +12,7 @@ gagal ninggal asline wutuh lan ora ana sauntara keri, isi njaba
 0..255 ditolak), ganti bageyan berkas sing luwih gedhe tinimbang wates
 waca wutuh (nindhes/nyisipake/mbusak/nambah/motong), silihan (dhaptar
 lan dalan isih bisa dienggo, jembar disilih ing panggone, isian liya
-sing ngowahi jembar dietung dhisik), `?`/cocogake, upomo lokal
+sing ngowahi jembar dietung dhisik), `?`/cocogake, fungsi lokal
 sing jenenge padha menang, lan jinising kliru ditolak jowo dhewe
 (rustc palsu ora tau ditimbali).
 
@@ -58,7 +58,7 @@ def etung(isi):
 
 SUMBER = '''wadah kaca: dhaptar<utuh> = []
 
-upomo tuduh_d(jeneng: tulisan, a: asil<dhaptar<utuh>, tulisan>):
+fungsi tuduh_d(jeneng: tulisan, a: asil<dhaptar<utuh>, tulisan>):
     cocogake a:
         Kasil(d):
             iki g = 0
@@ -69,12 +69,12 @@ upomo tuduh_d(jeneng: tulisan, a: asil<dhaptar<utuh>, tulisan>):
             nulis jeneng, "KASIL", dawa(d), g
         Kliru(e): nulis jeneng, "KLIRU", e
 
-upomo tuduh_u(jeneng: tulisan, a: asil<utuh, tulisan>):
+fungsi tuduh_u(jeneng: tulisan, a: asil<utuh, tulisan>):
     cocogake a:
         Kasil(n): nulis jeneng, "KASIL", n
         Kliru(e): nulis jeneng, "KLIRU", e
 
-upomo bita_argumen(wiwit: utuh) -> dhaptar<utuh>:
+fungsi bita_argumen(wiwit: utuh) -> dhaptar<utuh>:
     iki d: dhaptar<utuh> = []
     iki i = wiwit
     nalika i < cacah_argumen():
@@ -82,7 +82,7 @@ upomo bita_argumen(wiwit: utuh) -> dhaptar<utuh>:
         i = i + 1
     mbalekake d
 
-upomo bita_akeh(cacah: utuh) -> dhaptar<utuh>:
+fungsi bita_akeh(cacah: utuh) -> dhaptar<utuh>:
     iki d: dhaptar<utuh> = []
     iki i = 0
     nalika i < cacah:
@@ -90,14 +90,14 @@ upomo bita_akeh(cacah: utuh) -> dhaptar<utuh>:
         i = i + 1
     mbalekake d
 
-upomo salin() -> asil<utuh, tulisan>:
+fungsi salin() -> asil<utuh, tulisan>:
     iki saka = argumen(1)
     iki isi = waca_bita(saka)?
     iki n = simpen_bita(argumen(2), isi)?
     nulis "isih", dawa(isi), saka
     mbalekake Kasil(n)
 
-upomo silihan():
+fungsi silihan():
     iki dalan = argumen(1)
     iki d = [0, 255, 65]
     iki r = &d
@@ -107,11 +107,11 @@ upomo silihan():
     tuduh_u("ukuran", ukuran_berkas(dalan))
     nulis "dalan-isih", dalan
 
-upomo owahi_kaca() -> utuh:
+fungsi owahi_kaca() -> utuh:
     tambah(kaca, 9)
     mbalekake 0
 
-upomo jembar_mlaku() -> asil<utuh, tulisan>:
+fungsi jembar_mlaku() -> asil<utuh, tulisan>:
     kaca = waca_bita_bageyan(argumen(1), 2, 4)?
     kaca[0] = 200
     iki n = simpen_bita(argumen(2), kaca)?
@@ -416,13 +416,13 @@ def uji_jinising(u, w):
 
     # Deklarasi lokal sing jenenge padha menang, kaya bawaan liyane.
     layang = w / "lokal.jowo"
-    layang.write_text('upomo waca_bita(x: tulisan) -> tulisan:\n'
+    layang.write_text('fungsi waca_bita(x: tulisan) -> tulisan:\n'
                       '    mbalekake "lokal:" + x\n\nnulis waca_bita("a")\n')
     r = subprocess.run([str(JOWO), str(layang), "-o", str(w / "lokal")],
                        capture_output=True, text=True)
     weton = subprocess.run([str(w / "lokal")], capture_output=True,
                            text=True).stdout if r.returncode == 0 else ""
-    priksa("upomo lokal waca_bita menang", weton == "lokal:a\n",
+    priksa("fungsi lokal waca_bita menang", weton == "lokal:a\n",
            r.stdout + r.stderr + weton)
 
     # -c langsung lan rapikake/peling ora ngganggu jeneng anyar.

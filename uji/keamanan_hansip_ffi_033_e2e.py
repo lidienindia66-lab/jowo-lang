@@ -54,7 +54,7 @@ ID_KABEH = [f"A-{i:02d}" for i in range(1, 11)]
 
 STRLEN = '''\
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 '''
 
 KASUS = []
@@ -69,15 +69,15 @@ def kasus(id_, nama, jenis, sumber, dikarepake=None, bocor=None,
     })
 
 
-# ---- A-01: cekelan nyilih dicuci lewat parameter upomo ----
+# ---- A-01: cekelan nyilih dicuci lewat parameter fungsi ----
 kasus("A-01", "cekelan-nyilih-disimpan-lewat-parameter", "tolak", '''\
 wangun W:
-    f: upomo() -> tulisan
-upomo simpen(f: upomo() -> tulisan) -> W:
+    f: fungsi() -> tulisan
+fungsi simpen(f: fungsi() -> tulisan) -> W:
     mbalekake W{f:f}
-upomo gawe() -> W:
+fungsi gawe() -> W:
     iki s = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    iki w = simpen(upomo nyekel(&s) () -> tulisan: *s)
+    iki w = simpen(fungsi nyekel(&s) () -> tulisan: *s)
     mbalekake w
 iki w = gawe()
 kanggo i ing 0 nganti 200:
@@ -88,28 +88,28 @@ nulis "cekelan maca:", w.f()
 ''', bocor="cekelan maca:")
 kasus("A-01", "cekelan-nyilih-pemilik-diowahi", "tolak", '''\
 wangun W:
-    f: upomo() -> utuh
-upomo simpen(f: upomo() -> utuh) -> W:
+    f: fungsi() -> utuh
+fungsi simpen(f: fungsi() -> utuh) -> W:
     mbalekake W{f:f}
 iki x = 1
-iki w = simpen(upomo nyekel(&x) () -> utuh: *x)
+iki w = simpen(fungsi nyekel(&x) () -> utuh: *x)
 x = 99
 nulis w.f()
 ''', bocor="99")
 kasus("A-01", "cekelan-nyilih-dibalenake-lewat-parameter", "tolak", '''\
-upomo liwat(f: upomo() -> tulisan) -> upomo() -> tulisan:
+fungsi liwat(f: fungsi() -> tulisan) -> fungsi() -> tulisan:
     mbalekake f
-upomo gawe() -> upomo() -> tulisan:
+fungsi gawe() -> fungsi() -> tulisan:
     iki s = "lokal"
-    mbalekake liwat(upomo nyekel(&s) () -> tulisan: *s)
+    mbalekake liwat(fungsi nyekel(&s) () -> tulisan: *s)
 nulis gawe()()
 ''', bocor="lokal")
 kasus("A-01", "cekelan-nyilih-owah-lewat-parameter", "tolak", '''\
-upomo liwat(f: upomo_owah() -> utuh) -> upomo_owah() -> utuh:
+fungsi liwat(f: fungsi_owah() -> utuh) -> fungsi_owah() -> utuh:
     mbalekake f
-upomo gawe() -> upomo_owah() -> utuh:
+fungsi gawe() -> fungsi_owah() -> utuh:
     iki x = 1
-    mbalekake liwat(upomo nyekel(&owah x) () -> utuh:
+    mbalekake liwat(fungsi nyekel(&owah x) () -> utuh:
         *x = *x + 1
         mbalekake *x
     )
@@ -118,30 +118,30 @@ nulis f(), f()
 ''', bocor="2 3")
 kasus("A-01", "cekelan-nyilih-disimpan-langsung-kontrol", "tolak", '''\
 wangun W:
-    f: upomo() -> tulisan
+    f: fungsi() -> tulisan
 iki s = "lokal"
-iki w = W { f: upomo nyekel(&s) () -> tulisan: *s }
+iki w = W { f: fungsi nyekel(&s) () -> tulisan: *s }
 s = "diganti"
 nulis w.f()
 ''', bocor="diganti")
 kasus("A-01", "positif-snapshot-disimpan-nyilih-di-tempat", "positif", '''\
 wangun W:
-    f: upomo() -> tulisan
-upomo simpen(f: upomo() -> tulisan) -> W:
+    f: fungsi() -> tulisan
+fungsi simpen(f: fungsi() -> tulisan) -> W:
     mbalekake W{f:f}
-upomo gawe() -> W:
+fungsi gawe() -> W:
     iki s = "duweke-cekelan"
-    iki w = simpen(upomo() -> tulisan: s)
+    iki w = simpen(fungsi() -> tulisan: s)
     mbalekake w
 iki w = gawe()
 nulis w.f()
 nulis w.f()
 iki x = 41
-iki g = upomo nyekel(&x) () -> utuh: *x + 1
+iki g = fungsi nyekel(&x) () -> utuh: *x + 1
 nulis g()
 nulis x
 iki etung = 0
-iki h = upomo nyekel(&owah etung) () -> utuh:
+iki h = fungsi nyekel(&owah etung) () -> utuh:
     *etung = *etung + 1
     mbalekake *etung
 nulis h()
@@ -164,9 +164,9 @@ wangun Modul:
 wangun P:
     isi: dhaptar<Modul>
     galat: tulisan
-upomo owahi(p: &owah P, m: &Modul):
+fungsi owahi(p: &owah P, m: &Modul):
     p.galat = salinan(m.dalan) + m.oyod.jeneng
-upomo bangun(p: &owah P):
+fungsi bangun(p: &owah P):
     iki m = p.isi[0]
     owahi(p, &m)
     nulis(m.oyod.anak[0].jeneng)
@@ -176,18 +176,18 @@ nulis(p.galat)
 ''', dikarepake="anak\nxoyod\n")
 kasus("A-01", "wangun-cekelan-disalin-saka-wadhah", "tolak", '''\
 wangun W:
-    f: upomo() -> utuh
+    f: fungsi() -> utuh
 wangun P:
     isi: dhaptar<W>
     galat: utuh
-upomo owahi(p: &owah P, w: &W):
+fungsi owahi(p: &owah P, w: &W):
     p.galat = w.f()
-upomo bangun(p: &owah P):
+fungsi bangun(p: &owah P):
     iki w = p.isi[0]
     owahi(p, &w)
     nulis(w.f())
 iki x = 41
-iki p = P { isi: [W { f: upomo() -> utuh: x + 1 }], galat: 0 }
+iki p = P { isi: [W { f: fungsi() -> utuh: x + 1 }], galat: 0 }
 bangun(&owah p)
 nulis(p.galat)
 ''', bocor="42")
@@ -195,31 +195,31 @@ kasus("A-01", "wangun-generik-cekelan-disalin-saka-wadhah", "tolak", '''\
 wangun W<T>:
     f: T
 wangun P:
-    isi: dhaptar<W<upomo() -> utuh>>
+    isi: dhaptar<W<fungsi() -> utuh>>
     galat: utuh
-upomo owahi(p: &owah P, w: &W<upomo() -> utuh>):
+fungsi owahi(p: &owah P, w: &W<fungsi() -> utuh>):
     p.galat = w.f()
-upomo bangun(p: &owah P):
+fungsi bangun(p: &owah P):
     iki w = p.isi[0]
     owahi(p, &w)
     nulis(w.f())
 iki x = 41
-iki p = P { isi: [W { f: upomo() -> utuh: x + 1 }], galat: 0 }
+iki p = P { isi: [W { f: fungsi() -> utuh: x + 1 }], galat: 0 }
 bangun(&owah p)
 nulis(p.galat)
 ''', bocor="42")
 
 # ---- A-02: cekelan async nyilih di-spawn/disimpan sebagai tembe ----
 kasus("A-02", "async-nyilih-spawn-uaf", "tolak", '''\
-bebarengan upomo gawe_gaweyan() -> gaweyan<utuh>:
+bebarengan fungsi gawe_gaweyan() -> gaweyan<utuh>:
     iki s = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-    iki f = bebarengan upomo nyekel(&s) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&s) () -> utuh:
         ngenteni turu_milidhetik(20)
         nulis "task maca:", *s
         mbalekake dawa(*s)
     iki g = wiwit_gaweyan(f())
     mbalekake g
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki g = ngenteni gawe_gaweyan()
     kanggo i ing 0 nganti 200:
         iki t = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB" + dadi_tulisan(i)
@@ -262,20 +262,20 @@ for _nama, _awak in [
         OraAna: mbalekake 0'''),
 ]:
     kasus("A-02", _nama, "tolak", f'''\
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(10)
         mbalekake *x
 {_awak}
 nulis lakokake_bebarengan(utama())
 ''', bocor="99")
 kasus("A-02", "async-nyilih-lewat-parameter-spawn", "tolak", '''\
-upomo liwat(f: upomo() -> tembe<utuh>) -> upomo() -> tembe<utuh>:
+fungsi liwat(f: fungsi() -> tembe<utuh>) -> fungsi() -> tembe<utuh>:
     mbalekake f
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki x = 1
-    iki f = liwat(bebarengan upomo nyekel(&x) () -> utuh:
+    iki f = liwat(bebarengan fungsi nyekel(&x) () -> utuh:
         ngenteni turu_milidhetik(10)
         mbalekake *x
     )
@@ -288,13 +288,13 @@ nulis lakokake_bebarengan(utama())
 ''', bocor="99")
 kasus("A-02", "positif-async-nyilih-ngenteni-langsung-spawn-duweke",
       "positif", '''\
-bebarengan upomo maca<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki s = "abcd"
     iki n = ngenteni maca(&s)
-    iki f = bebarengan upomo nyekel(pindhah s) () -> utuh:
+    iki f = bebarengan fungsi nyekel(pindhah s) () -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake dawa(s)
     iki g = wiwit_gaweyan(f())
@@ -310,7 +310,7 @@ iki p = penunjuk_saka_utuh(4096)
 nulis tulisan_c_saka_penunjuk(p)
 ''', bocor="Kasil")
 kasus("A-03", "aman-waca-alamat-palsu", "tolak", '''\
-aman upomo waca(alamat: utuh) -> tulisan:
+aman fungsi waca(alamat: utuh) -> tulisan:
     cocogake tulisan_c_saka_penunjuk(penunjuk_saka_utuh(alamat)):
         Kasil(m):
             cocogake m:
@@ -321,8 +321,8 @@ nulis waca(4096)
 ''', bocor="kosong")
 kasus("A-03", "aman-fabrikasi-waca-valid", "tolak", '''\
 njaba "libc.so.6":
-    upomo strerror_c(n: utuh32) -> penunjuk simbol "strerror"
-aman upomo waca(alamat: utuh) -> tulisan:
+    fungsi strerror_c(n: utuh32) -> penunjuk simbol "strerror"
+aman fungsi waca(alamat: utuh) -> tulisan:
     cocogake tulisan_c_saka_penunjuk(penunjuk_saka_utuh(alamat)):
         Kasil(m):
             cocogake m:
@@ -340,7 +340,7 @@ nulis tulisan_c_saka_penunjuk(p)
 ''', bocor="Kasil")
 kasus("A-03", "positif-penunjuk-ing-bebaya", "positif", '''\
 njaba "libc.so.6":
-    upomo strerror_c(n: utuh32) -> penunjuk simbol "strerror"
+    fungsi strerror_c(n: utuh32) -> penunjuk simbol "strerror"
 bebaya:
     nulis penunjuk_ana(penunjuk_saka_utuh(0))
     cocogake tulisan_c_saka_penunjuk(strerror_c(dadi_utuh32(2))):
@@ -351,9 +351,9 @@ bebaya:
         Kliru(e): nulis e
 ''', dikarepake="false\nNo such file or directory\n")
 
-# ---- A-04: ffi_* dari aman upomo / tanpa bebaya ----
+# ---- A-04: ffi_* dari aman fungsi / tanpa bebaya ----
 kasus("A-04", "aman-ffi-bukak-simbol-tutup", "tolak", '''\
-aman upomo priksa() -> tulisan:
+aman fungsi priksa() -> tulisan:
     cocogake ffi_bukak_pustaka("libc.so.6"):
         Kasil(h):
             iki ana = ffi_simbol_ana(h, "strlen")
@@ -365,17 +365,17 @@ aman upomo priksa() -> tulisan:
 nulis priksa()
 ''', bocor="ana=true")
 kasus("A-04", "aman-ffi-tutup-alamat-palsu", "tolak", '''\
-aman upomo tutup(alamat: utuh) -> tulisan:
+aman fungsi tutup(alamat: utuh) -> tulisan:
     cocogake ffi_tutup_pustaka(penunjuk_saka_utuh(alamat)):
         Kasil(x): mbalekake "kasil"
         Kliru(e): mbalekake e
 nulis tutup(4096)
 ''', bocor="kasil")
 kasus("A-04", "aman-ffi-daftar-bali", "tolak", '''\
-aman upomo daftar(f: upomo(penunjuk, penunjuk) -> kosong) -> bolean:
+aman fungsi daftar(f: fungsi(penunjuk, penunjuk) -> kosong) -> bolean:
     iki pasangan = ffi_daftar_bali(f)
     mbalekake penunjuk_ana(pasangan.0)
-iki f = upomo(w: penunjuk, k: penunjuk) -> kosong:
+iki f = fungsi(w: penunjuk, k: penunjuk) -> kosong:
     nulis "cb"
 nulis daftar(f)
 ''', bocor="true")
@@ -384,7 +384,7 @@ iki h = ffi_bukak_pustaka("libc.so.6")
 nulis "kebukak"
 ''', bocor="kebukak")
 kasus("A-04", "ffi-daftar-bali-tanpa-bebaya", "tolak", '''\
-upomo cb(a: penunjuk, b: penunjuk) -> kosong:
+fungsi cb(a: penunjuk, b: penunjuk) -> kosong:
     mbalekake
 iki pasangan = ffi_daftar_bali(cb)
 nulis penunjuk_ana(pasangan.0)
@@ -396,7 +396,7 @@ bebaya:
             nulis ffi_simbol_ana(h, "strlen")
             nulis ffi_tutup_pustaka(h)
         Kliru(e): nulis e
-    iki cb = upomo(w: penunjuk, k: penunjuk) -> kosong:
+    iki cb = fungsi(w: penunjuk, k: penunjuk) -> kosong:
         nulis "cb"
     iki pasangan = ffi_daftar_bali(cb)
     nulis penunjuk_ana(pasangan.0)
@@ -406,46 +406,46 @@ bebaya:
 # ---- A-05: pencucian bukti aman lewat wadah/tembe/drop generik ----
 for _nama, _sumber in [
     ("aman-cekelan-lewat-dhaptar", STRLEN + '''\
-aman upomo jalan(d: dhaptar<upomo() -> utuh>) -> utuh:
+aman fungsi jalan(d: dhaptar<fungsi() -> utuh>) -> utuh:
     mbalekake d[0]()
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis jalan([f])
 '''),
     ("aman-cekelan-lewat-perangan", STRLEN + '''\
 wangun Wadah:
-    f: upomo() -> utuh
-aman upomo jalan(w: Wadah) -> utuh:
+    f: fungsi() -> utuh
+aman fungsi jalan(w: Wadah) -> utuh:
     mbalekake w.f()
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis jalan(Wadah { f: f })
 '''),
     ("aman-cekelan-lewat-balen", STRLEN + '''\
-upomo gawe(f: upomo() -> utuh) -> upomo() -> utuh:
+fungsi gawe(f: fungsi() -> utuh) -> fungsi() -> utuh:
     mbalekake f
-aman upomo jalan(f: upomo() -> utuh) -> utuh:
+aman fungsi jalan(f: fungsi() -> utuh) -> utuh:
     mbalekake gawe(f)()
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis jalan(f)
 '''),
     ("aman-cekelan-lewat-gandhengan", STRLEN + '''\
-aman upomo jalan(g: (upomo() -> utuh, utuh)) -> utuh:
+aman fungsi jalan(g: (fungsi() -> utuh, utuh)) -> utuh:
     mbalekake g.0()
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis jalan((f, 1))
 '''),
     ("aman-tembe-parameter", STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-aman upomo jalan(t: tembe<utuh>) -> utuh:
+aman fungsi jalan(t: tembe<utuh>) -> utuh:
     mbalekake lakokake_bebarengan(t)
 nulis jalan(kerja())
 '''),
@@ -453,18 +453,18 @@ nulis jalan(kerja())
 wangun Sumber:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Sumber:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         bebaya:
             nulis strlen_c("halo Jowo")
-aman upomo jalan<T: Pungkasan>(x: T) -> utuh:
+aman fungsi jalan<T: Pungkasan>(x: T) -> utuh:
     mbalekake 1
 nulis jalan(Sumber { jeneng: "siji" })
 '''),
     # Kontrol negatif lama: bentuk langsung sudah ditolak v0.32.
     ("aman-cekelan-langsung-kontrol", STRLEN + '''\
-aman upomo jalan(f: upomo() -> utuh) -> utuh:
+aman fungsi jalan(f: fungsi() -> utuh) -> utuh:
     mbalekake f()
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis jalan(f)
@@ -473,18 +473,18 @@ nulis jalan(f)
 wangun Sumber:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Sumber:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         bebaya:
             nulis strlen_c("halo Jowo")
-aman upomo jalan(x: Sumber) -> utuh:
+aman fungsi jalan(x: Sumber) -> utuh:
     mbalekake 1
 nulis jalan(Sumber { jeneng: "siji" })
 '''),
     ("aman-lakokake-tembe-dhewe-kontrol", STRLEN + '''\
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-aman upomo jalan() -> utuh:
+aman fungsi jalan() -> utuh:
     mbalekake lakokake_bebarengan(kerja())
 nulis jalan()
 '''),
@@ -492,37 +492,37 @@ nulis jalan()
     kasus("A-05", _nama, "tolak", _sumber, bocor="9")
 kasus("A-05", "positif-aman-murni-lan-bebaya-njaba-aman", "positif",
       STRLEN + '''\
-aman upomo fib(n: utuh) -> utuh:
+aman fungsi fib(n: utuh) -> utuh:
     yen n < 2:
         mbalekake n
     mbalekake fib(n - 1) + fib(n - 2)
 nulis fib(10)
-iki f = upomo() -> utuh:
+iki f = fungsi() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
 nulis f()
-bebarengan upomo kerja() -> utuh:
+bebarengan fungsi kerja() -> utuh:
     bebaya:
         mbalekake strlen_c("halo Jowo")
-upomo jalan_tembe(t: tembe<utuh>) -> utuh:
+fungsi jalan_tembe(t: tembe<utuh>) -> utuh:
     mbalekake lakokake_bebarengan(t)
 nulis jalan_tembe(kerja())
 wangun Sumber:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Sumber:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         bebaya:
             nulis strlen_c("halo Jowo")
-upomo jalan_drop<T: Pungkasan>(x: T) -> utuh:
+fungsi jalan_drop<T: Pungkasan>(x: T) -> utuh:
     mbalekake 1
 nulis jalan_drop(Sumber { jeneng: "siji" })
 ''', dikarepake="55\n9\n9\n9\n1\n")
 
-# ---- A-06: upomo/cara bebaya bocor sebagai nilai ----
-# Diadaptasi: awak bebaya upomo membungkus raw builtin dalam
+# ---- A-06: fungsi/cara bebaya bocor sebagai nilai ----
+# Diadaptasi: awak bebaya fungsi membungkus raw builtin dalam
 # blok bebaya: (bentuk sah); yang diuji kebocoran nilainya.
 MACA_BEBAYA = '''\
-bebaya upomo maca(p: penunjuk) -> utuh:
+bebaya fungsi maca(p: penunjuk) -> utuh:
     bebaya:
         yen penunjuk_ana(p):
             mbalekake penunjuk_maca_utuh(p)
@@ -533,17 +533,17 @@ iki f = maca
 nulis f(penunjuk_kosong())
 ''', bocor="7")
 kasus("A-06", "bebaya-sebagai-callback", "tolak", MACA_BEBAYA + '''\
-upomo lakokake(f: upomo(penunjuk) -> utuh, p: penunjuk) -> utuh:
+fungsi lakokake(f: fungsi(penunjuk) -> utuh, p: penunjuk) -> utuh:
     mbalekake f(p)
 nulis lakokake(maca, penunjuk_kosong())
 ''', bocor="7")
 DINAMIS_BEBAYA = '''\
 watak W:
-    bebaya upomo maca(awake, p: penunjuk) -> utuh
+    bebaya fungsi maca(awake, p: penunjuk) -> utuh
 wangun S:
     x: utuh
 nglakoni W kanggo S:
-    bebaya upomo maca(awake, p: penunjuk) -> utuh:
+    bebaya fungsi maca(awake, p: penunjuk) -> utuh:
         bebaya:
             yen penunjuk_ana(p):
                 mbalekake penunjuk_maca_utuh(p)
@@ -570,11 +570,11 @@ bebaya:
 # ---- A-07: alignment panggilan C berargumen tumpukan ----
 RATA = '''\
 njaba "libuji033.so.1":
-    upomo rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
+    fungsi rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
 '''
 kasus("A-07", "rata-sawise-sqrt-pecahan", "positif", '''\
 njaba "libm.so.6":
-    upomo sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
+    fungsi sqrt_c(x: pecahan) -> pecahan simbol "sqrt"
 ''' + RATA + '''\
 bebaya:
     nulis sqrt_c(144.0)
@@ -584,9 +584,9 @@ bebaya:
 ''', dikarepake="12\n63\n5\n63\n", fixture=True)
 kasus("A-07", "rata-sawise-double10-lan-pecahan32", "positif", '''\
 njaba "libuji033.so.1":
-    upomo rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
-    upomo d10(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "uji_10double"
-    upomo fl(x: pecahan32) -> pecahan32 simbol "uji_float"
+    fungsi rata(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh, g: utuh, h: utuh, i: utuh, j: utuh) -> utuh simbol "uji_rata10"
+    fungsi d10(a: pecahan, b: pecahan, c: pecahan, d: pecahan, e: pecahan, f: pecahan, g: pecahan, h: pecahan, i: pecahan, j: pecahan) -> pecahan simbol "uji_10double"
+    fungsi fl(x: pecahan32) -> pecahan32 simbol "uji_float"
 bebaya:
     nulis d10(1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0)
     nulis rata(1,2,3,4,5,6,7,8,9,10)
@@ -639,7 +639,7 @@ bebaya:
 
 # ---- A-09: rekursi/drop dalam segfault, bukan trap ----
 kasus("A-09", "rekursi-sinkron-100k", "terkendali", '''\
-upomo jero(n: utuh) -> utuh:
+fungsi jero(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     mbalekake 1 + jero(n - 1)
@@ -654,7 +654,7 @@ kanggo i ing 0 nganti 100000:
 nulis "rampung gawe"
 ''', wajib=["rampung gawe"], bocor="rampung gawe")
 kasus("A-09", "positif-rekursi-10k-nested-1000", "positif", '''\
-upomo jero(n: utuh) -> utuh:
+fungsi jero(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     mbalekake 1 + jero(n - 1)
@@ -669,12 +669,12 @@ nulis "nested-rampung"
 
 # ---- A-10: divergensi Hansip utama vs ngarep/oracle opsional ----
 kasus("A-10", "tembe-nyilih-lewat-generik", "tolak", '''\
-bebarengan upomo maca<'a>(x: &'a tulisan) -> utuh:
+bebarengan fungsi maca<'a>(x: &'a tulisan) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake dawa(x)
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki s = "abcd"
     iki t = id(maca(&s))
     s = "x"
@@ -685,7 +685,7 @@ kasus("A-10", "internal-gab-tanpa-bebaya", "tolak", '''\
 nulis __gab_utuh_dadi_penunjuk(4096)
 ''', bocor="4096")
 kasus("A-10", "internal-gab-ing-aman", "tolak", '''\
-aman upomo gawe(n: utuh) -> penunjuk:
+aman fungsi gawe(n: utuh) -> penunjuk:
     mbalekake __gab_utuh_dadi_penunjuk(n)
 nulis penunjuk_ana(gawe(0))
 ''', bocor="false")
@@ -698,7 +698,7 @@ nulis __asli_ffi_bukak(0)
 # pengguna langsung (termasuk di modul bergenerator dan lewat
 # makro) tetap ditolak kedua binari.
 kasus("A-10", "positif-generator-ngasilake", "positif", '''\
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i
@@ -712,12 +712,12 @@ cocogake g.sabanjure():
     OraAna: nulis "rampung"
 ''', dikarepake="angka: 1\nangka: 2\nangka: 3\nsabanjure: 1\n")
 kasus("A-10", "positif-generator-coba", "positif", '''\
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("nol")
     mbalekake Kasil(a / b)
 
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i * 5
@@ -737,7 +737,7 @@ kasus("A-10", "internal-jupuk-langsung", "tolak", '''\
 nulis __jowo_coba_jupuk(Ana(99))
 ''', bocor="99")
 kasus("A-10", "internal-jupuk-sawise-generator", "tolak", '''\
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i
@@ -749,14 +749,14 @@ nulis __jowo_coba_jupuk(Ana(99))
 ''', bocor="99")
 kasus("A-10", "internal-jupuk-lewat-makro", "tolak", '''\
 makro selundup(jeneng: nama):
-    upomo jeneng() -> utuh:
+    fungsi jeneng() -> utuh:
         mbalekake __jowo_coba_jupuk(Ana(99))
 
 selundup!(jupuk_ku)
 nulis jupuk_ku()
 ''', bocor="99")
 kasus("A-10", "positif-generik-biasa", "positif", '''\
-upomo id<T>(x: T) -> T:
+fungsi id<T>(x: T) -> T:
     mbalekake x
 nulis id("halo")
 nulis id(42)

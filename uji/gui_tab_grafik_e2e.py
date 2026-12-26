@@ -12,7 +12,7 @@ screenshot, dhata diowahi liwat klik tombol, negatif ing ngisor garis
 nol, kosong/nol/gedhe-cilik banget/NaN-inf/cacah beda), gaya
 peteng/padhang, conto uji/fixtures/contoh-lama/dasbor_toko saka cwd liya, penolakan
 jinising (nilai tulisan/campuran ditolak; adaptasi dhaptar<utuh> mung
-ing wates API, dudu upomo pangguna), lan ldd/readelf (Cairo mung
+ing wates API, dudu fungsi pangguna), lan ldd/readelf (Cairo mung
 program pandeleng, WebKit ora ana, program tanpa GUI resik).
 
 Layar Xvfb + input XTEST dienggo bareng saka gui_native_e2e.py.
@@ -92,13 +92,13 @@ wadah callback_tab: utuh = 0
 wadah aktif_ing_callback: utuh = -9
 wadah callback_tanpa_kaca: utuh = 0
 
-upomo tab_owah():
+fungsi tab_owah():
     callback_tab = callback_tab + 1
     aktif_ing_callback = pandeleng.tab_aktif("tab")
     yen aktif_ing_callback < 0:
         callback_tanpa_kaca = 1
 
-upomo gedhe_banget() -> pecahan:
+fungsi gedhe_banget() -> pecahan:
     iki n = 1.0
     iki i = 0
     nalika i < 300:
@@ -106,29 +106,29 @@ upomo gedhe_banget() -> pecahan:
         i = i + 1
     mbalekake n
 
-upomo uji_ekstrim():
+fungsi uji_ekstrim():
     iki gedhe = gedhe_banget()
     nulis "ekstrim:", pandeleng.atur_dhata_grafik("grafik", ["gedhe", "negatif", "cilik"], [gedhe, 0.0 - gedhe, 1.0 / gedhe])
     pandeleng.sawise(300, uji_bunder)
 
-upomo uji_bunder():
+fungsi uji_bunder():
     iki gedhe = gedhe_banget()
     nulis "bunder gedhe:", pandeleng.atur_rupa_grafik("grafik", "batang"), pandeleng.atur_dhata_grafik("grafik", ["a", "b"], [gedhe, gedhe]), pandeleng.atur_rupa_grafik("grafik", "bunder")
     pandeleng.sawise(300, uji_nol)
 
-upomo uji_nol():
+fungsi uji_nol():
     nulis "nol lan kosong:", pandeleng.atur_dhata_grafik("grafik", ["a", "b"], [0, 0])
     pandeleng.sawise(300, uji_kosong)
 
-upomo uji_kosong():
+fungsi uji_kosong():
     nulis "kosong:", pandeleng.atur_dhata_grafik("grafik", [], [])
     pandeleng.sawise(300, rampung)
 
-upomo rampung():
+fungsi rampung():
     nulis "isih urip sawise kabeh dhata ekstrim"
     pandeleng.tutup()
 
-upomo uji():
+fungsi uji():
     nulis "tab awale:", pandeleng.cacah_tab("tab"), pandeleng.tab_aktif("tab"), pandeleng.cacah_tab("ora-ana"), pandeleng.tab_aktif("grafik"), callback_tanpa_kaca
     nulis "katon kaca:", pandeleng.katon("kaca_siji"), pandeleng.katon("kaca_loro")
     nulis "pilih ala:", pandeleng.pilih_tab("tab", 2), pandeleng.pilih_tab("tab", -1), pandeleng.pilih_tab("ora-ana", 0), pandeleng.tab_aktif("tab")
@@ -176,10 +176,10 @@ nulis "mlaku:", pandeleng.mlaku()
 INTERAKSI = '''
 nganggo pandeleng
 
-upomo ganti_dhata():
+fungsi ganti_dhata():
     pandeleng.atur_dhata_grafik("batang", ["A", "B", "C", "D"], [38, 4, -4, 20])
 
-upomo ganti_gambar():
+fungsi ganti_gambar():
     pandeleng.atur_gambar("foto", sakubeng("UJI_BIRU"))
 
 iki gaya = sakubeng("UJI_GAYA")
@@ -376,10 +376,10 @@ def uji_jinising_lan_ldd(td, binari_gui):
         "dhaptar campuran": 'nganggo pandeleng\npandeleng.atur_dhata_grafik("g", ["A", "B"], [1, 2.5])\n',
         "indeks tab pecahan": 'nganggo pandeleng\nnulis pandeleng.pilih_tab("t", 1.5)\n',
         "dalan gambar utuh": 'nganggo pandeleng\npandeleng.gambar("a", "b", 42)\n',
-        "callback tab dudu upomo": 'nganggo pandeleng\npandeleng.nalika_owah("t", "dudu")\n',
-        # Adaptasi dhaptar<utuh> mung wates API: upomo pangguna ketat.
-        "upomo pangguna dhaptar pecahan": (
-            'upomo f(d: dhaptar<pecahan>) -> utuh:\n    mbalekake dawa(d)\n'
+        "callback tab dudu fungsi": 'nganggo pandeleng\npandeleng.nalika_owah("t", "dudu")\n',
+        # Adaptasi dhaptar<utuh> mung wates API: fungsi pangguna ketat.
+        "fungsi pangguna dhaptar pecahan": (
+            'fungsi f(d: dhaptar<pecahan>) -> utuh:\n    mbalekake dawa(d)\n'
             'iki x: dhaptar<utuh> = [1, 2]\nnulis f(x)\n'),
     }
     for jeneng, isi in ala.items():

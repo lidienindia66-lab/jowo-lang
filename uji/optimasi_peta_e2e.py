@@ -148,7 +148,7 @@ nulis dawa(m), kunci3[50], m[50]
      '51 50 5050\n')
 
         kasus(tmp, "cow-salin", '''
-upomo owahi(m: &owah peta<tulisan, utuh>) -> kosong:
+fungsi owahi(m: &owah peta<tulisan, utuh>) -> kosong:
     lebokake(*m, "any" + "ar", 999)
     lebokake(*m, "k" + dadi_tulisan(0), -1)
 iki m: peta<tulisan, utuh> = {}

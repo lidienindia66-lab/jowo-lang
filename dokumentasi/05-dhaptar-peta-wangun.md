@@ -134,7 +134,7 @@ saiki umur 21
 
 Mengambil kunci yang tidak ada dengan `rega["susu"]` adalah
 galat runtime. Bila kunci mungkin tidak ada, pakai `jupuk`
-dan tangani kedua kemungkinannya — itu bab 06.
+dan tangani kedua kemungkinannya; caranya di bab 06.
 
 ### Wangun
 
@@ -148,7 +148,7 @@ dan tangani kedua kemungkinannya — itu bab 06.
 - Wangun bisa menjadi parameter dan kembalian fungsi:
 
   ```jowo
-  upomo ulang_tahun(p: Panganggo) -> Panganggo:
+  fungsi ulang_tahun(p: Panganggo) -> Panganggo:
       mbalekake Panganggo { jeneng: p.jeneng, umur: p.umur + 1 }
   ```
 

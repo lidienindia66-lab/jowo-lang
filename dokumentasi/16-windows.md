@@ -21,16 +21,16 @@ Windows x86_64 dan Windows di HP: mana yang siap klik, mana yang butuh
 - Satu target Windows: **`x86_64-pc-windows-gnu`** (Windows 64-bit).
   MSVC, ARM64 Windows, dan 32-bit ditolak jelas.
 - Kode pengguna tidak berubah. `nganggo gui` di Linux menjadi GTK3, di
-  Windows menjadi **Win32 asli**. Pengguna tidak menulis Win32 sendiri.
+  Windows menjadi Win32 asli. Pengguna tidak menulis Win32 sendiri.
 - Dua jalan kompile:
   1. **Backend asli PE** (satu-satunya backend;
      `--backend=asli` tetap diterima): tanpa `rustc`, termasuk
-     FFI DLL dan `gui` Win32. Ini jalan untuk Windows, karena
-     memasang Rust di Windows tidak bisa dan tidak perlu.
+     FFI DLL dan `gui` Win32. Jalan ini yang dipakai di Windows. Di sana
+     Rust memang tidak bisa dipasang, dan untungnya tidak perlu.
   2. **Flag lama `--backend=rust`/`--rust`**: galat migrasi
      v0.34.0; hapus flag itu. Tidak ada backend Rust lagi.
 
-Bukti jujur: cross-compile + Wine di VM, `gui_jowo.exe` dan Kasir Jowo
+Soal buktinya: cross-compile + Wine di VM, `gui_jowo.exe` dan Kasir Jowo
 Windows dilaporkan jalan normal di perangkat pengguna, kompile backend
 asli dan FFI konsol dilaporkan berhasil di perangkat pengguna. PC Windows
 sungguhan belum terbukti; rupa/huruf/perilaku kontrol bisa beda di
@@ -44,7 +44,7 @@ di jendela yang menunggu):
 ```jowo
 nganggo gui
 
-upomo tutup_aksi():
+fungsi tutup_aksi():
     gui.tutup()
 
 iki jeneng = "Arin"
@@ -115,8 +115,9 @@ kompile Windows. (Riwayat: `--rust` lama hanya mencetak kode; di v0.34.0 flag it
 
 ## Browser `webview2`
 
-Mesinnya Microsoft Edge WebView2 Runtime milik Microsoft, bukan mesin
-buatan Jowo, bukan GTK, bukan membuka Edge luar. Yang dibundel hanya
+Mesinnya Microsoft Edge WebView2 Runtime milik Microsoft. Bukan mesin buatan
+Jowo dan bukan GTK; jendelanya juga bukan jendela Edge luar. Yang dibundel
+hanya
 `WebView2Loader.dll` x64 resmi beserta lisensinya; kompiler menyalinnya
 ke samping `.exe` dan jangan dipisahkan. Satu jendela per proses dengan
 toolbar native, tanpa tab/unduhan sendiri/ekstensi/callback Jowo; login
@@ -155,11 +156,11 @@ pesan pada satu waktu.
   titik/spasi di ujung) diteruskan sebagai galat sistem. Konsol lama bisa
   menampilkan aksara Jawa/é keliru; Windows Terminal benar.
 
-## Di PC Windows nanti
+## Di PC Windows
 
 Prasyarat: `jowo.exe` + `pustaka/` satu versi; tidak perlu Rust/rustc.
 
-Yang belum terbukti: v0.34.0 di PC sungguhan sampai ada laporan uji nyata.
+v0.34.0 belum terbukti di PC sungguhan; masih menunggu laporan uji nyata.
 
 ## Latihan kecil
 

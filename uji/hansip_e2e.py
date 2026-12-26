@@ -107,12 +107,12 @@ def utama():
              "sintakse salah", "mlebu baris (indentasi) ora ajeg"),
             ("jeneng-ora-ketemu", "nulis ora_ana_babar\n", "1:1",
              "jenenge ora ketemu", "variabel 'ora_ana_babar' ora dikenal"),
-            ("upomo-ora-ketemu", "nulis ora_ana_upomo(1)\n", "1:1",
+            ("fungsi-ora-ketemu", "nulis ora_ana_fungsi(1)\n", "1:1",
              "jenenge ora ketemu", "ora dikenal"),
             ("jinising", 'iki x: utuh = "halo"\nnulis x\n', "1:1",
              "jinisinge ora cocog", "mbutuhake utuh, diwenehi tulisan"),
             ("dipindah",
-             "upomo jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
+             "fungsi jupuk(s: tulisan) -> tulisan:\n    mbalekake s\n\n"
              'iki jeneng = "Arin"\niki pindhahan = jupuk(jeneng)\nnulis jeneng\n',
              "6:1", "memorine mbebayani",
              "variabel 'jeneng' dienggo sawise dipindah"),
@@ -121,12 +121,12 @@ def utama():
              "3:1", "memorine mbebayani",
              "ora bisa nyilih &owah 'skor' amarga lagi dienggo"),
             ("gantung",
-             "upomo k(r: &tulisan) -> &tulisan:\n"
+             "fungsi k(r: &tulisan) -> &tulisan:\n"
              '    iki lokal = "a"\n    mbalekake &lokal\n\n'
              'iki x = "b"\nnulis *k(&x)\n',
              "3:5", "memorine mbebayani", "bakal nggantung"),
             ("gantung-tanpa-parameter",
-             'upomo k() -> &tulisan:\n    iki lokal = "a"\n'
+             'fungsi k() -> &tulisan:\n    iki lokal = "a"\n'
              "    mbalekake &lokal\n\nnulis *k()\n",
              "1:1", "memorine mbebayani", "mbalekake silihan"),
             ("impor-ilang", "nganggo modul_ora_ana\nnulis 1\n", "1:1",
@@ -136,8 +136,8 @@ def utama():
              'nganggo "ora-ana.jowo" dadi x\nnulis 1\n', "1:1",
              "module utawa impore salah", "ora ketemu"),
             ("jeneng-ganda",
-             "upomo f() -> utuh:\n    mbalekake 1\n\n"
-             "upomo f() -> utuh:\n    mbalekake 2\n\nnulis f()\n",
+             "fungsi f() -> utuh:\n    mbalekake 1\n\n"
+             "fungsi f() -> utuh:\n    mbalekake 2\n\nnulis f()\n",
              "4:1", "kodene ora sah", "ditegesi kaping pindho"),
         ]
         for jeneng, sumber, panggonan, jinising, bageyan in kasus:
@@ -160,14 +160,14 @@ def utama():
         # Galat ing modul sing diimpor nuduhake layang module.
         d = w / "modul-salah"
         alat = u.layang("alat.jowo",
-                        "upomo f() -> utuh:\n    mbalekake ora_ana\n", d)
+                        "fungsi f() -> utuh:\n    mbalekake ora_ana\n", d)
         utama_layang = u.layang("utama.jowo", "nganggo alat\n\nnulis alat.f()\n", d)
         u.bosok("hansip galat ing modul impor", u.mlaku("hansip", utama_layang),
                 f"{alat}:2:5:", "jenenge ora ketemu", "ora_ana")
 
         # ---------- Lolos: tanpa rustc, binari, cache ----------
         apik = u.layang("apik.jowo",
-                        "upomo tikel(n: utuh) -> utuh:\n"
+                        "fungsi tikel(n: utuh) -> utuh:\n"
                         "    mbalekake n * 2\n\nnulis tikel(21)\n")
         u.tandha.unlink(missing_ok=True)
         r = u.mlaku("hansip", apik)
@@ -326,7 +326,7 @@ nalika bener:
             "peta-dibusak": "iki p: peta<utuh, utuh> = {}\niki i = 0\n"
                             "nalika bener:\n    lebokake(p, i, i)\n"
                             "    iki _l = busak(p, i - 1)\n    i = i + 1\n",
-            "dalan-metu": "upomo f() -> utuh:\n"
+            "dalan-metu": "fungsi f() -> utuh:\n"
                           "    iki d: dhaptar<utuh> = []\n    nalika bener:\n"
                           "        tambah(d, 1)\n        yen dawa(d) > 3:\n"
                           "            mbalekake dawa(d)\n    mbalekake 0\n\nnulis f()\n",
@@ -375,7 +375,7 @@ nalika bener:
                r.returncode == 0 and "Ora ana rustc sing dilakokake" in r.stdout,
                r.stdout + r.stderr)
         r = u.mlaku("--version")
-        priksa("versi 0.46.1", r.stdout.startswith("jowo 0.46.1 "), r.stdout)
+        priksa("versi 0.47.0", r.stdout.startswith("jowo 0.47.0 "), r.stdout)
         oyod_editor = OYOD / "ide-jowo"
         editor = "\n".join(
             (oyod_editor / c).read_text() for c in

@@ -95,12 +95,12 @@ Folder berawalan `_` (`_cithakan`, `_pustaka`, `_galat`,
 ke browser. Satu-satunya folder yang dilayani apa adanya
 adalah `ajeg/`.
 
-## Batas jujur
+## Keterbatasan
 
 Mode skrip batasnya jelas: tidak ada WebSocket di mode
 skrip, setiap panjaluk menjalankan proses halaman sendiri
 (spawn per panjaluk), paling banyak 512 kaca, badan biner dan
 streaming berbatas, dan kode halaman adalah kode tepercaya —
 bukan sandbox multi-tenant. Contoh ini baru terbukti sejauh
-yang ditulis di `CATATAN-JOWO-0.23.0.md`; HP/internet
+yang ditulis di catatan rilis versi itu; HP/internet
 publik belum terbukti sampai benar-benar diuji di sana.

@@ -239,7 +239,7 @@ def main():
         raster.write_text(
             "# tp.jendela() dan tp.mlaku() di komentar tidak memicu\n"
             "nganggo trapan dadi tp\n"
-            "upomo mlaku() -> bolean:\n"
+            "fungsi mlaku() -> bolean:\n"
             "    mbalekake bener\n"
             "nulis \"RASTER\", mlaku(), "
             "\"tp.jendela() tp.kasedhiya()\"\n"
@@ -284,7 +284,7 @@ def main():
         # Trapan lama lewat modul pembungkus tetap menariknya.
         (wadhah / "pembungkus.jowo").write_text(
             "nganggo trapan dadi t\n"
-            "upomo kasedhiya() -> bolean:\n"
+            "fungsi kasedhiya() -> bolean:\n"
             "    mbalekake t.kasedhiya()\n", encoding="utf-8")
         bungkus = wadhah / "bungkus.jowo"
         bungkus.write_text("nganggo \"pembungkus.jowo\" dadi bungkus\n"

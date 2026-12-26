@@ -135,7 +135,7 @@ Binari hasil kompile perlu folder `tampilan/` dan font
 `pustaka/trapan/font/` di sampingnya supaya jendelanya bisa
 dibuka.
 
-## Batas yang jujur
+## Keterbatasan
 
 - Sampul lagu yang tampil adalah placeholder piringan
   hitam; gambar sampul tertanam di tag dikenali jenis dan

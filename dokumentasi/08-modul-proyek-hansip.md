@@ -23,7 +23,7 @@ Sesudah bab ini kamu bisa:
 ## Konsep: modul
 
 Modul adalah berkas `.jowo` lain yang isinya (variabel dan
-upomo) bisa dipakai program utama. Program memakainya
+fungsi) bisa dipakai program utama. Program memakainya
 dengan `nganggo`, lalu menyebut isinya dengan awalan nama
 modul, misalnya `hitung.karo_pajak(15000)`.
 
@@ -51,7 +51,7 @@ Buat folder `toko-app` berisi dua berkas. Berkas
 ```jowo
 iki PAJAK_PERSEN = 10
 
-upomo karo_pajak(n: utuh) -> utuh:
+fungsi karo_pajak(n: utuh) -> utuh:
     mbalekake n + n * PAJAK_PERSEN / 100
 ```
 
@@ -255,7 +255,7 @@ Rapikake, Peling, dan Priksa Hansip yang sama.
 
 ## Latihan kecil
 
-1. Tambahkan upomo `diskon` ke `hitung.jowo` dan pakai
+1. Tambahkan fungsi `diskon` ke `hitung.jowo` dan pakai
    dari `utama.jowo`.
 2. Buat proyek `latihan-siji` dengan `jowo anyar`, ubah
    `utama.jowo`-nya, lalu `jowo lakokake --backend=asli`.
@@ -282,7 +282,7 @@ Rapikake, Peling, dan Priksa Hansip yang sama.
 
 ## Selanjutnya
 
-Kamu sudah menyelesaikan bab dasar. Lanjut ke:
+Bab berikutnya dan rujukan lain:
 
 - [referensi-perintah.md](referensi-perintah.md) — semua
   perintah CLI satu per satu.

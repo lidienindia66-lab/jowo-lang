@@ -81,7 +81,7 @@ ENV_CONTOH_AWALAN = [
 IMPOR_KUTIP = re.compile(r'^(\s*nganggo\s+")([^"\n]+)\.jawa(")', re.MULTILINE)
 UTAMA_PROYEK = re.compile(r'^(\s*utama\s*=\s*\S+)\.jawa(\s*)$', re.MULTILINE)
 # Hanya API resmi lewat modul gui; fungsi pengguna bernama sama
-# (upomo warnani_wojo sendiri) tidak disentuh.
+# (fungsi warnani_wojo sendiri) tidak disentuh.
 API_LAMA = re.compile(r"\bgui\.warnani_(?:jawascript|wojo)\b")
 
 

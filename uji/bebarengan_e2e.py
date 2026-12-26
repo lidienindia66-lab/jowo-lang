@@ -122,7 +122,7 @@ class Uji:
 
 
 TURU_BANJUR = '''
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 '''
@@ -133,15 +133,15 @@ def main():
         u = Uji(Path(t))
 
         u.mlaku("async-saluran-kunci", '''
-bebarengan upomo pangirim_gaweyan(kirim: pangirim<utuh>, gunggung: bareng<utuh>) -> utuh:
+bebarengan fungsi pangirim_gaweyan(kirim: pangirim<utuh>, gunggung: bareng<utuh>) -> utuh:
     kanggo i ing 1 nganti 4:
         kirim_saluran(kirim, i)
-        owahi_bareng(gunggung, upomo (x: utuh) -> utuh: x + i)
+        owahi_bareng(gunggung, fungsi (x: utuh) -> utuh: x + i)
         ngenteni ngalah_sedhela()
     tutup_pangirim(kirim)
     mbalekake 99
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki (kirim, tampa) = gawe_saluran<utuh>()
     iki gunggung = gawe_bareng(0)
     iki g = wiwit_gaweyan(pangirim_gaweyan(salinan(kirim), salinan(gunggung)))
@@ -166,10 +166,10 @@ wangun Wong:
     jeneng: tulisan
     umur: utuh
 
-upomo etung() -> utuh:
+fungsi etung() -> utuh:
     mbalekake 7
 
-upomo saka_tulisan(s: tulisan) -> utuh:
+fungsi saka_tulisan(s: tulisan) -> utuh:
     mbalekake dawa(s)
 
 cocogake gabung_ulir(wiwit_ulir(etung)):
@@ -180,10 +180,10 @@ cocogake gabung_ulir(wiwit_ulir_karo(tembung, saka_tulisan)):
     Kasil(n): nulis "pindhah", n
     Kliru(e): nulis "kliru", e
 iki w = Wong { jeneng: "Arin", umur: 20 }
-cocogake gabung_ulir(wiwit_ulir_karo(w, upomo (x: Wong) -> Wong: Wong { jeneng: x.jeneng + "!", umur: x.umur + 1 })):
+cocogake gabung_ulir(wiwit_ulir_karo(w, fungsi (x: Wong) -> Wong: Wong { jeneng: x.jeneng + "!", umur: x.umur + 1 })):
     Kasil(x): nulis x.jeneng, x.umur
     Kliru(e): nulis "kliru", e
-cocogake gabung_ulir(wiwit_ulir(upomo () -> utuh: 1 / 0)):
+cocogake gabung_ulir(wiwit_ulir(fungsi () -> utuh: 1 / 0)):
     Kasil(n): nulis "ora kudune", n
     Kliru(e): nulis "panik kejupuk:", ngandhut(e, "ulir panik")
 iki a = gawe_atom(10)
@@ -211,7 +211,7 @@ nulis kirim_saluran(p, "loro")
         # ulir sungguhan kini galat migrasi async inti.
         u.tolak_migrasi_ulir("jembar-ulir-galat-migrasi", '''
 wadah cacah: utuh = 1
-cocogake gabung_ulir(wiwit_ulir(upomo () -> utuh:
+cocogake gabung_ulir(wiwit_ulir(fungsi () -> utuh:
     cacah = 99
     mbalekake cacah
 )):
@@ -221,8 +221,8 @@ nulis "oyod", cacah
 ''')
 
         u.tolak_migrasi_ulir("umum-bisakirim-ulir-galat-migrasi", '''
-upomo kirim_umum<T: BisaKirim>(x: T) -> asil<T, tulisan>:
-    mbalekake gabung_ulir(wiwit_ulir_karo(x, upomo (y: T) -> T: y))
+fungsi kirim_umum<T: BisaKirim>(x: T) -> asil<T, tulisan>:
+    mbalekake gabung_ulir(wiwit_ulir_karo(x, fungsi (y: T) -> T: y))
 
 cocogake kirim_umum("halo"):
     Kasil(s): nulis s
@@ -244,17 +244,17 @@ wangun Paket:
     kirim: pangirim<utuh>
     nomer: utuh
 
-bebarengan upomo gawe(p: Paket) -> utuh:
+bebarengan fungsi gawe(p: Paket) -> utuh:
     kanggo i ing 1 nganti 250:
         kirim_saluran(p.kirim, p.nomer)
     kanggo i ing 1 nganti 500:
         tambah_atom(p.atom, 1)
     kanggo i ing 1 nganti 200:
-        owahi_bareng(p.gunggung, upomo (x: utuh) -> utuh: x + 1)
+        owahi_bareng(p.gunggung, fungsi (x: utuh) -> utuh: x + 1)
     ngenteni ngalah_sedhela()
     mbalekake p.nomer
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki atom = gawe_atom(0)
     iki gunggung = gawe_bareng(0)
     iki (kirim, tampa) = gawe_saluran<utuh>()
@@ -292,7 +292,7 @@ wangun Paket:
     atom: atom_utuh
     n: utuh
 
-upomo owah_n(p: &owah Paket):
+fungsi owah_n(p: &owah Paket):
     p.n = p.n + 1
 
 iki a = gawe_atom(10)
@@ -311,7 +311,7 @@ nulis waca_atom(a), waca_atom(b), p.n, q.n, waca_atom(d[1])
         # detik longgar kanggo VM sibuk nanging tetep mbuktekake
         # bebarengan; wates ngisor mbuktekake turune tenan.
         b = u._kompile("async-bebarengan-wektu", TURU_BANJUR + '''
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki kabeh: dhaptar<gaweyan<utuh>> = []
     kanggo i ing 1 nganti 4:
         tambah(kabeh, wiwit_gaweyan(turu_banjur(250, i)))
@@ -337,15 +337,15 @@ nulis lakokake_bebarengan(utama())
         # Ngalah deterministik: loro gaweyan kudu gantian maju, dudu
         # siji rampung dhisik. Iki bukti kooperatif tanpa jam.
         b = u._kompile("async-ngalah-gantian", '''
-bebarengan upomo nulis_tandha(catetan: bareng<dhaptar<tulisan>>, tandha: tulisan):
+bebarengan fungsi nulis_tandha(catetan: bareng<dhaptar<tulisan>>, tandha: tulisan):
     kanggo i ing 1 nganti 3:
-        owahi_bareng(catetan, upomo (d: dhaptar<tulisan>) -> dhaptar<tulisan>:
+        owahi_bareng(catetan, fungsi (d: dhaptar<tulisan>) -> dhaptar<tulisan>:
             tambah(d, tandha)
             mbalekake d
         )
         ngenteni ngalah_sedhela()
 
-bebarengan upomo utama() -> dhaptar<tulisan>:
+bebarengan fungsi utama() -> dhaptar<tulisan>:
     iki catetan = gawe_bareng(["wiwit"])
     iki a = wiwit_gaweyan(nulis_tandha(salinan(catetan), "a"))
     iki b = wiwit_gaweyan(nulis_tandha(salinan(catetan), "b"))
@@ -370,27 +370,27 @@ nulis lakokake_bebarengan(utama())
                    f"urutan {tandha}, weton {r.stdout!r} {r.stderr!r}")
 
         u.mlaku("async-umum-rekursi-wates-batal", '''
-bebarengan upomo identitas<T>(x: T) -> T:
+bebarengan fungsi identitas<T>(x: T) -> T:
     ngenteni ngalah_sedhela()
     mbalekake x
 
-bebarengan upomo etung_mudhun(n: utuh) -> utuh:
+bebarengan fungsi etung_mudhun(n: utuh) -> utuh:
     yen n == 0:
         mbalekake 0
     ngenteni ngalah_sedhela()
     mbalekake n + ngenteni etung_mudhun(n - 1)
 
-bebarengan upomo njotos() -> utuh:
+bebarengan fungsi njotos() -> utuh:
     ngenteni ngalah_sedhela()
     mbalekake 1 / 0
 
-bebarengan upomo tanpa_balen(wadhah: bareng<dhaptar<utuh>>):
-    owahi_bareng(wadhah, upomo (d: dhaptar<utuh>) -> dhaptar<utuh>:
+bebarengan fungsi tanpa_balen(wadhah: bareng<dhaptar<utuh>>):
+    owahi_bareng(wadhah, fungsi (d: dhaptar<utuh>) -> dhaptar<utuh>:
         tambah(d, 5)
         mbalekake d
     )
 
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     nulis ngenteni identitas("halo"), ngenteni identitas(42)
     nulis "rekursi", ngenteni etung_mudhun(5)
     iki kasimpen: dhaptar<tembe<utuh>> = [identitas(1), identitas(2)]
@@ -423,12 +423,12 @@ nulis lakokake_bebarengan(utama())
         # Saluran async: gaweyan pengirim membangunkan penunggu
         # saluran, dan tik tetap maju saat menunggu pesan.
         u.mlaku("saluran-async-saka-gaweyan", '''
-bebarengan upomo etung_tik(rampung: bareng<utuh>, tik: bareng<utuh>):
+bebarengan fungsi etung_tik(rampung: bareng<utuh>, tik: bareng<utuh>):
     nalika waca_bareng(rampung) == 0:
-        owahi_bareng(tik, upomo (x: utuh) -> utuh: x + 1)
+        owahi_bareng(tik, fungsi (x: utuh) -> utuh: x + 1)
         ngenteni turu_milidhetik(10)
 
-bebarengan upomo pangirim_gaweyan(kirim: pangirim<utuh>) -> utuh:
+bebarengan fungsi pangirim_gaweyan(kirim: pangirim<utuh>) -> utuh:
     ngenteni turu_milidhetik(150)
     kirim_saluran(kirim, 10)
     kirim_saluran(kirim, 20)
@@ -436,7 +436,7 @@ bebarengan upomo pangirim_gaweyan(kirim: pangirim<utuh>) -> utuh:
     tutup_pangirim(kirim)
     mbalekake 0
 
-bebarengan upomo utama(tampa: panampa<utuh>) -> utuh:
+bebarengan fungsi utama(tampa: panampa<utuh>) -> utuh:
     iki rampung = gawe_bareng(0)
     iki tik = gawe_bareng(0)
     iki g = wiwit_gaweyan(etung_tik(salinan(rampung), salinan(tik)))
@@ -452,7 +452,7 @@ bebarengan upomo utama(tampa: panampa<utuh>) -> utuh:
         Kliru(e): nulis "kliru", e
     mbalekake total
 
-bebarengan upomo utama_async() -> utuh:
+bebarengan fungsi utama_async() -> utuh:
     iki (kirim, tampa) = gawe_saluran<utuh>()
     iki u = wiwit_gaweyan(pangirim_gaweyan(salinan(kirim)))
     tutup_pangirim(kirim)
@@ -466,7 +466,7 @@ nulis lakokake_bebarengan(utama_async())
 ''', "tik maju: true\ntotal 42\ngaweyan rampung\n0\n")
 
         u.mlaku("stress-async-200", TURU_BANJUR + '''
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki kabeh: dhaptar<gaweyan<utuh>> = []
     kanggo i ing 0 nganti 199:
         tambah(kabeh, wiwit_gaweyan(turu_banjur(50, i)))
@@ -483,7 +483,7 @@ nulis lakokake_bebarengan(utama())
         # TCP nonblocking sungguhan: klien async terlambat 200 ms,
         # tik async harus tetap maju saat accept/read menunggu.
         u.mlaku("tcp-bebarengan", '''
-bebarengan upomo layani(pangrungu: pangrungu_bebarengan, rampung: bareng<utuh>) -> asil<tulisan, tulisan>:
+bebarengan fungsi layani(pangrungu: pangrungu_bebarengan, rampung: bareng<utuh>) -> asil<tulisan, tulisan>:
     iki anyar = ngenteni nampa_bebarengan(pangrungu)?
     iki isi = ngenteni waca_bebarengan(anyar, 1024)?
     iki cacah = ngenteni kirim_bebarengan(anyar, "bali:" + isi)?
@@ -491,12 +491,12 @@ bebarengan upomo layani(pangrungu: pangrungu_bebarengan, rampung: bareng<utuh>) 
     pasang_bareng(rampung, 1)
     mbalekake Kasil(isi)
 
-bebarengan upomo etung_tik(rampung: bareng<utuh>, tik: bareng<utuh>):
+bebarengan fungsi etung_tik(rampung: bareng<utuh>, tik: bareng<utuh>):
     nalika waca_bareng(rampung) == 0:
-        owahi_bareng(tik, upomo (x: utuh) -> utuh: x + 1)
+        owahi_bareng(tik, fungsi (x: utuh) -> utuh: x + 1)
         ngenteni turu_milidhetik(10)
 
-bebarengan upomo klien_tcp(p: utuh) -> asil<tulisan, tulisan>:
+bebarengan fungsi klien_tcp(p: utuh) -> asil<tulisan, tulisan>:
     ngenteni turu_milidhetik(200)
     iki s = ngenteni sambung_bebarengan("127.0.0.1", p)?
     iki cacah = ngenteni kirim_bebarengan(s, "halo")?
@@ -504,7 +504,7 @@ bebarengan upomo klien_tcp(p: utuh) -> asil<tulisan, tulisan>:
     tutup_bebarengan(s)
     mbalekake Kasil(bali)
 
-bebarengan upomo utama(pangrungu: pangrungu_bebarengan) -> asil<tulisan, tulisan>:
+bebarengan fungsi utama(pangrungu: pangrungu_bebarengan) -> asil<tulisan, tulisan>:
     iki port = port_pangrungu(pangrungu)
     nulis "port nyata:", port > 0
     iki klien = wiwit_gaweyan(klien_tcp(port))
@@ -536,15 +536,15 @@ cocogake ngrungokake_bebarengan("127.0.0.1", 0):
         u.mlaku("antar-modul", '''
 nganggo "alat.jowo" dadi alat
 
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     mbalekake ngenteni alat.turu_banjur(20, 5)
 
 nulis "async modul", lakokake_bebarengan(utama())
 ''', "async modul 5\n", {"alat.jowo": '''
-upomo etung() -> utuh:
+fungsi etung() -> utuh:
     mbalekake 8
 
-bebarengan upomo turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
+bebarengan fungsi turu_banjur(suwene: utuh, nilai: utuh) -> utuh:
     ngenteni turu_milidhetik(suwene)
     mbalekake nilai
 '''.lstrip()})
@@ -555,11 +555,11 @@ nganggo "alat.jowo" dadi alat
 cocogake gabung_ulir(wiwit_ulir(alat.etung)):
     Kasil(n): nulis "ulir modul", n
     Kliru(e): nulis "kliru", e
-''', {"alat.jowo": "upomo etung() -> utuh:\n    mbalekake 8\n"})
+''', {"alat.jowo": "fungsi etung() -> utuh:\n    mbalekake 8\n"})
 
-        # Bebarengan upomo dadi nilai: panggilane bali tembe.
+        # Bebarengan fungsi dadi nilai: panggilane bali tembe.
         u.mlaku("async-dadi-nilai", TURU_BANJUR + '''
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki f = turu_banjur
     mbalekake ngenteni f(10, 5) + 1
 
@@ -569,7 +569,7 @@ nulis lakokake_bebarengan(utama())
         # Tembung kontekstual lan jeneng API sing ditimpa pengguna:
         # program lawas ora oleh rusak.
         u.mlaku("jeneng-lawas-tetep", '''
-upomo gawe_atom(x: utuh) -> utuh:
+fungsi gawe_atom(x: utuh) -> utuh:
     mbalekake x * 2
 
 iki ngenteni = 5
@@ -580,7 +580,7 @@ nulis ngenteni + 1, ngenteni - 1, bebarengan, gawe_atom(21)
         # Silihan lokal boleh hidup melewati ngenteni (tembe
         # memiliki isinya sendiri).
         u.mlaku("silihan-ngliwati-await", """
-bebarengan upomo f() -> utuh:
+bebarengan fungsi f() -> utuh:
     iki s = "halo"
     iki r = &s
     ngenteni turu_milidhetik(10)
@@ -592,7 +592,7 @@ nulis lakokake_bebarengan(f())
         # Gabung ulir dua kali lewat salinan: kini galat migrasi
         # async inti, bukan Kliru runtime.
         u.tolak_migrasi_ulir("gabung-ulir-kapindho-galat-migrasi", """
-iki u = wiwit_ulir(upomo () -> utuh: 1)
+iki u = wiwit_ulir(fungsi () -> utuh: 1)
 iki u2 = salinan(u)
 cocogake gabung_ulir(u):
     Kasil(n): nulis "gabung", n
@@ -623,77 +623,77 @@ cocogake gabung_ulir(u2):
         else:
             priksa("conto-bebarengan", False, f"{conto} ora ana")
 
-        A = ("watak A:\n    upomo a(awake) -> utuh\n"
+        A = ("watak A:\n    fungsi a(awake) -> utuh\n"
              "wangun E:\n    n: utuh\n"
-             "nglakoni A kanggo E:\n    upomo a(awake) -> utuh:\n"
+             "nglakoni A kanggo E:\n    fungsi a(awake) -> utuh:\n"
              "        mbalekake awake.n\n")
         galat = [
             ("ngenteni-njaba", "iki x = ngenteni turu_milidhetik(1)\n",
-             "mung oleh ing awak bebarengan upomo"),
+             "mung oleh ing awak bebarengan fungsi"),
             ("ngenteni-cekelan",
-             "bebarengan upomo f() -> utuh:\n"
-             "    iki g = upomo () -> utuh:\n"
+             "bebarengan fungsi f() -> utuh:\n"
+             "    iki g = fungsi () -> utuh:\n"
              "        ngenteni turu_milidhetik(1)\n"
              "        mbalekake 1\n"
              "    mbalekake g()\n",
-             "mung oleh ing awak bebarengan upomo"),
+             "mung oleh ing awak bebarengan fungsi"),
             ("ngenteni-jinising-kliru",
-             "bebarengan upomo f() -> utuh:\n"
+             "bebarengan fungsi f() -> utuh:\n"
              "    iki x = 1\n    mbalekake ngenteni x\n",
              "mbutuhake tembe<T> utawa gaweyan<T>"),
             ("async-parameter-silihan",
-             "bebarengan upomo f(r: &tulisan) -> utuh:\n"
+             "bebarengan fungsi f(r: &tulisan) -> utuh:\n"
              "    mbalekake dawa(r)\n",
              "ora oleh silihan"),
             ("async-balen-silihan",
-             "bebarengan upomo f() -> &utuh:\n"
+             "bebarengan fungsi f() -> &utuh:\n"
              "    iki x = 1\n    mbalekake &x\n",
              "ora oleh mbalekake silihan"),
             ("ulir-variabel-cekelan-rc",
-             "iki f = upomo () -> utuh: 1\niki u = wiwit_ulir(f)\n",
+             "iki f = fungsi () -> utuh: 1\niki u = wiwit_ulir(f)\n",
              "variabel cekelan iku Rc lan ora BisaKirim"),
             ("ulir-tangkapan-tembe",
              "iki t = turu_milidhetik(1)\n"
-             "iki u = wiwit_ulir(upomo () -> utuh: dawa([t]))\n",
+             "iki u = wiwit_ulir(fungsi () -> utuh: dawa([t]))\n",
              "ora BisaKirim"),
             ("ulir-tangkapan-sambungan",
              "iki s = sambung(\"127.0.0.1\", 1)\n"
-             "iki u = wiwit_ulir(upomo () -> utuh: dawa([s]))\n",
+             "iki u = wiwit_ulir(fungsi () -> utuh: dawa([s]))\n",
              "ora BisaKirim"),
             ("ulir-tangkapan-panyimpen",
-             "upomo k(p: panyimpen) -> utuh:\n"
-             "    iki u = wiwit_ulir(upomo () -> utuh: dawa([p]))\n"
+             "fungsi k(p: panyimpen) -> utuh:\n"
+             "    iki u = wiwit_ulir(fungsi () -> utuh: dawa([p]))\n"
              "    mbalekake 0\n",
              "ora BisaKirim"),
             ("ulir-dinamis",
              A + "iki o: dinamis<A> = dinamis<A>(E { n: 1 })\n"
-             "iki u = wiwit_ulir_karo(o, upomo (x: dinamis<A>) -> utuh: x.a())\n",
+             "iki u = wiwit_ulir_karo(o, fungsi (x: dinamis<A>) -> utuh: x.a())\n",
              "ora BisaKirim"),
             ("ulir-cekelan-ing-wangun",
-             "wangun W:\n    f: upomo(utuh) -> utuh\n"
-             "iki u = wiwit_ulir_karo(W { f: upomo (x: utuh) -> utuh: x }, "
-             "upomo (w: W) -> utuh: 1)\n",
+             "wangun W:\n    f: fungsi(utuh) -> utuh\n"
+             "iki u = wiwit_ulir_karo(W { f: fungsi (x: utuh) -> utuh: x }, "
+             "fungsi (w: W) -> utuh: 1)\n",
              "ora BisaKirim"),
             ("ulir-parameter-silihan",
              "iki s = \"a\"\n"
-             "iki u = wiwit_ulir_karo(&s, upomo (x: &tulisan) -> utuh: dawa(x))\n",
+             "iki u = wiwit_ulir_karo(&s, fungsi (x: &tulisan) -> utuh: dawa(x))\n",
              "ora BisaKirim"),
             ("ulir-balen-tembe",
-             "iki u = wiwit_ulir(upomo () -> tembe<kosong>: turu_milidhetik(1))\n",
+             "iki u = wiwit_ulir(fungsi () -> tembe<kosong>: turu_milidhetik(1))\n",
              "ora BisaKirim"),
             ("ulir-gaweyan-nyabrang",
-             "bebarengan upomo f() -> utuh:\n"
+             "bebarengan fungsi f() -> utuh:\n"
              "    iki g = wiwit_gaweyan(turu_milidhetik(1))\n"
-             "    iki u = wiwit_ulir(upomo () -> utuh: dawa([g]))\n"
+             "    iki u = wiwit_ulir(fungsi () -> utuh: dawa([g]))\n"
              "    mbalekake 0\n",
              "ora BisaKirim"),
             ("umum-tanpa-bisakirim",
-             "upomo k<T>(x: T) -> utuh:\n"
-             "    iki u = wiwit_ulir_karo(x, upomo (y: T) -> utuh: 1)\n"
+             "fungsi k<T>(x: T) -> utuh:\n"
+             "    iki u = wiwit_ulir_karo(x, fungsi (y: T) -> utuh: 1)\n"
              "    mbalekake 0\n",
              "ora BisaKirim"),
             ("umum-bisakirim-diwenehi-tembe",
-             "upomo kirim_umum<T: BisaKirim>(x: T) -> utuh:\n"
+             "fungsi kirim_umum<T: BisaKirim>(x: T) -> utuh:\n"
              "    mbalekake 1\n"
              "nulis kirim_umum(turu_milidhetik(1))\n",
              "BisaKirim"),
@@ -707,24 +707,24 @@ cocogake gabung_ulir(u2):
             ("lakokake-dudu-tembe", "nulis lakokake_bebarengan(1)\n",
              "mbutuhake tembe<...>"),
             ("ulir-parameter-kakehan",
-             "iki u = wiwit_ulir(upomo (x: utuh) -> utuh: x)\n",
+             "iki u = wiwit_ulir(fungsi (x: utuh) -> utuh: x)\n",
              "tanpa parameter"),
             ("sawise-dipindhah-ulir",
              "iki s = \"halo\"\n"
-             "iki u = wiwit_ulir_karo(s, upomo (x: tulisan) -> utuh: dawa(x))\n"
+             "iki u = wiwit_ulir_karo(s, fungsi (x: tulisan) -> utuh: dawa(x))\n"
              "nulis s\n",
              "sawise dipindah"),
             ("ngenteni-kapindho",
-             "bebarengan upomo f():\n"
+             "bebarengan fungsi f():\n"
              "    iki t = turu_milidhetik(1)\n"
              "    ngenteni t\n"
              "    ngenteni t\n",
              "sawise dipindah"),
             ("callback-bebarengan",
-             "bebarengan upomo nangani(klien: sambungan, p: panjaluk):\n"
+             "bebarengan fungsi nangani(klien: sambungan, p: panjaluk):\n"
              "    ngenteni ngalah_sedhela()\n"
              "layani_http(8080, nangani)\n",
-             "ora oleh bebarengan upomo"),
+             "ora oleh bebarengan fungsi"),
         ]
         for jeneng, sumber, bageyan in galat:
             u.galat(jeneng, sumber, bageyan)

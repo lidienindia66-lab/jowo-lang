@@ -39,7 +39,7 @@ nganggo data
 # konfigurasi_waca membalikkan dhaptar "kunci=nilai" yang sudah
 # tervalidasi; pembantu ini mengambil satu nilai menurut kunci.
 
-upomo nilai_konfig(baris: &dhaptar<tulisan>, kunci: &tulisan, gawan: &tulisan) -> tulisan:
+fungsi nilai_konfig(baris: &dhaptar<tulisan>, kunci: &tulisan, gawan: &tulisan) -> tulisan:
     iki ater = *kunci + "="
     kanggo i ing 0 nganti dawa(*baris) - 1:
         yen wiwitan(baris[i], ater):
@@ -48,14 +48,14 @@ upomo nilai_konfig(baris: &dhaptar<tulisan>, kunci: &tulisan, gawan: &tulisan) -
 
 # --- Pangolah --------------------------------------------------
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     iki isi = [web.html_judhul(1, "Server Jowo lanjutan"), web.html_paragraf("Protokol: " + web.http_protokol(p) + ", skema: " + web.http_skema(p) + ", alamat klien: " + web.http_alamat_klien(p)), web.html_dhaptar_ora_urut([web.html_tautan("/mlebu", "Mlebu (login)"), web.html_tautan("/kerja", "Antrean kerja"), web.html_tautan("/api/info", "Info JSON"), web.html_tautan("/ajeg/contoh.txt", "Berkas ajeg (ETag)"), web.html_tautan("/sehat", "Sehat"), web.html_tautan("/siyap", "Siyap"), web.html_tautan("/metrik", "Metrik Prometheus")])]
     web.rute_kaca(klien, 200, web.html_kaca("Server Jowo lanjutan", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama(isi)]))
 
 # Info JSON sekalian menunjukkan cache bersama: nilai pertama
 # disimpan 10 detik, panjaluk berikutnya membaca dari cache
 # (sama untuk semua worker karena SQLite bersama).
-upomo info(klien: sambungan, p: panjaluk):
+fungsi info(klien: sambungan, p: panjaluk):
     iki sumber = "cache"
     cocogake layanan.jupuk_cache("info-protokol"):
         Ana(nilai):
@@ -65,7 +65,7 @@ upomo info(klien: sambungan, p: panjaluk):
             iki _simpen = layanan.simpen_cache("info-protokol", web.http_protokol(p), 10)
     web.rute_json(klien, 200, "{\"protokol\":\"" + web.http_protokol(p) + "\",\"skema\":\"" + web.http_skema(p) + "\",\"alamat_klien\":\"" + web.http_alamat_klien(p) + "\",\"cache\":\"" + sumber + "\"}")
 
-upomo kaca_mlebu(klien: sambungan, p: panjaluk):
+fungsi kaca_mlebu(klien: sambungan, p: panjaluk):
     iki formulir = web.html_formulir("mlebu", "/mlebu", "post", [web.html_isian("sapa", "Jeneng pangguna", "text", "budi", "", bener), web.html_isian("sandi", "Sandi", "password", "", "", bener), web.html_isian("kode_totp", "Kode TOTP (yen diwajibake)", "text", "", "6 angka", salah), web.html_tombol("Mlebu", "utama")])
     web.rute_kaca(klien, 200, web.html_kaca("Mlebu", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Mlebu"), formulir])]))
 
@@ -76,7 +76,7 @@ upomo kaca_mlebu(klien: sambungan, p: panjaluk):
 # SEBELUM sandi (Argon2 mahal dan sandi benar pun harus ditolak
 # selama terkunci), gagal dicatat, sukses membersihkan catatan
 # dan merotasi sesi lewat gawe_sesi_saka.
-upomo mlebu(klien: sambungan, p: panjaluk):
+fungsi mlebu(klien: sambungan, p: panjaluk):
     iki ip = web.http_alamat_klien(p)
     yen ora layanan.wates_oleh("mlebu:" + ip, 20, 60):
         web.rute_galat_json(klien, 429, "kakehan nyoba, ngenteni sedhela")
@@ -111,21 +111,21 @@ upomo mlebu(klien: sambungan, p: panjaluk):
     iki tandha = layanan.gawe_sesi_saka(p, sapa)
     layanan.kirim_karo_sesi(klien, 200, "mlebu kasil, sugeng rawuh " + sapa, tandha, web.http_skema(p) == "https")
 
-upomo sapa_iki(klien: sambungan, p: panjaluk):
+fungsi sapa_iki(klien: sambungan, p: panjaluk):
     cocogake layanan.sesi_sapa(p):
         Ana(jeneng):
             web.rute_json(klien, 200, "{\"sapa\":\"" + web.rute_json_lolos(jeneng) + "\"}")
         OraAna:
             web.rute_galat_json(klien, 401, "durung mlebu")
 
-upomo metu_sesi_kaca(klien: sambungan, p: panjaluk):
+fungsi metu_sesi_kaca(klien: sambungan, p: panjaluk):
     iki _metu = layanan.metu_sesi(p)
     web.rute_alih(klien, "/")
 
 # Halaman pendaftaran TOTP sesudah login. Di server sungguhan
 # rahasia hanya ditunjukkan sekali saat pendaftaran dan disimpan
 # terenkripsi per pengguna; di sini dari lingkungan/demo.
-upomo kaca_totp(klien: sambungan, p: panjaluk):
+fungsi kaca_totp(klien: sambungan, p: panjaluk):
     cocogake layanan.sesi_sapa(p):
         Ana(jeneng):
             iki rahasia = ""
@@ -146,7 +146,7 @@ upomo kaca_totp(klien: sambungan, p: panjaluk):
 # mengambil satu kerja dengan sewa lalu menandainya rampung.
 # Di produksi pengambilnya proses worker terpisah yang membuka
 # basis data bersama yang sama; di sini ditunjukkan sebaris.
-upomo kaca_kerja(klien: sambungan, p: panjaluk):
+fungsi kaca_kerja(klien: sambungan, p: panjaluk):
     cocogake layanan.sesi_sapa(p):
         Ana(jeneng):
             iki formulir = web.html_formulir("kerja", "/kerja", "post", [web.html_isian_dhelik("tandha_csrf", layanan.tandha_csrf(p)), web.html_isian("isi", "Isi kerja", "text", "", "tuladhane: kirim email", bener), web.html_tombol("Antreake", "utama")])
@@ -154,7 +154,7 @@ upomo kaca_kerja(klien: sambungan, p: panjaluk):
         OraAna:
             web.rute_alih(klien, "/mlebu")
 
-upomo antre(klien: sambungan, p: panjaluk):
+fungsi antre(klien: sambungan, p: panjaluk):
     yen ora layanan.csrf_bener(p):
         web.rute_galat_json(klien, 403, "tandha CSRF ora cocog")
         mbalekake
@@ -168,7 +168,7 @@ upomo antre(klien: sambungan, p: panjaluk):
         OraAna:
             web.rute_galat_json(klien, 401, "durung mlebu")
 
-upomo jupuk_kerja(klien: sambungan, p: panjaluk):
+fungsi jupuk_kerja(klien: sambungan, p: panjaluk):
     cocogake layanan.jupuk_kerja("email", 30):
         Kasil(baris):
             yen dawa(baris) == 0:
@@ -184,19 +184,19 @@ upomo jupuk_kerja(klien: sambungan, p: panjaluk):
 # (tidak memblokir), heartbeat ping/pong diatur di utama().
 # Broadcast antarworker tidak dijanjikan; sambungan ini milik
 # worker yang menerimanya.
-upomo nalika_pesen(klien: sambungan, pesen: tulisan):
+fungsi nalika_pesen(klien: sambungan, pesen: tulisan):
     iki _kirim = layanan.kirim_pesen(klien, "echo: " + pesen)
 
-upomo nalika_tutup(klien: sambungan, kode: tulisan):
+fungsi nalika_tutup(klien: sambungan, kode: tulisan):
     nulis_galat("websocket tutup: " + kode)
 
-upomo ws(klien: sambungan, p: panjaluk):
+fungsi ws(klien: sambungan, p: panjaluk):
     yen ora layanan.websocket_miwiti(klien, p, nalika_pesen, nalika_tutup):
         web.rute_galat_json(klien, 400, "dudu panjaluk websocket")
 
 # Readiness: dependensi bersama bisa dibaca. Beda dengan
 # /sehat (liveness proses saja) di dalan_kahanan.
-upomo priksa_siyap() -> bolean:
+fungsi priksa_siyap() -> bolean:
     cocogake layanan.jupuk_cache("siyap"):
         Ana(nilai):
             mbalekake nilai == "siyap"
@@ -207,7 +207,7 @@ upomo priksa_siyap() -> bolean:
 # menerima satu pangolah, bukan tabel rute, jadi dalan dipilih
 # manual di sini dan pangolah yang sama dipakai ulang. Berkas
 # ajeg dan preflight CORS tabel rute tidak ikut mode ini.
-upomo nangani_https(klien: sambungan, p: panjaluk):
+fungsi nangani_https(klien: sambungan, p: panjaluk):
     iki dalan = web.http_jalur(p)
     iki cara = web.http_cara(p)
     yen dalan == "/" lan cara == "GET":
@@ -239,7 +239,7 @@ upomo nangani_https(klien: sambungan, p: panjaluk):
         mbalekake
     web.rute_galat_json(klien, 404, "dalan ora ketemu")
 
-upomo utama():
+fungsi utama():
     # Konfigurasi berkas (opsional). Berkas yang ditunjuk
     # JOWO_KONFIG wajib sah; konfig.txt bawaan boleh tidak ada.
     iki baris_konfig: dhaptar<tulisan> = []

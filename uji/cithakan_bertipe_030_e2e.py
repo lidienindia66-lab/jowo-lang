@@ -229,7 +229,7 @@ nganggo "rute/web.jowo" dadi rute_web
 nganggo "rute/api.jowo" dadi rute_api
 nganggo "cithakan_kompile.jowo" dadi cithakan_kompile
 
-upomo _seed_karyawan(jeneng: tulisan, gaji: utuh, aktif: bolean) -> bolean:
+fungsi _seed_karyawan(jeneng: tulisan, gaji: utuh, aktif: bolean) -> bolean:
     iki data_baris = data.json_objek_kosong()
     iki _a = data.json_atur(&owah data_baris, "jeneng", data.json_saka_tulisan(jeneng))
     iki _b = data.json_atur(&owah data_baris, "gaji", data.json_saka_utuh(gaji))
@@ -240,7 +240,7 @@ upomo _seed_karyawan(jeneng: tulisan, gaji: utuh, aktif: bolean) -> bolean:
         Kliru(galat):
             mbalekake salah
 
-upomo pangolah_seed(jeneng: tulisan) -> bolean:
+fungsi pangolah_seed(jeneng: tulisan) -> bolean:
     yen jeneng != "dhasar":
         mbalekake salah
     iki siji = _seed_karyawan("Sari <Wulandari>", 5000, bener)
@@ -264,14 +264,14 @@ laras.mlaku(konfig)
 MODEL = r'''
 nganggo laras
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.model_dhaftar("karyawan", "karyawan", ["jeneng:teks:wajib", "gaji:utuh", "aktif:bolean"])
 '''
 
 MIGRASI = r'''
 nganggo laras
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.migrasi_dhaftar(1, "gawe_karyawan", laras.migrasi_saka_model("karyawan"), "DROP TABLE karyawan")
     iki b = laras.seed_dhaftar("dhasar")
 '''
@@ -317,7 +317,7 @@ wangun DataDhaptar:
 wangun DataSiji:
     karyawan: mbokmenawa<Karyawan>
 
-upomo _data_karyawan(p: &panjaluk) -> DataKaryawan:
+fungsi _data_karyawan(p: &panjaluk) -> DataKaryawan:
     iki jeneng = laras.pitakon(p, "jeneng")
     yen dawa(jeneng) == 0:
         jeneng = "<script>alert(\"siji\")</script> & Sari"
@@ -329,13 +329,13 @@ upomo _data_karyawan(p: &panjaluk) -> DataKaryawan:
         aktif = salah
     mbalekake DataKaryawan { jeneng: jeneng, gaji: 5000, skor: 87.5, aktif: aktif, cathetan: cathetan, pranala: "javascript:alert(3)", situs: "https://contoh.id/?a=1&b=2", mentah: "<b>mentah-uji</b>", jeneng_situs: "Situs Bertipe", alamat: Alamat { kutha: "Semarang <kutha>", kode_pos: 50123 }, barang_kabeh: [Barang { jeneng: "Kopi", rega: 15000 }, Barang { jeneng: "Teh & <ijo>", rega: 8000 }] }
 
-upomo bertipe(klien: sambungan, p: panjaluk):
+fungsi bertipe(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataKaryawan = _data_karyawan(p)
     laras.cithakan_bertipe(klien, p, 200, "karyawan.cithakan", data_kaca)
 
-upomo render_langsung(klien: sambungan, p: panjaluk):
+fungsi render_langsung(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataKaryawan = _data_karyawan(p)
@@ -345,13 +345,13 @@ upomo render_langsung(klien: sambungan, p: panjaluk):
         Kliru(galat):
             laras.galat(klien, p, 500, "Render bertipe gagal: " + galat)
 
-upomo rangka(klien: sambungan, p: panjaluk):
+fungsi rangka(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca: DataKaryawan = _data_karyawan(p)
     laras.cithakan_bertipe(klien, p, 200, "rangka_kaca.cithakan", data_kaca)
 
-upomo lawas(klien: sambungan, p: panjaluk):
+fungsi lawas(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca = data.json_objek_kosong()
@@ -368,7 +368,7 @@ upomo lawas(klien: sambungan, p: panjaluk):
     iki _h = data.json_atur(&owah data_kaca, "barang_kabeh", dhaptar_barang)
     laras.cithakan(klien, p, 200, "lawas.cithakan", data_kaca)
 
-upomo model_dhaptar(klien: sambungan, p: panjaluk):
+fungsi model_dhaptar(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki tuladha_karyawan = Karyawan { id: 0, jeneng: "", gaji: 0, aktif: salah, digawe: 0, diowahi: 0, dibusak: 0 }
@@ -381,7 +381,7 @@ upomo model_dhaptar(klien: sambungan, p: panjaluk):
         Kliru(galat):
             laras.galat(klien, p, 500, "Data karyawan ora bisa diwaca: " + galat)
 
-upomo model_siji(klien: sambungan, p: panjaluk):
+fungsi model_siji(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki id = tulisan_dadi_utuh(laras.pitakon(p, "id"))
@@ -395,13 +395,13 @@ upomo model_siji(klien: sambungan, p: panjaluk):
         Kliru(galat):
             laras.galat(klien, p, 500, "Karyawan ora bisa digoleki: " + galat)
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.pesen_sapisan_simpen(klien, p, "Pesen <flash> uji")
     laras.alih(klien, "/bertipe")
 
-upomo mlebu_uji(klien: sambungan, p: panjaluk):
+fungsi mlebu_uji(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki _dhaftar = laras.auth_dhaftar("pengguna-uji", "pengguna@contoh.id", "sandi-uji-12345", "biasa")
@@ -413,31 +413,31 @@ nganggo laras
 nganggo web
 nganggo "../pangolah/bertipe.jowo" dadi pangolah_bertipe
 
-upomo bertipe(klien: sambungan, p: panjaluk):
+fungsi bertipe(klien: sambungan, p: panjaluk):
     pangolah_bertipe.bertipe(klien, p)
 
-upomo render_langsung(klien: sambungan, p: panjaluk):
+fungsi render_langsung(klien: sambungan, p: panjaluk):
     pangolah_bertipe.render_langsung(klien, p)
 
-upomo rangka(klien: sambungan, p: panjaluk):
+fungsi rangka(klien: sambungan, p: panjaluk):
     pangolah_bertipe.rangka(klien, p)
 
-upomo lawas(klien: sambungan, p: panjaluk):
+fungsi lawas(klien: sambungan, p: panjaluk):
     pangolah_bertipe.lawas(klien, p)
 
-upomo model_dhaptar(klien: sambungan, p: panjaluk):
+fungsi model_dhaptar(klien: sambungan, p: panjaluk):
     pangolah_bertipe.model_dhaptar(klien, p)
 
-upomo model_siji(klien: sambungan, p: panjaluk):
+fungsi model_siji(klien: sambungan, p: panjaluk):
     pangolah_bertipe.model_siji(klien, p)
 
-upomo flash_setel(klien: sambungan, p: panjaluk):
+fungsi flash_setel(klien: sambungan, p: panjaluk):
     pangolah_bertipe.flash_setel(klien, p)
 
-upomo mlebu_uji(klien: sambungan, p: panjaluk):
+fungsi mlebu_uji(klien: sambungan, p: panjaluk):
     pangolah_bertipe.mlebu_uji(klien, p)
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.rute_jupuk!("/bertipe", bertipe)
     iki b = laras.rute_jupuk!("/render-langsung", render_langsung)
     iki c = laras.rute_jupuk!("/rangka", rangka)
@@ -452,7 +452,7 @@ RUTE_API = r'''
 nganggo laras
 nganggo web
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki _liwat = 0
 '''
 
@@ -545,7 +545,7 @@ BERKAS_PROYEK = {
     "cithakan_kompile.jowo": (
         "# cithakan_kompile.jowo — berkas hasil generate, jangan diedit.\n"
         "nganggo web\nnganggo data\nnganggo laras\n\n"
-        "upomo ndhaftarake():\n    iki _liwat = 0\n"),
+        "fungsi ndhaftarake():\n    iki _liwat = 0\n"),
     "cithakan/karyawan.cithakan": CITHAKAN_KARYAWAN,
     "cithakan/rangka.cithakan": CITHAKAN_RANGKA,
     "cithakan/rangka_kaca.cithakan": CITHAKAN_RANGKA_KACA,
@@ -850,11 +850,11 @@ def main():
         # fungsi render bertipe wae; baris jupuk ing render
         # JSON karyawan.cithakan dudu pelanggaran.
         potongan_bertipe = [
-            p for p in re.split(r"(?m)^(?=upomo )", isi_kompil)
-            if p.startswith("upomo _render_bertipe_")]
+            p for p in re.split(r"(?m)^(?=fungsi )", isi_kompil)
+            if p.startswith("fungsi _render_bertipe_")]
         karyawan_bertipe = [
             p for p in potongan_bertipe
-            if p.startswith("upomo _render_bertipe_karyawan_cithakan_")
+            if p.startswith("fungsi _render_bertipe_karyawan_cithakan_")
             and "DataKaryawan" in p.splitlines()[0]]
         baris_jupuk_bertipe = [
             b.strip() for p in potongan_bertipe

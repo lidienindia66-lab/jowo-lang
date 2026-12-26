@@ -1,7 +1,7 @@
 # Contoh Laras — situs publik + panel admin
 
-Contoh aplikasi **Laras** (framework Jowo) yang berbentuk situs
-sungguhan, bukan hanya demo CRUD:
+Contoh aplikasi Laras (framework Jowo) berbentuk situs
+dengan halaman publik dan panel admin:
 
 - **Publik untuk tamu:** beranda glowing, halaman fitur dan
   babagan, statistik cacah langsung dari basis data, meta
@@ -63,7 +63,7 @@ HP, produksi 4 worker, 20 sambungan, 1 putaran; v0.33.0
 rilis keamanan Hansip/FFI, bukan optimasi): beranda
 15.078 rps, `/api/halo` 21.310 rps, statistik async
 11.037 rps, galat 0 pada statistik async;
-rincian pengukurannya ada di `CATATAN-JOWO-0.33.0.md`.
+rincian pengukurannya ada di catatan rilis versi itu.
 
 Sejak v0.30.0 halaman utama contoh ini (beranda, fitur,
 babagan, dashboard, karyawan, departemen) memakai **data
@@ -295,7 +295,7 @@ desktop/HP dibuat dari HTML hasil render server contoh itu.
   backup sebelum update. Jangan rollback binari saja bila
   cithakan/ajeg ikut berubah.
 
-## Batas contoh ini (jujur)
+## Keterbatasan contoh ini
 
 - Mode `laras.konfig` bawaan adalah `pangembangan` untuk lokal:
   galat cithakan ditampilkan apa adanya. Server sungguhan wajib

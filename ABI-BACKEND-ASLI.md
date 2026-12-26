@@ -179,13 +179,13 @@ v0.34.0):
 Dokumen ini menjelaskan representasi nilai, ABI internal, FFI C-ABI,
 ELF dinamis, model memori, galat, serta subset yang lulus atau
 ditolak. Rincian PE ada juga di
-[CATATAN-JOWO-0.5.0.md](CATATAN-JOWO-0.5.0.md) dan
-[CATATAN-JOWO-0.6.0.md](CATATAN-JOWO-0.6.0.md) dan
-[CATATAN-JOWO-0.7.0.md](CATATAN-JOWO-0.7.0.md) dan
-[CATATAN-JOWO-0.8.0.md](CATATAN-JOWO-0.8.0.md) dan
-[CATATAN-JOWO-0.9.0.md](CATATAN-JOWO-0.9.0.md) dan
-[CATATAN-JOWO-0.10.0.md](CATATAN-JOWO-0.10.0.md) dan
-[CATATAN-JOWO-0.11.0.md](CATATAN-JOWO-0.11.0.md); jalan bertahap lepas
+catatan rilis versi itu dan
+catatan rilis versi itu dan
+catatan rilis versi itu dan
+catatan rilis versi itu dan
+catatan rilis versi itu dan
+catatan rilis versi itu dan
+catatan rilis versi itu; jalan bertahap lepas
 Rust ada di [RENCANA-LEPAS-RUST.md](RENCANA-LEPAS-RUST.md).
 
 ## Daftar isi
@@ -374,7 +374,7 @@ Catatan umum:
 - Backend asli menulis ELF64/PE32+ sendiri dari kompiler
   Jowo (`kompiler/backend.jowo` + `kompiler/mesin.jowo`) dan
   tidak pernah memanggil `rustc`, `cc`, `as`, atau `ld`.
-  Hanya upomo yang terjangkau dari program utama yang
+  Hanya fungsi yang terjangkau dari program utama yang
   dikompile (monomorfisasi menurut kebutuhan), termasuk
   fungsi runtime yang dipakai.
 
@@ -403,7 +403,7 @@ mengompile dua kali hasilnya byte sama persis (deterministik).
 Binari statis tidak menautkan pustaka apa pun (hanya syscall Linux),
 jadi tidak butuh runtime glibc/musl.
 
-ELF dinamis (bila ada upomo FFI): ditulis sendiri
+ELF dinamis (bila ada fungsi FFI): ditulis sendiri
 tanpa rustc/cc/as/ld — PIE ET_DYN basis 0, PT_PHDR, PT_INTERP
 (`/lib64/ld-linux-x86-64.so.2` untuk x86_64;
 `/lib/ld-linux-aarch64.so.1` untuk aarch64), PT_LOAD RX, PT_LOAD RW
@@ -423,8 +423,8 @@ segfault.
 ## Backend PE Windows (v0.5.0 + v0.5.1)
 
 Bagian ini merangkum fakta dari
-[CATATAN-JOWO-0.5.0.md](CATATAN-JOWO-0.5.0.md) dan
-[CATATAN-JOWO-0.5.1.md](CATATAN-JOWO-0.5.1.md) supaya dokumen ABI
+catatan rilis versi itu dan
+catatan rilis versi itu supaya dokumen ABI
 tidak bertentangan dengan keadaan sekarang.
 
 Yang ditulis kompiler sendiri: PE32+ x86_64 dengan kepala DOS/PE,
@@ -548,7 +548,7 @@ Kepala objek heap (semua kata 64-bit):
 ```text
 [0]  jumlah rujukan (refcount)
 [8]  penunjuk deskriptor tipe (rodata)
-[16] panjang / tag varian / alamat upomo cekelan
+[16] panjang / tag varian / alamat fungsi cekelan
 [24] kapasitas / jumlah muatan / jumlah tangkapan
 [32] isi...
 ```
@@ -563,7 +563,7 @@ Kepala objek heap (semua kata 64-bit):
   perangan...]`
 - varian (pamilih/asil/mbokmenawa): `[rc, desk, tag, jumlah_muatan,
   muatan...]`
-- cekelan: `[rc, desk, alamat_upomo, jumlah_tangkapan,
+- cekelan: `[rc, desk, alamat_fungsi, jumlah_tangkapan,
   tangkapan..., deskriptor_tangkapan...]` (deskriptor 0 untuk
   tangkapan skalar/silihan)
 
@@ -582,14 +582,14 @@ jumlah muatan, deskriptor muatan). Nama di rodata berbentuk
 
 ## ABI internal
 
-- Argumen upomo ada di tumpukan (stack), arg0 paling dalam;
+- Argumen fungsi ada di tumpukan (stack), arg0 paling dalam;
   hasil kembali di `rax` (x86_64) / `x0` (aarch64); pemanggil
   membersihkan argumen.
 - Cekelan dipanggil dengan argumen tersembunyi pertama berupa
-  penunjuk cekelan, lalu argumen pengguna; alamat upomo diambil
+  penunjuk cekelan, lalu argumen pengguna; alamat fungsi diambil
   dari kepala cekelan. Deklarasi bernama yang dipakai sebagai nilai
   dibungkus wrapper yang menerima cekelan tersembunyi lalu memanggil
-  upomo aslinya.
+  fungsi aslinya.
 - Metode menerima `awake` sebagai silihan ke receiver.
 - `_start` menyimpan argc/argv/envp di `wadah` runtime 0/1/2,
   memanggil runtime `wiwitan_runtime` (mmap arena), lalu program
@@ -626,7 +626,7 @@ Refcount + copy-on-write (COW), bukan arena murni dan bukan GC:
 - Membaca variabel heap menaikkan refcount; nilai hasil ekspresi
   adalah rujukan milik sendiri di tumpukan; menyimpan ke variabel
   memindahkan rujukan itu. Keluar scope, menimpa nilai, mengonsumsi
-  nilai sementara, dan kembali dari upomo menurunkan refcount.
+  nilai sementara, dan kembali dari fungsi menurunkan refcount.
 - Yang dipanggil memiliki parameternya; pemanggil memindahkan
   argumen. Nilai kembali dipindah; lokal/parameter lain di-decref
   sebelum kembali.
@@ -680,18 +680,18 @@ dijalankan dengan lingkungan kosong):
 
 - `utuh`, `pecahan`, `bolean`, `tulisan`, `dhaptar`, `peta`,
   `gandhengan`, `kosong`
-- upomo, rekursi, percabangan (`yen`/`liyane`), perulangan
+- fungsi, rekursi, percabangan (`yen`/`liyane`), perulangan
   (`nalika`, `kanggo ... nganti` inklusif, `kanggo ... ing` dhaptar
   snapshot)
 - `wangun` + perangan + metode inherent, `watak` + metode bawaan +
   `nglakoni ... kanggo ...`
 - `pamilih`/`cocogake` (pola literal, varian, ikatan, penjaga)
 - `asil`/`mbokmenawa`/`?` (`Kasil`/`Kliru`/`Ana`/`OraAna`)
-- generik monomorf: upomo, wangun, pamilih, metode
-- cekelan (tangkapan salinan, upomo bernama sebagai nilai,
+- generik monomorf: fungsi, wangun, pamilih, metode
+- cekelan (tangkapan salinan, fungsi bernama sebagai nilai,
   `owahi_saben`/`saring`/`lipet`)
 - modul berkas lokal (`nganggo "..." dadi ...`, konstanta modul,
-  re-export yang terjangkau upomo berkas)
+  re-export yang terjangkau fungsi berkas)
 - `wadah` (utuh/tulisan/dhaptar, mutasi + COW) dan `wadah umom`
   berpengaman (`atom_utuh`/`tandha_atom`/`kancing<T>`/
   `kancing_waca<T>`/`kunci_waca<T>` lama/`sapisan<T>`/
@@ -719,7 +719,7 @@ dijalankan dengan lingkungan kosong):
 Runtime baru Tahap 2A + Tahap 3A + Tahap 3B (perbedaan jujur dalam kurung):
 
 - Data/papan, JSON bertipe, Unicode, dan tanggal (Tahap 3A):
-  upomo di `pustaka/data/papan.jowo`, `pustaka/lawas/json.jowo`,
+  fungsi di `pustaka/data/papan.jowo`, `pustaka/lawas/json.jowo`,
   `pustaka/lawas/tanggal.jowo`, `pustaka/lawas/unicode.jowo`;
   logika backend asli di `pustaka/data/asli.jowo` (3.391 baris) dan
   bagian tanggal `pustaka/sistem/asli.jowo` (645 baris pertama).
@@ -791,7 +791,7 @@ tidak ada binari yang dibuat dan tidak ada backend lain
 untuk beralih:
 
 - ulir sungguhan (dihapus v0.34.0; migrasi ke async inti
-  `bebarengan`/`ngenteni`) dan upomo/holder/cara
+  `bebarengan`/`ngenteni`) dan fungsi/holder/cara
   berlifetime bernama yang belum didukung. Modul di platform
   yang salah juga ditolak: `webkit` di Windows (mengarah
   `webview2`), `webview2` di Linux (mengarah `webkit`), dan
@@ -799,7 +799,7 @@ untuk beralih:
 - target di luar Linux x86_64/aarch64 dan Windows x86_64,
   `--ikon` di Linux
 - blok `njero _alias:` pustaka baku di kode pengguna (beda
-  dari upomo FFI `njero "soname":` di bawah), intrinsik
+  dari fungsi FFI `njero "soname":` di bawah), intrinsik
   `__asli_*` di kode pengguna
 - generik yang isian umumnya tidak bisa disimpulkan dari
   turbofish, argumen, atau tipe kembali yang diharapkan
@@ -809,7 +809,7 @@ untuk beralih:
 `dinamis` dan async inti jalan di backend asli sejak
 v0.34.0/v0.26.0, bukan lagi penolakan.
 
-Mengimpor pustaka baku `.jowo` sendiri tidak ditolak: hanya upomo
+Mengimpor pustaka baku `.jowo` sendiri tidak ditolak: hanya fungsi
 yang terjangkau dari program utama yang dikompile, dan panggilan yang
 terjangkau extension native yang ditolak. Program yang
 `nganggo web` tetapi tidak memakai API-nya tetap bisa dikompile
@@ -821,8 +821,9 @@ backend asli.
 - Urutan Debug `peta` adalah urutan sisip; backend Rust urutan
   HashMap yang tidak deterministik. `kunci_kabeh` juga urutan sisip
   di sini.
-- Binari Linux dinamis PIE ET_DYN full RELRO; binari statis tetap
-  ET_EXEC non-PIE. (PE Windows memakai ASLR/NX, CFG tidak diklaim.)
+- Binari Linux dinamis dan statis sama-sama PIE ET_DYN; statis
+  memakai stub relokasi mandiri tanpa interpreter. (PE Windows
+  memakai ASLR/NX/CFG dengan load config dan tabel target sah.)
 - Siklus refcount bocor; backend Rust membebaskan lewat drop/Rc.
 - `bolean` ditampilkan `true`/`false` di kedua backend (Display
   dan Debug), sama seperti backend Rust sekarang.
@@ -849,10 +850,10 @@ Contoh Linux:
 
 ```jowo
 njero "libc.so.6":
-    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
+    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
 
 njero dinamis "libsqlite3.so.0":
-    upomo sqlite3_libversion() -> tulisan_c simbol "sqlite3_libversion"
+    fungsi sqlite3_libversion() -> tulisan_c simbol "sqlite3_libversion"
 ```
 
 Contoh Windows memakai nama DLL, misalnya `njero "msvcrt.dll":`
@@ -874,11 +875,11 @@ Penjelasan satu per satu:
   pesan galat berbahasa Jawa keluar dengan kode 101, bukan segfault.
   Di Windows sejak v0.5.1 DLL pengguna dicari di folder aplikasi
   (di samping `.exe`) + System32, tidak pernah folder kerja.
-- `upomo abs_c(n: utuh32) -> utuh32 simbol "abs"` — **tujuan:**
+- `fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"` — **tujuan:**
   memberi nama Jowo `abs_c` untuk simbol C `abs` dengan tanda tangan
   yang dijanjikan pengguna. **Hasil:** `abs_c(0 - 42)` menghasilkan
   `42` (contoh `uji/fixtures/contoh-lama/ffi_libc`). **Batas/kesalahan umum:** tanda
-  tangan yang salah bisa merusak memori; upomo FFI adalah janji
+  tangan yang salah bisa merusak memori; fungsi FFI adalah janji
   pengguna kepada kompiler, bukan pemeriksaan keamanan.
 - Parameter terakhir `sisa: variadic` — **tujuan:** memanggil fungsi
   C variadic khusus. **Batas:** hanya simbol
@@ -926,7 +927,7 @@ format-string Win32, dan alokasi heap mentah.
 
 Denylist itu pagar untuk kecelakaan, **bukan sandbox**: pustaka C/DLL
 yang dipanggil berjalan dengan hak proses yang sama dan bisa merusak
-memori bila tanda tangannya salah — upomo FFI adalah janji
+memori bila tanda tangannya salah — fungsi FFI adalah janji
 pengguna kepada kompiler. Jangan memanggil pustaka yang tidak
 dipercaya dengan harapan FFI menahannya.
 
@@ -939,11 +940,11 @@ Dijelaskan satu per satu. Contoh pemakaian nyata ada di
   **tujuan:** membuka pustaka dinamis dari nama basename.
   **Hasil:** `Kasil(handle)` atau `Kliru(pesan)`. **Batas:** handle
   hanya untuk `ffi_simbol_ana`/`ffi_tutup_pustaka`; panggilan
-  bertipe lewat upomo dinamis.
+  bertipe lewat fungsi dinamis.
 - `ffi_tutup_pustaka(penunjuk) -> asil<kosong,tulisan>` —
   **tujuan:** menutup handle pustaka. **Hasil:** `Kasil(kosong)`
   atau `Kliru(pesan)`. **Kesalahan umum:** menutup pustaka yang
-  upomo dinamisnya sudah ter-cache atau callback-nya aktif bisa
+  fungsi dinamisnya sudah ter-cache atau callback-nya aktif bisa
   meninggalkan penunjuk basi — jangan dilakukan.
 - `ffi_simbol_ana(penunjuk, &tulisan) -> bolean` — **tujuan:**
   memeriksa simbol ada di handle. **Hasil:** `true`/`false`.

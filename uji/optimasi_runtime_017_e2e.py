@@ -114,7 +114,7 @@ def main():
 
         # --- DCE cabang mati: rodata ora digawe ---
         sumber_dce = '''
-upomo f() -> utuh:
+fungsi f() -> utuh:
     mbalekake 7
     nulis "RODATA_MATI_SAWISE_BALEK_XYZ"
 
@@ -152,7 +152,7 @@ nulis "urip"
         # --- DCE FFI mati: simbol/needed ora ditarik ---
         kode, err = kompile(tmp, "dce_ffi", '''
 njero "libmati_xyz_017.so":
-    upomo mati_c(n: utuh32) -> utuh32 simbol "simbol_mati_xyz_017"
+    fungsi mati_c(n: utuh32) -> utuh32 simbol "simbol_mati_xyz_017"
 
 yen salah:
     nulis mati_c(1)
@@ -215,7 +215,7 @@ iki s = "wiwit"
 iki alias = salinan(s)
 s = s + "-tambah"
 nulis s, alias
-iki f = upomo () -> tulisan: s
+iki f = fungsi () -> tulisan: s
 s = s + "-maneh"
 nulis f(), s
 iki t = "literal-tetep"
@@ -321,18 +321,18 @@ nalika j < dawa(d):
 nulis dawa(d), gunggunge
 iki b = Barang { jeneng: "barang-" + dadi_tulisan(42), rega: 42 }
 nulis b.jeneng, b.rega
-iki f = upomo (x: utuh) -> utuh: x * 3 + 1
+iki f = fungsi (x: utuh) -> utuh: x * 3 + 1
 iki k = 0
 iki total = 0
 nalika k < 100000:
     total = total + f(k)
     k = k + 1
 nulis total
-iki g = upomo (x: utuh) -> utuh: x + 1
-g = upomo (x: utuh) -> utuh: x + 2
+iki g = fungsi (x: utuh) -> utuh: x + 1
+g = fungsi (x: utuh) -> utuh: x + 2
 nulis g(10)
 iki dhasar = 100
-iki h = upomo (x: utuh) -> utuh: x + dhasar
+iki h = fungsi (x: utuh) -> utuh: x + dhasar
 dhasar = 200
 nulis h(1), dhasar
 ''', '100000 4999950000\n'
@@ -345,10 +345,10 @@ nulis h(1), dhasar
         # padha karo nomer slot entri sabanjure ora oleh
         # dicocogake maneh (temp argumen 5 banjur temp 0). ---
         kasus(tmp, "prop-rante-konstanta", '''
-upomo gabung5(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh) -> utuh:
+fungsi gabung5(a: utuh, b: utuh, c: utuh, d: utuh, e: utuh) -> utuh:
     mbalekake a * 10000 + b * 1000 + c * 100 + d * 10 + e
 
-upomo f(x: utuh, y: utuh) -> utuh:
+fungsi f(x: utuh, y: utuh) -> utuh:
     mbalekake gabung5(x, 5, y, 0, 0)
 
 nulis f(1, 2)
