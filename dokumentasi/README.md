@@ -1,6 +1,6 @@
 # Belajar Jowo — indeks dokumentasi
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.1, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.48.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -14,7 +14,7 @@ Folder ini berisi panduan belajar bahasa pemrograman
 Jowo untuk pemula, ditulis dalam bahasa Indonesia. Sintaks, kata kunci, nama API, contoh kode, dan pesan
 galat Hansip tetap bahasa Jawa seperti aslinya.
 
-Versi yang didokumentasikan: Jowo v0.47.1, rilis terakhir
+Versi yang didokumentasikan: Jowo v0.48.1, rilis terakhir
 yang sudah final saat indeks ini dirapikan. Bab-babnya ditulis
 bertahap mengikuti rilisnya masing-masing, jadi bab lama
 menyebut versi masanya; keadaan sekarang diringkas di bagian
@@ -41,9 +41,9 @@ status di bawah dan di [README utama](../README.md).
 
 3. Bila belum memasang Jowo, baca dulu bagian pemasangan di
    [README utama](../README.md). Di HP Linux ARM64 perintahnya
-   satu baris: `bash pasang-jowo-0.47.1.sh && bash
-   uji-jowo-0.47.1.sh`. Di Windows ekstrak paket
-   `jowo-windows-amd64-v0.47.1.tar.gz`. Jangan memakai skrip
+   satu baris: `bash pasang-jowo-0.48.1.sh && bash
+   uji-jowo-0.48.1.sh`. Di Windows ekstrak paket
+   `jowo-windows-amd64-v0.48.1.tar.gz`. Jangan memakai skrip
    atau paket versi lama untuk versi baru, dan jaga binari,
    folder `pustaka/`, serta folder aset editor tetap bersama
    satu versi.
@@ -71,9 +71,9 @@ status di bawah dan di [README utama](../README.md).
   dipakai, sintaksnya, contoh nyata, keluarannya, dan kode
   keluarnya.
 - [referensi-modul.md](referensi-modul.md) — API penting
-  dua belas modul utama `web`, `gui`, `data`, `sistem`, `media`,
+  tiga belas modul utama `web`, `gui`, `data`, `sistem`, `media`,
   `layanan`, `webkit`, `webview2`, `trapan`, `skrip`, `laras`,
-  dan `gpu` satu per satu:
+  `gpu`, dan `zstd` satu per satu:
   kegunaan, bentuk panggilan, contoh, serta batas
   platform/backend.
 
@@ -105,6 +105,7 @@ status di bawah dan di [README utama](../README.md).
 | [30 — Kata kunci Jowo](30-kata-kunci.md) | 57 kata aktif/kontekstual satu per satu: arti, contoh, fungsi, kegunaan, bedanya dengan kata terkait; termasuk `wadah` dan `wadah umom` berpengaman |
 | [31 — Kompile inkremental, LSP, dan registry paket](31-inkremental-lsp-registry.md) | Cache kompile yang aman, server `jowo lsp` + autocomplete IDE, dependensi dari registry direktori/HTTP statis dengan kunci hash |
 | [32 — GPU Vulkan](32-gpu-vulkan.md) | Modul `gpu` v0.46.0: kubus 3D berputar dengan kartu grafis lewat Vulkan, API Jawa sederhana, syarat driver, keterbatasan |
+| [33 — Kompresi Zstandard dan Arsip Jowo](33-zstd-arsip.md) | Modul `zstd` v0.48.0: kompres/bukak tulisan base64url dengan wates anti bom, syarat pustaka Zstandard sistem, dan aplikasi contoh Arsip Jowo (arsip polos dan bersandi) |
 
 Rujukan teknis pendampingnya adalah dokumen akar repo: `SPESIFIKASI.md` (spesifikasi bahasa),
 `KAMUS.md` (kamus kata kunci dan API), `WINDOWS.md`,
@@ -140,6 +141,14 @@ Rujukan teknis pendampingnya adalah dokumen akar repo: `SPESIFIKASI.md` (spesifi
   tetap bisa dipilih manual. Target Bangun Linux
   aarch64/Linux x86_64/Windows x86_64, Jalan hanya mesin saat
   ini, aset editor masih folder terpisah di samping binari.
+- Modul `zstd` (v0.48.0, bab 33) mengompres dan membuka
+  tulisan lewat pustaka Zstandard sistem (`libzstd.so.1` di
+  Linux, `libzstd.dll` di Windows) yang tidak dibundel Jowo;
+  paket Linux menyatakannya sebagai Suggests/Recommends,
+  bukan syarat pasang. Bila pustakanya tidak ada, program
+  mendapat galat yang jelas lewat `zstd.kasedhiya()` dan
+  `zstd.galat()`. Aplikasi contohnya Arsip Jowo ada di
+  folder `contoh-arsip/` dan ikut paket contoh.
 - Angka hasil uji inti v0.43.0 yang berlaku adalah angka
   versi itu, bukan angka versi lama di bab-bab ini. Sebagai
   riwayat, uji inti v0.42.0 (VM Linux x86_64, 24 Desember

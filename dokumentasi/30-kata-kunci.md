@@ -1,6 +1,6 @@
 # 30 — Kata kunci Jowo: 57 kata aktif dan kontekstual
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.1. Sejak
+> Catatan versi: dokumen ini mengikuti Jowo v0.48.1. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
 > `--backend=rust`/`--rust` ditolak sebagai galat migrasi.

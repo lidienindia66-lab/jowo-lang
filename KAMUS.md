@@ -69,7 +69,7 @@ Tanda asal — jujur, bukan klaim kamus resmi:
 - **[Jawa teknis ciptaan proyek]** akar Jawa, makna teknisnya ditetapkan proyek ini.
 - **[serapan lama yang sudah Jawa]** pinjaman lama (Portugis/Belanda/Arab/Sanskerta/Melayu)
   yang sudah lama jadi kata Jawa sehari-hari; membuangnya justru tidak jujur.
-- **[nama diri/protokol]** http, https, html, js, ts, csv, json, webkit, websocket, sqlite, cpu/gpu, csrf; sejak v0.20.0 `http` juga nama modul (§10i), dan sejak v0.21.0 `html`/`css`/`javascript` juga nama modul (§10j).
+- **[nama diri/protokol]** http, https, html, js, ts, csv, json, webkit, websocket, sqlite, cpu/gpu, csrf; sejak v0.20.0 `http` juga nama modul (§10i), sejak v0.21.0 `html`/`css`/`javascript` juga nama modul (§10j), dan sejak v0.48.0 `zstd` nama modul kompresi Zstandard (`nganggo zstd`, API-nya bahasa Jawa: `kompres`, `bukak`, `kasedhiya`, `versi`, `galat`).
 - **[serapan teknis modern yang diakui]** kata Indonesia/asing modern yang
   dipertahankan atau dipilih dengan sadar (`cache`, `repl`, `target`,
   `proyek`, sejak v0.15.0 `fungsi`, dan sejak v0.20.0 nama modul
@@ -1037,7 +1037,7 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
   kasedhiya, cacah, sithik, ireng` — ini Jawa asli, walau sebagian mirip
   Indonesia (Indonesia yang meminjam, atau serumpun).
 - Protokol/nama diri tetap: http https html js ts csv json webkit websocket
-  sqlite cpu gpu csrf GET/POST — sejak v0.20.0 `http` juga nama modul,
+  sqlite cpu gpu zstd csrf GET/POST — sejak v0.20.0 `http` juga nama modul,
   dan `socket`/`gui` serapan teknis yang diakui sebagai nama modul
   (§10i), bukan diganti kata Jawa kuno yang membingungkan;
   `X-Tandha-CSRF`, `Origin`/`Host`/

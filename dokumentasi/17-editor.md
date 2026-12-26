@@ -1,6 +1,6 @@
 # 17 — Editor Jowo (IDE)
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.1, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.48.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -9,6 +9,14 @@
 > Windows x86_64. Bagian yang menyebut versi lama adalah
 > riwayat, bukan petunjuk untuk versi sekarang.
 
+
+Patch v0.48.1 memperbaiki seret bilah gulir di editor
+Raster: menyeret jempol bilah gulir tegak sekarang
+memindahkan tampilan teks dan hasilnya bertahan, pegangan
+jempol mengikuti titik tekan supaya tampilan tidak
+melompat, dan menyeret pilihan melewati tepi bawah area
+kode menggulir tampilan selama tetikus bergerak di luar
+tepi itu. Isi bahasa sama dengan v0.48.0.
 
 ## Tujuan
 

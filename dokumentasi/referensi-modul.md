@@ -1,6 +1,6 @@
-# Referensi Modul Jowo v0.43.0
+# Referensi Modul Jowo v0.48.1
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.43.0, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.48.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -19,7 +19,9 @@ baru dan fungsi tidak bertambah. Perubahan perilaku modul:
 pesan (sebelumnya ditolak), sedangkan `gui` + `webview2` dan
 `trapan` + `webview2` tetap ditolak; target bawaan
 `jowo kompile` kini mesin saat ini (host). Sembilan modul utama
-sama dengan v0.18.0. Riwayat: v0.18.2 IDE kaca teal glossy
+sama dengan v0.18.0; sesudah itu bertambah `skrip` dan `laras`,
+`gpu` sejak v0.46.0, dan `zstd` sejak v0.48.0, jadi sekarang
+tiga belas modul utama. Riwayat: v0.18.2 IDE kaca teal glossy
 digantikan Hitam Perak.
 
 Referensi API penting per modul utama: kegunaan, bentuk
@@ -32,7 +34,7 @@ Tanda tangan persis lengkap ada di berkas pustakanya dan `SPESIFIKASI.md`
 
 ## Cara membaca fungsi pustaka
 
-Sembilan modul utama diimpor nama telanjang, tanpa jalur dan tanpa kutip:
+Tiga belas modul utama diimpor nama telanjang, tanpa jalur dan tanpa kutip:
 
 ```jowo
 nganggo web
@@ -44,6 +46,10 @@ nganggo layanan
 nganggo webkit
 nganggo webview2
 nganggo trapan
+nganggo skrip
+nganggo laras
+nganggo gpu
+nganggo zstd
 ```
 
 Folder `pustaka/` wajib di samping binari `jowo`/`jowo.exe` satu versi.
@@ -520,6 +526,55 @@ cahaya, model berkas, atau lampiran kedalaman; satu jendela per
 proses; ubah ukuran jendela belum ditangani; Windows baru bukti
 kompile. Penjelasan lengkap di
 [32 — GPU Vulkan](32-gpu-vulkan.md).
+
+## `zstd` — kompresi Zstandard (v0.48.0)
+
+Kegunaan: mengompres tulisan menjadi rangka Zstandard yang
+ditulis sebagai base64url tanpa padding, dan membuka rangka
+itu kembali menjadi tulisan aslinya. Di dalamnya modul ini
+memanggil pustaka Zstandard sistem lewat FFI di dalam
+`bebaya` yang diaudit: `libzstd.so.1` di Linux,
+`libzstd.dll` di Windows. Pustaka itu tidak dibundel Jowo;
+di Linux pustaka itu milik sistem (paketnya dinyatakan
+sebagai Suggests/Recommends paket Jowo, bukan syarat
+pasang), di Windows `libzstd.dll` 64-bit diletakkan di
+samping berkas program. Bila pustakanya tidak ada, program
+tidak berhenti mendadak: `zstd.kasedhiya()` mengembalikan
+`salah` dan sebabnya bisa dibaca lewat `zstd.galat()`.
+
+```jowo
+nganggo zstd
+
+cocogake zstd.kompres(&"halo halo halo, iki tulisan sing diulang-ulang", 3):
+    Kasil(ringkes):
+        cocogake zstd.bukak(&ringkes, 1048576):
+            Kasil(asli):
+                nulis asli
+            Kliru(sebab):
+                nulis_galat(sebab)
+    Kliru(sebab):
+        nulis_galat(sebab)
+```
+
+Fungsi: `kasedhiya() -> bolean`, `versi() -> tulisan`,
+`kompres(data, tingkat) -> asil<tulisan, tulisan>`,
+`bukak(data, wates) -> asil<tulisan, tulisan>`, dan
+`galat() -> tulisan`. `tingkat` 0 berarti tingkat baku
+pustaka; tingkat yang lebih besar menghasilkan rangka yang
+lebih kecil tetapi lebih lambat, tingkat negatif lebih
+cepat tetapi rangkanya lebih besar. Masukan satu panggilan
+paling besar 64 MiB. `wates` pada `bukak` adalah ukuran
+hasil paling besar yang diterima dalam bita: rangka yang
+hasilnya melebihi `wates` ditolak sebelum dibuka, supaya
+data kecil yang mengembang menjadi sangat besar tidak
+menghabiskan memori. Hasil buka harus tulisan UTF-8 sah;
+data biner yang bukan tulisan tidak bisa dibuka menjadi
+tulisan. Rangka di dalam tulisan base64url itu rangka
+Zstandard biasa, jadi bisa dipertukarkan dengan alat
+Zstandard lain sesudah base64url-nya diterjemahkan menjadi
+bita, dan sebaliknya. Penjelasan lengkap dan aplikasi
+contoh Arsip Jowo ada di
+[33 — Kompresi Zstandard dan Arsip Jowo](33-zstd-arsip.md).
 
 ## `laras` — framework aplikasi web (v0.24.0, bertipe v0.29.0–v0.30.0)
 

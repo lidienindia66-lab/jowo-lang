@@ -1,0 +1,737 @@
+# Arsip Jowo — arsip berkas terkompresi zstd, bisa bersandi.
+#
+# Perintah:
+#   arsip-jowo gawe <arsip> <berkas/folder...> [--sandi]
+#   arsip-jowo bukak <arsip> <tujuan> [--sandi]
+#   arsip-jowo daftar <arsip> [--sandi]
+#   arsip-jowo --uji-diri [folder-uji]
+#
+# Format berkas arsip (teks, satu muatan satu baris):
+#   JOWOARS1
+#   jinis: polos            (atau: sandi)
+#   uyah: -                 (atau base64url uyah acak 16 bita)
+#   sha256: <heksa>         (SHA-256 baris muatan, integritas)
+#   muatan: <base64url/kotak>
+#
+# Muatan sebelum dikompresi berisi daftar entri, satu baris
+# setiap berkas/folder: jinis, ukuran bita, SHA-256 isi,
+# nama (base64url), isi berkas (base64url). Muatan itu
+# dikompresi modul zstd. Bila bersandi, seluruh hasil
+# kompresi dienkripsi AES-256-GCM dengan kunci turunan
+# sandi + uyah acak (kripto_kunci_saka_sandi), jadi daftar
+# nama berkas pun tidak terbaca tanpa sandi. Tanpa sandi,
+# integritas dijaga SHA-256 muatan dan SHA-256 setiap berkas.
+#
+# Bita diwakili base64url tanpa padding, mengikuti kebiasaan
+# API *_bita modul layanan dan kontrak modul zstd.
+#
+# Keamanan membuka arsip: nama absolut, "..", komponen
+# kosong/titik, garis miring terbalik, dan tautan simbolik
+# di jalur tujuan ditolak. Total hasil ekstrak dibatasi
+# 256 MiB dan dekompresi dibatasi wates, jadi arsip bom
+# ditolak sebelum menulis berkas apa pun. Semua entri
+# diperiksa (nama, ukuran, SHA-256, total) lebih dulu;
+# berkas baru ditulis sesudah semuanya sah.
+nganggo layanan
+nganggo sistem
+nganggo zstd
+
+# Batas total isi hasil ekstrak: 256 MiB.
+# Wates dekompresi lebih longgar karena muatan memuat isi
+# sebagai base64url (sekitar sepertiga lebih besar) + nama.
+# Batas baca satu berkas/arsip 16 MiB mengikuti layanan.
+wangun Entri:
+    jinis: tulisan
+    nama: tulisan
+    dalan: tulisan
+    ukuran: utuh
+    sha: tulisan
+    isi: tulisan
+
+fungsi wates_total() -> utuh:
+    mbalekake 268435456
+
+fungsi wates_bukak() -> utuh:
+    mbalekake 402653184
+
+fungsi wates_berkas() -> utuh:
+    mbalekake 16777216
+
+# ---------- teks dasar ----------
+
+fungsi rapikan(s: &tulisan) -> tulisan:
+    iki a = 0
+    iki b = dawa(s)
+    nalika a < b lan (aksara(s, a) == 32 utawa aksara(s, a) == 9 utawa aksara(s, a) == 10 utawa aksara(s, a) == 13):
+        a = a + 1
+    nalika b > a lan (aksara(s, b - 1) == 32 utawa aksara(s, b - 1) == 9 utawa aksara(s, b - 1) == 10 utawa aksara(s, b - 1) == 13):
+        b = b - 1
+    mbalekake potong_tulisan(s, a, b)
+
+# Pecah tulisan pada satu bita pemisah. Potongan kosong
+# dipertahankan supaya format yang rusak ketahuan.
+fungsi pecah(s: &tulisan, pemisah: utuh) -> dhaptar<tulisan>:
+    iki weton: dhaptar<tulisan> = []
+    iki wiwit = 0
+    iki i = 0
+    nalika i < dawa(s):
+        yen aksara(s, i) == pemisah:
+            tambah(weton, potong_tulisan(s, wiwit, i))
+            wiwit = i + 1
+        i = i + 1
+    tambah(weton, potong_tulisan(s, wiwit, dawa(s)))
+    mbalekake weton
+
+# Urai bilangan utuh desimal; -1 bila bukan angka atau
+# melebihi batas wajar (penjaga luapan dari arsip rusak).
+fungsi urai_utuh(s: &tulisan) -> utuh:
+    yen dawa(s) == 0 utawa dawa(s) > 12:
+        mbalekake -1
+    iki n = 0
+    iki i = 0
+    nalika i < dawa(s):
+        iki b = aksara(s, i)
+        yen b < 48 utawa b > 57:
+            mbalekake -1
+        n = n * 10 + (b - 48)
+        yen n > 1073741824:
+            mbalekake -1
+        i = i + 1
+    mbalekake n
+
+fungsi jeneng_berkas(dalan: &tulisan) -> tulisan:
+    iki resik = salinan(*dalan)
+    nalika dawa(resik) > 1 lan (aksara(resik, dawa(resik) - 1) == 47 utawa aksara(resik, dawa(resik) - 1) == 92):
+        resik = potong_tulisan(resik, 0, dawa(resik) - 1)
+    iki pungkasan = -1
+    iki i = 0
+    nalika i < dawa(resik):
+        yen aksara(resik, i) == 47 utawa aksara(resik, i) == 92:
+            pungkasan = i
+        i = i + 1
+    yen pungkasan < 0:
+        mbalekake resik
+    mbalekake potong_tulisan(resik, pungkasan + 1, dawa(resik))
+
+fungsi gabung_dalan(folder: &tulisan, jeneng: &tulisan) -> tulisan:
+    yen *folder == "":
+        mbalekake salinan(*jeneng)
+    iki pungkasan = aksara(folder, dawa(folder) - 1)
+    yen pungkasan == 47 utawa pungkasan == 92:
+        mbalekake *folder + *jeneng
+    mbalekake *folder + "/" + *jeneng
+
+# Ukuran bita dari panjang base64url tanpa padding.
+fungsi ukuran_saka_base64url(data: &tulisan) -> utuh:
+    mbalekake dawa(data) * 3 / 4
+
+
+# Posisi potongan teks di dalam teks, -1 bila tidak ada.
+fungsi posisi_teks(s: &tulisan, digoleki: &tulisan) -> utuh:
+    yen dawa(digoleki) == 0 utawa dawa(digoleki) > dawa(s):
+        mbalekake -1
+    iki i = 0
+    nalika i + dawa(digoleki) <= dawa(s):
+        yen potong_tulisan(s, i, i + dawa(digoleki)) == *digoleki:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+# ---------- nama aman ----------
+
+# Nama di dalam arsip wajib relatif dan bersih: tanpa jalur
+# absolut, tanpa "..", tanpa komponen kosong atau ".",
+# tanpa garis miring terbalik, tanpa bita NUL, dan tanpa
+# awalan kandar Windows seperti "C:".
+fungsi nama_aman(nama: &tulisan) -> bolean:
+    yen dawa(nama) == 0 utawa dawa(nama) > 1024:
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(nama):
+        iki b = aksara(nama, i)
+        yen b == 0 utawa b == 92:
+            mbalekake salah
+        i = i + 1
+    yen aksara(nama, 0) == 47:
+        mbalekake salah
+    yen dawa(nama) >= 2 lan aksara(nama, 1) == 58:
+        mbalekake salah
+    iki perangan = pecah(nama, 47)
+    iki j = 0
+    nalika j < dawa(perangan):
+        yen perangan[j] == "" utawa perangan[j] == "." utawa perangan[j] == "..":
+            mbalekake salah
+        j = j + 1
+    mbalekake bener
+
+# ---------- mengumpulkan berkas ----------
+
+# Baca satu berkas menjadi entri: isi base64url, ukuran,
+# dan SHA-256 isi. Berkas di atas 16 MiB ditolak jelas
+# karena itulah batas baca layanan.
+fungsi entri_berkas(dalan: &tulisan, nama: &tulisan) -> asil<Entri, tulisan>:
+    iki ukuran = ukuran_berkas(dalan)?
+    yen ukuran > wates_berkas():
+        mbalekake Kliru("berkas '" + *dalan + "' terlalu besar (" + dadi_tulisan(ukuran) + " bita, batas satu berkas 16 MiB)")
+    iki isi = layanan.berkas_dadi_base64url(dalan)?
+    iki sha = layanan.kripto_sha256_bita(isi)?
+    mbalekake Kasil(Entri { jinis: "berkas", nama: salinan(*nama), dalan: salinan(*dalan), ukuran: ukuran, sha: sha, isi: isi })
+
+# Kumpulkan folder secara rekursif. Folder kosong ikut
+# dicatat supaya bentuk folder kembali utuh. Tautan
+# simbolik dan jenis lain ditolak, tidak diikuti diam-diam.
+fungsi kumpul_wadhah(dalan: &tulisan, nama: &tulisan) -> asil<dhaptar<Entri>, tulisan>:
+    iki weton: dhaptar<Entri> = []
+    tambah(weton, Entri { jinis: "wadhah", nama: salinan(*nama), dalan: salinan(*dalan), ukuran: 0, sha: layanan.kripto_sha256(""), isi: "" })
+    iki isi_folder = sistem.isi_wadhah(dalan)
+    iki i = 0
+    nalika i < dawa(isi_folder):
+        iki jeneng = isi_folder[i]
+        iki iku_folder = dawa(jeneng) > 0 lan aksara(jeneng, dawa(jeneng) - 1) == 47
+        yen iku_folder:
+            jeneng = potong_tulisan(jeneng, 0, dawa(jeneng) - 1)
+        iki dalan_anak = gabung_dalan(dalan, jeneng)
+        iki nama_anak = *nama + "/" + jeneng
+        iki jinis_anak = sistem.jinising_dalan(dalan_anak)
+        yen jinis_anak == "tautan":
+            mbalekake Kliru("tautan simbolik tidak diarsipkan: '" + dalan_anak + "' (arsipkan berkas aslinya)")
+        yen jinis_anak == "wadhah":
+            iki anak = kumpul_wadhah(dalan_anak, nama_anak)?
+            iki j = 0
+            nalika j < dawa(anak):
+                tambah(weton, anak[j])
+                j = j + 1
+        yen jinis_anak == "berkas":
+            tambah(weton, entri_berkas(dalan_anak, nama_anak)?)
+        yen jinis_anak != "wadhah" lan jinis_anak != "berkas":
+            mbalekake Kliru("tidak bisa mengarsipkan '" + dalan_anak + "' (jenisnya bukan berkas atau folder biasa)")
+        i = i + 1
+    mbalekake Kasil(weton)
+
+fungsi kumpul_siji(dalan: &tulisan) -> asil<dhaptar<Entri>, tulisan>:
+    iki jinis = sistem.jinising_dalan(dalan)
+    yen jinis == "":
+        mbalekake Kliru("berkas atau folder tidak ditemukan: '" + *dalan + "'")
+    yen jinis == "tautan":
+        mbalekake Kliru("tautan simbolik tidak diarsipkan: '" + *dalan + "' (arsipkan berkas aslinya)")
+    iki nama = jeneng_berkas(dalan)
+    yen nama == "" utawa nama == "." utawa nama == "..":
+        mbalekake Kliru("nama '" + *dalan + "' tidak bisa dipakai di dalam arsip; sebutkan foldernya dengan nama yang jelas")
+    yen jinis == "wadhah":
+        mbalekake kumpul_wadhah(dalan, nama)
+    yen jinis == "berkas":
+        iki weton: dhaptar<Entri> = []
+        tambah(weton, entri_berkas(dalan, nama)?)
+        mbalekake Kasil(weton)
+    mbalekake Kliru("tidak bisa mengarsipkan '" + *dalan + "' (jenisnya bukan berkas atau folder biasa)")
+
+# ---------- muatan ----------
+
+fungsi gawe_muatan(daftar: &dhaptar<Entri>) -> tulisan:
+    iki muatan = "JOWOMUATAN1\ncacah\t" + dadi_tulisan(dawa(daftar)) + "\n"
+    iki i = 0
+    nalika i < dawa(daftar):
+        iki e = daftar[i]
+        muatan = muatan + e.jinis + "\t" + dadi_tulisan(e.ukuran) + "\t" + e.sha + "\t" + layanan.base64url_saka_teks(e.nama) + "\t" + e.isi + "\n"
+        i = i + 1
+    mbalekake muatan
+
+# Urai dan periksa muatan seutuhnya sebelum apa pun
+# ditulis: nama aman, tidak ganda, ukuran cocok dengan
+# isi, SHA-256 cocok, dan total tidak melewati 256 MiB.
+fungsi urai_muatan(muatan: &tulisan) -> asil<dhaptar<Entri>, tulisan>:
+    iki baris = pecah(muatan, 10)
+    yen dawa(baris) < 2 utawa baris[0] != "JOWOMUATAN1":
+        mbalekake Kliru("muatan arsip rusak: tanda JOWOMUATAN1 tidak ditemukan")
+    iki sirah = pecah(baris[1], 9)
+    yen dawa(sirah) != 2 utawa sirah[0] != "cacah":
+        mbalekake Kliru("muatan arsip rusak: baris cacah tidak sah")
+    iki cacah = urai_utuh(sirah[1])
+    yen cacah < 0 utawa cacah > 100000:
+        mbalekake Kliru("muatan arsip rusak: cacah entri tidak wajar")
+    iki weton: dhaptar<Entri> = []
+    iki total = 0
+    iki i = 0
+    nalika i < cacah:
+        yen 2 + i >= dawa(baris):
+            mbalekake Kliru("muatan arsip rusak: entri ke-" + dadi_tulisan(i + 1) + " hilang")
+        iki kolom = pecah(baris[2 + i], 9)
+        yen dawa(kolom) != 5:
+            mbalekake Kliru("muatan arsip rusak: entri ke-" + dadi_tulisan(i + 1) + " tidak lengkap")
+        iki jinis = kolom[0]
+        yen jinis != "berkas" lan jinis != "wadhah":
+            mbalekake Kliru("muatan arsip rusak: jenis entri '" + jinis + "' tidak dikenal")
+        iki ukuran = urai_utuh(kolom[1])
+        yen ukuran < 0:
+            mbalekake Kliru("muatan arsip rusak: ukuran entri ke-" + dadi_tulisan(i + 1) + " tidak sah")
+        iki nama = layanan.teks_saka_base64url(kolom[3])?
+        yen ora nama_aman(nama):
+            mbalekake Kliru("nama di dalam arsip ditolak karena tidak aman: '" + nama + "' (jalur absolut dan .. tidak diizinkan)")
+        iki j = 0
+        nalika j < dawa(weton):
+            yen weton[j].nama == nama:
+                mbalekake Kliru("muatan arsip rusak: nama ganda '" + nama + "'")
+            j = j + 1
+        yen jinis == "wadhah" lan (ukuran != 0 utawa kolom[4] != ""):
+            mbalekake Kliru("muatan arsip rusak: folder '" + nama + "' membawa isi")
+        yen jinis == "berkas":
+            yen ukuran > wates_berkas():
+                mbalekake Kliru("berkas '" + nama + "' di dalam arsip terlalu besar (" + dadi_tulisan(ukuran) + " bita, batas satu berkas 16 MiB)")
+            yen ukuran_saka_base64url(kolom[4]) != ukuran:
+                mbalekake Kliru("muatan arsip rusak: ukuran '" + nama + "' tidak cocok dengan isinya")
+            total = total + ukuran
+            yen total > wates_total():
+                mbalekake Kliru("total isi arsip melewati batas 256 MiB, jadi ditolak demi keamanan (anti arsip bom)")
+            iki sha = layanan.kripto_sha256_bita(kolom[4])?
+            yen ora layanan.padha_ajeg(sha, kolom[2]):
+                mbalekake Kliru("SHA-256 berkas '" + nama + "' tidak cocok; arsip rusak atau sudah diubah")
+        tambah(weton, Entri { jinis: jinis, nama: nama, dalan: "", ukuran: ukuran, sha: kolom[2], isi: kolom[4] })
+        i = i + 1
+    mbalekake Kasil(weton)
+
+# ---------- berkas arsip ----------
+
+# Kompres muatan; bila sandi tidak kosong, enkripsi seluruh
+# hasil kompresi. Sandi kosong berarti arsip polos.
+fungsi gawe_arsip(dalan_arsip: &tulisan, daftar: &dhaptar<Entri>, sandi: &tulisan) -> asil<utuh, tulisan>:
+    yen dawa(daftar) == 0:
+        mbalekake Kliru("tidak ada berkas yang diarsipkan")
+    iki total = 0
+    iki i = 0
+    nalika i < dawa(daftar):
+        yen ora nama_aman(daftar[i].nama):
+            mbalekake Kliru("nama '" + daftar[i].nama + "' tidak aman untuk diarsipkan")
+        total = total + daftar[i].ukuran
+        yen total > wates_total():
+            mbalekake Kliru("total isi melewati batas 256 MiB, jadi arsip tidak dibuat")
+        i = i + 1
+    iki muatan_b64 = layanan.base64url_saka_teks(gawe_muatan(daftar))
+    iki kompresi = zstd.kompres(muatan_b64, 3)?
+    iki jinis = "polos"
+    iki uyah = "-"
+    iki muatan_arsip = salinan(kompresi)
+    yen *sandi != "":
+        jinis = "sandi"
+        uyah = layanan.acak_bita(16)?
+        iki kunci = layanan.kripto_kunci_saka_sandi(sandi, uyah)?
+        muatan_arsip = layanan.kripto_enkripsi_bita(kunci, kompresi)?
+    iki isi_arsip = "JOWOARS1\njinis: " + jinis + "\nuyah: " + uyah + "\nsha256: " + layanan.kripto_sha256(muatan_arsip) + "\nmuatan: " + muatan_arsip + "\n"
+    yen dawa(isi_arsip) > wates_berkas():
+        mbalekake Kliru("arsip hasil terlalu besar (" + dadi_tulisan(dawa(isi_arsip)) + " bita, batas baca arsip 16 MiB); arsipkan lebih sedikit berkas sekali jalan")
+    yen ora nulis_berkas(dalan_arsip, isi_arsip):
+        mbalekake Kliru("tidak bisa menulis arsip '" + *dalan_arsip + "'; periksa folder tujuan dan izinnya")
+    mbalekake Kasil(dawa(isi_arsip))
+
+wangun SirahArsip:
+    jinis: tulisan
+    uyah: tulisan
+    sha: tulisan
+    muatan: tulisan
+
+fungsi waca_sirah(dalan_arsip: &tulisan) -> asil<SirahArsip, tulisan>:
+    yen sistem.jinising_dalan(dalan_arsip) != "berkas":
+        mbalekake Kliru("arsip tidak ditemukan atau bukan berkas biasa: '" + *dalan_arsip + "'")
+    iki ukuran = ukuran_berkas(dalan_arsip)?
+    yen ukuran > wates_berkas():
+        mbalekake Kliru("arsip '" + *dalan_arsip + "' terlalu besar (" + dadi_tulisan(ukuran) + " bita, batas baca arsip 16 MiB)")
+    iki mentah = layanan.berkas_dadi_base64url(dalan_arsip)?
+    iki teks = layanan.teks_saka_base64url(mentah)?
+    iki baris = pecah(teks, 10)
+    yen dawa(baris) < 5 utawa rapikan(baris[0]) != "JOWOARS1":
+        mbalekake Kliru("berkas '" + *dalan_arsip + "' bukan arsip Jowo (tanda JOWOARS1 tidak ditemukan)")
+    iki jinis = ""
+    iki uyah = ""
+    iki sha = ""
+    iki muatan = ""
+    iki i = 1
+    nalika i < dawa(baris):
+        iki b = rapikan(baris[i])
+        yen potong_tulisan(b, 0, 7) == "jinis: ":
+            jinis = rapikan(potong_tulisan(b, 7, dawa(b)))
+        yen potong_tulisan(b, 0, 6) == "uyah: ":
+            uyah = rapikan(potong_tulisan(b, 6, dawa(b)))
+        yen potong_tulisan(b, 0, 8) == "sha256: ":
+            sha = rapikan(potong_tulisan(b, 8, dawa(b)))
+        yen potong_tulisan(b, 0, 8) == "muatan: ":
+            muatan = rapikan(potong_tulisan(b, 8, dawa(b)))
+        i = i + 1
+    yen (jinis != "polos" lan jinis != "sandi") utawa muatan == "" utawa sha == "":
+        mbalekake Kliru("arsip '" + *dalan_arsip + "' rusak: kepala arsip tidak lengkap")
+    yen jinis == "sandi" lan (uyah == "" utawa uyah == "-"):
+        mbalekake Kliru("arsip '" + *dalan_arsip + "' rusak: uyah sandi hilang")
+    yen ora layanan.padha_ajeg(layanan.kripto_sha256(muatan), sha):
+        mbalekake Kliru("SHA-256 muatan arsip tidak cocok; arsip rusak atau sudah diubah, jadi tidak dibuka")
+    mbalekake Kasil(SirahArsip { jinis: jinis, uyah: uyah, sha: sha, muatan: muatan })
+
+# Buka muatan sampai daftar entri yang sudah terperiksa.
+# Sandi salah dan arsip yang diubah sama-sama gagal di
+# dekripsi AES-GCM, dengan pesan yang jelas.
+fungsi waca_arsip(dalan_arsip: &tulisan, sandi: &tulisan) -> asil<dhaptar<Entri>, tulisan>:
+    iki sirah = waca_sirah(dalan_arsip)?
+    iki kompresi = sirah.muatan
+    yen sirah.jinis == "sandi":
+        yen *sandi == "":
+            mbalekake Kliru("arsip ini bersandi; jalankan lagi dengan --sandi lalu masukkan sandinya")
+        iki kunci = layanan.kripto_kunci_saka_sandi(sandi, sirah.uyah)?
+        cocogake layanan.kripto_dekripsi_bita(kunci, sirah.muatan):
+            Kasil(asil_bukak): kompresi = asil_bukak
+            Kliru(e): mbalekake Kliru("sandi salah atau arsip sudah diubah, jadi tidak bisa dibuka")
+    liyane:
+        yen *sandi != "":
+            mbalekake Kliru("arsip ini tidak bersandi, jadi --sandi tidak perlu")
+    iki muatan_b64 = zstd.bukak(kompresi, wates_bukak())?
+    iki muatan = layanan.teks_saka_base64url(muatan_b64)?
+    mbalekake urai_muatan(muatan)
+
+# Tulis entri ke folder tujuan. Jalur tujuan yang melewati
+# tautan simbolik ditolak supaya ekstrak tidak keluar dari
+# folder tujuan.
+fungsi tulis_ekstrak(tujuan: &tulisan, daftar: &dhaptar<Entri>) -> asil<utuh, tulisan>:
+    cocogake sistem.gawe_wadhah(tujuan):
+        Kasil(ok): iki _ok = ok
+        Kliru(e): mbalekake Kliru("tidak bisa membuat folder tujuan '" + *tujuan + "': " + e)
+    iki ditulis = 0
+    iki i = 0
+    nalika i < dawa(daftar):
+        iki e = daftar[i]
+        iki perangan = pecah(e.nama, 47)
+        iki dalan_saiki = salinan(*tujuan)
+        iki j = 0
+        nalika j < dawa(perangan):
+            dalan_saiki = gabung_dalan(dalan_saiki, perangan[j])
+            yen sistem.jinising_dalan(dalan_saiki) == "tautan":
+                mbalekake Kliru("jalur tujuan melewati tautan simbolik, jadi ekstrak dihentikan: '" + dalan_saiki + "'")
+            yen j + 1 < dawa(perangan) utawa e.jinis == "wadhah":
+                cocogake sistem.gawe_wadhah(dalan_saiki):
+                    Kasil(ok2): iki _ok2 = ok2
+                    Kliru(e2): mbalekake Kliru("tidak bisa membuat folder '" + dalan_saiki + "': " + e2)
+            j = j + 1
+        yen e.jinis == "berkas":
+            iki cacah = layanan.base64url_dadi_berkas(dalan_saiki, e.isi)?
+            yen cacah != e.ukuran:
+                mbalekake Kliru("berkas '" + e.nama + "' tertulis " + dadi_tulisan(cacah) + " bita, seharusnya " + dadi_tulisan(e.ukuran))
+            ditulis = ditulis + 1
+        i = i + 1
+    mbalekake Kasil(ditulis)
+
+# ---------- sandi dari terminal ----------
+
+fungsi takon_sandi(prompt: &tulisan) -> asil<tulisan, tulisan>:
+    cocogake sistem.waca_baris_stdin(prompt):
+        Kasil(mbok):
+            cocogake mbok:
+                Ana(baris): mbalekake Kasil(rapikan(baris))
+                OraAna: mbalekake Kliru("sandi tidak dimasukkan")
+        Kliru(e): mbalekake Kliru("tidak bisa membaca sandi: " + e)
+    mbalekake Kliru("tidak bisa membaca sandi")
+
+fungsi sandi_anyar() -> asil<tulisan, tulisan>:
+    iki sandi = takon_sandi("Sandi arsip baru: ")?
+    yen dawa(sandi) < 8:
+        mbalekake Kliru("sandi terlalu pendek; pakai paling sedikit 8 aksara")
+    iki baleni = takon_sandi("Ulangi sandi: ")?
+    yen sandi != baleni:
+        mbalekake Kliru("ulangan sandi tidak sama, jadi arsip tidak dibuat")
+    mbalekake Kasil(sandi)
+
+# ---------- perintah ----------
+
+fungsi cetak_bantuan():
+    nulis "Arsip Jowo — arsip berkas terkompresi zstd, bisa bersandi"
+    nulis ""
+    nulis "Pakai:"
+    nulis "  arsip-jowo gawe <arsip> <berkas/folder...> [--sandi]"
+    nulis "  arsip-jowo bukak <arsip> <tujuan> [--sandi]"
+    nulis "  arsip-jowo daftar <arsip> [--sandi]"
+    nulis "  arsip-jowo --uji-diri [folder-uji]"
+    nulis ""
+    nulis "Contoh:"
+    nulis "  arsip-jowo gawe cathetan.jarsip cathetan.txt folder-foto"
+    nulis "  arsip-jowo gawe rahasia.jarsip dokumen --sandi"
+    nulis "  arsip-jowo daftar rahasia.jarsip --sandi"
+    nulis "  arsip-jowo bukak rahasia.jarsip hasil-bukak --sandi"
+    nulis ""
+    nulis "Arsip bersandi mengenkripsi seluruh isi termasuk daftar"
+    nulis "nama berkas (AES-256-GCM, kunci dari sandi). Sandi yang"
+    nulis "hilang tidak bisa dipulihkan. Batas: satu berkas dan"
+    nulis "satu arsip 16 MiB, total hasil ekstrak 256 MiB."
+
+fungsi gagal(pesen: &tulisan) -> utuh:
+    nulis_galat("Galat: " + *pesen)
+    mbalekake 1
+
+# Pisahkan bendera --sandi dari argumen posisi mulai indeks
+# tertentu. Hasil: (posisi, pakai_sandi, galat).
+fungsi pisah_argumen(wiwit: utuh) -> (dhaptar<tulisan>, bolean, tulisan):
+    iki posisi: dhaptar<tulisan> = []
+    iki pakai_sandi = salah
+    iki i = wiwit
+    nalika i < cacah_argumen():
+        iki a = argumen(i)
+        yen a == "--sandi":
+            pakai_sandi = bener
+        yen a != "--sandi" lan potong_tulisan(a, 0, 2) == "--":
+            mbalekake (posisi, pakai_sandi, "argumen tidak dikenal: " + a)
+        yen a != "--sandi":
+            tambah(posisi, a)
+        i = i + 1
+    mbalekake (posisi, pakai_sandi, "")
+
+fungsi perintah_gawe() -> utuh:
+    iki (posisi, pakai_sandi, galat) = pisah_argumen(1)
+    yen galat != "":
+        mbalekake gagal(galat)
+    yen dawa(posisi) < 2:
+        nulis_galat("Galat: gawe butuh nama arsip dan paling sedikit satu berkas/folder. Contoh: arsip-jowo gawe cathetan.jarsip cathetan.txt")
+        mbalekake 2
+    iki dalan_arsip = posisi[0]
+    iki daftar: dhaptar<Entri> = []
+    iki i = 1
+    nalika i < dawa(posisi):
+        yen sistem.dalan_padha(sistem.dalan_mutlak(posisi[i]), sistem.dalan_mutlak(dalan_arsip)):
+            mbalekake gagal("berkas arsip tidak boleh ikut diarsipkan ke dirinya sendiri: '" + dalan_arsip + "'")
+        cocogake kumpul_siji(posisi[i]):
+            Kasil(asil_kumpul):
+                iki j = 0
+                nalika j < dawa(asil_kumpul):
+                    tambah(daftar, asil_kumpul[j])
+                    j = j + 1
+            Kliru(e): mbalekake gagal(e)
+        i = i + 1
+    iki sandi = ""
+    yen pakai_sandi:
+        cocogake sandi_anyar():
+            Kasil(s): sandi = s
+            Kliru(e): mbalekake gagal(e)
+    cocogake gawe_arsip(dalan_arsip, daftar, sandi):
+        Kasil(ukuran):
+            iki cacah_berkas = 0
+            iki total = 0
+            iki k = 0
+            nalika k < dawa(daftar):
+                yen daftar[k].jinis == "berkas":
+                    cacah_berkas = cacah_berkas + 1
+                    total = total + daftar[k].ukuran
+                k = k + 1
+            nulis "Arsip dibuat: " + dalan_arsip + " (" + dadi_tulisan(ukuran) + " bita, " + dadi_tulisan(cacah_berkas) + " berkas, isi asli " + dadi_tulisan(total) + " bita)"
+            yen pakai_sandi:
+                nulis "Arsip bersandi: daftar nama dan isi terenkripsi. Simpan sandinya baik-baik."
+            mbalekake 0
+        Kliru(e): mbalekake gagal(e)
+    mbalekake 1
+
+# Sandi untuk membuka/mendaftar: ditanyakan bila arsip
+# bersandi (bendera --sandi boleh ada boleh tidak), dan
+# ditolak bila arsip polos tetapi --sandi diberikan.
+fungsi sandi_bukak(dalan_arsip: &tulisan, pakai_sandi: bolean) -> asil<tulisan, tulisan>:
+    iki sirah = waca_sirah(dalan_arsip)?
+    yen sirah.jinis == "sandi":
+        mbalekake takon_sandi("Sandi arsip: ")
+    yen pakai_sandi:
+        mbalekake Kliru("arsip ini tidak bersandi, jadi --sandi tidak perlu")
+    mbalekake Kasil("")
+
+fungsi perintah_daftar() -> utuh:
+    iki (posisi, pakai_sandi, galat) = pisah_argumen(1)
+    yen galat != "":
+        mbalekake gagal(galat)
+    yen dawa(posisi) != 1:
+        nulis_galat("Galat: daftar butuh tepat satu arsip. Contoh: arsip-jowo daftar cathetan.jarsip")
+        mbalekake 2
+    cocogake sandi_bukak(posisi[0], pakai_sandi):
+        Kliru(e): mbalekake gagal(e)
+        Kasil(sandi):
+            cocogake waca_arsip(posisi[0], sandi):
+                Kliru(e2): mbalekake gagal(e2)
+                Kasil(daftar):
+                    iki total = 0
+                    iki cacah_berkas = 0
+                    iki i = 0
+                    nalika i < dawa(daftar):
+                        yen daftar[i].jinis == "wadhah":
+                            nulis daftar[i].nama + "/"
+                        liyane:
+                            nulis daftar[i].nama + "  (" + dadi_tulisan(daftar[i].ukuran) + " bita, sha256 " + potong_tulisan(daftar[i].sha, 0, 12) + "…)"
+                            total = total + daftar[i].ukuran
+                            cacah_berkas = cacah_berkas + 1
+                        i = i + 1
+                    nulis "Total: " + dadi_tulisan(cacah_berkas) + " berkas, " + dadi_tulisan(total) + " bita"
+                    mbalekake 0
+    mbalekake 1
+
+fungsi perintah_bukak() -> utuh:
+    iki (posisi, pakai_sandi, galat) = pisah_argumen(1)
+    yen galat != "":
+        mbalekake gagal(galat)
+    yen dawa(posisi) != 2:
+        nulis_galat("Galat: bukak butuh arsip dan folder tujuan. Contoh: arsip-jowo bukak cathetan.jarsip hasil-bukak")
+        mbalekake 2
+    cocogake sandi_bukak(posisi[0], pakai_sandi):
+        Kliru(e): mbalekake gagal(e)
+        Kasil(sandi):
+            cocogake waca_arsip(posisi[0], sandi):
+                Kliru(e2): mbalekake gagal(e2)
+                Kasil(daftar):
+                    cocogake tulis_ekstrak(posisi[1], daftar):
+                        Kliru(e3): mbalekake gagal(e3)
+                        Kasil(cacah):
+                            nulis "Arsip dibuka ke " + posisi[1] + ": " + dadi_tulisan(cacah) + " berkas"
+                            mbalekake 0
+    mbalekake 1
+
+# ---------- uji diri ----------
+
+wangun Uji:
+    lulus: utuh
+    gagal: utuh
+    catatan: tulisan
+
+fungsi catat(u: Uji, jeneng: &tulisan, bener_ora: bolean) -> Uji:
+    yen bener_ora:
+        u.lulus = u.lulus + 1
+        u.catatan = u.catatan + "LULUS " + *jeneng + "\n"
+        nulis "LULUS " + *jeneng
+    liyane:
+        u.gagal = u.gagal + 1
+        u.catatan = u.catatan + "GAGAL " + *jeneng + "\n"
+        nulis "GAGAL " + *jeneng
+    mbalekake u
+
+fungsi uji_diri(folder: &tulisan) -> utuh:
+    iki u = Uji { lulus: 0, gagal: 0, catatan: "" }
+    iki oyod = *folder + "/uji-diri-data"
+    cocogake sistem.gawe_wadhah(oyod + "/sumber/sub"):
+        Kasil(ok): u = catat(u, "folder uji dibuat", ok)
+        Kliru(e): u = catat(u, "folder uji dibuat: " + e, salah)
+    cocogake sistem.gawe_wadhah(oyod + "/sumber/kosong"):
+        Kasil(ok2): u = catat(u, "folder kosong uji dibuat", ok2)
+        Kliru(e2): u = catat(u, "folder kosong uji dibuat: " + e2, salah)
+    iki isi_teks = "Halo Arsip Jowo.\nBaris kedua dengan aksara é dan ꦱꦫꦶ.\n"
+    u = catat(u, "berkas teks uji ditulis", nulis_berkas(oyod + "/sumber/cathetan.txt", isi_teks))
+    u = catat(u, "berkas kosong uji ditulis", nulis_berkas(oyod + "/sumber/sub/kosong.txt", ""))
+    iki bita_uji: dhaptar<utuh> = [0, 1, 2, 250, 251, 252, 253, 254, 255, 65, 66, 0, 10, 13]
+    cocogake simpen_bita(oyod + "/sumber/sub/biner.bin", bita_uji):
+        Kasil(n): u = catat(u, "berkas biner uji ditulis", n == dawa(bita_uji))
+        Kliru(e3): u = catat(u, "berkas biner uji ditulis: " + e3, salah)
+
+    # Nama aman dan traversal.
+    u = catat(u, "nama biasa diterima", nama_aman("folder/cathetan.txt"))
+    u = catat(u, "traversal .. ditolak", ora nama_aman("../metu.txt"))
+    u = catat(u, "traversal tengah ditolak", ora nama_aman("folder/../../metu.txt"))
+    u = catat(u, "jalur absolut ditolak", ora nama_aman("/etc/passwd"))
+    u = catat(u, "kandar Windows ditolak", ora nama_aman("C:/windows/evil.txt"))
+    u = catat(u, "garis miring terbalik ditolak", ora nama_aman("folder\\metu.txt"))
+
+    # Muatan bom dan muatan traversal ditolak saat diurai.
+    iki muatan_bom = "JOWOMUATAN1\ncacah\t1\nberkas\t300000000\t" + layanan.kripto_sha256("") + "\t" + layanan.base64url_saka_teks("gedhe.bin") + "\t\n"
+    cocogake urai_muatan(muatan_bom):
+        Kasil(x): u = catat(u, "muatan bom ditolak", salah)
+        Kliru(e4): u = catat(u, "muatan bom ditolak", bener)
+    iki muatan_traversal = "JOWOMUATAN1\ncacah\t1\nberkas\t0\t" + layanan.kripto_sha256("") + "\t" + layanan.base64url_saka_teks("../metu.txt") + "\t\n"
+    cocogake urai_muatan(muatan_traversal):
+        Kasil(x2): u = catat(u, "muatan traversal ditolak", salah)
+        Kliru(e5): u = catat(u, "muatan traversal ditolak", bener)
+
+    # Arsip polos: buat, daftar, buka, bandingkan isi.
+    iki dalan_polos = oyod + "/polos.jarsip"
+    cocogake kumpul_siji(oyod + "/sumber"):
+        Kliru(e6): u = catat(u, "berkas sumber dikumpulkan: " + e6, salah)
+        Kasil(daftar_sumber):
+            u = catat(u, "berkas sumber dikumpulkan", dawa(daftar_sumber) == 6)
+            cocogake gawe_arsip(dalan_polos, daftar_sumber, ""):
+                Kasil(ukuran_polos): u = catat(u, "arsip polos dibuat", ukuran_polos > 0)
+                Kliru(e7): u = catat(u, "arsip polos dibuat: " + e7, salah)
+    cocogake waca_arsip(dalan_polos, ""):
+        Kliru(e8): u = catat(u, "arsip polos didaftar: " + e8, salah)
+        Kasil(daftar_polos):
+            iki ana_cathetan = salah
+            iki i = 0
+            nalika i < dawa(daftar_polos):
+                yen daftar_polos[i].nama == "sumber/cathetan.txt":
+                    ana_cathetan = bener
+                i = i + 1
+            u = catat(u, "daftar arsip polos memuat cathetan.txt", ana_cathetan)
+            cocogake tulis_ekstrak(oyod + "/hasil-polos", daftar_polos):
+                Kasil(cacah): u = catat(u, "arsip polos dibuka", cacah == 3)
+                Kliru(e9): u = catat(u, "arsip polos dibuka: " + e9, salah)
+    u = catat(u, "isi teks hasil ekstrak sama", waca_berkas(oyod + "/hasil-polos/sumber/cathetan.txt") == isi_teks)
+    u = catat(u, "folder kosong hasil ekstrak ada", sistem.jinising_dalan(oyod + "/hasil-polos/sumber/kosong") == "wadhah")
+    cocogake waca_bita(oyod + "/hasil-polos/sumber/sub/biner.bin"):
+        Kasil(bita_bali): u = catat(u, "isi biner hasil ekstrak sama", bita_bali == bita_uji)
+        Kliru(e10): u = catat(u, "isi biner hasil ekstrak sama: " + e10, salah)
+
+    # Arsip bersandi: nama dan isi tidak terbaca, sandi
+    # benar membuka, sandi salah ditolak.
+    iki dalan_sandi = oyod + "/rahasia.jarsip"
+    cocogake kumpul_siji(oyod + "/sumber"):
+        Kliru(e11): u = catat(u, "sumber arsip sandi dikumpulkan: " + e11, salah)
+        Kasil(daftar_sandi):
+            cocogake gawe_arsip(dalan_sandi, daftar_sandi, "sandi-uji-123"):
+                Kasil(ukuran_sandi): u = catat(u, "arsip bersandi dibuat", ukuran_sandi > 0)
+                Kliru(e12): u = catat(u, "arsip bersandi dibuat: " + e12, salah)
+    iki teks_arsip_sandi = waca_berkas(dalan_sandi)
+    u = catat(u, "nama berkas tidak terbaca di arsip bersandi", ora ngandhut(teks_arsip_sandi, "cathetan"))
+    u = catat(u, "isi berkas tidak terbaca di arsip bersandi", ora ngandhut(teks_arsip_sandi, "Halo Arsip"))
+    cocogake waca_arsip(dalan_sandi, "sandi-kliru-999"):
+        Kasil(x3): u = catat(u, "sandi salah ditolak", salah)
+        Kliru(e13): u = catat(u, "sandi salah ditolak", bener)
+    cocogake waca_arsip(dalan_sandi, ""):
+        Kasil(x4): u = catat(u, "arsip bersandi tanpa sandi ditolak", salah)
+        Kliru(e14): u = catat(u, "arsip bersandi tanpa sandi ditolak", bener)
+    cocogake waca_arsip(dalan_sandi, "sandi-uji-123"):
+        Kliru(e15): u = catat(u, "arsip bersandi dibuka dengan sandi benar: " + e15, salah)
+        Kasil(daftar_bali):
+            cocogake tulis_ekstrak(oyod + "/hasil-sandi", daftar_bali):
+                Kasil(cacah2): u = catat(u, "arsip bersandi dibuka dengan sandi benar", cacah2 == 3)
+                Kliru(e16): u = catat(u, "arsip bersandi dibuka dengan sandi benar: " + e16, salah)
+    u = catat(u, "isi hasil ekstrak bersandi sama", waca_berkas(oyod + "/hasil-sandi/sumber/cathetan.txt") == isi_teks)
+
+    # Arsip yang diubah sesudah dibuat ditolak SHA-256.
+    iki teks_rusak = waca_berkas(dalan_polos)
+    iki posisi_muatan = posisi_teks(teks_rusak, "muatan: ")
+    yen posisi_muatan >= 0 lan dawa(teks_rusak) > posisi_muatan + 12:
+        iki aksara_lawas = potong_tulisan(teks_rusak, posisi_muatan + 8, posisi_muatan + 9)
+        iki ganti = "A"
+        yen aksara_lawas == "A":
+            ganti = "B"
+        iki rusak = potong_tulisan(teks_rusak, 0, posisi_muatan + 8) + ganti + potong_tulisan(teks_rusak, posisi_muatan + 9, dawa(teks_rusak))
+        u = catat(u, "arsip rusak uji ditulis", nulis_berkas(oyod + "/rusak.jarsip", rusak))
+        cocogake waca_arsip(oyod + "/rusak.jarsip", ""):
+            Kasil(x5): u = catat(u, "arsip yang diubah ditolak", salah)
+            Kliru(e17): u = catat(u, "arsip yang diubah ditolak", bener)
+    liyane:
+        u = catat(u, "arsip yang diubah ditolak", salah)
+
+    u.catatan = u.catatan + "HASIL: " + dadi_tulisan(u.lulus) + " lulus, " + dadi_tulisan(u.gagal) + " gagal\n"
+    nulis "HASIL: " + dadi_tulisan(u.lulus) + " lulus, " + dadi_tulisan(u.gagal) + " gagal"
+    iki _ditulis = nulis_berkas(*folder + "/hasil-uji-diri.txt", u.catatan)
+    yen u.gagal > 0:
+        mbalekake 1
+    mbalekake 0
+
+# ---------- alur utama ----------
+
+yen cacah_argumen() == 0 utawa argumen(0) == "--bantuan" utawa argumen(0) == "-h" utawa argumen(0) == "--help":
+    cetak_bantuan()
+    metu(0)
+yen argumen(0) == "--versi":
+    nulis "Arsip Jowo 1.0.0"
+    metu(0)
+yen argumen(0) == "--uji-diri":
+    iki folder_uji = "uji-diri-arsip-jowo"
+    yen cacah_argumen() >= 2:
+        folder_uji = argumen(1)
+    cocogake sistem.gawe_wadhah(folder_uji):
+        Kasil(ok_uji): iki _ok_uji = ok_uji
+        Kliru(e_uji):
+            nulis_galat("Galat folder uji: " + e_uji)
+            metu(1)
+    metu(uji_diri(folder_uji))
+yen argumen(0) == "gawe":
+    metu(perintah_gawe())
+yen argumen(0) == "daftar":
+    metu(perintah_daftar())
+yen argumen(0) == "bukak":
+    metu(perintah_bukak())
+nulis_galat("Galat: perintah tidak dikenal: " + argumen(0) + ". Jalankan arsip-jowo --bantuan.")
+metu(2)

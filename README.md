@@ -48,24 +48,119 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir adalah **Jowo v0.47.1** (26 Desember 2026),
+Rilis terakhir adalah **Jowo v0.48.1** (26 Desember 2026),
 rilis patch dengan paket lengkap 14 berkas: .deb Linux
 aarch64 dan amd64, RPM Fedora aarch64 dan x86_64 yang
 ditandatangani kunci GPG proyek, paket Windows x86_64,
 source lengkap, source IDE, contoh, empat skrip
 (pasang, uji, bootstrap, dan pasang-rpm), kunci publik,
-dan SHA256SUMS. Isi bahasanya sama dengan v0.47.0; yang
-naik hanya nomor versinya supaya paket lengkap ini punya
-nama rilis sendiri. Yang baru di v0.47.0 adalah kata kunci
+dan SHA256SUMS. Yang diperbaiki di v0.48.1 adalah seret
+bilah gulir editor Raster: menyeret jempol bilah gulir
+tegak sekarang memindahkan tampilan teks dan hasilnya
+bertahan (sebelumnya tampilan bisa memantul kembali ke
+baris kursor), pegangan jempol mengikuti titik tekan
+supaya tampilan tidak melompat, dan menyeret pilihan
+melewati tepi bawah area kode menggulir tampilan selama
+tetikus bergerak di luar tepi itu. Isi bahasa sama
+dengan v0.48.0, termasuk modul `zstd` dan Arsip Jowo di
+bawah ini.
+
+Yang baru di v0.48.0 (tetap ada di v0.48.1) adalah modul `zstd`
+untuk kompresi Zstandard dan aplikasi contoh Arsip Jowo
+di folder `contoh-arsip/` yang ikut paket contoh. Modul
+`zstd` mengompres tulisan menjadi rangka Zstandard yang
+ditulis sebagai base64url (`zstd.kompres`) dan membukanya
+kembali dengan wates ukuran hasil yang menjaga memori
+(`zstd.bukak`); di dalamnya modul ini memanggil pustaka
+Zstandard sistem lewat FFI di dalam `bebaya` yang diaudit.
+Pustaka Zstandard tidak dibundel Jowo: di Linux
+`libzstd.so.1` milik sistem dan paket Jowo menyatakannya
+sebagai Suggests (.deb dan RPM), bukan syarat
+pasang; di Windows letakkan `libzstd.dll` 64-bit di
+samping berkas program. Bila pustakanya tidak ada, program
+mendapat galat yang jelas lewat `zstd.kasedhiya()` dan
+`zstd.galat()`, bukan berhenti mendadak. Arsip Jowo
+mengarsipkan berkas dan folder menjadi satu berkas
+`.jarsip` terkompresi, dan dengan `--sandi` seluruh isinya
+termasuk daftar nama berkas dienkripsi AES-256-GCM dengan
+kunci turunan sandi. Penjelasan ramah pemulanya di
+[dokumentasi/33-zstd-arsip.md](dokumentasi/33-zstd-arsip.md).
+Jumlah kata kunci tetap 57.
+
+Yang baru di v0.47.0 (tetap ada di v0.48.1) adalah kata kunci
 `fungsi` untuk membuat fungsi, menggantikan `upomo`. Kode
 lama yang memakai `upomo` ditolak dengan pesan migrasi, dan
 `jowo migrasi` memperbaruinya. Tipe cekelan ikut berganti
 menjadi `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`.
-Jumlah kata kunci tetap 57.
 
-Yang baru di v0.46.2 (tetap ada di v0.47.1) adalah pengerasan
+Yang baru di v0.46.2 (tetap ada di v0.48.1) adalah pengerasan
 binari: program Linux statis sekarang PIE (bisa dimuat di
 alamat acak) dan program Windows memakai Control Flow Guard.
+
+Yang baru di v0.46.0 (tetap ada di v0.48.1): modul `gpu` untuk menggambar 3D
+dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
+sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
+contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
+penjelasan ramah pemulanya di
+[dokumentasi/32-gpu-vulkan.md](dokumentasi/32-gpu-vulkan.md).
+Modul ini butuh driver Vulkan di mesin yang menjalankannya;
+kalau drivernya tidak ada, program berhenti dengan pesan
+galat bahasa Jawa yang jelas, bukan hilang diam-diam.
+Di lingkungan Linux di HP, driver Vulkan bisa saja tidak
+tersedia, jadi bagian ini belum terbukti di HP.
+
+Yang diperbaiki di v0.45.2: membuka IDE dari menu
+aplikasi. Di HP editor terbuka normal dari terminal,
+tetapi ikon menu tetap tidak membuka apa-apa, karena
+lingkungan menu jauh lebih terbatas daripada terminal dan
+galatnya tidak punya tempat tampil. Sekarang ikon menu
+menjalankan peluncur `jowo-editor-luncur` yang melengkapi
+lingkungan menu seperlunya (layar, `HOME`, `PATH`, folder
+kerja) tanpa menimpa nilai sesi yang benar, mencatat
+setiap peluncuran ke `~/.cache/jowo/launcher.log`, dan
+menampilkan dialog galat bahasa Indonesia bila editor
+gagal dibuka. Skrip pasang menulis launcher itu ke semua
+lokasi menu yang bisa ditulis, termasuk menu sistem dan
+rumah pengguna lain bila folder rumah sesi grafis berbeda
+dari terminal. Sesudah itu cara ini terbukti di HP:
+pada 25 Desember 2026 editor v0.45.2 terbuka dari menu
+Fedora LXQt sesudah `xterm` dipasang, dan Laras serta
+Ruang Jowo berjalan mulus di sana.
+
+Yang diperbaiki di v0.45.1: membuka folder proyek di
+editor jadi lancar — dialog Buka Folder satu tingkat
+demi satu tingkat dengan lima folder terakhir, pohon
+berkas yang dimuat seperlunya, Ctrl+P yang bisa disaring
+sambil mengetik, dan autocomplete otomatis yang hemat di
+berkas besar (Ctrl+Space tetap bisa memintanya).
+
+Yang baru di v0.45.0: kompile inkremental dengan cache
+binari dan cache frontend per modul yang aman dari cache
+rusak, server `jowo lsp` (diagnostik Hansip, completion,
+hover, definisi) plus autocomplete di IDE Raster, dan
+dependensi paket dari registry direktori/HTTP statis yang
+kamu tunjuk sendiri dengan kunci hash. Fuzzing diperluas
+ke belasan ribu kasus; dua temuannya diperbaiki. Panduan:
+[dokumentasi/31-inkremental-lsp-registry.md](dokumentasi/31-inkremental-lsp-registry.md).
+
+Yang diperbaiki di v0.44.1: binari aarch64 v0.44.0 kena
+`Bus error` saat startup di Ubuntu HP (proot), termasuk
+`jowo --version` dan editor, sebelum keluaran apa pun.
+Penyebabnya segmen wadah ELF yang ditulis sebagai BSS
+`filesz=0` di akhir berkas; v0.44.1 mengembalikannya ke
+bentuk v0.43.0 yang terbukti di HP (wadah nol ditulis di
+berkas). Penghematan memori dan encoding v0.44.0 tetap.
+
+Yang baru di v0.44.0: memori sesudah gelombang sambungan async surut kembali saat server diam, beberapa salinan data yang tidak perlu dihilangkan, dan binari aarch64 jauh lebih ramping dan program kecil tetap kecil. Di v0.43.0 stabilitas IDE dan aset IDE tertanam di binari editor. Di v0.42.0 kata global lama `jembar` diganti
+`wadah`, dan ada `wadah umom` untuk data bersama satu
+proses yang wajib memakai pengaman. Kata lama `jembar` sebagai
+deklarasi global sekarang ditolak Hansip dengan pesan sebab dan
+cara memperbaikinya; ubah proyek lama dengan alat migrasi:
+
+```bash
+jowo migrasi --priksa folder-proyek
+jowo migrasi folder-proyek
+```
 
 `wadah` biasa adalah global salinan/cache per worker/proses:
 tiap worker proses terpisah punya salinannya sendiri.
@@ -128,22 +223,35 @@ Beberapa hal tentang Jowo saat ini:
 
 ## Hasil uji
 
-v0.47.1 isi bahasanya sama dengan v0.47.0; rilis patch ini
-dibuat supaya paketnya lengkap 14 berkas. Bootstrap
-v0.47.1 dari source hasil ekstraksi bersih menghasilkan
-gen2=gen3=gen4 byte-identik, tanpa Rust dan tanpa
-toolchain C pada PATH jebakan. Suite kunci v0.47.1 lulus
-687 pemeriksaan, 0 gagal: migrasi kata 18/18, Hansip
-69/69, contoh 57 kata 278/278, kata17 60/60, LSP 45/45,
-PIE/CFG 29/29, wadah umom 20/20, elf wadah 35/35, GPU
-Vulkan 4/4, IDE stabil 27/27, IDE folder 32/32, menu
-luncur 28/28, login/seed 30/30, dan akun awal 12/12.
+Bootstrap v0.48.1 dari source hasil ekstraksi bersih
+menghasilkan gen2=gen3=gen4 byte-identik, tanpa Rust dan
+tanpa toolchain C pada PATH jebakan. Suite kunci v0.48.1
+lulus 770 pemeriksaan, 0 gagal: seret bilah gulir editor
+11/11, renderer IDE 24/24, zstd dan Arsip Jowo 48/48,
+migrasi kata 18/18, Hansip 69/69, contoh 57 kata 278/278,
+kata17 60/60, LSP 45/45, PIE/CFG 29/29, wadah umom 20/20,
+elf wadah 35/35, GPU Vulkan 4/4, IDE stabil 27/27, IDE
+folder 32/32, menu luncur 28/28, login/seed 30/30, dan
+akun awal 12/12.
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
-x86_64, qemu aarch64, Xvfb, Wine) untuk v0.47.1,
+x86_64, qemu aarch64, Xvfb, Wine) untuk v0.48.1,
 26 Desember 2026. Ini bukan hasil uji di HP Android
 sungguhan.
 
+- **Modul `zstd` dan Arsip Jowo:** regresi
+  `zstd_arsip_e2e` lulus 48/48 tanpa `JOWO_DALAN`: Hansip
+  program `nganggo zstd`, roundtrip kompres-bukak (kosong,
+  unicode, tingkat 0/1/19/negatif), penolakan hasil yang
+  melebihi wates termasuk rangka tanpa ukuran isi yang
+  dicatat, data rusak ditolak jelas, interoperabilitas
+  rangka dengan pustaka Zstandard sistem, pustaka tidak
+  ada menghasilkan galat jelas, serta kompile aarch64 dan
+  Windows modul dan contoh arsip. Aplikasi Arsip Jowo
+  dikompile dengan modul asli, uji dirinya lulus 29/29,
+  dan alur perintah gawe/daftar/bukak polos dan bersandi
+  jalan, termasuk nama berkas yang tidak terbaca di arsip
+  bersandi dan sandi salah yang ditolak.
 - **Kata kunci `fungsi`:** kode baru memakai `fungsi`,
   `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`. Kode lama
   `upomo` ditolak dengan pesan migrasi. Regresi migrasi kata
@@ -151,12 +259,20 @@ sungguhan.
   biasa yang tidak diubah, tabrakan nama yang berhenti tanpa
   menulis, dan jalan kedua yang tidak mengubah apa pun.
   Contoh 57 kata lulus 278/278 dan Hansip 69/69.
-- **Bootstrap:** source v0.47.1 dibangun dari kompiler
-  v0.47.0 final; generasi berikutnya byte-identik
-  (gen2=gen3=gen4, 14.486.288 byte), tanpa Rust dan tanpa
-  toolchain C pada PATH jebakan. Deterministik untuk semua
-  target dan qemu aarch64 lulus.
-
+- **Seret bilah gulir editor:** regresi
+  `editor_seret_gulung_e2e` lulus 11/11 di Xvfb dengan
+  kejadian tetikus sintetis: seret jempol bilah gulir
+  memindahkan tampilan jauh dan bertahan sesudah jeda,
+  pegangan jempol tidak membuat tampilan melompat, roda
+  tetikus menggulir dan bertahan, panah bawah sesudah
+  gulir manual kembali mengikuti kursor, dan seret
+  pilihan melewati tepi bawah menggulir otomatis.
+  Renderer IDE lulus 24/24.
+- **Bootstrap:** source v0.48.1 dibangun dari kompiler
+  v0.48.0 final; generasi berikutnya byte-identik
+  (gen2=gen3=gen4), tanpa Rust dan tanpa toolchain C pada
+  PATH jebakan. Deterministik untuk semua target dan qemu
+  aarch64 lulus.
 - **GPU Vulkan:** regresi modul `gpu` lulus 4/4. Di VM
   dengan driver Vulkan perangkat lunak, kubus berputar
   tampil di jendela Xvfb dan lapisan validasi Vulkan
@@ -164,14 +280,9 @@ sungguhan.
   jelas. Pemeriksaan contoh GPU jalan di amd64 dan
   aarch64 (qemu). GPU HP dan PC Windows sungguhan belum
   terbukti.
-
 - **Buka folder IDE:** regresi perilaku dialog folder,
   folder terakhir, pohon berkas, Ctrl+P, dan autocomplete
-  berkas besar lulus 32/32. Di VM, membuka dialog folder
-  berisi 2.000 berkas turun dari sekitar 146 milidetik
-  menjadi 1–2 milidetik, dan mengetik di berkas besar
-  turun dari 48,3 menjadi 13,3 milidetik pada harness
-  pengukurnya.
+  berkas besar lulus 32/32.
 - **Ikon IDE dan menu aplikasi:** regresi peluncur menu
   memeriksa lingkungan menu minimal, folder rumah sesi
   grafis yang berbeda, launcher hanya di menu sistem,
@@ -241,30 +352,30 @@ riwayat pengukuran.
 - **Menu aplikasi di HP:** editor v0.45.2 terbukti
   terbuka dari menu Fedora LXQt di HP sesudah `xterm`
   dipasang pada 25 Desember 2026, dan Laras serta Ruang
-  Jowo berjalan mulus di sana. Untuk v0.47.1 sendiri,
+  Jowo berjalan mulus di sana. Untuk v0.48.1 sendiri,
   membuka dari menu di HP masih menunggu uji sesudah
   paketnya terpasang.
 
 ## Memasang
 
-Paket rilis v0.47.1 lengkapnya 14 berkas:
+Paket rilis v0.48.1 lengkapnya 14 berkas:
 
 | Berkas | Untuk apa |
 |---|---|
-| `jowo-0.47.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
-| `jowo-0.47.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
-| `jowo-windows-amd64-v0.47.1.tar.gz` | Windows x86_64 |
-| `jowo-0.47.1-1.aarch64.rpm` | Fedora ARM64 |
-| `jowo-0.47.1-1.x86_64.rpm` | Fedora x86_64 |
-| `pasang-jowo-rpm-0.47.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
+| `jowo-0.48.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
+| `jowo-0.48.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
+| `jowo-windows-amd64-v0.48.1.tar.gz` | Windows x86_64 |
+| `jowo-0.48.1-1.aarch64.rpm` | Fedora ARM64 |
+| `jowo-0.48.1-1.x86_64.rpm` | Fedora x86_64 |
+| `pasang-jowo-rpm-0.48.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
 | `kunci-publik-jowo.asc` | Kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
-| `pasang-jowo-0.47.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
-| `uji-jowo-0.47.1.sh` | Menguji hasil pemasangan |
-| `bootstrap-jowo-0.47.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.47.1-source.tar.gz` di folder yang sama) |
-| `jowo-0.47.1-source.tar.gz` | Source lengkap |
-| `ide-jowo-source-v0.47.1.tar.gz` | Source editor saja, siap dikompile sendiri |
-| `contoh-jowo-v0.47.1.tar.gz` | Contoh-contoh saja |
-| `jowo-0.47.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
+| `pasang-jowo-0.48.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
+| `uji-jowo-0.48.1.sh` | Menguji hasil pemasangan |
+| `bootstrap-jowo-0.48.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.48.1-source.tar.gz` di folder yang sama) |
+| `jowo-0.48.1-source.tar.gz` | Source lengkap |
+| `ide-jowo-source-v0.48.1.tar.gz` | Source editor saja, siap dikompile sendiri |
+| `contoh-jowo-v0.48.1.tar.gz` | Contoh-contoh saja |
+| `jowo-0.48.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
 
 Satu aturan penting: **binari `jowo` dan folder `pustaka/`
 wajib satu versi dan tetap bersama.** Jangan mencampur binari
@@ -275,11 +386,11 @@ skrip pemasang versi lama untuk versi baru.
 
 Cara ini untuk HP Android yang menjalankan Ubuntu/Debian ARM64,
 termasuk yang `sudo`-nya bukan root sungguhan. Letakkan
-`jowo-0.47.1-aarch64.deb` dan `pasang-jowo-0.47.1.sh` di satu
+`jowo-0.48.1-aarch64.deb` dan `pasang-jowo-0.48.1.sh` di satu
 folder, lalu:
 
 ```bash
-bash pasang-jowo-0.47.1.sh && bash uji-jowo-0.47.1.sh
+bash pasang-jowo-0.48.1.sh && bash uji-jowo-0.48.1.sh
 ```
 
 Skrip mencari .deb-nya sendiri, memasang ke `~/.local/jowo`
@@ -295,18 +406,18 @@ Sesudah itu periksa:
 jowo --version
 ```
 
-Hasil yang diharapkan: `jowo 0.47.1 — basa pamrograman Jowo`.
+Hasil yang diharapkan: `jowo 0.48.1 — basa pamrograman Jowo`.
 Kalau muncul `jowo: command not found`, folder `~/.local/bin`
 belum masuk `PATH`; tutup dan buka lagi terminalnya, atau
 jalankan sekali `export PATH="$HOME/.local/bin:$PATH"`.
 
 ### Platform lain
 
-Di Fedora ARM64, letakkan `jowo-0.47.1-1.aarch64.rpm` dan
-`pasang-jowo-rpm-0.47.1.sh` di satu folder, lalu:
+Di Fedora ARM64, letakkan `jowo-0.48.1-1.aarch64.rpm` dan
+`pasang-jowo-rpm-0.48.1.sh` di satu folder, lalu:
 
 ```bash
-bash pasang-jowo-rpm-0.47.1.sh
+bash pasang-jowo-rpm-0.48.1.sh
 ```
 
 Skrip itu memeriksa sidik jari paketnya lalu memasangnya
@@ -324,9 +435,9 @@ sudo rpm --import kunci-publik-jowo.asc
 ```
 
 Di Linux x86_64 (Ubuntu/Debian), pasang paket amd64-nya
-dengan `sudo apt install ./jowo-0.47.1-amd64.deb`. Di
-Fedora x86_64, pasang `jowo-0.47.1-1.x86_64.rpm` dengan
-`sudo dnf install ./jowo-0.47.1-1.x86_64.rpm`. Paket
+dengan `sudo apt install ./jowo-0.48.1-amd64.deb`. Di
+Fedora x86_64, pasang `jowo-0.48.1-1.x86_64.rpm` dengan
+`sudo dnf install ./jowo-0.48.1-1.x86_64.rpm`. Paket
 Windows x86_64 cukup diekstrak lalu `jowo.exe` dan
 `jowo-editor.exe` dijalankan dari folder hasil ekstraksi;
 folder `pustaka/` wajib tetap di samping binarinya.
@@ -519,10 +630,14 @@ utama = utama.jowo
 - `contoh-server-publik/` dan `contoh-server-publik-lanjutan/`
   — server publik dan lanjutannya, contoh deploy di `deploy/`.
 - `contoh-ruang-jowo/` — contoh situs tentang Jowo sendiri.
+- `contoh-arsip/` — Arsip Jowo: arsip berkas terkompresi
+  modul `zstd`, bisa bersandi, dengan skrip pasang dan uji
+  serta ikon di Desktop dan menu aplikasi.
 
 Dokumentasi belajar ada di [dokumentasi/](dokumentasi/README.md)
-(30 bab, dari program pertama sampai Laras, async inti,
-renderer raster, dan kata kunci satu per satu). Dokumen teknis di akar repo:
+(33 bab, dari program pertama sampai Laras, async inti,
+renderer raster, kata kunci satu per satu, GPU Vulkan,
+dan kompresi Zstandard serta Arsip Jowo). Dokumen teknis di akar repo:
 
 | Berkas | Isi |
 |---|---|
@@ -560,6 +675,13 @@ Indonesianya ada di referensi perintah di atas.
   tetap di samping binari `jowo` untuk kompile.
 - Registry paket berupa direktori/HTTP statis yang ditunjuk
   pengguna; tidak ada registry internet publik bawaan.
+- Modul `zstd` dan Arsip Jowo butuh pustaka Zstandard
+  sistem (`libzstd.so.1` di Linux, `libzstd.dll` 64-bit di
+  samping program di Windows) yang tidak dibundel Jowo.
+  Paket Linux menyatakannya sebagai Suggests/Recommends,
+  bukan syarat pasang, jadi kompiler dan editor tetap bisa
+  dipasang tanpa pustaka itu; program yang memakai `zstd`
+  mendapat galat yang jelas bila pustakanya tidak ada.
 - Bukti uji rilis terakhir masih dari VM pengembangan. HP,
   PC Windows, dan internet publik sungguhan belum
-  terbukti untuk v0.47.1.
+  terbukti untuk v0.48.1.

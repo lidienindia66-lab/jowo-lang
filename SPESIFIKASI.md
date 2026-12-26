@@ -336,7 +336,9 @@ hit — tetap butuh `rustc`; ini kompiler, bukan interpreter.
 Jowo adalah bahasa pemrograman dengan kata kunci, tipe, dan pustaka bahasa
 Jawa ngoko. Yang tetap bukan Jawa hanya nama diri dan protokol: `http`,
 `https`, `html`, `js`, `ts`, `csv`, `json`, `webkit`, `websocket`,
-`sqlite`, `cpu`, `gpu`, metode HTTP (`"GET"`), nama lingkungan, dan sejak
+`sqlite`, `cpu`, `gpu`, `zstd` (sejak v0.48.0 juga nama modul
+kompresi Zstandard, `nganggo zstd`), metode HTTP (`"GET"`), nama
+lingkungan, dan sejak
 v0.20.0 serapan teknis yang diakui `socket` dan `gui` sebagai nama modul
 (bukan kata Jawa lama; KAMUS.md §10i), jalur berkas, dan isi tulisan buatan
 pengguna sendiri. Serapan lama yang sudah lama menjadi kata Jawa
