@@ -1,0 +1,375 @@
+# zstd — modul kompresi Zstandard untuk Jowo.
+#
+# API pengguna berbahasa Jawa sederhana. Di dalamnya modul ini
+# memanggil pustaka Zstandard sistem lewat FFI di dalam bebaya
+# yang diaudit: libzstd.so.1 di Linux, libzstd.dll di Windows
+# (lihat berkas platform di folder ini). Bila pustakanya tidak
+# ada, fungsi-fungsi di sini melaporkan galat yang jelas, bukan
+# menghentikan program.
+#
+# Tulisan Jowo adalah teks UTF-8, sedangkan rangka Zstandard
+# adalah bita mentah yang bisa berisi nilai apa pun. Karena itu
+# hasil kompres ditulis sebagai base64url tanpa padding, sama
+# seperti bita di modul layanan, dan bukak menerima tulisan
+# dalam wangun yang sama. Rangka di dalamnya adalah rangka
+# Zstandard biasa, jadi tulisan itu bisa dibuka alat Zstandard
+# lain sesudah base64url-nya diterjemahkan menjadi bita, dan
+# sebaliknya rangka dari alat lain bisa dibuka di sini sesudah
+# bita rangkanya ditulis sebagai base64url.
+#
+# Contoh terkecil:
+#   nganggo zstd
+#   cocogake zstd.kompres(&"halo halo halo", 3):
+#       Kasil(ringkes):
+#           cocogake zstd.bukak(&ringkes, 1048576):
+#               Kasil(asli): nulis asli
+#               Kliru(sebab): nulis_galat(sebab)
+#       Kliru(sebab): nulis_galat(sebab)
+nganggo "platform_linux.jowo" dadi platform
+nganggo data dadi data_
+
+wadah _zstd_galat: tulisan = ""
+wadah _zstd_siyap_wis: bolean = salah
+
+# Batas masukan satu panggilan: 64 MiB. Batas ini menjaga
+# pemakaian memori tetap masuk akal untuk data yang datang dari
+# luar; data yang lebih besar dipecah pemanggil menjadi
+# beberapa panggilan.
+fungsi _zstd_wates_mlebu() -> utuh:
+    mbalekake 67108864
+
+fungsi _zstd_gagal(pesen: tulisan) -> tulisan:
+    _zstd_galat = salinan(pesen)
+    mbalekake pesen
+
+# Bita 0..255 menjadi utuh8 bertanda yang diterima FFI.
+fungsi _zstd_bita(nilai: utuh) -> utuh8:
+    yen nilai > 127:
+        mbalekake dadi_utuh8(nilai - 256)
+    mbalekake dadi_utuh8(nilai)
+
+fungsi _zstd_tulis_bita(p: penunjuk, geser: utuh, nilai: utuh):
+    bebaya:
+        penunjuk_tulis_bita(penunjuk_geser(p, geser), _zstd_bita(nilai))
+
+# Membaca satu bita penyangga sebagai angka 0..255.
+fungsi _zstd_waca_bita(p: penunjuk, geser: utuh) -> utuh:
+    bebaya:
+        iki b = utuh8_dadi_utuh(penunjuk_maca_bita(penunjuk_geser(p, geser)))
+        yen b < 0:
+            b = b + 256
+        mbalekake b
+
+# Memeriksa pustaka Zstandard benar-benar bisa dibuka dan
+# simbol yang dibutuhkan ada, sebelum fungsi FFI pertama
+# dipanggil. Tanpa pemeriksaan ini, panggilan FFI dinamis ke
+# pustaka yang tidak ada menghentikan program; dengan
+# pemeriksaan ini kegagalannya menjadi galat biasa yang bisa
+# ditangani pemanggil. Pegangan pustaka sengaja tidak ditutup
+# supaya fungsi dinamis yang sudah terhubung tetap sah.
+fungsi _zstd_siyap() -> bolean:
+    yen _zstd_siyap_wis:
+        mbalekake bener
+    bebaya:
+        cocogake ffi_bukak_pustaka(platform.zstd_platform_jeneng()):
+            Kasil(cekelan):
+                iki simbol: dhaptar<tulisan> = ["ZSTD_versionNumber", "ZSTD_compressBound", "ZSTD_compress", "ZSTD_decompress", "ZSTD_getFrameContentSize", "ZSTD_isError", "ZSTD_getErrorCode", "ZSTD_getErrorName", "ZSTD_minCLevel", "ZSTD_maxCLevel"]
+                kanggo jeneng ing simbol:
+                    yen ora ffi_simbol_ana(cekelan, jeneng):
+                        iki _pesen = _zstd_gagal("pustaka Zstandard " + platform.zstd_platform_jeneng() + " ora jangkep: simbol " + jeneng + " ora ketemu; pasangen pustaka Zstandard sing luwih anyar")
+                        mbalekake salah
+                _zstd_siyap_wis = bener
+                mbalekake bener
+            Kliru(sebab):
+                iki _pesen = _zstd_gagal("pustaka Zstandard ora ketemu: " + platform.zstd_platform_jeneng() + " ora bisa dibukak (" + sebab + "); pasangen pustaka Zstandard ing sistem, utawa lebokake " + platform.zstd_platform_jeneng() + " ing sandhinge program")
+                mbalekake salah
+
+# Menggabung potongan tulisan dengan membagi dua, supaya
+# penggabungan data besar tidak menyalin berulang kali.
+fungsi _zstd_gabung(potongan: &dhaptar<tulisan>) -> tulisan:
+    yen dawa(*potongan) == 0:
+        mbalekake ""
+    yen dawa(*potongan) == 1:
+        mbalekake (*potongan)[0]
+    iki tengah = dawa(*potongan) / 2
+    iki kiwa: dhaptar<tulisan> = []
+    iki tengen: dhaptar<tulisan> = []
+    kanggo i ing 0 nganti dawa(*potongan) - 1:
+        yen i < tengah:
+            tambah(kiwa, (*potongan)[i])
+        liyane:
+            tambah(tengen, (*potongan)[i])
+    mbalekake _zstd_gabung(&kiwa) + _zstd_gabung(&tengen)
+
+# Bita penyangga menjadi tulisan base64url tanpa padding.
+fungsi _zstd_b64_saka_panyangga(p: penunjuk, cacah: utuh) -> tulisan:
+    iki abjad = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i + 3 <= cacah:
+        iki a = _zstd_waca_bita(p, i)
+        iki b = _zstd_waca_bita(p, i + 1)
+        iki c = _zstd_waca_bita(p, i + 2)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1) + potong_tulisan(abjad, (b % 16) * 4 + c / 64, (b % 16) * 4 + c / 64 + 1) + potong_tulisan(abjad, c % 64, c % 64 + 1))
+        i = i + 3
+    iki sisa = cacah - i
+    yen sisa == 1:
+        iki a = _zstd_waca_bita(p, i)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16, (a % 4) * 16 + 1))
+    yen sisa == 2:
+        iki a = _zstd_waca_bita(p, i)
+        iki b = _zstd_waca_bita(p, i + 1)
+        tambah(potongan, potong_tulisan(abjad, a / 4, a / 4 + 1) + potong_tulisan(abjad, (a % 4) * 16 + b / 16, (a % 4) * 16 + b / 16 + 1) + potong_tulisan(abjad, (b % 16) * 4, (b % 16) * 4 + 1))
+    mbalekake _zstd_gabung(&potongan)
+
+fungsi _zstd_b64_nilai(b: utuh) -> utuh:
+    yen b >= 65 lan b <= 90:
+        mbalekake b - 65
+    yen b >= 97 lan b <= 122:
+        mbalekake b - 71
+    yen b >= 48 lan b <= 57:
+        mbalekake b + 4
+    yen b == 45:
+        mbalekake 62
+    yen b == 95:
+        mbalekake 63
+    mbalekake -1
+
+# Tulisan base64url menjadi daftar bita. Padding "=" di akhir
+# diterima supaya tulisan dari alat lain tetap bisa dibaca,
+# tetapi aksara lain di luar abjad base64url ditolak jelas.
+fungsi _zstd_b64_dadi_bita(data: &tulisan) -> asil<dhaptar<utuh>, tulisan>:
+    iki dawa_data = dawa(*data)
+    nalika dawa_data > 0 lan aksara(*data, dawa_data - 1) == 61:
+        dawa_data = dawa_data - 1
+    yen dawa(*data) - dawa_data > 2:
+        mbalekake Kliru(_zstd_gagal("data dudu base64url sing sah: padding ing pungkasan kakehan"))
+    yen dawa_data % 4 == 1:
+        mbalekake Kliru(_zstd_gagal("data dudu base64url sing sah: dawane ora cocog"))
+    kanggo i ing 0 nganti dawa_data - 1:
+        yen _zstd_b64_nilai(aksara(*data, i)) < 0:
+            mbalekake Kliru(_zstd_gagal("data dudu base64url sing sah: ana aksara sing ora oleh ing posisi " + dadi_tulisan(i)))
+    iki asil: dhaptar<utuh> = []
+    iki i = 0
+    nalika i + 4 <= dawa_data:
+        iki a = _zstd_b64_nilai(aksara(*data, i))
+        iki b = _zstd_b64_nilai(aksara(*data, i + 1))
+        iki c = _zstd_b64_nilai(aksara(*data, i + 2))
+        iki d = _zstd_b64_nilai(aksara(*data, i + 3))
+        tambah(asil, a * 4 + b / 16)
+        tambah(asil, (b % 16) * 16 + c / 4)
+        tambah(asil, (c % 4) * 64 + d)
+        i = i + 4
+    iki sisa = dawa_data - i
+    yen sisa == 2:
+        iki a = _zstd_b64_nilai(aksara(*data, i))
+        iki b = _zstd_b64_nilai(aksara(*data, i + 1))
+        tambah(asil, a * 4 + b / 16)
+    yen sisa == 3:
+        iki a = _zstd_b64_nilai(aksara(*data, i))
+        iki b = _zstd_b64_nilai(aksara(*data, i + 1))
+        iki c = _zstd_b64_nilai(aksara(*data, i + 2))
+        tambah(asil, a * 4 + b / 16)
+        tambah(asil, (b % 16) * 16 + c / 4)
+    mbalekake Kasil(asil)
+
+# Bita penyangga menjadi tulisan, dengan pemeriksaan UTF-8 yang
+# ketat: urutan yang rusak, bentuk panjang yang tidak
+# perlu (overlong), kode pengganti (surrogate), dan kode di luar
+# jangkauan ditolak, bukan diganti diam-diam.
+fungsi _zstd_teks_saka_panyangga(p: penunjuk, cacah: utuh) -> asil<tulisan, tulisan>:
+    iki potongan: dhaptar<tulisan> = []
+    iki i = 0
+    nalika i < cacah:
+        iki b0 = _zstd_waca_bita(p, i)
+        iki kode = -1
+        iki jembar = 1
+        yen b0 < 128:
+            kode = b0
+        liyane:
+            yen b0 >= 194 lan b0 <= 223 lan i + 1 < cacah:
+                iki b1 = _zstd_waca_bita(p, i + 1)
+                yen b1 >= 128 lan b1 <= 191:
+                    kode = (b0 - 192) * 64 + (b1 - 128)
+                    jembar = 2
+            liyane:
+                yen b0 >= 224 lan b0 <= 239 lan i + 2 < cacah:
+                    iki b1 = _zstd_waca_bita(p, i + 1)
+                    iki b2 = _zstd_waca_bita(p, i + 2)
+                    yen b1 >= 128 lan b1 <= 191 lan b2 >= 128 lan b2 <= 191:
+                        iki calon = (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128)
+                        yen calon >= 2048 lan (calon < 55296 utawa calon > 57343):
+                            kode = calon
+                            jembar = 3
+                liyane:
+                    yen b0 >= 240 lan b0 <= 244 lan i + 3 < cacah:
+                        iki b1 = _zstd_waca_bita(p, i + 1)
+                        iki b2 = _zstd_waca_bita(p, i + 2)
+                        iki b3 = _zstd_waca_bita(p, i + 3)
+                        yen b1 >= 128 lan b1 <= 191 lan b2 >= 128 lan b2 <= 191 lan b3 >= 128 lan b3 <= 191:
+                            iki calon = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+                            yen calon >= 65536 lan calon <= 1114111:
+                                kode = calon
+                                jembar = 4
+        yen kode < 0:
+            mbalekake Kliru(_zstd_gagal("asil bukak dudu tulisan UTF-8 sing sah ing bita " + dadi_tulisan(i) + "; modul zstd mung mbukak data tulisan"))
+        cocogake data_.aksara_saka_kode(kode):
+            Ana(t):
+                tambah(potongan, t)
+            OraAna:
+                mbalekake Kliru(_zstd_gagal("asil bukak dudu tulisan UTF-8 sing sah ing bita " + dadi_tulisan(i) + "; modul zstd mung mbukak data tulisan"))
+        i = i + jembar
+    mbalekake Kasil(_zstd_gabung(&potongan))
+
+# --- API pengguna ---
+
+# Benar bila pustaka Zstandard sistem ketemu dan siap dipakai.
+# Bila salah, sebabnya bisa dibaca lewat zstd.galat().
+fungsi kasedhiya() -> bolean:
+    mbalekake _zstd_siyap()
+
+# Versi pustaka Zstandard, misalnya "1.5.5". Kosong bila
+# pustakanya tidak ada; sebabnya ada di zstd.galat().
+fungsi versi() -> tulisan:
+    yen ora _zstd_siyap():
+        mbalekake ""
+    iki angka = utuh32_dadi_utuh(platform.zstd_ffi_versi())
+    _zstd_galat = ""
+    mbalekake dadi_tulisan(angka / 10000) + "." + dadi_tulisan(angka / 100 % 100) + "." + dadi_tulisan(angka % 100)
+
+# Galat terakhir yang dicatat modul, atau tulisan kosong bila
+# panggilan terakhir berhasil.
+fungsi galat() -> tulisan:
+    mbalekake _zstd_galat
+
+# Mengompres tulisan menjadi rangka Zstandard yang ditulis
+# sebagai base64url tanpa padding. tingkat 0 berarti tingkat
+# baku pustaka; tingkat yang lebih besar menghasilkan rangka
+# yang lebih kecil tetapi lebih lambat, tingkat negatif lebih
+# cepat tetapi rangkanya lebih besar. Masukan paling besar
+# 64 MiB.
+fungsi kompres(data: &tulisan, tingkat: utuh) -> asil<tulisan, tulisan>:
+    yen dawa(*data) > _zstd_wates_mlebu():
+        mbalekake Kliru(_zstd_gagal("data kegedhen: " + dadi_tulisan(dawa(*data)) + " bita, wates kompres sepisan " + dadi_tulisan(_zstd_wates_mlebu()) + " bita (64 MiB); pecahen data dadi bageyan sing luwih cilik"))
+    yen ora _zstd_siyap():
+        mbalekake Kliru(_zstd_galat)
+    iki tingkat_cilik = utuh32_dadi_utuh(platform.zstd_ffi_tingkat_cilik())
+    iki tingkat_gedhe = utuh32_dadi_utuh(platform.zstd_ffi_tingkat_gedhe())
+    yen tingkat < tingkat_cilik utawa tingkat > tingkat_gedhe:
+        mbalekake Kliru(_zstd_gagal("tingkat kompres " + dadi_tulisan(tingkat) + " ora oleh; sing ditampa antarane " + dadi_tulisan(tingkat_cilik) + " lan " + dadi_tulisan(tingkat_gedhe) + ", utawa 0 kanggo tingkat baku"))
+    bebaya:
+        iki cacah = dawa(*data)
+        iki ukuran_src = cacah
+        yen ukuran_src < 1:
+            ukuran_src = 1
+        iki src = platform.zstd_platform_alokasi(ukuran_src)
+        yen ora penunjuk_ana(src):
+            mbalekake Kliru(_zstd_gagal("memori ora cukup kanggo nyiapake data kompres"))
+        kanggo i ing 0 nganti cacah - 1:
+            _zstd_tulis_bita(src, i, aksara(*data, i))
+        iki cap = platform.zstd_ffi_wates_kompres(cacah)
+        iki dst = platform.zstd_platform_alokasi(cap)
+        yen ora penunjuk_ana(dst):
+            platform.zstd_platform_bebas(src)
+            mbalekake Kliru(_zstd_gagal("memori ora cukup kanggo asil kompres"))
+        iki n = platform.zstd_ffi_kompres(dst, cap, src, cacah, dadi_utuh32(tingkat))
+        platform.zstd_platform_bebas(src)
+        yen utuh32_dadi_utuh(platform.zstd_ffi_galat_ana(n)) != 0:
+            iki jeneng = platform.zstd_ffi_jeneng_galat(n)
+            platform.zstd_platform_bebas(dst)
+            mbalekake Kliru(_zstd_gagal("kompres gagal: " + jeneng))
+        iki asil = _zstd_b64_saka_panyangga(dst, n)
+        platform.zstd_platform_bebas(dst)
+        _zstd_galat = ""
+        mbalekake Kasil(asil)
+
+# Membuka rangka Zstandard (tulisan base64url hasil kompres,
+# atau rangka saka alat lain yang bita rangkanya ditulis
+# base64url) menjadi tulisan aslinya.
+#
+# wates adalah ukuran hasil paling besar yang diterima, dalam
+# bita. Rangka yang hasilnya melebihi wates ditolak, supaya
+# data kecil yang mengembang menjadi sangat besar tidak
+# menghabiskan memori: ukuran isi rangka diperiksa dahulu
+# sebelum penyangga hasil dibuat, dan penyangga tidak pernah
+# tumbuh melebihi wates. Pilih wates yang sesuai dengan data
+# yang diharapkan, misalnya ukuran berkas asli paling besar
+# yang masih wajar. Masukan paling besar 64 MiB.
+fungsi bukak(data: &tulisan, wates: utuh) -> asil<tulisan, tulisan>:
+    yen wates < 0:
+        mbalekake Kliru(_zstd_gagal("wates bukak ora oleh negatif: " + dadi_tulisan(wates)))
+    yen dawa(*data) > _zstd_wates_mlebu():
+        mbalekake Kliru(_zstd_gagal("data kegedhen: " + dadi_tulisan(dawa(*data)) + " aksara, wates bukak sepisan " + dadi_tulisan(_zstd_wates_mlebu()) + " (64 MiB); pecahen data dadi bageyan sing luwih cilik"))
+    iki bita: dhaptar<utuh> = []
+    cocogake _zstd_b64_dadi_bita(data):
+        Kasil(b):
+            bita = b
+        Kliru(sebab):
+            mbalekake Kliru(sebab)
+    yen dawa(bita) == 0:
+        mbalekake Kliru(_zstd_gagal("data kosong dudu rangka Zstandard"))
+    yen ora _zstd_siyap():
+        mbalekake Kliru(_zstd_galat)
+    bebaya:
+        iki src = platform.zstd_platform_alokasi(dawa(bita))
+        yen ora penunjuk_ana(src):
+            mbalekake Kliru(_zstd_gagal("memori ora cukup kanggo nyiapake data bukak"))
+        kanggo i ing 0 nganti dawa(bita) - 1:
+            _zstd_tulis_bita(src, i, bita[i])
+        # Ukuran isi rangka pertama, bila dicatat di rangka.
+        # Nilai -1 berarti tidak dicatat, -2 berarti kepala
+        # rangka tidak bisa dibaca; keduanya diputuskan oleh
+        # panggilan bukak di bawah, bukan di sini.
+        iki isi = platform.zstd_ffi_ukuran_isi(src, dawa(bita))
+        yen isi > wates:
+            platform.zstd_platform_bebas(src)
+            mbalekake Kliru(_zstd_gagal("asil bukak " + dadi_tulisan(isi) + " bita ngluwihi wates " + dadi_tulisan(wates) + " bita; data ditolak sadurunge dibukak"))
+        iki cap = 65536
+        yen isi > cap:
+            cap = isi
+        yen dawa(bita) * 4 > cap:
+            cap = dawa(bita) * 4
+        yen cap > wates:
+            cap = wates
+        # Penyangga hasil tumbuh dua kali lipat bila rangka
+        # membutuhkan yang lebih besar (isi tidak dicatat, atau
+        # rangka gabungan), tetapi tidak pernah melebihi wates.
+        iki rampung = salah
+        iki asil_teks = ""
+        iki sebab_gagal = ""
+        nalika ora rampung:
+            iki ukuran_dst = cap
+            yen ukuran_dst < 1:
+                ukuran_dst = 1
+            iki dst = platform.zstd_platform_alokasi(ukuran_dst)
+            yen ora penunjuk_ana(dst):
+                sebab_gagal = _zstd_gagal("memori ora cukup kanggo asil bukak " + dadi_tulisan(cap) + " bita")
+                rampung = bener
+            liyane:
+                iki n = platform.zstd_ffi_bukak(dst, cap, src, dawa(bita))
+                yen utuh32_dadi_utuh(platform.zstd_ffi_galat_ana(n)) == 0:
+                    cocogake _zstd_teks_saka_panyangga(dst, n):
+                        Kasil(t):
+                            asil_teks = t
+                        Kliru(sebab):
+                            sebab_gagal = sebab
+                    rampung = bener
+                liyane:
+                    # Kode 70 adalah ZSTD_error_dstSize_tooSmall:
+                    # penyangga hasil kurang besar.
+                    yen utuh32_dadi_utuh(platform.zstd_ffi_kode_galat(n)) == 70 lan cap < wates:
+                        cap = cap * 2
+                        yen cap > wates:
+                            cap = wates
+                    liyane:
+                        yen utuh32_dadi_utuh(platform.zstd_ffi_kode_galat(n)) == 70:
+                            sebab_gagal = _zstd_gagal("asil bukak ngluwihi wates " + dadi_tulisan(wates) + " bita; data ditolak")
+                        liyane:
+                            sebab_gagal = _zstd_gagal("data rusak utawa dudu rangka Zstandard: " + platform.zstd_ffi_jeneng_galat(n))
+                        rampung = bener
+                platform.zstd_platform_bebas(dst)
+        platform.zstd_platform_bebas(src)
+        yen sebab_gagal != "":
+            mbalekake Kliru(sebab_gagal)
+        _zstd_galat = ""
+        mbalekake Kasil(asil_teks)

@@ -1,0 +1,90 @@
+# platform_linux.jowo — FFI Zstandard untuk modul zstd di Linux.
+#
+# Berkas ini bukan API pengguna. Modul zstd mengimpor tepat satu
+# berkas platform; pemuat modul memetakannya ke
+# platform_windows.jowo bila target kompile Windows. Semua
+# panggilan pustaka C berada di dalam bebaya karena FFI adalah
+# janji tanda tangan penulis, bukan sandbox.
+#
+# Pustaka yang dipakai: libzstd.so.1 untuk kompresi, dan
+# libglib-2.0.so.0 hanya untuk alokasi penyangga mentah
+# (g_try_malloc0/g_free), pola yang sama dengan modul gpu.
+# Keduanya dimuat dinamis saat pertama kali dibutuhkan, jadi
+# program tetap bisa berjalan dan melaporkan galat yang jelas
+# bila pustakanya tidak ada.
+
+njero dinamis "libzstd.so.1":
+    fungsi _zstd_c_versi() -> utuh32 simbol "ZSTD_versionNumber"
+    fungsi _zstd_c_wates_kompres(n: utuh) -> utuh simbol "ZSTD_compressBound"
+    fungsi _zstd_c_kompres(dst: penunjuk, cap: utuh, src: penunjuk, n: utuh, tingkat: utuh32) -> utuh simbol "ZSTD_compress"
+    fungsi _zstd_c_bukak(dst: penunjuk, cap: utuh, src: penunjuk, n: utuh) -> utuh simbol "ZSTD_decompress"
+    fungsi _zstd_c_ukuran_isi(src: penunjuk, n: utuh) -> utuh simbol "ZSTD_getFrameContentSize"
+    fungsi _zstd_c_galat_ana(kode: utuh) -> utuh32 simbol "ZSTD_isError"
+    fungsi _zstd_c_kode_galat(kode: utuh) -> utuh32 simbol "ZSTD_getErrorCode"
+    fungsi _zstd_c_jeneng_galat(kode: utuh) -> tulisan_c simbol "ZSTD_getErrorName"
+    fungsi _zstd_c_tingkat_cilik() -> utuh32 simbol "ZSTD_minCLevel"
+    fungsi _zstd_c_tingkat_gedhe() -> utuh32 simbol "ZSTD_maxCLevel"
+
+njero dinamis "libglib-2.0.so.0":
+    fungsi _zstd_g_alokasi(ukuran: utuh) -> penunjuk simbol "g_try_malloc0"
+    fungsi _zstd_g_bebas(p: penunjuk) -> kosong simbol "g_free"
+
+# Nama pustaka Zstandard di platform ini, untuk memeriksa
+# ketersediaannya sebelum fungsi FFI pertama dipanggil.
+fungsi zstd_platform_jeneng() -> tulisan:
+    mbalekake "libzstd.so.1"
+
+# Alokasi penyangga mentah nol. Mengembalikan penunjuk kosong
+# bila memori tidak cukup; pemanggil wajib memeriksanya dan
+# membebaskan dengan zstd_platform_bebas.
+fungsi zstd_platform_alokasi(ukuran: utuh) -> penunjuk:
+    bebaya:
+        mbalekake _zstd_g_alokasi(ukuran)
+
+fungsi zstd_platform_bebas(p: penunjuk):
+    bebaya:
+        yen penunjuk_ana(p):
+            _zstd_g_bebas(p)
+
+# Pembungkus FFI Zstandard untuk modul zstd. Panggilan mentahnya
+# tetap di dalam bebaya di berkas platform ini.
+
+fungsi zstd_ffi_versi() -> utuh32:
+    bebaya:
+        mbalekake _zstd_c_versi()
+
+fungsi zstd_ffi_wates_kompres(n: utuh) -> utuh:
+    bebaya:
+        mbalekake _zstd_c_wates_kompres(n)
+
+fungsi zstd_ffi_kompres(dst: penunjuk, cap: utuh, src: penunjuk, n: utuh, tingkat: utuh32) -> utuh:
+    bebaya:
+        mbalekake _zstd_c_kompres(dst, cap, src, n, tingkat)
+
+fungsi zstd_ffi_bukak(dst: penunjuk, cap: utuh, src: penunjuk, n: utuh) -> utuh:
+    bebaya:
+        mbalekake _zstd_c_bukak(dst, cap, src, n)
+
+fungsi zstd_ffi_ukuran_isi(src: penunjuk, n: utuh) -> utuh:
+    bebaya:
+        mbalekake _zstd_c_ukuran_isi(src, n)
+
+fungsi zstd_ffi_galat_ana(kode: utuh) -> utuh32:
+    bebaya:
+        mbalekake _zstd_c_galat_ana(kode)
+
+fungsi zstd_ffi_kode_galat(kode: utuh) -> utuh32:
+    bebaya:
+        mbalekake _zstd_c_kode_galat(kode)
+
+fungsi zstd_ffi_jeneng_galat(kode: utuh) -> tulisan:
+    bebaya:
+        mbalekake _zstd_c_jeneng_galat(kode)
+
+fungsi zstd_ffi_tingkat_cilik() -> utuh32:
+    bebaya:
+        mbalekake _zstd_c_tingkat_cilik()
+
+fungsi zstd_ffi_tingkat_gedhe() -> utuh32:
+    bebaya:
+        mbalekake _zstd_c_tingkat_gedhe()
