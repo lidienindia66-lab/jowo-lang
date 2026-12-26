@@ -1,6 +1,6 @@
 # Belajar Jowo — indeks dokumentasi
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.0, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -14,7 +14,7 @@ Folder ini berisi panduan belajar bahasa pemrograman
 Jowo untuk pemula, ditulis dalam bahasa Indonesia. Sintaks, kata kunci, nama API, contoh kode, dan pesan
 galat Hansip tetap bahasa Jawa seperti aslinya.
 
-Versi yang didokumentasikan: Jowo v0.47.0, rilis terakhir
+Versi yang didokumentasikan: Jowo v0.47.1, rilis terakhir
 yang sudah final saat indeks ini dirapikan. Bab-babnya ditulis
 bertahap mengikuti rilisnya masing-masing, jadi bab lama
 menyebut versi masanya; keadaan sekarang diringkas di bagian
@@ -41,9 +41,9 @@ status di bawah dan di [README utama](../README.md).
 
 3. Bila belum memasang Jowo, baca dulu bagian pemasangan di
    [README utama](../README.md). Di HP Linux ARM64 perintahnya
-   satu baris: `bash pasang-jowo-0.43.0.sh && bash
-   uji-jowo-0.43.0.sh`. Di Windows ekstrak paket
-   `jowo-windows-amd64-v0.43.0.tar.gz`. Jangan memakai skrip
+   satu baris: `bash pasang-jowo-0.47.1.sh && bash
+   uji-jowo-0.47.1.sh`. Di Windows ekstrak paket
+   `jowo-windows-amd64-v0.47.1.tar.gz`. Jangan memakai skrip
    atau paket versi lama untuk versi baru, dan jaga binari,
    folder `pustaka/`, serta folder aset editor tetap bersama
    satu versi.

@@ -48,21 +48,26 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir adalah **Jowo v0.47.0** (26 Desember 2026).
-Paketnya meliputi Linux aarch64 dan amd64, Windows x86_64,
-RPM Fedora aarch64 dan x86_64 yang ditandatangani kunci GPG
-proyek, dan source. Yang baru di v0.47.0 adalah kata kunci
+Rilis terakhir adalah **Jowo v0.47.1** (26 Desember 2026),
+rilis patch dengan paket lengkap 14 berkas: .deb Linux
+aarch64 dan amd64, RPM Fedora aarch64 dan x86_64 yang
+ditandatangani kunci GPG proyek, paket Windows x86_64,
+source lengkap, source IDE, contoh, empat skrip
+(pasang, uji, bootstrap, dan pasang-rpm), kunci publik,
+dan SHA256SUMS. Isi bahasanya sama dengan v0.47.0; yang
+naik hanya nomor versinya supaya paket lengkap ini punya
+nama rilis sendiri. Yang baru di v0.47.0 adalah kata kunci
 `fungsi` untuk membuat fungsi, menggantikan `upomo`. Kode
 lama yang memakai `upomo` ditolak dengan pesan migrasi, dan
 `jowo migrasi` memperbaruinya. Tipe cekelan ikut berganti
 menjadi `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`.
 Jumlah kata kunci tetap 57.
 
-Yang baru di v0.46.2 (tetap ada di v0.47.0) adalah pengerasan
+Yang baru di v0.46.2 (tetap ada di v0.47.1) adalah pengerasan
 binari: program Linux statis sekarang PIE (bisa dimuat di
 alamat acak) dan program Windows memakai Control Flow Guard.
 
-Yang baru di v0.46.0 (tetap ada di v0.47.0): modul `gpu` untuk menggambar 3D
+Yang baru di v0.46.0 (tetap ada di v0.47.1): modul `gpu` untuk menggambar 3D
 dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
 sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
 contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
@@ -87,7 +92,10 @@ menampilkan dialog galat bahasa Indonesia bila editor
 gagal dibuka. Skrip pasang menulis launcher itu ke semua
 lokasi menu yang bisa ditulis, termasuk menu sistem dan
 rumah pengguna lain bila folder rumah sesi grafis berbeda
-dari terminal.
+dari terminal. Sesudah itu cara ini terbukti di HP:
+pada 25 Desember 2026 editor v0.45.2 terbuka dari menu
+Fedora LXQt sesudah `xterm` dipasang, dan Laras serta
+Ruang Jowo berjalan mulus di sana.
 
 Yang diperbaiki di v0.45.1: membuka folder proyek di
 editor jadi lancar — dialog Buka Folder satu tingkat
@@ -183,10 +191,23 @@ Beberapa hal tentang Jowo saat ini:
   [dokumentasi/19-keamanan.md](dokumentasi/19-keamanan.md) dan
   [PRODUKSI.md](PRODUKSI.md).
 
-## Hasil uji v0.47.0
+## Hasil uji
+
+v0.47.1 isi bahasanya sama dengan v0.47.0; rilis patch ini
+dibuat supaya paketnya lengkap 14 berkas. Bootstrap
+v0.47.1 dari source hasil ekstraksi bersih menghasilkan
+gen2=gen3=gen4 byte-identik, tanpa Rust dan tanpa
+toolchain C pada PATH jebakan. Suite kunci v0.47.1 lulus
+687 pemeriksaan, 0 gagal: migrasi kata 18/18, Hansip
+69/69, contoh 57 kata 278/278, kata17 60/60, LSP 45/45,
+PIE/CFG 29/29, wadah umom 20/20, elf wadah 35/35, GPU
+Vulkan 4/4, IDE stabil 27/27, IDE folder 32/32, menu
+luncur 28/28, login/seed 30/30, dan akun awal 12/12.
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
-x86_64, qemu aarch64, Xvfb), 26 Desember 2026.
+x86_64, qemu aarch64, Xvfb, Wine) untuk v0.47.1,
+26 Desember 2026. Ini bukan hasil uji di HP Android
+sungguhan.
 
 - **Kata kunci `fungsi`:** kode baru memakai `fungsi`,
   `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`. Kode lama
@@ -195,10 +216,11 @@ x86_64, qemu aarch64, Xvfb), 26 Desember 2026.
   biasa yang tidak diubah, tabrakan nama yang berhenti tanpa
   menulis, dan jalan kedua yang tidak mengubah apa pun.
   Contoh 57 kata lulus 278/278 dan Hansip 69/69.
-- **Bootstrap:** source v0.47.0 dibangun dari kompiler
-  transisi yang menerima kata lama dan baru; generasi
-  berikutnya byte-identik (gen2=gen3=gen4), tanpa Rust dan
-  tanpa toolchain C pada PATH jebakan.
+- **Bootstrap:** source v0.47.1 dibangun dari kompiler
+  v0.47.0 final; generasi berikutnya byte-identik
+  (gen2=gen3=gen4, 14.486.288 byte), tanpa Rust dan tanpa
+  toolchain C pada PATH jebakan. Deterministik untuk semua
+  target dan qemu aarch64 lulus.
 
 - **GPU Vulkan:** regresi modul `gpu` lulus 4/4. Di VM
   dengan driver Vulkan perangkat lunak, kubus berputar
@@ -281,32 +303,33 @@ riwayat pengukuran.
   OK, async inti 14/14, Hansip 69/69, keamanan Hansip/FFI
   63/63 ditambah gerbang 100/100 dan semantik 35/35, dan
   Laras async 44/44.
-- **Yang belum terbukti:** membuka v0.45.2 dari menu
-  aplikasi di HP Android (Ubuntu/Debian ARM64) sungguhan.
-  Editor v0.45.1 sudah dilaporkan terbuka normal dari
-  terminal HP, tetapi menu aplikasinya belum; batas
-  buktinya dicatat apa adanya di sini.
+- **Menu aplikasi di HP:** editor v0.45.2 terbukti
+  terbuka dari menu Fedora LXQt di HP sesudah `xterm`
+  dipasang pada 25 Desember 2026, dan Laras serta Ruang
+  Jowo berjalan mulus di sana. Untuk v0.47.1 sendiri,
+  membuka dari menu di HP masih menunggu uji sesudah
+  paketnya terpasang.
 
 ## Memasang
 
-Paket rilis v0.47.0 bentuknya:
+Paket rilis v0.47.1 lengkapnya 14 berkas:
 
 | Berkas | Untuk apa |
 |---|---|
-| `jowo-0.47.0-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
-| `jowo-0.47.0-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
-| `jowo-windows-amd64-v0.47.0.tar.gz` | Windows x86_64 |
-| `jowo-0.47.0-1.aarch64.rpm` | Fedora ARM64 |
-| `jowo-0.47.0-1.x86_64.rpm` | Fedora x86_64 |
-| `pasang-jowo-rpm-0.47.0.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
+| `jowo-0.47.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
+| `jowo-0.47.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
+| `jowo-windows-amd64-v0.47.1.tar.gz` | Windows x86_64 |
+| `jowo-0.47.1-1.aarch64.rpm` | Fedora ARM64 |
+| `jowo-0.47.1-1.x86_64.rpm` | Fedora x86_64 |
+| `pasang-jowo-rpm-0.47.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
 | `kunci-publik-jowo.asc` | Kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
-| `pasang-jowo-0.47.0.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
-| `uji-jowo-0.47.0.sh` | Menguji hasil pemasangan |
-| `bootstrap-jowo-0.47.0.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.47.0-source.tar.gz` di folder yang sama) |
-| `jowo-0.47.0-source.tar.gz` | Source lengkap |
-| `ide-jowo-source-v0.47.0.tar.gz` | Source editor saja, siap dikompile sendiri |
-| `contoh-jowo-v0.47.0.tar.gz` | Contoh-contoh saja |
-| `jowo-0.47.0-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
+| `pasang-jowo-0.47.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
+| `uji-jowo-0.47.1.sh` | Menguji hasil pemasangan |
+| `bootstrap-jowo-0.47.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.47.1-source.tar.gz` di folder yang sama) |
+| `jowo-0.47.1-source.tar.gz` | Source lengkap |
+| `ide-jowo-source-v0.47.1.tar.gz` | Source editor saja, siap dikompile sendiri |
+| `contoh-jowo-v0.47.1.tar.gz` | Contoh-contoh saja |
+| `jowo-0.47.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
 
 Satu aturan penting: **binari `jowo` dan folder `pustaka/`
 wajib satu versi dan tetap bersama.** Jangan mencampur binari
@@ -317,11 +340,11 @@ skrip pemasang versi lama untuk versi baru.
 
 Cara ini untuk HP Android yang menjalankan Ubuntu/Debian ARM64,
 termasuk yang `sudo`-nya bukan root sungguhan. Letakkan
-`jowo-0.47.0-aarch64.deb` dan `pasang-jowo-0.47.0.sh` di satu
+`jowo-0.47.1-aarch64.deb` dan `pasang-jowo-0.47.1.sh` di satu
 folder, lalu:
 
 ```bash
-bash pasang-jowo-0.47.0.sh && bash uji-jowo-0.47.0.sh
+bash pasang-jowo-0.47.1.sh && bash uji-jowo-0.47.1.sh
 ```
 
 Skrip mencari .deb-nya sendiri, memasang ke `~/.local/jowo`
@@ -337,18 +360,18 @@ Sesudah itu periksa:
 jowo --version
 ```
 
-Hasil yang diharapkan: `jowo 0.47.0 — basa pamrograman Jowo`.
+Hasil yang diharapkan: `jowo 0.47.1 — basa pamrograman Jowo`.
 Kalau muncul `jowo: command not found`, folder `~/.local/bin`
 belum masuk `PATH`; tutup dan buka lagi terminalnya, atau
 jalankan sekali `export PATH="$HOME/.local/bin:$PATH"`.
 
 ### Platform lain
 
-Di Fedora ARM64, letakkan `jowo-0.47.0-1.aarch64.rpm` dan
-`pasang-jowo-rpm-0.47.0.sh` di satu folder, lalu:
+Di Fedora ARM64, letakkan `jowo-0.47.1-1.aarch64.rpm` dan
+`pasang-jowo-rpm-0.47.1.sh` di satu folder, lalu:
 
 ```bash
-bash pasang-jowo-rpm-0.47.0.sh
+bash pasang-jowo-rpm-0.47.1.sh
 ```
 
 Skrip itu memeriksa sidik jari paketnya lalu memasangnya
@@ -366,9 +389,9 @@ sudo rpm --import kunci-publik-jowo.asc
 ```
 
 Di Linux x86_64 (Ubuntu/Debian), pasang paket amd64-nya
-dengan `sudo apt install ./jowo-0.47.0-amd64.deb`. Di
-Fedora x86_64, pasang `jowo-0.47.0-1.x86_64.rpm` dengan
-`sudo dnf install ./jowo-0.47.0-1.x86_64.rpm`. Paket
+dengan `sudo apt install ./jowo-0.47.1-amd64.deb`. Di
+Fedora x86_64, pasang `jowo-0.47.1-1.x86_64.rpm` dengan
+`sudo dnf install ./jowo-0.47.1-1.x86_64.rpm`. Paket
 Windows x86_64 cukup diekstrak lalu `jowo.exe` dan
 `jowo-editor.exe` dijalankan dari folder hasil ekstraksi;
 folder `pustaka/` wajib tetap di samping binarinya.
@@ -604,4 +627,4 @@ Indonesianya ada di referensi perintah di atas.
   pengguna; tidak ada registry internet publik bawaan.
 - Bukti uji rilis terakhir masih dari VM pengembangan. HP,
   PC Windows, dan internet publik sungguhan belum
-  terbukti untuk v0.47.0.
+  terbukti untuk v0.47.1.

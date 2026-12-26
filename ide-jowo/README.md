@@ -1,6 +1,6 @@
 # Source IDE Jowo — mode Raster Hitam Perak
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.0.
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.1.
 > Backend asli adalah satu-satunya backend, jadi memasang
 > dan mengompile tidak membutuhkan rustc; flag lama
 > `--backend=rust`/`--rust` ditolak sebagai galat migrasi.

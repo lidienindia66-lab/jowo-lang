@@ -1,6 +1,6 @@
 # 17 — Editor Jowo (IDE)
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.47.0, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.1, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -206,7 +206,10 @@ dalam mode HTML.
   berhenti terlalu cepat. Jadi kalau ikon menu tidak
   membuka apa-apa, sebabnya tertulis di log itu, bukan
   hilang diam-diam. Log startup editor sendiri ada di
-  `~/.config/jowo/editor-startup.log`.
+  `~/.config/jowo/editor-startup.log`. Cara ini terbukti
+  di HP pada 25 Desember 2026: editor v0.45.2 terbuka
+  dari menu Fedora LXQt sesudah `xterm` dipasang, dan
+  Laras serta Ruang Jowo berjalan mulus di sana.
 - **Pencarian Ctrl+P:** mencari berkas proyek dari cache
   daftar berkas (bisa disaring sambil mengetik), perintah
   IDE, dan Bantuan. Klik baris hasil membuka berkas,
