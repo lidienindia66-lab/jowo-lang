@@ -146,6 +146,11 @@ wadah _r_pilih_pungkasan: utuh = -1
 wadah _r_caret_katon: bolean = bener
 wadah _r_geser_teks: dhaptar<pecahan> = []
 wadah _r_geser_baris: utuh = 0
+# Bener sesudah pengguna menggulir sendiri (seret bilah, roda,
+# Ctrl+panah tegak): menggambar tidak boleh menarik tampilan
+# kembali ke caret. Gerakan caret (ketik, panah, klik teks,
+# seret pilihan) membersihkannya agar tampilan mengikuti caret.
+wadah _r_geser_manual: bolean = salah
 wadah _r_seret_pilih: bolean = salah
 wadah _r_mouse_x: utuh = 0
 wadah _r_mouse_y: utuh = 0
@@ -186,6 +191,7 @@ wadah _r_teks_pilih_a: dhaptar<utuh> = []
 wadah _r_teks_pilih_b: dhaptar<utuh> = []
 wadah _r_teks_geser_x: dhaptar<pecahan> = []
 wadah _r_teks_geser_baris: dhaptar<utuh> = []
+wadah _r_teks_geser_manual: dhaptar<bolean> = []
 wadah _r_zoom_node: dhaptar<utuh> = []
 wadah _r_zoom_skala: dhaptar<pecahan> = []
 # Tumpukan undo/redo per node teks (nilai + caret sebelum).
@@ -225,6 +231,9 @@ wadah _r_baris_dhap_tutup: dhaptar<tulisan> = []
 wadah _r_seret_dhap_node: utuh = -1
 wadah _r_seret_editor_node: utuh = -1
 wadah _r_seret_editor_tegak: bolean = bener
+# Jarak titik tekan dari awal jempol bilah gulir editor, agar
+# jempol tidak melompat ke tengah titik tekan saat diseret.
+wadah _r_seret_editor_offset: utuh = 0
 # Modal yang sedang terbuka dan fokus sebelumnya.
 wadah _r_modal_node: utuh = -1
 wadah _r_modal_fokus_lawas: utuh = -1
@@ -1093,6 +1102,7 @@ fungsi jendela_raster(id: &tulisan, judhul: &tulisan, wadhah: &tulisan, jembar: 
     _r_teks_pilih_b = []
     _r_teks_geser_x = []
     _r_teks_geser_baris = []
+    _r_teks_geser_manual = []
     _r_zoom_node = []
     _r_zoom_skala = []
     _r_undo_node = []
@@ -1228,13 +1238,14 @@ fungsi atur_nilai_raster(id_unsur: &tulisan, nilai: &tulisan, caret: utuh) -> bo
     _r_atur_nilai_isian(node, nilai)
     _r_undo_resiki_node(node)
     iki caret_jepit = _r_jepit(caret, 0, _r_cacah_kode(nilai))
-    _r_teks_simpen_node(node, caret_jepit, 0 - 1, 0 - 1, 0.0, 0)
+    _r_teks_simpen_node(node, caret_jepit, 0 - 1, 0 - 1, 0.0, 0, salah)
     yen node == _r_fokus:
         _r_caret = caret_jepit
         _r_pilih_wiwit = 0 - 1
         _r_pilih_pungkasan = 0 - 1
         _r_geser_teks[0] = 0.0
         _r_geser_baris = 0
+        _r_geser_manual = salah
         _r_caret_katon = bener
     _r_baris_cache_batal(node)
     _r_tata_ulang()
@@ -1259,6 +1270,7 @@ fungsi atur_pilihan_raster(id_unsur: &tulisan, wiwit: utuh, pungkasan: utuh) -> 
     iki a = _r_jepit(wiwit, 0, cacah)
     iki b = _r_jepit(pungkasan, 0, cacah)
     _r_caret = b
+    _r_geser_manual = salah
     yen a == b:
         _r_pilih_wiwit = 0 - 1
         _r_pilih_pungkasan = 0 - 1
@@ -1340,7 +1352,7 @@ fungsi tutup_raster() -> bolean:
     mbalekake bener
 
 # Simpan keadaan teks satu node ke daftar sejajar.
-fungsi _r_teks_simpen_node(node: utuh, caret: utuh, pilih_a: utuh, pilih_b: utuh, geser_x: pecahan, geser_baris: utuh):
+fungsi _r_teks_simpen_node(node: utuh, caret: utuh, pilih_a: utuh, pilih_b: utuh, geser_x: pecahan, geser_baris: utuh, geser_manual: bolean):
     iki i = 0
     nalika i < dawa(_r_teks_node):
         yen _r_teks_node[i] == node:
@@ -1349,6 +1361,7 @@ fungsi _r_teks_simpen_node(node: utuh, caret: utuh, pilih_a: utuh, pilih_b: utuh
             _r_teks_pilih_b[i] = pilih_b
             _r_teks_geser_x[i] = geser_x
             _r_teks_geser_baris[i] = geser_baris
+            _r_teks_geser_manual[i] = geser_manual
             mbalekake
         i = i + 1
     tambah(_r_teks_node, node)
@@ -1357,6 +1370,7 @@ fungsi _r_teks_simpen_node(node: utuh, caret: utuh, pilih_a: utuh, pilih_b: utuh
     tambah(_r_teks_pilih_b, pilih_b)
     tambah(_r_teks_geser_x, geser_x)
     tambah(_r_teks_geser_baris, geser_baris)
+    tambah(_r_teks_geser_manual, geser_manual)
 
 # Indeks keadaan teks node, -1 bila belum ada.
 fungsi _r_teks_indeks(node: utuh) -> utuh:
@@ -2070,6 +2084,7 @@ fungsi _r_atur_nilai_isian(node: utuh, nilai: &tulisan):
         _r_pilih_pungkasan = 0 - 1
         _r_geser_teks[0] = 0.0
         _r_geser_baris = 0
+        _r_geser_manual = salah
 
 # Terapkan bagian larik yang sudah lolos pemeriksaan:
 # bangun ulang anak tbody menjadi tr/td berisi teks.
@@ -3398,11 +3413,12 @@ fungsi _r_gambar_textarea(node: utuh):
         iki katon = isi_dhuwur / dhuwur_baris
         yen katon < 1:
             katon = 1
-        yen caret_baris < geser_baris:
-            geser_baris = caret_baris
-        yen caret_baris >= geser_baris + katon:
-            geser_baris = caret_baris - katon + 1
-        _r_geser_baris = geser_baris
+        yen ora _r_geser_manual:
+            yen caret_baris < geser_baris:
+                geser_baris = caret_baris
+            yen caret_baris >= geser_baris + katon:
+                geser_baris = caret_baris - katon + 1
+            _r_geser_baris = geser_baris
         geser = _r_geser_teks[0]
         iki caret_x = _r_ambane_teks_node(node, &_r_potong_kode(&baris_kabeh[caret_baris], 0, caret_kolom), ukuran)
         yen caret_x - geser > utuh_dadi_pecahan(isi_jembar - 4):
@@ -3723,7 +3739,7 @@ fungsi _r_gambar_editor(node: utuh):
     iki katon = isi_dhuwur / dhuwur_baris
     yen katon < 1:
         katon = 1
-    yen fokus:
+    yen fokus lan ora _r_geser_manual:
         yen caret_baris < geser_baris:
             geser_baris = caret_baris
         yen caret_baris >= geser_baris + katon:
@@ -3834,8 +3850,8 @@ fungsi _r_gambar_editor(node: utuh):
             dhuwur_jempol = 24
         iki maks_gulung = cacah_baris - katon
         iki y_jempol = isi_y + (isi_dhuwur - dhuwur_jempol) * geser_baris / maks_gulung
-        _r_isi_kothak(isi_x + isi_jembar - 10, isi_y, 10, isi_dhuwur, raster_.tr_raster_warna(128, 128, 128, 30))
-        _r_isi_bunder(isi_x + isi_jembar - 8, y_jempol + 2, 6, dhuwur_jempol - 4, 3, raster_.tr_raster_warna(150, 155, 165, 170))
+        _r_isi_kothak(isi_x + isi_jembar - 14, isi_y, 14, isi_dhuwur, raster_.tr_raster_warna(128, 128, 128, 30))
+        _r_isi_bunder(isi_x + isi_jembar - 11, y_jempol + 2, 8, dhuwur_jempol - 4, 3, raster_.tr_raster_warna(150, 155, 165, 170))
     iki jembar_isi_visual = utuh_dadi_pecahan(_r_baris_maks_kolom) * ambane_siji
     yen jembar_isi_visual > utuh_dadi_pecahan(teks_jembar):
         iki jembar_jempol = _r_bunder(utuh_dadi_pecahan(teks_jembar) * utuh_dadi_pecahan(teks_jembar) / jembar_isi_visual)
@@ -3843,8 +3859,8 @@ fungsi _r_gambar_editor(node: utuh):
             jembar_jempol = 24
         iki maks_x = jembar_isi_visual - utuh_dadi_pecahan(teks_jembar)
         iki x_jempol = teks_x + _r_bunder(geser / maks_x * utuh_dadi_pecahan(teks_jembar - jembar_jempol))
-        _r_isi_kothak(teks_x, isi_y + isi_dhuwur - 10, teks_jembar, 10, raster_.tr_raster_warna(128, 128, 128, 30))
-        _r_isi_bunder(x_jempol + 2, isi_y + isi_dhuwur - 8, jembar_jempol - 4, 6, 3, raster_.tr_raster_warna(150, 155, 165, 170))
+        _r_isi_kothak(teks_x, isi_y + isi_dhuwur - 14, teks_jembar, 14, raster_.tr_raster_warna(128, 128, 128, 30))
+        _r_isi_bunder(x_jempol + 2, isi_y + isi_dhuwur - 11, jembar_jempol - 4, 8, 3, raster_.tr_raster_warna(150, 155, 165, 170))
     _r_clip_pulihake(lawas_clip)
 
 # Posisi bita kemunculan cari di teks mulai pos, -1 bila
@@ -4837,12 +4853,13 @@ fungsi _r_fokus_atur(node: utuh):
     yen _r_fokus >= 0:
         dom_.tr_dom_atur_kahanan(_r_fokus, dom_.TR_KAHANAN_FOCUS, salah)
         yen _r_input_teks(_r_fokus) utawa dom_.tr_dom_tag(_r_fokus) == "textarea":
-            _r_teks_simpen_node(_r_fokus, _r_caret, _r_pilih_wiwit, _r_pilih_pungkasan, _r_geser_teks[0], _r_geser_baris)
+            _r_teks_simpen_node(_r_fokus, _r_caret, _r_pilih_wiwit, _r_pilih_pungkasan, _r_geser_teks[0], _r_geser_baris, _r_geser_manual)
     _r_fokus = node
     _r_pilih_wiwit = 0 - 1
     _r_pilih_pungkasan = 0 - 1
     _r_geser_teks[0] = 0.0
     _r_geser_baris = 0
+    _r_geser_manual = salah
     _r_caret_katon = bener
     _r_kursor_pungkasan = ""
     yen node >= 0:
@@ -4855,6 +4872,7 @@ fungsi _r_fokus_atur(node: utuh):
                 _r_pilih_pungkasan = _r_teks_pilih_b[indeks_teks]
                 _r_geser_teks[0] = _r_teks_geser_x[indeks_teks]
                 _r_geser_baris = _r_teks_geser_baris[indeks_teks]
+                _r_geser_manual = _r_teks_geser_manual[indeks_teks]
             liyane:
                 _r_caret = _r_cacah_kode(&dom_.tr_dom_nilai(node))
         _r_gulung_menyang_node(node)
@@ -5019,6 +5037,7 @@ fungsi _r_atur_nilai_fokus(nilai: tulisan, caret: utuh):
     _r_caret = _r_jepit(caret, 0, _r_cacah_kode(&nilai))
     _r_pilih_wiwit = 0 - 1
     _r_pilih_pungkasan = 0 - 1
+    _r_geser_manual = salah
     _r_caret_katon = bener
     _r_reged_node(_r_fokus)
     yen nilai != lawas:
@@ -5242,6 +5261,7 @@ fungsi _r_caret_pindhah(anyar: utuh, shift: bolean):
         _r_pilih_wiwit = 0 - 1
         _r_pilih_pungkasan = 0 - 1
     _r_caret = tujuan
+    _r_geser_manual = salah
     _r_caret_katon = bener
     _r_reged_node(_r_fokus)
     _r_kabari_kursor(_r_fokus)
@@ -5983,12 +6003,17 @@ fungsi _r_tombol(kunci: utuh, pangowah: utuh):
                     _r_geser_baris = _r_geser_baris + 3
                 liyane:
                     _r_geser_baris = _r_geser_baris - 3
-                yen _r_geser_baris < 0:
-                    _r_geser_baris = 0
-                iki maks_baris = _r_baris_cacah_editor(_r_fokus) - 1
-                yen _r_geser_baris > maks_baris:
-                    _r_geser_baris = maks_baris
+                iki (gx, gy, gj, gd, gukuran, gdhuwur_baris, ggutter, gteks_x, gteks_jembar) = _r_editor_geometri(_r_fokus)
+                iki katon_gulung = gd / gdhuwur_baris
+                yen katon_gulung < 1:
+                    katon_gulung = 1
+                iki maks_baris = _r_baris_cacah_editor(_r_fokus) - katon_gulung
+                yen maks_baris < 0:
+                    maks_baris = 0
+                _r_geser_baris = _r_jepit(_r_geser_baris, 0, maks_baris)
+                _r_geser_manual = bener
                 _r_reged_node(_r_fokus)
+                iki _gx = gx + gj + ggutter + gteks_x + gteks_jembar + gukuran + gy
             liyane:
                 _r_caret_baris_pindhah(kunci == 1004, shift)
         liyane:
@@ -6145,9 +6170,35 @@ fungsi _r_mouse_gerak(x: utuh, y: utuh, pangowah: utuh):
         _r_seret_dhap(x, y)
         mbalekake
     yen _r_seret_pilih lan _r_fokus_teks():
+        _r_geser_manual = salah
+        iki y_tujuan = y
+        yen _r_editor(_r_fokus):
+            iki (eisi_x, eisi_y, eisi_jembar, eisi_dhuwur, eukuran, edhuwur_baris, egutter, eteks_x, eteks_jembar) = _r_editor_geometri(_r_fokus)
+            iki langkah_gulung = 0
+            yen y < eisi_y:
+                langkah_gulung = 0 - (1 + (eisi_y - y) / (edhuwur_baris * 2))
+            yen y >= eisi_y + eisi_dhuwur:
+                langkah_gulung = 1 + (y - eisi_y - eisi_dhuwur) / (edhuwur_baris * 2)
+            yen langkah_gulung != 0:
+                langkah_gulung = _r_jepit(langkah_gulung, 0 - 5, 5)
+                iki katon_pilih = eisi_dhuwur / edhuwur_baris
+                yen katon_pilih < 1:
+                    katon_pilih = 1
+                iki maks_pilih = _r_baris_cacah_editor(_r_fokus) - katon_pilih
+                yen maks_pilih < 0:
+                    maks_pilih = 0
+                _r_geser_baris = _r_jepit(_r_geser_baris + langkah_gulung, 0, maks_pilih)
+            # Caret berhenti pada baris tepi yang terlihat;
+            # guliran otomatis di atas yang memajukannya, agar
+            # kecepatannya tidak berlipat setiap kejadian gerak.
+            iki katon_tepi = eisi_dhuwur / edhuwur_baris
+            yen katon_tepi < 1:
+                katon_tepi = 1
+            y_tujuan = _r_jepit(y, eisi_y, eisi_y + katon_tepi * edhuwur_baris - 1)
+            iki _ex = eisi_x + eisi_jembar + egutter + eteks_x + eteks_jembar + eukuran
         iki tujuan = 0
         yen dom_.tr_dom_tag(_r_fokus) == "textarea":
-            tujuan = _r_caret_textarea_saka_titik(_r_fokus, x, y)
+            tujuan = _r_caret_textarea_saka_titik(_r_fokus, x, y_tujuan)
         liyane:
             tujuan = _r_caret_saka_x(_r_fokus, x)
         _r_pilih_pungkasan = tujuan
@@ -6183,6 +6234,7 @@ fungsi _r_mouse_gerak(x: utuh, y: utuh, pangowah: utuh):
 fungsi _r_seret_editor(x: utuh, y: utuh):
     iki node = _r_seret_editor_node
     iki (isi_x, isi_y, isi_jembar, isi_dhuwur, ukuran, dhuwur_baris, gutter, teks_x, teks_jembar) = _r_editor_geometri(node)
+    _r_geser_manual = bener
     yen _r_seret_editor_tegak:
         iki cacah = _r_baris_cacah_editor(node)
         iki katon = isi_dhuwur / dhuwur_baris
@@ -6195,13 +6247,65 @@ fungsi _r_seret_editor(x: utuh, y: utuh):
                 dhuwur_jempol = 24
             iki jangkauan = isi_dhuwur - dhuwur_jempol
             yen jangkauan > 0:
-                _r_geser_baris = _r_jepit((y - isi_y - dhuwur_jempol / 2) * maks_gulung / jangkauan, 0, maks_gulung)
+                _r_geser_baris = _r_jepit((y - isi_y - _r_seret_editor_offset) * maks_gulung / jangkauan, 0, maks_gulung)
     liyane:
+        iki cacah_mendatar = _r_baris_cacah_editor(node)
         iki jembar_isi = utuh_dadi_pecahan(_r_baris_maks_kolom) * _r_ambane_mono_siji(ukuran)
         iki maks_x = jembar_isi - utuh_dadi_pecahan(teks_jembar)
         yen maks_x > 0.0:
-            _r_geser_teks[0] = _r_jepit_pecahan(utuh_dadi_pecahan(x - teks_x) / utuh_dadi_pecahan(teks_jembar) * maks_x, 0.0, maks_x)
+            iki jembar_jempol = _r_bunder(utuh_dadi_pecahan(teks_jembar) * utuh_dadi_pecahan(teks_jembar) / jembar_isi)
+            yen jembar_jempol < 24:
+                jembar_jempol = 24
+            iki jangkauan_x = teks_jembar - jembar_jempol
+            yen jangkauan_x > 0:
+                _r_geser_teks[0] = _r_jepit_pecahan(utuh_dadi_pecahan(x - teks_x - _r_seret_editor_offset) / utuh_dadi_pecahan(jangkauan_x) * maks_x, 0.0, maks_x)
+        iki _cacah = cacah_mendatar
     _r_reged_node(node)
+    iki _x = isi_x + isi_jembar + gutter
+
+# Mulai seret bilah gulir editor dari titik tekan: offset
+# pegangan dihitung dari posisi jempol yang sedang digambar.
+# Tekan pada jempol mempertahankan titik pegangannya; tekan
+# pada rel di luar jempol menengahkan jempol pada titik tekan.
+fungsi _r_seret_editor_mulai(node: utuh, x: utuh, y: utuh, tegak: bolean):
+    _r_fokus_atur(node)
+    _r_seret_editor_node = node
+    _r_seret_editor_tegak = tegak
+    iki (isi_x, isi_y, isi_jembar, isi_dhuwur, ukuran, dhuwur_baris, gutter, teks_x, teks_jembar) = _r_editor_geometri(node)
+    yen tegak:
+        iki cacah = _r_baris_cacah_editor(node)
+        iki katon = isi_dhuwur / dhuwur_baris
+        yen katon < 1:
+            katon = 1
+        iki maks_gulung = cacah - katon
+        iki dhuwur_jempol = isi_dhuwur * katon / cacah
+        yen dhuwur_jempol < 24:
+            dhuwur_jempol = 24
+        iki y_jempol = isi_y
+        yen maks_gulung > 0:
+            y_jempol = isi_y + (isi_dhuwur - dhuwur_jempol) * _r_geser_baris / maks_gulung
+        yen y >= y_jempol lan y < y_jempol + dhuwur_jempol:
+            _r_seret_editor_offset = y - y_jempol
+        liyane:
+            _r_seret_editor_offset = dhuwur_jempol / 2
+    liyane:
+        iki cacah_mendatar = _r_baris_cacah_editor(node)
+        iki jembar_isi = utuh_dadi_pecahan(_r_baris_maks_kolom) * _r_ambane_mono_siji(ukuran)
+        iki maks_x = jembar_isi - utuh_dadi_pecahan(teks_jembar)
+        iki jembar_jempol = 24
+        yen jembar_isi > 0.0:
+            jembar_jempol = _r_bunder(utuh_dadi_pecahan(teks_jembar) * utuh_dadi_pecahan(teks_jembar) / jembar_isi)
+            yen jembar_jempol < 24:
+                jembar_jempol = 24
+        iki x_jempol = teks_x
+        yen maks_x > 0.0:
+            x_jempol = teks_x + _r_bunder(_r_geser_teks[0] / maks_x * utuh_dadi_pecahan(teks_jembar - jembar_jempol))
+        yen x >= x_jempol lan x < x_jempol + jembar_jempol:
+            _r_seret_editor_offset = x - x_jempol
+        liyane:
+            _r_seret_editor_offset = jembar_jempol / 2
+        iki _cacah = cacah_mendatar
+    _r_seret_editor(x, y)
     iki _x = isi_x + isi_jembar + gutter
 
 # Seret bilah gulir daftar virtual tegak.
@@ -6334,17 +6438,11 @@ fungsi _r_mouse_tekan(x: utuh, y: utuh, tombol: utuh, pangowah: utuh):
     # Bilah gulir editor/daftar didahulukan dari isi.
     yen node_awal >= 0 lan _r_editor(node_awal):
         iki (isi_x, isi_y, isi_jembar, isi_dhuwur, ukuran, dhuwur_baris, gutter, teks_x, teks_jembar) = _r_editor_geometri(node_awal)
-        yen x >= isi_x + isi_jembar - 10 lan _r_baris_cacah_editor(node_awal) * dhuwur_baris > isi_dhuwur:
-            _r_fokus_atur(node_awal)
-            _r_seret_editor_node = node_awal
-            _r_seret_editor_tegak = bener
-            _r_seret_editor(x, y)
+        yen x >= isi_x + isi_jembar - 14 lan _r_baris_cacah_editor(node_awal) * dhuwur_baris > isi_dhuwur:
+            _r_seret_editor_mulai(node_awal, x, y, bener)
             mbalekake
-        yen y >= isi_y + isi_dhuwur - 10 lan utuh_dadi_pecahan(_r_baris_maks_kolom) * _r_ambane_mono_siji(ukuran) > utuh_dadi_pecahan(teks_jembar):
-            _r_fokus_atur(node_awal)
-            _r_seret_editor_node = node_awal
-            _r_seret_editor_tegak = salah
-            _r_seret_editor(x, y)
+        yen y >= isi_y + isi_dhuwur - 14 lan utuh_dadi_pecahan(_r_baris_maks_kolom) * _r_ambane_mono_siji(ukuran) > utuh_dadi_pecahan(teks_jembar):
+            _r_seret_editor_mulai(node_awal, x, y, salah)
             mbalekake
         iki _g = gutter + teks_x
     yen node_awal >= 0 lan _r_dhaptar_node(node_awal):
@@ -6441,6 +6539,7 @@ fungsi _r_mouse_tekan(x: utuh, y: utuh, tombol: utuh, pangowah: utuh):
                 _r_pilih_pungkasan = _r_pilih_wiwit + _r_cacah_kode(&baris_teks_klik[baris_klik])
                 _r_caret = _r_pilih_pungkasan
         _r_seret_pilih = bener
+        _r_geser_manual = salah
         _r_caret_katon = bener
         _r_reged_node(sasaran)
     liyane:
@@ -6519,11 +6618,16 @@ fungsi _r_mouse_gulung(x: utuh, y: utuh, tombol: utuh, kunci: utuh, pangowah: ut
             yen tombol < 0:
                 langkah = 3
             _r_geser_baris = _r_geser_baris + langkah
-            yen _r_geser_baris < 0:
-                _r_geser_baris = 0
-            iki maks_baris = _r_baris_cacah_editor(node_titik) - 1
-            yen _r_geser_baris > maks_baris:
-                _r_geser_baris = maks_baris
+            iki (rx, ry, rj, rd, rukuran, rdhuwur_baris, rgutter, rteks_x, rteks_jembar) = _r_editor_geometri(node_titik)
+            iki katon_roda = rd / rdhuwur_baris
+            yen katon_roda < 1:
+                katon_roda = 1
+            iki maks_baris = _r_baris_cacah_editor(node_titik) - katon_roda
+            yen maks_baris < 0:
+                maks_baris = 0
+            _r_geser_baris = _r_jepit(_r_geser_baris, 0, maks_baris)
+            iki _rx = rx + rj + rgutter + rteks_x + rteks_jembar + rukuran + ry
+        _r_geser_manual = bener
         _r_reged_node(node_titik)
         mbalekake
     # Daftar virtual: roda menggulir baris/tab.
