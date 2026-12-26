@@ -64,13 +64,13 @@ belakang proxy atau jaringan tepercaya, karena tanpa TLS).
 Di dalam pangolah, protokol panjaluk bisa dibaca:
 
 ```jowo
-upomo info(klien: sambungan, p: panjaluk):
+fungsi info(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"protokol\":\"" + web.http_protokol(p) + "\"}")
 ```
 
 `http_protokol(p)` membalikkan `"http/1.1"`, `"h2"`, atau
 `"h2c"`. Pangolah yang sama melayani ketiganya; tidak perlu
-kode terpisah. Batas jujurnya: pangolah dipanggil berurutan
+kode terpisah. Keterbatasannya: pangolah dipanggil berurutan
 per worker sesudah sirah+isi stream lengkap (multiplexing
 frame/stream-nya nyata, pangolah sinkronnya yang berurutan —
 pangolah lambat menahan stream lain di worker itu, worker
@@ -471,13 +471,13 @@ satu worker melayani banyak sambungan WebSocket tanpa
 pangolah yang memblokir menunggu pesan.
 
 ```jowo
-upomo nalika_pesen(klien: sambungan, pesen: tulisan):
+fungsi nalika_pesen(klien: sambungan, pesen: tulisan):
     iki _kirim = layanan.kirim_pesen(klien, "echo: " + pesen)
 
-upomo nalika_tutup(klien: sambungan, kode: tulisan):
+fungsi nalika_tutup(klien: sambungan, kode: tulisan):
     nulis_galat("websocket tutup: " + kode)
 
-upomo ws(klien: sambungan, p: panjaluk):
+fungsi ws(klien: sambungan, p: panjaluk):
     yen ora layanan.websocket_miwiti(klien, p, nalika_pesen, nalika_tutup):
         web.rute_galat_json(klien, 400, "dudu panjaluk websocket")
 ```
@@ -608,7 +608,7 @@ Dua pertanyaan berbeda:
   keluar dari rotasi walau prosesnya hidup.
 
 ```jowo
-upomo priksa_siyap() -> bolean:
+fungsi priksa_siyap() -> bolean:
     cocogake layanan.jupuk_cache("siyap"):
         Ana(nilai):
             mbalekake nilai == "siyap"
@@ -679,7 +679,7 @@ cache/antrean bersama PostgreSQL untuk beda mesin, SQLite
 WAL satu mesin, WebSocket sticky bila perlu broadcast satu
 instans, health check ke `/sehat` atau `/siyap`.
 
-## 10. Windows: batas jujur
+## 10. Windows: keterbatasan
 
 - Worker tetap 1 (WSAPoll, bukan IOCP); epoll/sendfile Linux
   saja.

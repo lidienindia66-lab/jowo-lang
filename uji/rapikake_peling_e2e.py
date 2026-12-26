@@ -4,7 +4,7 @@
 Sing dipriksa:
 
 - Rapikake: spasi lan mlebu baris persis ing program semrawut sing
-  isine generik, cekelan, jinising upomo, peta, literal wangun,
+  isine generik, cekelan, jinising fungsi, peta, literal wangun,
   silihan, unary, cocogake mawa penjaga, lan komentar; generik
   dibedakake saka tandha bandhing; komentar lan isi tulisan persis
   (kalebu '#' lan spasi ing njero tulisan); alias tembung kunci lawas
@@ -108,11 +108,11 @@ def main():
 wangun Wadhah < T > turunan BisaSalin , BisaPadha :
   isi : T
 nglakoni < T > Wadhah < T > :
-\tupomo jupuk ( awake ) -> T :
+\tfungsi jupuk ( awake ) -> T :
 \t\tmbalekake awake . isi   # buntut
-upomo etung ( d : & owah dhaptar < utuh > , x : utuh ) -> utuh :
-  iki f = upomo ( y : utuh ) -> utuh : y * 2
-  iki g : upomo ( utuh ) -> utuh = f
+fungsi etung ( d : & owah dhaptar < utuh > , x : utuh ) -> utuh :
+  iki f = fungsi ( y : utuh ) -> utuh : y * 2
+  iki g : fungsi ( utuh ) -> utuh = f
   iki w = Wadhah < utuh > { isi : 3 }
   iki p : peta < tulisan , utuh > = { "kopi" : 5000 }
   yen x < 10 lan ora ( x == 3 ) :
@@ -127,12 +127,12 @@ wangun Wadhah<T> turunan BisaSalin, BisaPadha:
     isi: T
 
 nglakoni<T> Wadhah<T>:
-    upomo jupuk(awake) -> T:
+    fungsi jupuk(awake) -> T:
         mbalekake awake.isi  # buntut
 
-upomo etung(d: &owah dhaptar<utuh>, x: utuh) -> utuh:
-    iki f = upomo (y: utuh) -> utuh: y * 2
-    iki g: upomo(utuh) -> utuh = f
+fungsi etung(d: &owah dhaptar<utuh>, x: utuh) -> utuh:
+    iki f = fungsi (y: utuh) -> utuh: y * 2
+    iki g: fungsi(utuh) -> utuh = f
     iki w = Wadhah<utuh> { isi: 3 }
     iki p: peta<tulisan, utuh> = {"kopi": 5000}
     yen x < 10 lan ora (x == 3):
@@ -144,13 +144,13 @@ nulis etung(&owah d, 5)
 
         # Generik dudu bandhingan, bandhingan dudu generik.
         u.rapi("rapi-generik-lawan-bandhing", '''\
-upomo f<T:Sumber<Asil = utuh> lan BisaUrut>(x:T,d:dhaptar<dhaptar<utuh>>)->utuh:
+fungsi f<T:Sumber<Asil = utuh> lan BisaUrut>(x:T,d:dhaptar<dhaptar<utuh>>)->utuh:
     iki a=w.ganti<utuh>(9)
     yen x<b>c lan f2(a<b,c>d):
         mbalekake a
     mbalekake d[0][0]
 ''', '''\
-upomo f<T: Sumber<Asil=utuh> lan BisaUrut>(x: T, d: dhaptar<dhaptar<utuh>>) -> utuh:
+fungsi f<T: Sumber<Asil=utuh> lan BisaUrut>(x: T, d: dhaptar<dhaptar<utuh>>) -> utuh:
     iki a = w.ganti<utuh>(9)
     yen x < b > c lan f2(a < b, c > d):
         mbalekake a
@@ -158,21 +158,21 @@ upomo f<T: Sumber<Asil=utuh> lan BisaUrut>(x: T, d: dhaptar<dhaptar<utuh>>) -> u
 ''')
 
         u.rapi("rapi-cekelan-kosong-lawan-jinising", '''\
-upomo gawe()->upomo()->utuh:
-    mbalekake upomo()->utuh:7
-iki f:upomo()->utuh=gawe()
-iki g=upomo()->utuh:
+fungsi gawe()->fungsi()->utuh:
+    mbalekake fungsi()->utuh:7
+iki f:fungsi()->utuh=gawe()
+iki g=fungsi()->utuh:
     mbalekake 8
 ''', '''\
-upomo gawe() -> upomo() -> utuh:
-    mbalekake upomo () -> utuh: 7
-iki f: upomo() -> utuh = gawe()
-iki g = upomo () -> utuh:
+fungsi gawe() -> fungsi() -> utuh:
+    mbalekake fungsi () -> utuh: 7
+iki f: fungsi() -> utuh = gawe()
+iki g = fungsi () -> utuh:
     mbalekake 8
 ''')
 
         u.rapi("rapi-cocogake-gandhengan-coba", '''\
-bebarengan upomo mlaku ( ) -> utuh :
+bebarengan fungsi mlaku ( ) -> utuh :
     iki ( a , b ) = ( 1 , 2 )
     iki n = ngenteni gaweyan ( ) ?
     cocogake a :
@@ -181,7 +181,7 @@ bebarengan upomo mlaku ( ) -> utuh :
         _ : nulis b , n
     mbalekake a
 ''', '''\
-bebarengan upomo mlaku() -> utuh:
+bebarengan fungsi mlaku() -> utuh:
     iki (a, b) = (1, 2)
     iki n = ngenteni gaweyan()?
     cocogake a:
@@ -192,19 +192,19 @@ bebarengan upomo mlaku() -> utuh:
 ''')
 
         # Komentar lan tulisan persis: '#' lan spasi ing njero tulisan,
-        # lolos aksara, spasi njero komentar, komentar nempel upomo.
+        # lolos aksara, spasi njero komentar, komentar nempel fungsi.
         u.rapi("rapi-komentar-tulisan-persis",
                'nulis   "# dudu  komentar \\n \\"x\\"  " , 1   # cathetan   dawa\n'
                'iki x=1\n'
                '# duweke f\n'
-               'upomo f()->utuh:\n'
+               'fungsi f()->utuh:\n'
                '    # ing njero\n'
                '    mbalekake x\n',
                'nulis "# dudu  komentar \\n \\"x\\"  ", 1  # cathetan   dawa\n'
                'iki x = 1\n'
                '\n'
                '# duweke f\n'
-               'upomo f() -> utuh:\n'
+               'fungsi f() -> utuh:\n'
                '    # ing njero\n'
                '    mbalekake x\n')
 
@@ -212,14 +212,14 @@ bebarengan upomo mlaku() -> utuh:
         u.rapi("rapi-alias-lawas", '''\
 struktur Wong:
     jeneng:tulisan
-upomo f(x:&mut utuh)->utuh:
+fungsi f(x:&mut utuh)->utuh:
     balekake *x+9007199254740993
 tulis f(&mut y),1.50
 ''', '''\
 struktur Wong:
     jeneng: tulisan
 
-upomo f(x: &mut utuh) -> utuh:
+fungsi f(x: &mut utuh) -> utuh:
     balekake *x + 9007199254740993
 tulis f(&mut y), 1.50
 ''')
@@ -227,14 +227,14 @@ tulis f(&mut y), 1.50
         # Mlebu baris aneh nanging sah: tataran saka lexer, komentar
         # ngetutake tumpukan sakubenge.
         u.rapi("rapi-mlebu-aneh", '''\
-upomo f(x: utuh) -> utuh:
+fungsi f(x: utuh) -> utuh:
   yen x > 0:
        # jero
        mbalekake 1
   # bali
   mbalekake 0
 ''', '''\
-upomo f(x: utuh) -> utuh:
+fungsi f(x: utuh) -> utuh:
     yen x > 0:
         # jero
         mbalekake 1
@@ -248,7 +248,7 @@ watak Tandha
 wangun Wong:
     biji:utuh
 nglakoni Tandha kanggo Wong
-upomo f(t:(utuh,tulisan),m:&utuh)->utuh:
+fungsi f(t:(utuh,tulisan),m:&utuh)->utuh:
     iki a=Wong{}
     iki b:peta<tulisan,utuh> = {}
     iki c=(1,2,)
@@ -270,7 +270,7 @@ wangun Wong:
 
 nglakoni Tandha kanggo Wong
 
-upomo f(t: (utuh, tulisan), m: &utuh) -> utuh:
+fungsi f(t: (utuh, tulisan), m: &utuh) -> utuh:
     iki a = Wong {}
     iki b: peta<tulisan, utuh> = {}
     iki c = (1, 2,)
@@ -319,10 +319,10 @@ nulis aksaraé
 
         # Ora sah: ditolak, ora ditimpa, panggonan cetha; ing dhaptar
         # akeh, sing apik uga ora ditulis.
-        ala = u.seleh("upomo f(:\n    mbalekake 1\n")
+        ala = u.seleh("fungsi f(:\n    mbalekake 1\n")
         r = mlaku("rapikake", ala)
         priksa("rapikake-ora-sah-ditolak", r.returncode != 0
-               and ala.read_text().startswith("upomo f(:")
+               and ala.read_text().startswith("fungsi f(:")
                and re.search(re.escape(str(ala)) + r":\d+:\d+:", r.stderr),
                r.stdout + r.stderr)
         apik = u.seleh(semrawut)
@@ -440,37 +440,37 @@ nulis aksaraé
 
         # ================= Peling: aturan =================
         u.kena("J001-sawise-mbalekake", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     mbalekake 1
     nulis "ora kejangkau"
     nulis "iki uga, nanging mung sepisan dipelingi"
 ''', "J001")
         u.kena("J001-tataran-ndhuwur", "mbalekake\nnulis 1\n", "J001")
         u.resik("J001-yen-banjur-kode", '''\
-upomo f(x: utuh) -> utuh:
+fungsi f(x: utuh) -> utuh:
     yen x > 0:
         mbalekake 1
     mbalekake 0
 ''')
 
         u.kena("J002-ora-diwaca", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki nganggur = 1
     mbalekake 0
 ''', "J002")
         u.kena("J002-nulis-wae-dudu-maca", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki x = 1
     x = 2
     mbalekake 0
 ''', "J002")
         u.kena("J002-gandhengan", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki (a, b) = (1, 2)
     mbalekake a
 ''', "J002")
         r = u.kena("J002-bayangan-ora-diitung", '''\
-upomo f(x: utuh) -> utuh:
+fungsi f(x: utuh) -> utuh:
     iki a = 1
     yen x > 0:
         iki a = 2
@@ -480,27 +480,27 @@ upomo f(x: utuh) -> utuh:
         priksa("J002-bayangan-nuduhake-sing-njaba", ":2:5: peling[J002]" in r.stdout,
                r.stdout)
         u.kena("J002-iki-maneh", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki a = 1
     iki a = 2
     mbalekake a
 ''', "J002")
         u.resik("J002-cekelan-panggilan-cara", '''\
-upomo f(u: Wong) -> utuh:
+fungsi f(u: Wong) -> utuh:
     iki x = 1
-    iki g = upomo (y: utuh) -> utuh: x + y
+    iki g = fungsi (y: utuh) -> utuh: x + y
     u.cara()
     mbalekake g(1)
 ''')
         u.resik("J002-perangan-ditulis", '''\
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki u = Wong { biji: 1 }
     u.biji = 2
     mbalekake 0
 ''')
         u.resik("J002-garis-ngisor-ndhuwur-parameter-puteran-pola", '''\
 iki JAM = 8
-upomo f(nganggur: utuh, k: asil<utuh, tulisan>) -> utuh:
+fungsi f(nganggur: utuh, k: asil<utuh, tulisan>) -> utuh:
     iki _efek = nglakoni_sisih()
     kanggo i ing 1 nganti 3:
         nulis "maneh"
@@ -513,14 +513,14 @@ upomo f(nganggur: utuh, k: asil<utuh, tulisan>) -> utuh:
         u.kena("J003-impor-nganggur", 'nganggo data\nnulis 1\n', "J003")
         u.kena("J003-lokal-mbayangi-alias", '''\
 nganggo data
-upomo f() -> utuh:
+fungsi f() -> utuh:
     iki data = 1
     mbalekake data
 ''', "J003")
         u.resik("J003-dienggo-panggilan", 'nganggo data\nnulis data.waca_csv("x.csv")\n')
         u.resik("J003-dienggo-jinising", '''\
 nganggo "alat.jowo" dadi alat
-upomo f(x: dhaptar<alat.Wong>) -> utuh:
+fungsi f(x: dhaptar<alat.Wong>) -> utuh:
     mbalekake 1
 ''')
         u.resik("J003-dienggo-tetepan-lan-wangun", '''\
@@ -531,29 +531,29 @@ iki u = alat.Wong { jeneng: "Arin" }
         u.resik("J003-dienggo-nglakoni-lan-wates", '''\
 nganggo "alat.jowo" dadi alat
 nglakoni alat.Ringkes kanggo Wong:
-    upomo ringkesan(awake) -> tulisan:
+    fungsi ringkesan(awake) -> tulisan:
         mbalekake "x"
-upomo f<T: alat.Ringkes>(x: T) -> utuh:
+fungsi f<T: alat.Ringkes>(x: T) -> utuh:
     mbalekake 1
 ''')
 
         u.kena("J004-bandhing-awake", '''\
-upomo f(x: utuh, u: Wong) -> bolean:
+fungsi f(x: utuh, u: Wong) -> bolean:
     mbalekake x == x lan u.biji < u.biji
 ''', "J004", cacah=2)
         u.resik("J004-panggilan-lan-indeks-ekspresi", '''\
-upomo f(d: dhaptar<utuh>, i: utuh) -> bolean:
+fungsi f(d: dhaptar<utuh>, i: utuh) -> bolean:
     mbalekake g() == g() lan d[i] == d[i] lan i == 3
 ''')
 
         u.kena("J005-tetepan-awake", '''\
-upomo f(x: utuh, d: dhaptar<utuh>) -> utuh:
+fungsi f(x: utuh, d: dhaptar<utuh>) -> utuh:
     x = x
     d[0] = d[0]
     mbalekake x
 ''', "J005", cacah=2)
         u.resik("J005-owah-tenan", '''\
-upomo f(x: utuh) -> utuh:
+fungsi f(x: utuh) -> utuh:
     x = x + 1
     mbalekake x
 ''')
@@ -594,12 +594,12 @@ cocogake k:
     _: nulis "liya"
 ''')
 
-        def upomo_dawa(cacah_baris):
+        def fungsi_dawa(cacah_baris):
             awak = ["    nulis 1"] * (cacah_baris - 2)
-            return "\n".join(["upomo dawa() -> utuh:"] + awak
+            return "\n".join(["fungsi dawa() -> utuh:"] + awak
                              + ["    mbalekake 0"]) + "\n"
-        u.kena("J009-kedawan", upomo_dawa(101), "J009")
-        u.resik("J009-persis-wates", upomo_dawa(100))
+        u.kena("J009-kedawan", fungsi_dawa(101), "J009")
+        u.resik("J009-persis-wates", fungsi_dawa(100))
 
         r = u.kena("J010-todo-fixme",
                    "# TODO: rampungake\niki x = 1  # FIXME mengko\nnulis x\n",
@@ -623,7 +623,7 @@ cocogake k:
         r = mlaku("peling", "-", mlebu="# FIXME\nnulis 1\n")
         priksa("peling-stdin", r.returncode == 0
                and "<stdin>:1:3: peling[J010]" in r.stdout, r.stdout + r.stderr)
-        ora_sah = u.seleh("upomo f(:\n    mbalekake 1\n")
+        ora_sah = u.seleh("fungsi f(:\n    mbalekake 1\n")
         r = mlaku("peling", ala_peling, ora_sah)
         priksa("peling-ora-sah-galat-tanpa-weton-setengah",
                r.returncode != 0 and "peling[" not in r.stdout

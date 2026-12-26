@@ -3,7 +3,7 @@
 
 - B-05: bareng tidak reentrant. waca_bareng/pasang_bareng/
   owahi_bareng pada bareng yang sama (termasuk alias salinan
-  dan lewat cekelan) dari dalam upomo owahi_bareng adalah
+  dan lewat cekelan) dari dalam fungsi owahi_bareng adalah
   trap jelas keluar 101, bukan deadlock atau nilai lama.
   Bareng lain dan akses sesudah owahi_bareng tetap boleh.
 - B-06: penetapan tempat (indeks dhaptar/peta, perangan,
@@ -101,7 +101,7 @@ BERKAS = """\
 wangun Berkas:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Berkas:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "tutup", awake.jeneng
 """
 
@@ -113,35 +113,35 @@ def main():
         # ---- B-05 bareng reentry -------------------------------------
         u.trap("b05-waca-ing-owahi", """\
 iki b = gawe_bareng(1)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: waca_bareng(b))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: waca_bareng(b))
 """, "bareng diwaca maneh nalika owahi_bareng isih mlaku")
         u.trap("b05-owahi-ing-owahi", """\
 iki b = gawe_bareng(1)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: owahi_bareng(b, upomo (y: utuh) -> utuh: y + 1))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: owahi_bareng(b, fungsi (y: utuh) -> utuh: y + 1))
 """, "bareng diowahi maneh nalika owahi_bareng isih mlaku")
         u.trap("b05-pasang-ing-owahi", """\
 iki b = gawe_bareng(1)
-upomo pasang(x: bareng<utuh>) -> utuh:
+fungsi pasang(x: bareng<utuh>) -> utuh:
     pasang_bareng(x, 99)
     mbalekake 5
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: pasang(b))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: pasang(b))
 """, "bareng dipasang maneh nalika owahi_bareng isih mlaku")
         u.trap("b05-alias-salinan", """\
 iki b = gawe_bareng(1)
 iki c = salinan(b)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: waca_bareng(c))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: waca_bareng(c))
 """, "ora oleh mlebu maneh")
         u.trap("b05-pembantu-alias", """\
 iki b = gawe_bareng(1)
-upomo waca_alias(x: bareng<utuh>) -> utuh:
+fungsi waca_alias(x: bareng<utuh>) -> utuh:
     mbalekake waca_bareng(x)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: waca_alias(b))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: waca_alias(b))
 """, "ora oleh mlebu maneh")
         u.mlaku("b05-bareng-liya-oleh", """\
 iki b = gawe_bareng(1)
 iki c = gawe_bareng(2)
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: waca_bareng(c))
-nulis owahi_bareng(b, upomo (x: utuh) -> utuh: x + 10)
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: waca_bareng(c))
+nulis owahi_bareng(b, fungsi (x: utuh) -> utuh: x + 10)
 nulis waca_bareng(b)
 pasang_bareng(b, 7)
 nulis waca_bareng(b)
@@ -149,7 +149,7 @@ nulis waca_bareng(b)
 
         # ---- B-06 penetapan tempat -----------------------------------
         rusak_dhaptar = """\
-upomo rusak(x: &owah dhaptar<utuh>) -> utuh:
+fungsi rusak(x: &owah dhaptar<utuh>) -> utuh:
     *x = [9]
     mbalekake 7
 """
@@ -160,7 +160,7 @@ nulis d
 """, "sisih tengen tetepan ora oleh ngowahi")
         u.ditolak("b06-indeks-peta", """\
 iki m = {"a": 1, "b": 2}
-upomo rusak(x: &owah peta<tulisan, utuh>) -> utuh:
+fungsi rusak(x: &owah peta<tulisan, utuh>) -> utuh:
     busak(*x, "a")
     mbalekake 7
 m["a"] = rusak(&owah m)
@@ -170,7 +170,7 @@ nulis m
 wangun S:
     a: utuh
     b: utuh
-upomo rusak(x: &owah S) -> utuh:
+fungsi rusak(x: &owah S) -> utuh:
     (*x).a = 99
     mbalekake 7
 iki s = S{a: 1, b: 2}
@@ -186,7 +186,7 @@ nulis s.njero
 """, "sisih tengen tetepan ora oleh ngowahi")
         u.ditolak("b06-deref", """\
 iki x = 1
-upomo rusak(y: &owah utuh) -> utuh:
+fungsi rusak(y: &owah utuh) -> utuh:
     *y = 99
     mbalekake 7
 iki m = &owah x
@@ -201,14 +201,14 @@ nulis d
 """, "sisih tengen tetepan ora oleh ngowahi")
         u.ditolak("b06-indeks-ekspresi", """\
 iki d = [1, 2, 3]
-upomo rusak(x: &owah dhaptar<utuh>) -> utuh:
+fungsi rusak(x: &owah dhaptar<utuh>) -> utuh:
     tambah(*x, 99)
     mbalekake 0
 d[rusak(&owah d)] = 9
 nulis d
 """, "indeks tetepan ora oleh maca")
         # Perangan wangun panggone tetep: cara &owah awake
-        # implisit oleh (idiom p.perangan = upomo(p) ing
+        # implisit oleh (idiom p.perangan = fungsi(p) ing
         # kompiler dhewe); sing ditolak ing perangan mung
         # &owah cetha/pegangan/builtin pengubah.
         u.mlaku("b06-cara-owah-perangan-oleh", """\
@@ -216,7 +216,7 @@ wangun S:
     a: utuh
     b: utuh
 nglakoni S:
-    upomo owah_bali(&owah awake) -> utuh:
+    fungsi owah_bali(&owah awake) -> utuh:
         awake.b = 99
         mbalekake 7
 iki s = S{a: 1, b: 2}
@@ -227,7 +227,7 @@ nulis s.a, s.b
 wangun S:
     d: dhaptar<utuh>
 nglakoni S:
-    upomo owah_bali(&owah awake) -> utuh:
+    fungsi owah_bali(&owah awake) -> utuh:
         awake.d = [9]
         mbalekake 7
 iki s = S{d: [1, 2, 3]}
@@ -238,7 +238,7 @@ nulis s.d
 wangun S:
     a: utuh
     b: utuh
-upomo rusak(x: &owah utuh) -> utuh:
+fungsi rusak(x: &owah utuh) -> utuh:
     *x = 99
     mbalekake 7
 iki s = S{a: 1, b: 2}
@@ -247,7 +247,7 @@ nulis s.a, s.b
 """, "7 99\n")
         u.mlaku("b06-maca-oleh", """\
 iki d = [1, 2, 3]
-upomo waca(x: &dhaptar<utuh>) -> utuh:
+fungsi waca(x: &dhaptar<utuh>) -> utuh:
     mbalekake dawa(*x)
 d[0] = waca(&d)
 d[1] = dawa(d)
@@ -281,14 +281,14 @@ kanggo x ing d:
 nulis dawa(d)
 """, "1\n2\n4\n")
         u.mlaku("b07-sumber-sauntara", BERKAS + """\
-upomo gawe() -> dhaptar<Berkas>:
+fungsi gawe() -> dhaptar<Berkas>:
     mbalekake [Berkas{jeneng: "x"}]
 kanggo b ing gawe():
     nulis "ing", b.jeneng
 nulis "rampung"
 """, "ing x\ntutup x\nrampung\n")
         u.mlaku("b07-async-pungkasan", BERKAS + """\
-bebarengan upomo utama() -> utuh:
+bebarengan fungsi utama() -> utuh:
     iki d = [Berkas{jeneng: "x"}, Berkas{jeneng: "y"}]
     kanggo b ing d:
         ngenteni turu_milidhetik(1)
@@ -319,17 +319,17 @@ tutup_pangirim(kirim)
 tutup_pangirim(kirim2)
 iki isi = tampa_saluran(tampa)
 cocogake isi:
-    Ana(o): nulis karo_waca_owah_njero(o, upomo (r: &utuh) -> utuh: *r)
+    Ana(o): nulis karo_waca_owah_njero(o, fungsi (r: &utuh) -> utuh: *r)
     OraAna: nulis "ora ana"
 """, "true\n3\n")
         katon = """\
-upomo katon_kirim<T: BisaKirim>(x: T) -> bolean:
+fungsi katon_kirim<T: BisaKirim>(x: T) -> bolean:
     mbalekake bener
-upomo katon_bareng<T: BisaBareng>(x: T) -> bolean:
+fungsi katon_bareng<T: BisaBareng>(x: T) -> bolean:
     mbalekake bener
-upomo katon_kirim_pungkasan<T: BisaKirim lan Pungkasan>(x: T) -> bolean:
+fungsi katon_kirim_pungkasan<T: BisaKirim lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
-upomo katon_bareng_pungkasan<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
+fungsi katon_bareng_pungkasan<T: BisaBareng lan Pungkasan>(x: T) -> bolean:
     mbalekake bener
 """
         u.mlaku("b08-bareng-interior-kirim-bareng", katon + """\

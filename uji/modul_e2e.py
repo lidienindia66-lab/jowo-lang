@@ -179,7 +179,7 @@ def ana_pustaka(soname):
 
 HITUNG = '''iki PAJAK_PERSEN = 10
 
-upomo tikel(n: utuh) -> utuh:
+fungsi tikel(n: utuh) -> utuh:
     mbalekake n * 3
 '''
 
@@ -198,14 +198,14 @@ def main():
     # ---- Lokal, paket wadhah, modul baku, transitif ing paket --------
     d = w / "dhasar"
     gawe(d, "hitung.jowo", HITUNG)
-    gawe(d, "toko/rega.jowo", '''upomo kopi() -> utuh:
+    gawe(d, "toko/rega.jowo", '''fungsi kopi() -> utuh:
     mbalekake 15000
 ''')
     gawe(d, "toko/utama.jowo", '''nganggo rega
 
 iki JENENG = "Toko Sari"
 
-upomo rega_kopi() -> utuh:
+fungsi rega_kopi() -> utuh:
     mbalekake rega.kopi()
 ''')
     kudu("lokal + paket + baku json/tanggal/unicode/dhata",
@@ -223,13 +223,13 @@ nulis dhata.kothak_csv("kopi")
 
     # ---- Transitif: utama -> tengah -> jero + baku --------------------
     d = w / "transitif"
-    gawe(d, "jero.jowo", '''upomo tikel(n: utuh) -> utuh:
+    gawe(d, "jero.jowo", '''fungsi tikel(n: utuh) -> utuh:
     mbalekake n * 3
 ''')
     gawe(d, "tengah.jowo", '''nganggo jero
 nganggo tanggal
 
-upomo asil(n: utuh) -> utuh:
+fungsi asil(n: utuh) -> utuh:
     mbalekake jero.tikel(n) + tanggal.MENIT_SADINA
 ''')
     kudu("transitif lokal lan baku",
@@ -267,7 +267,7 @@ nulis mung_loro.SAKA
 
     # ---- Impor kutip lawas, kalebu jeneng padha karo baku -------------
     d = w / "kutip"
-    gawe(d, "alat_lawas.jowo", '''upomo salam() -> tulisan:
+    gawe(d, "alat_lawas.jowo", '''fungsi salam() -> tulisan:
     mbalekake "salam lawas"
 ''')
     gawe(d, "json.jowo", 'iki SAKA = "json lokal liwat kutip"\n')
@@ -354,7 +354,7 @@ nulis jsonku.SAKA
     ditolak("jinising: http.layani_alamat port tulisan",
             gawe(d, "c.jowo", '''nganggo http
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     http.kirim(klien, http.SUKSES, "x")
 
 http.layani_alamat("127.0.0.1", "wolung ewu", nangani)
@@ -365,10 +365,10 @@ http.layani_alamat("127.0.0.1", "wolung ewu", nangani)
          gawe(d, "kompile_wae.jowo", '''nganggo socket
 nganggo http
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     http.kirim(klien, http.SUKSES, http.cara(p) + " " + http.jalur(p))
 
-upomo ora_dilakokake():
+fungsi ora_dilakokake():
     iki s = socket.ngrungokake(0)
     nulis socket.bener(s)
     http.layani(0, nangani)
@@ -479,7 +479,7 @@ socket.tutup(klien)
         d = w / "gui"
         sumber = gawe(d, "utama.jowo", '''nganggo gui
 
-upomo rampung():
+fungsi rampung():
     nulis "sawise mlaku"
     gui.tutup()
 

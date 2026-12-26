@@ -8,7 +8,7 @@ batas tumpukan lama di x25 seperti ms_wates_bali_x86
 memulihkan rbx. Callback GTK/WebKit pertama kembali,
 callback kedua masuk dispatcher Jowo dengan x26 berisi
 nilai C; prolog membandingkan sp < x26 dan trap
-"panggilan upomo jero banget" keluar 101, jendela
+"panggilan fungsi jero banget" keluar 101, jendela
 muncul sebentar, mode HTML dan native, config kosong.
 Perbaikan: str x25 ke jembar 33, mov x26,x25, lalu
 ldp x25,x9 membuang pasangan tersimpan.
@@ -106,8 +106,8 @@ def main():
     # (pasangan tersimpan dibuang tanpa menimpa x26).
     # Encoding lama ldp x25,x26 di ms_wates_bali_arm
     # (2831248377) hanya boleh tersisa di GantiTumpukan.
-    bali_arm = mesin.split("upomo ms_wates_bali_arm", 1)[1] \
-        .split("\nupomo ", 1)[0]
+    bali_arm = mesin.split("fungsi ms_wates_bali_arm", 1)[1] \
+        .split("\nfungsi ", 1)[0]
     cathet("encoding-wates-bali-arm-x26",
            "2853766138" in bali_arm and "2831230969" in bali_arm
            and "2831248377" not in bali_arm)
@@ -115,7 +115,7 @@ def main():
     # ms_wates_callback_arm hanya mengisi x26 pada jalur
     # sp di luar jendela konteks; jalur di dalam jendela
     # melompat melewatinya, jadi x26 berisi nilai rangka C
-    # pemanggil (GTK) dan prolog upomo pertama trap keluar
+    # pemanggil (GTK) dan prolog fungsi pertama trap keluar
     # 101 bila nilai itu di atas sp. Perbaikan: mov x26,x25
     # (2853766138) selalu, sebelum cmp sp terhadap jendela
     # (3943367007 = cmp x10,x11), persis x86 selalu memuat
@@ -123,8 +123,8 @@ def main():
     # pustaka C yang memegang x26=-1 saat memanggil
     # callback: sebelum perbaikan keluar 101 dengan pesan
     # yang sama seperti di HP, sesudahnya callback jalan.
-    callback_arm = mesin.split("upomo ms_wates_callback_arm", 1)[1] \
-        .split("\nupomo ", 1)[0]
+    callback_arm = mesin.split("fungsi ms_wates_callback_arm", 1)[1] \
+        .split("\nfungsi ", 1)[0]
     cathet("encoding-wates-callback-arm-x26",
            "2853766138" in callback_arm
            and callback_arm.index("2853766138")

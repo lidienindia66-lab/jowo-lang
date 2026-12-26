@@ -19,8 +19,8 @@
 > cekelan, `BisaBareng`, `Pungkasan`, mutasi interior) ada di
 > §10t — bedakan dari v0.17.0 jaman Jawascript di §10f. Lihat
 > [README.md](README.md), [SPESIFIKASI.md](SPESIFIKASI.md),
-> dan [CATATAN-JOWO-0.18.2.md](CATATAN-JOWO-0.18.2.md) /
-> [CATATAN-JOWO-0.18.0.md](CATATAN-JOWO-0.18.0.md).
+> dan catatan rilis versi itu /
+> catatan rilis versi itu.
 
 > **Jowo v0.2.0** — *Jowo, ditempa kaya wojo.* Pada 17 Desember 2026
 > pemilik memutuskan nama final bahasa ini **Jowo**, menggantikan
@@ -43,8 +43,8 @@
 > migrasi `piranti/migrasi-jowo.py`, env `WOJO_*` hanya fallback,
 > kelas CSS `wojo-*`/`jawa-*`/`jawac-*` alias dari `jowo-*`. Rincian
 > rilis, migrasi, kompatibilitas, dan batasnya di
-> `CATATAN-JOWO-0.2.0.md`; riwayat Wojo di `CATATAN-WOJO-0.1.5.md`
-> sampai `CATATAN-WOJO-0.1.md` tetap catatan rilis lamanya, angka uji
+> catatan rilis versi itu; riwayat Wojo di catatan rilis versi itu
+> sampai catatan rilis versi itu tetap catatan rilis lamanya, angka uji
 > lama tetap angka rilis lamanya. Paket/skrip Wojo dan Jawascript lama
 > jangan dipakai untuk v0.2.0.
 
@@ -54,10 +54,10 @@ bertahap sesudahnya (GUI native, `rapikake`/`peling`, ikon di §10f; tab/gambar/
 json/tanggal/unicode/proses/editor di §10h; modul `pustaka/` dan
 `socket`/`http`/`gui` di §10i; framework situs `html`/`css`/`javascript`/`situs` v0.21.0 di §10j) (binari `jawac` sampai v0.13.0, `jawa` sampai v0.25.0, `wojo` pada
 Wojo v0.1.0–v0.1.5, kini `jowo` sejak Jowo v0.2.0; kata kunci
-`iki`/`upomo` sejak v0.15.0; bukan kompiler
+`iki`/`fungsi` sejak v0.15.0; bukan kompiler
 self-hosting di proyek lain yang ditunda) (bukan klaim kamus bahasa Jawa umum). Tanda tangan dan perilaku persis ada di `SPESIFIKASI.md`;
-kata kunci lama ada di `arsip/MIGRASI-v0.15.md`, pemetaan nama lama untuk
-pemakai v0.8 ada di `arsip/MIGRASI-v0.9.md`.
+kata kunci lama ada di catatan migrasi lama, pemetaan nama lama untuk
+pemakai v0.8 ada di catatan migrasi lama.
 
 Sumber inventaris lama (riwayat): `src/lexer.rs`, `src/codegen.rs`, `src/pustaka.rs`,
 `src/runtime.rs` (sekarang `native/dhasar.rs`), README v0.8.0, semua `contoh/**/*.jowo`. Nama di
@@ -72,7 +72,7 @@ Tanda asal — jujur, bukan klaim kamus resmi:
 - **[nama diri/protokol]** http, https, html, js, ts, csv, json, webkit, websocket, sqlite, cpu/gpu, csrf; sejak v0.20.0 `http` juga nama modul (§10i), dan sejak v0.21.0 `html`/`css`/`javascript` juga nama modul (§10j).
 - **[serapan teknis modern yang diakui]** kata Indonesia/asing modern yang
   dipertahankan atau dipilih dengan sadar (`cache`, `repl`, `target`,
-  `proyek`, sejak v0.15.0 `upomo`, dan sejak v0.20.0 nama modul
+  `proyek`, sejak v0.15.0 `fungsi`, dan sejak v0.20.0 nama modul
   `socket` dan `gui`); tidak diklaim Jawa lama.
 
 Ejaan identifier: tanpa diakritik (`e` untuk é/è), `dh`/`th` dipertahankan
@@ -81,14 +81,14 @@ Ejaan identifier: tanpa diakritik (`e` untuk é/è), `dh`/`th` dipertahankan
 
 Prinsip alias v0.9.0: nama lama di tabel ini tetap diterima sebagai
 alias lama yang tidak dianjurkan (deprecated) (kata kunci, tipe, builtin, nama pustaka
-`data/media/gui/web`, nama upomo pustaka), kecuali yang bentrok:
-`owah` kini kata kunci sehingga upomo/variabel lama bernama `owah`
+`data/media/gui/web`, nama fungsi pustaka), kecuali yang bentrok:
+`owah` kini kata kunci sehingga fungsi/variabel lama bernama `owah`
 pecah, dan 10 entri hantu `gui.unduh` dkk dihapus. Dokumen/contoh
 hanya memakai nama baku. Alias boleh dibuang paling cepat v1.0, dengan
 satu pengecualian disengaja di v0.15.0: `ayo`, `kriya`, dan `fungsi`
-sudah dibuang sebelum v1.0, karena penggantinya `iki` dan `upomo`
+sudah dibuang sebelum v1.0, karena penggantinya `iki` dan `fungsi`
 adalah kata kunci satu-satunya, bukan alias berdampingan
-(`arsip/MIGRASI-v0.15.md`). Sejak v0.20.0 `data`/`media`/`web` tetap nama
+(catatan migrasi lama). Sejak v0.20.0 `data`/`media`/`web` tetap nama
 lama sebagai berkas `pustaka/*.jowo` sendiri saat itu, sedangkan
 `gui` nama modul yang diakui di samping `pandeleng`, bukan hanya
 alias lama (§10i); sejak v0.22.0 `data`/`media`/`web`/`gui` modul
@@ -111,7 +111,7 @@ diubah di v0.9.0 — lihat §6/§9/§12.
 | kanggo | `kanggo` | Jawa umum | kanggo = untuk |
 | ing | `ing` | Jawa umum | ing = di/dalam |
 | nganti | `nganti` | Jawa umum | nganti = sampai |
-| fungsi (v0.8), kriya (v0.9–v0.14) | `upomo` (v0.15.0) | serapan teknis modern yang diakui | upomo = pernyataan resmi dalam bahasa Indonesia modern, BUKAN kata Jawa lama; `kriya` yang digantikannya justru serapan lama (kata kerja/tindakan dalam tata bahasa Jawa). Dipilih pengguna proyek sendiri, jadi pengecualian disengaja dari "full Jawa", diakui di sini bukan diklaim Jawa. Makna proyek: upomo fungsi, cekelan, tipe `upomo(A) -> B`, cara watak/nglakoni, dan istilah dokumen/pesan galat untuk fungsi (upomo umum/bawaan/pustaka) |
+| fungsi (v0.8), kriya (v0.9–v0.14) | `fungsi` (v0.15.0) | serapan teknis modern yang diakui | fungsi = pernyataan resmi dalam bahasa Indonesia modern, BUKAN kata Jawa lama; `kriya` yang digantikannya justru serapan lama (kata kerja/tindakan dalam tata bahasa Jawa). Dipilih pengguna proyek sendiri, jadi pengecualian disengaja dari "full Jawa", diakui di sini bukan diklaim Jawa. Makna proyek: fungsi fungsi, cekelan, tipe `fungsi(A) -> B`, cara watak/nglakoni, dan istilah dokumen/pesan galat untuk fungsi (fungsi umum/bawaan/pustaka) |
 | balekake | `mbalekake` | Jawa umum | bali → mbalekake = mengembalikan (bentuk aktif baku) |
 | bener | `bener` | Jawa umum | bener = benar |
 | salah | `salah` | Jawa umum | salah = salah |
@@ -131,7 +131,7 @@ diubah di v0.9.0 — lihat §6/§9/§12.
 
 Alias deprecated: `tulis`, `balekake`, `struktur`, `mut`. Bukan alias
 lagi sejak v0.15.0: `ayo`, `kriya`, `fungsi` — galat migrasi yang
-menyebut penggantinya (`iki`, `upomo`) dengan berkas:baris:kolom.
+menyebut penggantinya (`iki`, `fungsi`) dengan berkas:baris:kolom.
 
 ### 1a. Tujuh belas kata kontekstual v0.20.0
 
@@ -152,10 +152,10 @@ sejak v0.20.0 atas pilihan pemilik bahasa pada 21 Desember
 |---|---|---|
 | `tetep` | konstanta/nilai tetap | Jawa umum (tetap) |
 | `publik` | penanda boleh dipakai modul lain (`pub`) | serapan teknis modern yang diakui |
-| `modul` | upomo modul sebaris | serapan teknis modern yang diakui |
+| `modul` | fungsi modul sebaris | serapan teknis modern yang diakui |
 | `makro` | makro pembangkit kode | serapan teknis modern yang diakui |
 | `bebaya` | blok berisiko (`unsafe`) | Jawa umum (bahaya) |
-| `njaba` | upomo dari luar/FFI (`extern`), pasangan `njero` | Jawa umum (luar) |
+| `njaba` | fungsi dari luar/FFI (`extern`), pasangan `njero` | Jawa umum (luar) |
 | `ngasilake` | menghasilkan nilai bertahap (`yield`) | Jawa umum (menghasilkan) |
 | `coba` | blok percobaan gaya `try` | Jawa umum/serapan yang sudah Jawa (mencoba) |
 | `gabungan` | union tingkat rendah | Jawa umum (gabungan) |
@@ -176,7 +176,7 @@ rentang indeks tetap naik, pada `kanggo` koleksi lanjut ke
 isi berikutnya). Tanpa label keduanya hanya berlaku untuk perulangan
 terdalam; sejak v0.20.0 `tandha label:` memungkinkan
 `mandheg label`/`terusake label`. Di luar perulangan —
-termasuk di dalam upomo tanpa perulangan dan di dalam
+termasuk di dalam fungsi tanpa perulangan dan di dalam
 closure di dalam perulangan — keduanya ditolak Hansip dengan
 pesan Bosok dan tidak menghasilkan binari. Karena
 kontekstual, nama lama tetap jalan di posisi lain: variabel
@@ -472,8 +472,8 @@ akar katanya di bawah, jujur mana yang ciptaan.
 | `jowo` (binari), `jowo.proyek`, `--tanpa-cache`, `--resikake-cache`, `-c`, `-i`/`--repl` | kompiler/CLI langsung; berkas proyek; cache kompile | `jowo` nama bahasa sendiri; resik = bersih [Jawa umum]; `cache`/`repl`/`-c`/`-i` istilah alat yang diakui bukan Jawa lama, dipertahankan supaya dikenali |
 | Jowo, *Jowo, ditempa kaya wojo*, `jowo-editor`, env `JOWO_*`, cache `jowo`, MIME `text/x-jowo`, ikon J baja berpamor | identitas aktif sejak v0.2.0 (keputusan pemilik 17 Des 2026); Wojo hanya sejarah v0.1.0–v0.1.5, alias/migrasi terlabel, dan kata wojo dalam slogan | nama diri proyek; wojo = waja/baja [Jawa umum], slogan ciptaan pemilik |
 | `metu`, `pitulung`, `wiwit_maneh` (REPL) | keluar, bantuan, mulai lagi | Jawa umum; makna perintah REPL ciptaan proyek |
-| cekelan | closure: upomo tanpa nama yang menangkap salinan variabel | cekel [Jawa umum: pegang]; makna teknisnya ciptaan proyek |
-| jinising umum, upomo umum, wates `T: ...` | generic dan batasnya | ciptaan proyek (umum = umum [Jawa umum]) |
+| cekelan | closure: fungsi tanpa nama yang menangkap salinan variabel | cekel [Jawa umum: pegang]; makna teknisnya ciptaan proyek |
+| jinising umum, fungsi umum, wates `T: ...` | generic dan batasnya | ciptaan proyek (umum = umum [Jawa umum]) |
 | `watak` | trait | Jawa umum (sifat/tabiat), pemakaian teknis ciptaan proyek |
 | `nglakoni` | impl | Jawa umum (menjalankan), pemakaian teknis ciptaan proyek |
 | cara | method | Jawa umum, pemakaian teknis; bertabrakan makna `cara` metode HTTP (§12.3), konteksnya beda |
@@ -506,10 +506,10 @@ dari akar di bawah, bukan istilah kamus untuk generic/trait Rust.
 |---|---|---|
 | `turunan` | derive (`turunan BisaPadha`) | Jawa umum (keturunan/turunan), pemakaian teknis ciptaan proyek; kata kontekstual, bukan kata kunci dipesan |
 | `BisaSalin` | watak bawaan Clone | ciptaan proyek, sejajar `BisaPadha`/`BisaUrut`/`BisaKaton` v0.14.0 |
-| `salinan(x)` | Clone eksplisit | Jawa umum (salinan), pemakaian teknis ciptaan proyek; nama lokal/upomo pengguna senama tetap menang |
+| `salinan(x)` | Clone eksplisit | Jawa umum (salinan), pemakaian teknis ciptaan proyek; nama lokal/fungsi pengguna senama tetap menang |
 | jinising gandheng (`jinising Asil`, `T.Asil`) | associated type | ciptaan proyek dari jinising + gandheng [Jawa umum: bergandeng]; `jinising` kontekstual di blok watak/nglakoni |
 | cara gawan | default method | ciptaan proyek dari cara + gawan (bawaan) |
-| `dinamis<Watak>` | trait object (jalan di backend asli sejak v0.34.0) | `dinamis` serapan teknis modern yang diakui, BUKAN kata Jawa lama; dipertahankan supaya dikenali, dicatat apa adanya seperti `upomo` |
+| `dinamis<Watak>` | trait object (jalan di backend asli sejak v0.34.0) | `dinamis` serapan teknis modern yang diakui, BUKAN kata Jawa lama; dipertahankan supaya dikenali, dicatat apa adanya seperti `fungsi` |
 | isian jinising cetha (`kosongku<utuh>()`) | explicit type arguments / turbofish | ciptaan proyek dari isian + jinising + cetha (jelas) |
 | obyek watak | trait object dalam pesan galat/dokumen | `obyek` serapan teknis yang diakui + watak |
 
@@ -529,7 +529,7 @@ kunci dipesan.
 | `gawe_saluran`, `pangirim<T>`, `panampa<T>`, `kirim_saluran`, `tampa_saluran`, `tutup_pangirim`, `tutup_panampa` | channel tanpa batas, sender, receiver | saluran/kirim/tampa/tutup [Jawa umum], pemakaian teknis ciptaan proyek |
 | `bareng<T>`, `gawe_bareng`, `waca_bareng`, `pasang_bareng`, `owahi_bareng` | `Arc<Mutex<T>>` | bareng [Jawa umum: bersama], ciptaan proyek; kata kunci di dalam bahasa tidak menyebut Arc/Mutex |
 | `atom_utuh`, `gawe_atom`, `waca_atom`, `pasang_atom`, `tambah_atom`, `ganti_atom` | `Arc<AtomicI64>` | `atom` serapan teknis modern yang diakui, BUKAN kata Jawa lama; dipertahankan supaya dikenali, dicatat apa adanya seperti `dinamis` |
-| `bebarengan upomo` | async fn | bebarengan [Jawa umum: bersamaan] dari bareng; kontekstual, hanya langsung sebelum `upomo` |
+| `bebarengan fungsi` | async fn | bebarengan [Jawa umum: bersamaan] dari bareng; kontekstual, hanya langsung sebelum `fungsi` |
 | `ngenteni` | await | ngenteni [Jawa umum: menunggu] dari enti; kontekstual, hanya langsung sebelum nama |
 | `tembe<T>` | future | tembe [Jawa umum: kelak, nanti], pemakaian teknis ciptaan proyek |
 | `gaweyan<T>`, `wiwit_gaweyan`, `batalake_gaweyan` | task, spawn tugas, cancel | gaweyan [Jawa umum: pekerjaan] dari gawe; batal serapan lama yang sudah Jawa |
@@ -542,7 +542,7 @@ kunci dipesan.
 Makna teknisnya di SPESIFIKASI.md §11 dan §17. Nama API GUI baru adalah
 nama baku langsung, tanpa alias lama. Ciptaan proyek diakui apa adanya;
 `tabel`, `menu`, `dialog`, dan `ikon` serapan teknis modern yang
-dipertahankan supaya dikenali, dicatat seperti `upomo` dan
+dipertahankan supaya dikenali, dicatat seperti `fungsi` dan
 `dinamis` — bukan kata Jawa lama.
 
 | Nama | Makna | Asal |
@@ -694,7 +694,7 @@ contoh baru hanya diajarkan **7 modul utama** ini:
 | `layanan` | HTTPS, SQLite, WebSocket, multipart, sesi, CSRF, sandi | OpenSSL + SQLite + Argon2 Linux native |
 | `webkit` | browser dan trapan desktop WebKitGTK | WebKitGTK 4.1 Linux native; terpisah karena berat, terutama di proot |
 
-Berkas, lingkungan, dan argumen tetap upomo bawaan global
+Berkas, lingkungan, dan argumen tetap fungsi bawaan global
 (`waca_berkas`, `nulis_berkas`, `sakubeng`, `argumen`, dan
 kawan-kawannya), bukan modul. Bebarengan (ulir/async) juga tetap
 sintaks dan tipe global. SQLite sengaja tidak dimasukkan ke `data`:
@@ -711,10 +711,10 @@ Satu impor web yang utuh:
 ```jowo
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_kaca(klien, 200, web.html_kaca("Halo", "id", web.css_gaya("otomatis"), "", [web.html_isi_utama([web.html_judhul(1, "Halo " + web.rute_isi_pitakon(p, "jeneng"))])]))
 
-upomo siji(klien: sambungan, p: panjaluk):
+fungsi siji(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"id\":\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\"}")
 
 iki a = web.rute_jupuk("/", omah)
@@ -890,10 +890,10 @@ dokumen.
 | Istilah | Makna | Asal |
 |---|---|---|
 | awak gaya | bagian gaya CSS yang sama untuk setiap tema/warna (dasar, komponen, layar), berbeda dari kepala ketetapan `:root` | `awak` (badan) + `gaya` [Jawa umum], pemakaian teknis ciptaan proyek v0.1.2 |
-| `_css`, `awak_gaya`, `simpen_awak_gaya` | extension native tipis dan upomo internalnya: satu tempat awak gaya untuk setiap proses; hanya boleh diimpor pustaka baku, bukan API pengguna | CSS nama protokol yang sudah ada; `simpen`/`awak`/`gaya` [Jawa umum] |
+| `_css`, `awak_gaya`, `simpen_awak_gaya` | extension native tipis dan fungsi internalnya: satu tempat awak gaya untuk setiap proses; hanya boleh diimpor pustaka baku, bukan API pengguna | CSS nama protokol yang sudah ada; `simpen`/`awak`/`gaya` [Jawa umum] |
 | cache, `OnceLock` | penyimpanan hasil rakitan sekali pakai; tipe pustaka standar Rust-nya | serapan teknis dan nama Rust modern yang diakui, bukan kata Jawa lama dan bukan nama API Jowo |
 
-## 10q. Istilah upomo `njero` dan komponen GUI (v0.1.4)
+## 10q. Istilah fungsi `njero` dan komponen GUI (v0.1.4)
 
 Makna teknis persisnya ada di `SPESIFIKASI.md` §10. Tidak ada nama
 `nganggo` atau API lama yang berubah: yang baru hanya bentuk tanda
@@ -902,12 +902,12 @@ tangan di berkas pustaka baku dan tiga komponen GUI.
 | Istilah | Makna | Asal |
 |---|---|---|
 | `njero _gui:` / `njero _webkit:` | blok tanda tangan extension native tanpa badan di berkas pustaka baku sendiri; kata kontekstual, bukan kata kunci lexer, dan ditolak dalam kode pengguna/REPL/`-c`/stdin | `njero` [Jawa umum: dalam], pemakaian teknis ciptaan proyek; extension-nya tetap nama internal `_gui`/`_webkit` yang sudah ada |
-| `lawas <jeneng>` | di akhir upomo `njero`: nama lama yang masih jalan dan simbol runtime-nya, contohnya `upomo tandha(...) -> bolean lawas label` | `lawas` [Jawa umum: lama], bentuk upomonya ciptaan proyek |
-| `utuh_lawas` | hanya nilai balikan upomo `njero`: f64 runtime lama yang sebenarnya hitungan `utuh`, diubah codegen menjadi i64; bukan tipe kode pengguna | `utuh` + `lawas` [Jawa umum], makna teknis ciptaan proyek |
+| `lawas <jeneng>` | di akhir fungsi `njero`: nama lama yang masih jalan dan simbol runtime-nya, contohnya `fungsi tandha(...) -> bolean lawas label` | `lawas` [Jawa umum: lama], bentuk fungsinya ciptaan proyek |
+| `utuh_lawas` | hanya nilai balikan fungsi `njero`: f64 runtime lama yang sebenarnya hitungan `utuh`, diubah codegen menjadi i64; bukan tipe kode pengguna | `utuh` + `lawas` [Jawa umum], makna teknis ciptaan proyek |
 | `gui.panyurung` | komponen label kosong yang mengembang satu sumbu untuk mendorong widget berikutnya (spacer) | `surung` → `panyurung` [Jawa umum: pendorong], makna teknis ciptaan proyek; namanya sudah dipakai sebagai id di editor/galeri sebelum menjadi API |
 | `gui.isian_katandha` | isian dengan label di atasnya, labelnya `id + "_tandha"` | `isian` + `tandha` [Jawa umum], gabungan ciptaan proyek |
 | `gui.bilah_kahanan` | label keadaan yang tulisannya yang terlalu panjang dipendekkan di layar (status bar) | `bilah` + `kahanan` [Jawa umum], gabungan ciptaan proyek seperti `bilah_menu` |
-| komponen, `native/`, registry, DCE | logika `.jowo` di `pustaka/gui/komponen.jowo`; wadah runtime Rust/FFI; daftar API milik Program; membuang upomo yang tidak dipakai, belum ada | serapan teknis modern yang diakui, bukan kata Jawa lama dan bukan kata kunci bahasa |
+| komponen, `native/`, registry, DCE | logika `.jowo` di `pustaka/gui/komponen.jowo`; wadah runtime Rust/FFI; daftar API milik Program; membuang fungsi yang tidak dipakai, belum ada | serapan teknis modern yang diakui, bukan kata Jawa lama dan bukan kata kunci bahasa |
 
 ## 10r. Istilah `webview2` (v0.1.4 eksperimental)
 
@@ -951,12 +951,12 @@ tidak dicarikan kata Jawa kuno yang membingungkan.
 |---|---|---|
 | `'a`, `'b: 'a`, `'selawase`, `'_` | lifetime bernama, outlives, lifetime selamanya, lifetime anonim turbofish | bentuk `'a` mengikuti Rust apa adanya, diakui bukan kata Jawa; `selawase` [Jawa umum: selamanya] |
 | lifetime, elision, variansi, kovarian, invarian, MIR, CFG, liveness, loan region, provenance | istilah analisis Hansip dalam dokumen/pesan | istilah teknis Rust/kompiler yang diakui, BUKAN kata Jawa dan bukan kata kunci bahasa |
-| `upomo_owah(...) -> ...`, `upomo_siji(...) -> ...` | jinising cekelan FnMut dan FnOnce; `upomo(...)` tetap Fn | ciptaan proyek dari `upomo` + `owah` [Jawa umum: ubah] / `siji` [Jawa umum: satu]; Fn/FnMut/FnOnce istilah Rust dalam dokumen |
+| `fungsi_owah(...) -> ...`, `fungsi_siji(...) -> ...` | jinising cekelan FnMut dan FnOnce; `fungsi(...)` tetap Fn | ciptaan proyek dari `fungsi` + `owah` [Jawa umum: ubah] / `siji` [Jawa umum: satu]; Fn/FnMut/FnOnce istilah Rust dalam dokumen |
 | `nyekel(...)`, `nyekel(&x)`, `nyekel(&owah x)`, `nyekel(pindhah x)` | tangkapan cekelan eksplisit: salinan, pinjaman, pinjaman ubah per perangan, pindah | `nyekel` [Jawa umum: memegang] dari cekel (§10b), pemakaian teknis ciptaan proyek |
 | `BisaBareng` | batas Sync, di samping `BisaKirim` (Send) | ciptaan proyek, sejajar `BisaKirim`/`BisaPadha`/`BisaUrut`/`BisaKaton`/`BisaSalin`; `bareng` [Jawa umum: bersama] |
 | `lakokake_ulir_lingkup` (dihapus v0.34.0) | dulu ulir berlingkup; migrasi async inti | ciptaan proyek dari `lakokake` + `ulir` (§10e) + `lingkup` [serapan lama yang sudah Jawa] |
-| `tembe<'a, T>` | future berlifetime dari `bebarengan upomo` berlifetime | `tembe` §10e + lifetime `'a` di atas |
-| `Pungkasan`, `upomo pungkasan(&owah awake)`, `pungkasi(x)` | watak bawaan drop, hook-nya, dan memindahkan+menjalankan hook saat itu juga | `pungkas` [Jawa umum: akhir/terakhir] → `pungkasan`/`pungkasi`, pemakaian teknis ciptaan proyek; drop istilah Rust dalam dokumen |
+| `tembe<'a, T>` | future berlifetime dari `bebarengan fungsi` berlifetime | `tembe` §10e + lifetime `'a` di atas |
+| `Pungkasan`, `fungsi pungkasan(&owah awake)`, `pungkasi(x)` | watak bawaan drop, hook-nya, dan memindahkan+menjalankan hook saat itu juga | `pungkas` [Jawa umum: akhir/terakhir] → `pungkasan`/`pungkasi`, pemakaian teknis ciptaan proyek; drop istilah Rust dalam dokumen |
 | `kothak<T>`, `gawe_kothak`, `waca_kothak`, `pasang_kothak`, `ganti_kothak`, `jupuk_kothak` | mutasi interior Cell untuk skalar Copy | `kothak` [Jawa umum: kotak], pemakaian teknis ciptaan proyek; Cell istilah Rust dalam dokumen |
 | `owah_njero<T>`, `gawe_owah_njero`, `karo_owah_njero`, `karo_waca_owah_njero` | mutasi interior RefCell lewat panggilan `karo_*` | ciptaan proyek dari `owah` + `njero` [Jawa umum: dalam]; RefCell istilah Rust dalam dokumen |
 | `kunci_waca<T>`, `gawe_kunci_waca`, `karo_waca_kunci`, `karo_owah_kunci` | kunci baca-tulis RwLock lewat panggilan `karo_*` | ciptaan proyek dari `kunci` [Jawa umum] + `waca` [Jawa umum: baca]; RwLock istilah Rust dalam dokumen |
@@ -1030,9 +1030,9 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
   berarti tanpa Indonesia/Inggris modern (dengarkan, terima, label, input,
   klik, status, render, folder, browser…), bukan membuang kata Jawa
   berabad-abad hanya karena asal-usulnya asing. `kriya` dulu di daftar
-  ini; sejak v0.15.0 ia diganti `upomo` atas pilihan pengguna
+  ini; sejak v0.15.0 ia diganti `fungsi` atas pilihan pengguna
   proyek sendiri — serapan teknis modern yang diakui, satu pengecualian
-  sadar dari prinsip di atas, bukan bukti `upomo` kata Jawa lama.
+  sadar dari prinsip di atas, bukan bukti `fungsi` kata Jawa lama.
 - `dawa, turu, takon, katon, sawise, omah, unduhan, galat, judhul, centhang,
   kasedhiya, cacah, sithik, ireng` — ini Jawa asli, walau sebagian mirip
   Indonesia (Indonesia yang meminjam, atau serumpun).
@@ -1075,18 +1075,18 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
    closure/generic/trait/tuple. `cache` dan `repl` diakui istilah alat
    asing yang dipertahankan.
 
-8. `iki` dan `upomo` v0.15.0 (§1). `iki` kata Jawa umum untuk "ini",
+8. `iki` dan `fungsi` v0.15.0 (§1). `iki` kata Jawa umum untuk "ini",
    tetapi makna variabelnya ciptaan proyek, dan karena sangat umum ia
    kini tidak bisa dipakai sebagai nama — harga yang nyata, bukan
-   gratis. `upomo` serapan teknis Indonesia modern yang mengganti
+   gratis. `fungsi` serapan teknis Indonesia modern yang mengganti
    `kriya` yang sebenarnya lebih Jawa; dipertahankan karena itu pilihan
    pengguna proyek, dan dicatat apa adanya di sini. Keduanya juga
-   istilah dokumen dan pesan galat, jadi "upomo bawaan" berarti
+   istilah dokumen dan pesan galat, jadi "fungsi bawaan" berarti
    fungsi bawaan dalam istilah proyek ini, bukan istilah kamus.
 
 9. Istilah v0.17.0 di §10f. `tabel`, `menu`, `dialog`, dan `ikon`
    serapan teknis modern yang diakui, bukan kata Jawa lama — empat
-   pengecualian sadar lagi seperti `upomo`, dipilih supaya
+   pengecualian sadar lagi seperti `fungsi`, dipilih supaya
    dikenali pengguna desktop, bukan karena kata Jawa kuno yang
    membingungkan lebih baik. `tabel` juga sengaja berdampingan dengan
    `papan` (tabel dhata): dua kata untuk dua hal, harga yang nyata.
@@ -1105,7 +1105,7 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
 11. Istilah v0.19.0 di §10h. `nul`, `objek`, `epoch`, `format`,
     `lokal`, `kode`, `kursor`, `fokus`, `proses`, `program`, dan
     `editor` serapan teknis modern yang diakui, pengecualian sadar
-    yang sama seperti `upomo`/`tabel`/`tab` — dipilih supaya
+    yang sama seperti `fungsi`/`tabel`/`tab` — dipilih supaya
     dikenali, bukan kata Jawa kuno yang membingungkan; `json`,
     `unicode`, `utc`, `iso` nama diri/standar dunia. `aksara` di
     `unicode` berarti titik kode sedangkan `aksara(s, i)` lama tetap
@@ -1116,7 +1116,7 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
 
 12. Istilah v0.20.0 di §10i. `socket` dan `gui` serapan teknis modern
     yang diakui dan `http` nama protokol, pengecualian sadar yang sama
-    seperti `upomo`/`tabel`/`tab` — dipilih supaya dikenali
+    seperti `fungsi`/`tabel`/`tab` — dipilih supaya dikenali
     pemakai yang datang dari Python, bukan karena kata Jawa kuno yang
     membingungkan lebih baik; tidak satu pun diklaim kata Jawa lama.
     Harganya nyata dan dicatat: `gui` berdampingan dengan `pandeleng`
@@ -1128,7 +1128,7 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
 
 13. Istilah v0.21.0 di §10j. `html`/`css`/`javascript`/`http` nama
     standar dunia dan `situs`/`framework` serapan modern yang diakui,
-    pengecualian sadar yang sama seperti `upomo`/`socket`/`gui`;
+    pengecualian sadar yang sama seperti `fungsi`/`socket`/`gui`;
     tidak satu pun diklaim kata Jawa lama. Harganya nyata: `situs`
     berdampingan dengan ciptaan proyek `panggonan`, `kirim` berarti
     mendaftarkan POST di `situs` tetapi mengirim di tempat lain, dan
@@ -1138,7 +1138,7 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
 
 14. Istilah v0.3.0. `backend` dan `asli` pada `--backend=asli`:
     `backend` serapan teknis modern yang diakui (pengecualian sadar
-    yang sama seperti `upomo`/`gui`), `asli` kata Jawa umum
+    yang sama seperti `fungsi`/`gui`), `asli` kata Jawa umum
     untuk backend buatan Jowo sendiri, satu-satunya backend
     sejak v0.34.0; `--backend=rust` lama kini galat migrasi. Istilah layanan portabel mengikuti pola lama:
     `kripto_*`, `oauth2_*`, `websocket_klien_*`, `http_*` memakai
@@ -1156,10 +1156,10 @@ Tidak ada kata kunci bahasa baru: `skrip`, `layani`, dan
     `njero "soname":` / `njero dinamis "soname":`, `simbol`,
     `sisa: variadic`: `ffi`/`variadic`/`dinamis` serapan teknis
     modern yang diakui (pengecualian sadar yang sama seperti
-    `backend`/`upomo`), `penunjuk`/`simbol` kata umum,
+    `backend`/`fungsi`), `penunjuk`/`simbol` kata umum,
     `utuh`/`pecahan`/`tulisan`/`sisa` kata Jawa umum ditambah angka
     jembar bita, `dadi_`/`_dadi_`/`_saka_`/`_kosong`/`_ana` pola
     ciptaan proyek yang sudah ada; tidak satu pun diklaim kata Jawa
     kuno. `penunjuk` penunjuk C buram tanpa aritmetika, `tulisan_c`
     tulisan C yang disalin masuk. Definisi persisnya di
-    `ABI-BACKEND-ASLI.md` dan `CATATAN-JOWO-0.4.0.md`, bukan kamus ini.
+    `ABI-BACKEND-ASLI.md` dan catatan rilis versi itu, bukan kamus ini.

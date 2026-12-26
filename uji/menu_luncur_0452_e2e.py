@@ -3,7 +3,7 @@
 
 Latar: di HP editor terbuka normal dari terminal, tetapi
 ikon menu aplikasi tidak membuka apa-apa. Lingkungan menu
-jauh lebih miskin daripada terminal (PATH, DISPLAY,
+jauh lebih terbatas daripada terminal (PATH, DISPLAY,
 XAUTHORITY, HOME, folder kerja) dan galat editor tidak
 punya terminal untuk tampil, jadi kegagalan tampak seperti
 tidak terjadi apa-apa.

@@ -1,0 +1,44 @@
+# Unit systemd contoh untuk contoh/produksi_lokal di server Linux
+# sungguhan. BUKAN untuk HP proot (proot tidak punya systemd; di HP
+# jalankan binarinya langsung). Sesuaikan pengguna dan jalurnya.
+#
+# Prasyarat sekali jalan (sebagai root):
+#   useradd --system --home /var/lib/jowo --shell /usr/sbin/nologin jowo
+#   install -d -o jowo -g jowo -m 0750 /var/lib/jowo /opt/jowo
+#   install -d -m 0750 /etc/jowo
+#   # /etc/jowo/produksi.env berizin 0600 milik root, isinya mis.:
+#   #   PORT=8767
+#   #   DATA_JOWO=/var/lib/jowo
+#   # Rahasia (mis. JOWO_DATABASE_URL untuk aplikasi PostgreSQL) hanya
+#   # di berkas 0600 itu, tidak pernah di unit ini atau di kode .jowo.
+#   cp jowo-lokal.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now jowo-lokal
+[Unit]
+Description=Produksi lokal Jowo (contoh v0.23.0)
+After=network.target
+
+[Service]
+Type=simple
+User=jowo
+Group=jowo
+WorkingDirectory=/var/lib/jowo
+EnvironmentFile=/etc/jowo/produksi.env
+ExecStart=/opt/jowo/produksi_lokal
+# SIGTERM adalah sinyal berhenti systemd bawaan, dan runtime v0.23.0
+# menanggapinya dengan mandheg rapi: berhenti menerima sambungan
+# baru, /sehat jadi 503, permintaan yang jalan diselesaikan maks 10
+# detik (http_atur_mandheg_rapi di contoh). TimeoutStopSec harus
+# lebih besar dari itu, kalau tidak systemd membunuh paksa lebih dulu.
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=2s
+# Log JSON contoh ini ke stderr, jadi masuk journal apa adanya:
+#   journalctl -u jowo-lokal -f
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/jowo
+
+[Install]
+WantedBy=multi-user.target

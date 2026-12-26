@@ -39,7 +39,7 @@ for _k in ("JOWO_DALAN", "WOJO_DALAN", "WOJO_PUSTAKA"):
 SERVER = r'''
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ok\":true,\"protokol\":\"" + web.http_protokol(p) + "\"}")
 
 iki a = web.http_atur_worker(2)

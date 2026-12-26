@@ -57,10 +57,10 @@ SERVER = r'''
 nganggo web
 nganggo layanan
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ok\":true,\"protokol\":\"" + web.http_protokol(p) + "\"}")
 
-upomo mlebu(klien: sambungan, p: panjaluk):
+fungsi mlebu(klien: sambungan, p: panjaluk):
     iki sapa = web.http_sirah(p, "x-sapa")
     yen dawa(sapa) == 0:
         sapa = "budi"
@@ -75,34 +75,34 @@ upomo mlebu(klien: sambungan, p: panjaluk):
         iki _gagal = layanan.catet_gagal_mlebu(sapa, "127.0.0.1")
         web.rute_wangsulan(klien, 401, "text/plain", "sandi kliru")
 
-upomo mlebu_sesi(klien: sambungan, p: panjaluk):
+fungsi mlebu_sesi(klien: sambungan, p: panjaluk):
     iki sapa = web.http_isi_pitakon(p, "sapa")
     yen dawa(sapa) == 0:
         sapa = "budi"
     iki tandha = layanan.gawe_sesi(sapa)
     layanan.kirim_karo_sesi(klien, 200, "mlebu", tandha, salah)
 
-upomo sapa(klien: sambungan, p: panjaluk):
+fungsi sapa(klien: sambungan, p: panjaluk):
     cocogake layanan.sesi_sapa(p):
         Ana(jeneng):
             web.rute_wangsulan(klien, 200, "text/plain", "sapa=" + jeneng)
         OraAna:
             web.rute_wangsulan(klien, 401, "text/plain", "sapa=kosong")
 
-upomo unggah(klien: sambungan, p: panjaluk):
+fungsi unggah(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ukuran\":" + dadi_tulisan(web.http_ukuran_isi(p)) + "}")
 
-upomo nalika_pesen(klien: sambungan, pesen: tulisan):
+fungsi nalika_pesen(klien: sambungan, pesen: tulisan):
     iki _kirim = layanan.kirim_pesen(klien, "echo:" + pesen)
 
-upomo nalika_tutup(klien: sambungan, kode: tulisan):
+fungsi nalika_tutup(klien: sambungan, kode: tulisan):
     nulis_galat("ws_tutup=" + kode)
 
-upomo ws(klien: sambungan, p: panjaluk):
+fungsi ws(klien: sambungan, p: panjaluk):
     yen ora layanan.websocket_miwiti(klien, p, nalika_pesen, nalika_tutup):
         web.rute_wangsulan(klien, 400, "text/plain", "ws=gagal")
 
-upomo utama():
+fungsi utama():
     yen argumen(0) == "gawe-hash":
         cocogake layanan.sandi_digawe(sakubeng("SANDI_UJI")):
             Kasil(c):
@@ -147,10 +147,10 @@ SERVER_TLS = r'''
 nganggo layanan
 nganggo web
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\"ok\":true,\"protokol\":\"" + web.http_protokol(p) + "\"}")
 
-upomo utama():
+fungsi utama():
     iki a = web.http_atur_worker(tulisan_dadi_utuh(argumen(1)))
     iki b = web.http_atur_sambungan_akeh(2000)
     iki c = web.http_atur_http2(bener)

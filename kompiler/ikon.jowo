@@ -1,55 +1,55 @@
-# ikon.jowo — ikon aplikasi kanggo asil kompile, ditulis Jowo.
+# ikon.jowo — ikon aplikasi untuk hasil kompile, ditulis Jowo.
 #
-# Tahap 4D v0.14.0: padanan src/ikon.rs kompiler Rust kanggo jalur
-# mandiri (backend asli): validasi PNG (tandha wiwitan, IHDR, CRC32
-# saben chunk, ukuran 16-1024 piksel saben sisi, paling gedhe
-# 2 MiB, pesen galat persis Rust), maca ikon, lan nulis launcher
-# .desktop Linux + salinan <jeneng>-ikon.png ing sisih binari
-# (lolos Exec/nilai, tabrakan berkase wong ditolak, nulis atomik,
-# izin 755/644). Bita + jembar + dhuwur ing wangun Ikon iku uga
-# data ikon kanggo resource PE Windows.
+# Tahap 4D v0.14.0: padanan src/ikon.rs kompiler Rust untuk jalur
+# mandiri (backend asli): validasi PNG (tanda awal, IHDR, CRC32
+# setiap chunk, ukuran 16-1024 piksel setiap sisi, paling besar
+# 2 MiB, pesan galat persis Rust), membaca ikon, dan menulis launcher
+# .desktop Linux + salinan <jeneng>-ikon.png di sisi binari
+# (lolos Exec/nilai, tabrakan berkasnya orang ditolak, menulis atomik,
+# izin 755/644). Bita + luas + tinggi di wangun Ikon itu juga
+# data ikon untuk resource PE Windows.
 #
 # Kompiler tidak menghasilkan kode Rust, jadi tidak ada penanaman
 # ikon lewat kode hasil buatan kompiler lain. Di Linux, ikon yang
 # dibuat berkas ini adalah launcher .desktop beserta salinan PNG;
 # ikon jendela mengikuti launcher dan tema desktop.
 #
-# Jujur bab Linux: berkas ELF ora duwe ikon berkas baku kaya EXE
-# Windows. Sing nyata ana loro: ikon jendela/taskbar (ditanam
-# backend ing binari) lan ikon launcher .desktop ing kene.
-# Dalan ing .desktop iku mutlak miturut panggonan binari nalika
-# dikompile; wadhah sing dipindhah sabanjure mbutuhake kompile
-# maneh utawa .desktop disunting dhewe.
+# Jujur tentang Linux: berkas ELF tidak punya ikon berkas baku seperti EXE
+# Windows. Yang nyata ada dua: ikon jendela/taskbar (ditanam
+# backend di binari) dan ikon launcher .desktop di sini.
+# Jalur di .desktop itu mutlak menurut tempat binari ketika
+# dikompilasi; wadah yang dipindah selanjutnya membutuhkan kompile
+# lagi atau .desktop disunting sendiri.
 #
-# Wates pamriksan PNG padha Rust: wangun + CRC saben chunk, DUDU
-# dekode piksel. PNG sing CRC-ne bener nanging IDAT-e karangan isih
-# bisa lolos ing kene lan banjur ditolak pamaca gambar nalika mlaku.
+# Batas pemeriksaan PNG sama Rust: wangun + CRC setiap chunk, DUDU
+# dekode piksel. PNG yang CRC-ne bener tetapi IDAT-e karangan masih
+# bisa lolos di sini dan lalu ditolak pembaca gambar ketika berjalan.
 
 nganggo sistem
 
-# Ikon PNG sing wis diwaca lan dipriksa. dalan iku dalan sumber
-# sing wis dikanonikake, mung kanggo nolak weton sing bakal nimpa
-# sumber ikone dhewe; bita isi berkas apa anane.
+# Ikon PNG yang sudah dibaca dan diperiksa. jalur itu jalur sumber
+# yang sudah dikanonikake, hanya untuk menolak weton yang akan menimpa
+# sumber ikone sendiri; bita isi berkas apa adanya.
 wangun Ikon:
     dalan: tulisan
     bita: dhaptar<utuh>
     jembar: utuh
     dhuwur: utuh
 
-# --- Dalan lan entri berkas -------------------------------------
+# --- Jalur dan entri berkas -------------------------------------
 #
-# Jowo ora duwe builtin stat/lstat: jinis entri disimpulake saka
-# berkas_ana (berkas biyasa, nututi symlink), dalan_kanonik (""
-# yen ora ana utawa symlink pedhot), ukuran_berkas (galate mbedakake
-# wadhah lan dudu berkas biyasa), lan isi_wadhah wadhah indhuke
-# (wadhah mawa '/', liyane jeneng biyasa; wates 2000 entri).
+# Jowo tidak punya builtin stat/lstat: jenis entri disimpulake dari
+# berkas_ana (berkas biasa, nututi symlink), dalan_kanonik (""
+# jika tidak ada atau symlink putus), ukuran_berkas (galatnya membedakan
+# wadah dan bukan berkas biasa), dan isi_wadhah wadah induknya
+# (wadah dengan '/', lainnya nama biasa; batas 2000 entri).
 
-upomo ikon_pamisah(b: utuh) -> bolean:
+fungsi ikon_pamisah(b: utuh) -> bolean:
     yen b == 47:
         mbalekake bener
     mbalekake sistem.ing_windows() lan b == 92
 
-upomo ikon_gabung(a: &tulisan, b: &tulisan) -> tulisan:
+fungsi ikon_gabung(a: &tulisan, b: &tulisan) -> tulisan:
     yen dawa(a) == 0:
         mbalekake salinan(*b)
     yen ikon_pamisah(aksara(a, dawa(a) - 1)):
@@ -58,10 +58,10 @@ upomo ikon_gabung(a: &tulisan, b: &tulisan) -> tulisan:
         mbalekake salinan(*a) + "\\" + salinan(*b)
     mbalekake salinan(*a) + "/" + salinan(*b)
 
-# Jeneng berkas pungkasan miturut aturan Path::file_name Rust:
-# perangan kosong lan '.' dilirwakake, '..' utawa ora ana perangan
-# tegese ora duwe jeneng berkas (bali "").
-upomo ikon_jeneng_berkas(d: &tulisan) -> tulisan:
+# Nama berkas akhir menurut aturan Path::file_name Rust:
+# bagian kosong dan '.' dilirwakake, '..' atau tidak ada bagian
+# artinya tidak punya nama berkas (kembali "").
+fungsi ikon_jeneng_berkas(d: &tulisan) -> tulisan:
     iki pungkasan = ""
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(d):
@@ -74,11 +74,11 @@ upomo ikon_jeneng_berkas(d: &tulisan) -> tulisan:
         mbalekake ""
     mbalekake pungkasan
 
-# Wadhah induk tekstual (Path::parent Rust kira-kira): "" yen
-# jeneng biyasa tanpa wadhah, "/" yen ing oyod.
-upomo ikon_induk(d: &tulisan) -> tulisan:
-    # Segmen '.' ing pungkasan dilirwakake Path Rust: induk
-    # "kasir/." iku "", induk "a/b/." iku "a".
+# Wadah induk tekstual (Path::parent Rust kira-kira): "" jika
+# nama biasa tanpa wadah, "/" jika di akar.
+fungsi ikon_induk(d: &tulisan) -> tulisan:
+    # Segmen '.' pada akhir dilirwakake Path Rust: induk
+    # "kasir/." itu "", induk "a/b/." itu "a".
     iki pungkasan = dawa(d)
     iki isih = bener
     nalika isih:
@@ -96,8 +96,8 @@ upomo ikon_induk(d: &tulisan) -> tulisan:
             yen i == 0:
                 mbalekake potong_tulisan(d, 0, 1)
             iki induk = potong_tulisan(d, 0, i)
-            # Pamisah ganda lan segmen '.' ing pungkasan induk
-            # uga dinormalake Rust ("a//b" induk "a", "a/./b" "a").
+            # Pemisah ganda dan segmen '.' pada akhir induk
+            # juga dinormalake Rust ("a//b" induk "a", "a/./b" "a").
             iki pucuk = dawa(induk)
             iki isih2 = bener
             nalika isih2:
@@ -111,9 +111,9 @@ upomo ikon_induk(d: &tulisan) -> tulisan:
         i = i - 1
     mbalekake ""
 
-# Jeneng mentah perangan pungkasan kanggo cocogake isi_wadhah:
-# kaya ikon_jeneng_berkas nanging '.'/'..' ora dilirwakake.
-upomo ikon_jeneng_mentah(d: &tulisan) -> tulisan:
+# Nama mentah bagian akhir untuk cocogake isi_wadhah:
+# seperti ikon_jeneng_berkas tetapi '.'/'..' tidak dilirwakake.
+fungsi ikon_jeneng_mentah(d: &tulisan) -> tulisan:
     iki pungkasan = dawa(d)
     nalika pungkasan > 1 lan ikon_pamisah(aksara(d, pungkasan - 1)):
         pungkasan = pungkasan - 1
@@ -124,10 +124,10 @@ upomo ikon_jeneng_mentah(d: &tulisan) -> tulisan:
         i = i - 1
     mbalekake potong_tulisan(d, 0, pungkasan)
 
-# Apa entri iku ana ing wadhah indhuke (symlink pedhot uga ana,
-# kaya symlink_metadata Rust)? Cadangan dalan_kanonik/berkas_ana
-# kanggo wadhah sing isine ngliwati wates isi_wadhah.
-upomo ikon_entri_ana(d: &tulisan) -> bolean:
+# Apa entri itu ada di wadah induknya (symlink putus juga ada,
+# seperti symlink_metadata Rust)? Cadangan dalan_kanonik/berkas_ana
+# untuk wadah yang isinya melewati batas isi_wadhah.
+fungsi ikon_entri_ana(d: &tulisan) -> bolean:
     iki induk = ikon_induk(d)
     yen induk == "":
         induk = "."
@@ -141,10 +141,10 @@ upomo ikon_entri_ana(d: &tulisan) -> bolean:
         mbalekake bener
     mbalekake sistem.dalan_kanonik(d) != ""
 
-# Jinis entri sawise nututi symlink (metadata Rust): "berkas",
-# "wadhah", "liya" (piranti/FIFO/socket), utawa "ora-ana"
-# (kalebu symlink pedhot).
-upomo ikon_jinis_tututi(d: &tulisan) -> tulisan:
+# Jenis entri setelah nututi symlink (metadata Rust): "berkas",
+# "wadhah", "liya" (perangkat/FIFO/socket), atau "ora-ana"
+# (termasuk symlink putus).
+fungsi ikon_jinis_tututi(d: &tulisan) -> tulisan:
     yen berkas_ana(d):
         mbalekake "berkas"
     iki kanonik = sistem.dalan_kanonik(d)
@@ -158,13 +158,13 @@ upomo ikon_jinis_tututi(d: &tulisan) -> tulisan:
                 mbalekake "wadhah"
             mbalekake "liya"
 
-upomo ikon_ana_wadhah(d: &tulisan) -> bolean:
+fungsi ikon_ana_wadhah(d: &tulisan) -> bolean:
     mbalekake ikon_jinis_tututi(d) == "wadhah"
 
-# Apa perangan pungkasan dalan iku symlink dhewe (dudu indhuke)?
-# Kanonik sing beda karo gabungan kanonik induk + jeneng, utawa
-# entri ana nanging kanonike kosong (symlink pedhot), iku tandhane.
-upomo ikon_entri_symlink(d: &tulisan) -> bolean:
+# Apa bagian akhir jalur itu symlink sendiri (bukan induknya)?
+# Kanonik yang berbeda dengan gabungan kanonik induk + nama, atau
+# entri ada tetapi kanonike kosong (symlink putus), itu tandanya.
+fungsi ikon_entri_symlink(d: &tulisan) -> bolean:
     iki kanonik = sistem.dalan_kanonik(d)
     yen kanonik == "":
         mbalekake ikon_entri_ana(d)
@@ -178,9 +178,9 @@ upomo ikon_entri_symlink(d: &tulisan) -> bolean:
     iki dikarepake = ikon_gabung(&induk_kanonik, &jeneng_mentah)
     mbalekake ora sistem.dalan_padha(&kanonik, &dikarepake)
 
-# Copot ateran "cara 'dalan': " saka galat builtin berkas supaya
-# pesene bisa dibungkus maneh nganggo tembung Rust.
-upomo ikon_copot_ateran(e: &tulisan, cara: &tulisan, dalan: &tulisan) -> tulisan:
+# Copot ateran "cara 'dalan': " dari galat builtin berkas agar
+# pesannya bisa dibungkus lagi memakai kata Rust.
+fungsi ikon_copot_ateran(e: &tulisan, cara: &tulisan, dalan: &tulisan) -> tulisan:
     iki ateran = salinan(*cara) + " '" + salinan(*dalan) + "': "
     yen wiwitan(e, ateran):
         mbalekake potong_tulisan(e, dawa(ateran), dawa(e))
@@ -188,9 +188,9 @@ upomo ikon_copot_ateran(e: &tulisan, cara: &tulisan, dalan: &tulisan) -> tulisan
 
 # --- Teks ---------------------------------------------------------
 
-# Dekode siji aksara UTF-8 ing indeks bita i: bali (kode, dawa
-# bita). Isine dianggep UTF-8 sah (tulisan Jowo tansah sah).
-upomo ikon_dekode(s: &tulisan, i: utuh) -> (utuh, utuh):
+# Dekode satu aksara UTF-8 di indeks bita i: kembali (kode, panjang
+# bita). Isinya dianggap UTF-8 sah (tulisan Jowo selalu sah).
+fungsi ikon_dekode(s: &tulisan, i: utuh) -> (utuh, utuh):
     iki b0 = aksara(s, i)
     yen b0 < 128:
         mbalekake (b0, 1)
@@ -201,8 +201,8 @@ upomo ikon_dekode(s: &tulisan, i: utuh) -> (utuh, utuh):
     mbalekake ((b0 - 240) * 262144 + (aksara(s, i + 1) - 128) * 4096 + (aksara(s, i + 2) - 128) * 64 + aksara(s, i + 3) - 128, 4)
 
 # Spasi Unicode (properti White_Space), persis char::is_whitespace
-# Rust; padha karo lexer.jowo.
-upomo ikon_spasi_unicode(kode: utuh) -> bolean:
+# Rust; sama dengan lexer.jowo.
+fungsi ikon_spasi_unicode(kode: utuh) -> bolean:
     yen kode >= 9 lan kode <= 13:
         mbalekake bener
     yen kode == 32 utawa kode == 133 utawa kode == 160 utawa kode == 5760:
@@ -211,8 +211,8 @@ upomo ikon_spasi_unicode(kode: utuh) -> bolean:
         mbalekake bener
     mbalekake kode == 8232 utawa kode == 8233 utawa kode == 8239 utawa kode == 8287 utawa kode == 12288
 
-# Apa tulisan kosong utawa mung spasi (trim().is_empty Rust)?
-upomo ikon_mung_spasi(s: &tulisan) -> bolean:
+# Apa tulisan kosong atau hanya spasi (trim().is_empty Rust)?
+fungsi ikon_mung_spasi(s: &tulisan) -> bolean:
     iki i = 0
     nalika i < dawa(s):
         iki (kode, dawa_bita) = ikon_dekode(s, i)
@@ -222,7 +222,7 @@ upomo ikon_mung_spasi(s: &tulisan) -> bolean:
     mbalekake bener
 
 # Aksara kontrol Unicode (kategori Cc, char::is_control Rust).
-upomo ikon_ana_kontrol(s: &tulisan) -> bolean:
+fungsi ikon_ana_kontrol(s: &tulisan) -> bolean:
     iki i = 0
     nalika i < dawa(s):
         iki (kode, dawa_bita) = ikon_dekode(s, i)
@@ -231,7 +231,7 @@ upomo ikon_ana_kontrol(s: &tulisan) -> bolean:
         i = i + dawa_bita
     mbalekake salah
 
-upomo ikon_heksa(kode: utuh) -> tulisan:
+fungsi ikon_heksa(kode: utuh) -> tulisan:
     yen kode == 0:
         mbalekake "0"
     iki digit = "0123456789abcdef"
@@ -242,8 +242,8 @@ upomo ikon_heksa(kode: utuh) -> tulisan:
         sisa = sisa / 16
     mbalekake asil
 
-# escape_debug Rust kanggo pesen galat aksara kontrol.
-upomo ikon_lolos_debug(s: &tulisan) -> tulisan:
+# escape_debug Rust untuk pesan galat aksara kontrol.
+fungsi ikon_lolos_debug(s: &tulisan) -> tulisan:
     iki asil = ""
     iki i = 0
     nalika i < dawa(s):
@@ -273,15 +273,15 @@ upomo ikon_lolos_debug(s: &tulisan) -> tulisan:
         i = i + dawa_bita
     mbalekake asil
 
-upomo ikon_bita_saka_teks(s: &tulisan) -> dhaptar<utuh>:
+fungsi ikon_bita_saka_teks(s: &tulisan) -> dhaptar<utuh>:
     iki bita: dhaptar<utuh> = []
     kanggo i ing 0 nganti dawa(s) - 1:
         tambah(bita, aksara(s, i))
     mbalekake bita
 
-# Baris-baris teks (lines Rust): pecah ing \n, \r pungkasan
-# dibuwang, baris pungkasan tanpa \n tetep diitung.
-upomo ikon_pecah_baris(s: &tulisan) -> dhaptar<tulisan>:
+# Baris-baris teks (lines Rust): pecah di \n, \r akhir
+# dibuang, baris akhir tanpa \n tetap dihitung.
+fungsi ikon_pecah_baris(s: &tulisan) -> dhaptar<tulisan>:
     iki baris: dhaptar<tulisan> = []
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(s) - 1:
@@ -295,13 +295,13 @@ upomo ikon_pecah_baris(s: &tulisan) -> dhaptar<tulisan>:
         tambah(baris, potong_tulisan(s, wiwit, dawa(s)))
     mbalekake baris
 
-# --- Pamriksan PNG (wangun + CRC, tanpa dekode piksel) -----------
+# --- Pemeriksaan PNG (wangun + CRC, tanpa dekode piksel) -----------
 
-# XOR nganggo aritmetika: Jowo ora duwe operator bit. Tabel
-# nibble 16x16 digawe saben pamriksan (256 entri, murah), banjur
-# XOR 32 bit iku wolung golekan tabel. Regane tansah
-# 0..4294967295, mlebu utuh 64 bit kanthi aman.
-upomo ikon_tabel_xor() -> dhaptar<utuh>:
+# XOR memakai aritmetika: Jowo tidak punya operator bit. Tabel
+# nibble 16x16 dibuat setiap pemeriksaan (256 entri, murah), lalu
+# XOR 32 bit itu wolung golekan tabel. Harganya selalu
+# 0..4294967295, masuk utuh 64 bit dengan aman.
+fungsi ikon_tabel_xor() -> dhaptar<utuh>:
     iki tabel: dhaptar<utuh> = []
     kanggo a ing 0 nganti 15:
         kanggo b ing 0 nganti 15:
@@ -318,7 +318,7 @@ upomo ikon_tabel_xor() -> dhaptar<utuh>:
             tambah(tabel, asil)
     mbalekake tabel
 
-upomo ikon_xor32(tabel_xor: &dhaptar<utuh>, a: utuh, b: utuh) -> utuh:
+fungsi ikon_xor32(tabel_xor: &dhaptar<utuh>, a: utuh, b: utuh) -> utuh:
     iki asil = 0
     iki papan = 1
     iki x = a
@@ -330,9 +330,9 @@ upomo ikon_xor32(tabel_xor: &dhaptar<utuh>, a: utuh, b: utuh) -> utuh:
         papan = papan * 16
     mbalekake asil
 
-# Tabel CRC-32 PNG (polinomial 0xEDB88320 = 3988292384), digawe
-# saben pamriksan: 256 entri, murah tinimbang nyimpen tabel gedhe.
-upomo ikon_tabel_crc(tabel_xor: &dhaptar<utuh>) -> dhaptar<utuh>:
+# Tabel CRC-32 PNG (polinomial 0xEDB88320 = 3988292384), dibuat
+# setiap pemeriksaan: 256 entri, murah daripada menyimpan tabel besar.
+fungsi ikon_tabel_crc(tabel_xor: &dhaptar<utuh>) -> dhaptar<utuh>:
     iki tabel: dhaptar<utuh> = []
     kanggo n ing 0 nganti 255:
         iki c = n
@@ -344,20 +344,20 @@ upomo ikon_tabel_crc(tabel_xor: &dhaptar<utuh>) -> dhaptar<utuh>:
         tambah(tabel, c)
     mbalekake tabel
 
-# CRC-32 bita[wiwit..pungkasan] (jinis chunk + isine, runtut).
-upomo ikon_crc32(tabel: &dhaptar<utuh>, tabel_xor: &dhaptar<utuh>, bita: &dhaptar<utuh>, wiwit: utuh, pungkasan: utuh) -> utuh:
+# CRC-32 bita[sejak..pungkasan] (jenis chunk + isinya, runtut).
+fungsi ikon_crc32(tabel: &dhaptar<utuh>, tabel_xor: &dhaptar<utuh>, bita: &dhaptar<utuh>, wiwit: utuh, pungkasan: utuh) -> utuh:
     iki crc = 4294967295
     kanggo i ing wiwit nganti pungkasan - 1:
         iki indeks = ikon_xor32(tabel_xor, crc % 256, bita[i] % 256)
         crc = ikon_xor32(tabel_xor, tabel[indeks], crc / 256)
     mbalekake ikon_xor32(tabel_xor, crc, 4294967295)
 
-upomo ikon_angka_be(bita: &dhaptar<utuh>, i: utuh) -> utuh:
+fungsi ikon_angka_be(bita: &dhaptar<utuh>, i: utuh) -> utuh:
     mbalekake bita[i] * 16777216 + bita[i + 1] * 65536 + bita[i + 2] * 256 + bita[i + 3]
 
-# Jeneng chunk saka 4 bita aksara; sing nimbali wis mriksa
-# aksara ASCII dhisik.
-upomo ikon_jeneng_chunk(bita: &dhaptar<utuh>, i: utuh) -> tulisan:
+# Nama chunk dari 4 bita aksara; yang memanggil sudah memeriksa
+# aksara ASCII dulu.
+fungsi ikon_jeneng_chunk(bita: &dhaptar<utuh>, i: utuh) -> tulisan:
     iki gedhe = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     iki cilik = "abcdefghijklmnopqrstuvwxyz"
     iki asil = ""
@@ -369,14 +369,14 @@ upomo ikon_jeneng_chunk(bita: &dhaptar<utuh>, i: utuh) -> tulisan:
             asil = asil + potong_tulisan(cilik, b - 97, b - 96)
     mbalekake asil
 
-# Priksa PNG wutuh: tandha wiwitan, IHDR kapisan lan mung siji,
-# saben chunk dawa/jinis/CRC-ne bener lan ora kepotong, IDAT ana
-# lan ora kosong, PLTE yen palet, IEND pungkasan persis ing pucuk
-# berkas, lan dimensi/jinising warna sing masuk akal kanggo ikon
-# (saben sisi 16-1024 piksel). Bali Kasil((jembar, dhuwur)).
-# Cathetan: jinising baline gandhengan (utuh, utuh), dudu
-# gandhengan<utuh, utuh> — sintaks gandhengan Jowo iku kurung.
-upomo priksa_png(bita: &dhaptar<utuh>) -> asil<(utuh, utuh), tulisan>:
+# Periksa PNG utuh: tanda awal, IHDR pertama dan hanya satu,
+# setiap chunk dawa/jinis/CRC-ne bener dan tidak kepotong, IDAT ada
+# dan tidak kosong, PLTE jika palet, IEND akhir persis di ujung
+# berkas, dan dimensi/tipe warna yang masuk akal untuk ikon
+# (setiap sisi 16-1024 piksel). Kembali Kasil((luas, tinggi)).
+# Catatan: tipe kembalinya kaitan (utuh, utuh), bukan
+# gandhengan<utuh, utuh> — sintaks kaitan Jowo itu kurung.
+fungsi priksa_png(bita: &dhaptar<utuh>) -> asil<(utuh, utuh), tulisan>:
     iki tandha: dhaptar<utuh> = [137, 80, 78, 71, 13, 10, 26, 10]
     iki tandha_cocog = dawa(bita) >= 8
     yen tandha_cocog:
@@ -425,7 +425,7 @@ upomo priksa_png(bita: &dhaptar<utuh>) -> asil<(utuh, utuh), tulisan>:
                 mbalekake Kliru("ukuran ikon " + dadi_tulisan(jembar) + "x" + dadi_tulisan(dhuwur) + " ora oleh: saben sisi 16-1024 piksel (sing disaranake pasagi 128x128 utawa 256x256)")
             iki jero = bita[wiwit_isi + 8]
             warna = bita[wiwit_isi + 9]
-            # Pasangan jinising warna + jero bit sing sah miturut PNG.
+            # Pasangan tipe warna + dalam bit yang sah menurut PNG.
             iki sah = salah
             yen warna == 0:
                 sah = jero == 1 utawa jero == 2 utawa jero == 4 utawa jero == 8 utawa jero == 16
@@ -460,11 +460,11 @@ upomo priksa_png(bita: &dhaptar<utuh>) -> asil<(utuh, utuh), tulisan>:
         mbalekake Kliru("PNG rusak: gambar palet tanpa PLTE")
     mbalekake Kasil((jembar, dhuwur))
 
-# Waca berkas ikon lan priksa PNG-ne. Ekstensi ora dideleng,
-# isine sing nemtokake. Wates 2 MiB dipriksa saka ukuran berkas
-# sadurunge diwaca lan maneh saka bita sing diwaca, dadi berkas
-# sing tuwuh ing tengah dalan ora tau dimuat tanpa wates.
-upomo waca_ikon(dalan: &tulisan) -> asil<Ikon, tulisan>:
+# Baca berkas ikon dan periksa PNG-ne. Ekstensi tidak dilihat,
+# isinya yang menentukan. Batas 2 MiB diperiksa dari ukuran berkas
+# sebelum dibaca dan lagi dari bita yang dibaca, jadi berkas
+# yang tumbuh di tengah jalur tidak pernah dimuat tanpa batas.
+fungsi waca_ikon(dalan: &tulisan) -> asil<Ikon, tulisan>:
     iki jinis = ikon_jinis_tututi(dalan)
     yen jinis == "ora-ana":
         mbalekake Kliru("ikon '" + salinan(*dalan) + "' ora ana utawa ora bisa diwaca: No such file or directory (os error 2)")
@@ -496,13 +496,13 @@ upomo waca_ikon(dalan: &tulisan) -> asil<Ikon, tulisan>:
         Kliru(e):
             mbalekake Kliru("ikon '" + salinan(*dalan) + "': " + e)
 
-# --- Berkas .desktop + salinan ikon ing sisih binari -------------
+# --- Berkas .desktop + salinan ikon di sisi binari -------------
 
-# Nilai tulisan .desktop (Name, Icon): '\' dadi '\\', spasi ing
-# wiwitan/pungkasan dadi '\s' (yen ora dipangkas pamaca). Aksara
-# kontrol wis ditolak sadurunge tekan kene. Byte-wise aman: '\'
-# lan spasi ASCII, bita terusan UTF-8 ora tau padha.
-upomo ikon_lolos_tulisan(nilai: &tulisan) -> tulisan:
+# Nilai tulisan .desktop (Name, Icon): '\' jadi '\\', spasi di
+# awal/akhir jadi '\s' (jika tidak dipangkas pembaca). Aksara
+# kontrol sudah ditolak sebelum sampai sini. Byte-wise aman: '\'
+# dan spasi ASCII, bita terusan UTF-8 tidak pernah sama.
+fungsi ikon_lolos_tulisan(nilai: &tulisan) -> tulisan:
     iki kapisan = dawa(nilai)
     kanggo i ing 0 nganti dawa(nilai) - 1:
         yen aksara(nilai, i) != 32 lan kapisan == dawa(nilai):
@@ -523,14 +523,14 @@ upomo ikon_lolos_tulisan(nilai: &tulisan) -> tulisan:
                 asil = asil + potong_tulisan(nilai, i, i + 1)
     mbalekake asil
 
-# Siji argumen Exec= sing tansah dipetik. Rong tataran aturan
-# Desktop Entry: ing njero petik, '"' backtick '$' lan '\'
-# dilolosake nganggo '\', lan '%' dadi '%%' supaya ora dianggep
-# kode kolom; banjur saben '\' kuwi dhewe dilolosake aturan
-# tulisan dadi '\\'. Mula ing berkas: '"' katon '\\"' lan '\'
-# siji katon papat '\'. Spasi, petik siji, ';', '&', lan
-# sakancane aman ing njero petik.
-upomo ikon_lolos_exec(dalan: &tulisan) -> tulisan:
+# Satu argumen Exec= yang selalu dipetik. Dua tingkat aturan
+# Desktop Entry: di dalam petik, '"' backtick '$' dan '\'
+# diloloskan memakai '\', dan '%' jadi '%%' agar tidak dianggap
+# kode kolom; lalu setiap '\' itu sendiri diloloskan aturan
+# tulisan jadi '\\'. Maka di berkas: '"' terlihat '\\"' dan '\'
+# satu terlihat empat '\'. Spasi, petik satu, ';', '&', dan
+# sakancane aman di dalam petik.
+fungsi ikon_lolos_exec(dalan: &tulisan) -> tulisan:
     iki asil = "\""
     kanggo i ing 0 nganti dawa(dalan) - 1:
         iki b = aksara(dalan, i)
@@ -546,16 +546,16 @@ upomo ikon_lolos_exec(dalan: &tulisan) -> tulisan:
                     asil = asil + potong_tulisan(dalan, i, i + 1)
     mbalekake asil + "\""
 
-upomo ikon_priksa_tanpa_kontrol(jinis: &tulisan, nilai: &tulisan) -> tulisan:
+fungsi ikon_priksa_tanpa_kontrol(jinis: &tulisan, nilai: &tulisan) -> tulisan:
     yen ikon_ana_kontrol(nilai):
         mbalekake salinan(*jinis) + " '" + ikon_lolos_debug(nilai) + "' ngandhut aksara kontrol (tuladhane baris anyar); berkas .desktop ora bisa nulis kuwi kanthi ajeg — ganti jenenge dhisik"
     mbalekake ""
 
-# Berkas sing wis ana ing panggonan weton: Kasil(salah) yen ora
-# ana, Kasil(bener) yen berkas biyasa, Kliru yen symlink utawa
-# dudu berkas biyasa (jowo ora nimpa liwat symlink menyang
-# panggonan liya).
-upomo ikon_berkas_wis_ana(dalan: &tulisan) -> asil<bolean, tulisan>:
+# Berkas yang sudah ada di tempat weton: Kasil(salah) jika tidak
+# ada, Kasil(bener) jika berkas biasa, Kliru jika symlink atau
+# bukan berkas biasa (jowo tidak menimpa melalui symlink ke
+# tempat lain).
+fungsi ikon_berkas_wis_ana(dalan: &tulisan) -> asil<bolean, tulisan>:
     yen ora ikon_entri_ana(dalan):
         mbalekake Kasil(salah)
     yen ikon_entri_symlink(dalan):
@@ -564,13 +564,13 @@ upomo ikon_berkas_wis_ana(dalan: &tulisan) -> asil<bolean, tulisan>:
         mbalekake Kliru("'" + salinan(*dalan) + "' wis ana lan dudu berkas biyasa; busak utawa ganti jenenge dhisik yen pancen arep diganti")
     mbalekake Kasil(bener)
 
-# Oleh ditimpa utawa ora. .desktop mung oleh ditimpa yen duwe
-# tandha gawean jowo (utawa tandha lawas Wojo/Jawascript, mung
-# kanggo ngenali launcher gawean kompiler lawas); PNG ing sisih
-# ora bisa duwe tandha, mula mung oleh ditimpa yen isine persis
-# padha, utawa .desktop pasangane pancen gawean jowo. Iki
-# pamriksan, dudu kunci antar-proses.
-upomo ikon_priksa_tabrakan(desktop: &tulisan, salinan_ikon: &tulisan, ikon: &Ikon) -> tulisan:
+# Oleh ditimpa atau tidak. .desktop hanya oleh ditimpa jika punya
+# tanda pekerjaan jowo (atau tanda lama Wojo/Jawascript, hanya
+# untuk ngenali launcher pekerjaan kompiler lama); PNG di sisi
+# tidak bisa punya tanda, maka hanya oleh ditimpa jika isinya persis
+# sama, atau .desktop pasangane memang pekerjaan jowo. Ini
+# pemeriksaan, bukan kunci antar-proses.
+fungsi ikon_priksa_tabrakan(desktop: &tulisan, salinan_ikon: &tulisan, ikon: &Ikon) -> tulisan:
     iki desktop_dhewe = salah
     cocogake ikon_berkas_wis_ana(desktop):
         Kasil(ana):
@@ -603,14 +603,14 @@ upomo ikon_priksa_tabrakan(desktop: &tulisan, salinan_ikon: &tulisan, ikon: &Iko
             mbalekake e
     mbalekake ""
 
-# Tulis atomik (simpen_bita: berkas sauntara + fsync + rename,
-# nolak symlink) banjur atur izin persis nganggo
+# Tulis atomik (simpen_bita: berkas sementara + fsync + rename,
+# menolak symlink) lalu atur izin persis memakai
 # sistem.setel_mode_berkas (primitif Tahap 4D, tanpa /bin/chmod
-# eksternal): .desktop tansah 755 supaya bisa dilakokake
-# (XFCE/Thunar njaluk kuwi kanggo launcher ing desktop) lan PNG
-# tansah 644 supaya bisa diwaca. Ing Windows izin POSIX ora ana
-# tegese, dilirwakake.
-upomo ikon_nulis_atomik(dalan: &tulisan, bita: &dhaptar<utuh>, izin: &tulisan) -> tulisan:
+# eksternal): .desktop selalu 755 agar bisa dijalankan
+# (XFCE/Thunar meminta itu untuk launcher di desktop) dan PNG
+# selalu 644 agar bisa dibaca. Di Windows izin POSIX tidak ada
+# artinya, dilirwakake.
+fungsi ikon_nulis_atomik(dalan: &tulisan, bita: &dhaptar<utuh>, izin: &tulisan) -> tulisan:
     cocogake simpen_bita(dalan, bita):
         Kasil(n):
             yen ora sistem.ing_windows():
@@ -626,16 +626,16 @@ upomo ikon_nulis_atomik(dalan: &tulisan, bita: &dhaptar<utuh>, izin: &tulisan) -
         Kliru(e):
             mbalekake "ora bisa nulis '" + salinan(*dalan) + "': " + ikon_copot_ateran(&e, "simpen_bita", dalan)
 
-# Rencanakake lan nulis launcher kanggo binari ing dalan binari
-# (oleh relatif, lan binarine oleh durung ana; wadhahe kudu wis
-# ana). Jeneng berkas wutuh sing dienggo, dudu batang jeneng:
-# kasir dadi kasir.desktop + kasir-ikon.png, lan kasir.v2 ora
-# tabrakan karo kasir.v1. jeneng_katon "" tegese Name= jeneng
-# berkas binari apa anane; proyek ngisi jeneng proyeke. Bali
-# Kasil(dalan .desktop). Salinan ikon ditulis dhisik, supaya
-# .desktop ora tau nuduhake PNG sing durung ana; yen panulisan
-# kapindho gagal, nyoba maneh aman (salinan isine wis padha).
-upomo nulis_desktop(binari: &tulisan, ikon: &Ikon, jeneng_katon: &tulisan) -> asil<tulisan, tulisan>:
+# Rencanakake dan menulis launcher untuk binari di jalur binari
+# (oleh relatif, dan binarine oleh belum ada; wadhahe harus sudah
+# ada). Nama berkas utuh yang dipakai, bukan batang jeneng:
+# kasir jadi kasir.desktop + kasir-ikon.png, dan kasir.v2 tidak
+# tabrakan dengan kasir.v1. jeneng_katon "" artinya Name= nama
+# berkas binari apa adanya; proyek mengisi nama proyeke. Kembali
+# Kasil(jalur .desktop). Salinan ikon ditulis dulu, agar
+# .desktop tidak pernah menunjukkan PNG yang belum ada; jika panulisan
+# kedua gagal, mencoba lagi aman (salinan isinya sudah sama).
+fungsi nulis_desktop(binari: &tulisan, ikon: &Ikon, jeneng_katon: &tulisan) -> asil<tulisan, tulisan>:
     iki jeneng_berkas = ikon_jeneng_berkas(binari)
     yen jeneng_berkas == "":
         mbalekake Kliru("weton '" + salinan(*binari) + "' ora duwe jeneng berkas; --ikon butuh -o <jeneng binari> sing cetha")
@@ -650,8 +650,8 @@ upomo nulis_desktop(binari: &tulisan, ikon: &Ikon, jeneng_katon: &tulisan) -> as
         mbalekake Kliru("weton '" + dalan_binari + "' iku wadhah, dudu panggonan binari")
     iki berkas_desktop = dalan_binari + ".desktop"
     iki berkas_ikon = dalan_binari + "-ikon.png"
-    # Salinan ikon oleh persis sumber ikone dhewe (isine padha);
-    # binari lan .desktop ora oleh, kuwi bakal nimpa PNG panganggo.
+    # Salinan ikon oleh persis sumber ikone sendiri (isinya sama);
+    # binari dan .desktop tidak boleh, itu akan menimpa PNG pengguna.
     yen sistem.dalan_padha(&dalan_binari, &ikon.dalan):
         mbalekake Kliru("weton '" + dalan_binari + "' persis berkas ikon sumber; jowo ora nimpa ikone dhewe — wenehi -o jeneng liya")
     yen sistem.dalan_padha(&berkas_desktop, &ikon.dalan):
@@ -670,23 +670,23 @@ upomo nulis_desktop(binari: &tulisan, ikon: &Ikon, jeneng_katon: &tulisan) -> as
     galat_kontrol = ikon_priksa_tanpa_kontrol("jeneng katon", &jeneng)
     yen galat_kontrol != "":
         mbalekake Kliru(galat_kontrol)
-    # '%' ing dalan binari ditolak, sanadyan aturan .desktop duwe
-    # '%%' kanggo persen apa anane: GIO (pamaca .desktop GNOME/
-    # XFCE) nolak .desktop sing Exec-e ngandhut '%%' ing dalan
-    # binarine, lan '%' siji bakal diwaca kode kolom nalika
-    # diluncurake. Launcher sing mesthi ora mlaku luwih ala
-    # tinimbang galat sing cetha ing kene. Spasi, petik, '$',
-    # backtick, lan '\' kabeh aman nganggo petik ikon_lolos_exec.
+    # '%' di jalur binari ditolak, sanadyan aturan .desktop punya
+    # '%%' untuk persen apa adanya: GIO (pembaca .desktop GNOME/
+    # XFCE) menolak .desktop yang Exec-e mengandung '%%' di jalur
+    # binarine, dan '%' satu akan dibaca kode kolom ketika
+    # diluncurake. Launcher yang pasti tidak berjalan lebih ala
+    # daripada galat yang jelas di sini. Spasi, petik, '$',
+    # backtick, dan '\' semua aman memakai petik ikon_lolos_exec.
     yen ngandhut(dalan_binari, "%"):
         mbalekake Kliru("dalan binari '" + dalan_binari + "' ngandhut '%'; pamaca .desktop (GIO) nolak '%' ing Exec sanadyan ditulis '%%' — ganti jeneng wadhah utawa binarine dhisik")
-    # Terminal=false sanadyan kanggo program CLI: --ikon iku
-    # kanggo aplikasi jendela, lan terminal sing bukak dhewe saben
-    # klik iku kaget. Categories siji sing baku; sing butuh liya
-    # nyunting .desktop-e dhewe (lan banjur busak baris tandha
-    # supaya ora ditimpa maneh).
+    # Terminal=false sanadyan untuk program CLI: --ikon itu
+    # untuk aplikasi jendela, dan terminal yang buka sendiri setiap
+    # klik itu kaget. Categories satu yang baku; yang butuh lain
+    # nyunting .desktop-e sendiri (dan lalu hapus baris tanda
+    # agar tidak ditimpa lagi).
     iki isi_desktop = "# Digawe jowo; dibangun maneh nganggo --ikon bakal nimpa berkas iki.\n[Desktop Entry]\nType=Application\nName=" + ikon_lolos_tulisan(&jeneng) + "\nExec=" + ikon_lolos_exec(&dalan_binari) + "\nIcon=" + ikon_lolos_tulisan(&berkas_ikon) + "\nTerminal=false\nCategories=Utility;\nX-Jowo-Digawe=true\n"
-    # Induk sing dudu wadhah (berkas/FIFO): Rust nemokake iki ing
-    # pamriksan tabrakan minangka Not a directory.
+    # Induk yang bukan wadah (berkas/FIFO): Rust nemokake ini di
+    # pemeriksaan tabrakan sebagai Not a directory.
     yen ora ikon_ana_wadhah(&induk_kanonik):
         mbalekake Kliru("ora bisa mriksa '" + berkas_desktop + "': Not a directory (os error 20)")
     iki galat_tabrakan = ikon_priksa_tabrakan(&berkas_desktop, &berkas_ikon, ikon)

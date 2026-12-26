@@ -76,8 +76,8 @@ berhenti, berguna untuk memeriksa mesin tanpa membuka jendela.
 
 ## Cara kerjanya
 
-Di balik API sederhana itu modul ini melakukan langkah Vulkan
-yang sebenarnya: membuat instansi dan permukaan jendela,
+Modul ini melakukan langkah Vulkan berikut: membuat
+instansi dan permukaan jendela,
 memilih perangkat fisik yang punya antre grafis dan bisa
 menampilkan, membuat perangkat logis, rantai tukar, lintasan
 render, pipa grafis dengan shader SPIR-V yang ditanam,
@@ -86,7 +86,7 @@ gambar rantai tukar, merekam prentah gambar, mengirimnya ke
 antre GPU, dan menampilkan hasilnya. Matriks putaran dikirim
 lewat push constant.
 
-## Batas yang jujur
+## Keterbatasan
 
 - Baru kubus berputar: belum ada tekstur, cahaya, model dari
   berkas, atau lampiran kedalaman. Sisi belakang disembunyikan

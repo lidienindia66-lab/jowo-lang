@@ -168,7 +168,7 @@ def main():
                r.returncode == 0 and "Hansip: aman" in r.stdout,
                r.stdout + r.stderr)
 
-    # ---- Utama + lawas bebarengan, tanpa upomo ganda -----------------
+    # ---- Utama + lawas bebarengan, tanpa fungsi ganda -----------------
     # Berkas sing padha (web/html.jowo lsp., lawas/json.jowo) ditekani
     # saka loro dalan; dedupe dalan kanonik kudu njaga siji salinan.
     kasus = [
@@ -187,9 +187,9 @@ nganggo unicode
 
 nulis data.json_jinising(data.json_nul()), json.jinising(json.nul()), data.aksara_cilik("AB"), unicode.cilik("AB"), unicode.kosong(""), data.aksara_kosong("")
 ''', ("tulisan_kosong", "kosong")),
-        # tanggal mung tetepan + extension native, ora ana upomo
+        # tanggal mung tetepan + extension native, ora ana fungsi
         # .jowo; sing dibuktekake ing kene loro jeneng-e urip bebarengan
-        # lan weton-e tanpa upomo modul ganda.
+        # lan weton-e tanpa fungsi modul ganda.
         ("sistem+tanggal", '''nganggo sistem
 nganggo tanggal
 

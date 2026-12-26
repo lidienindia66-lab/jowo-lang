@@ -87,7 +87,7 @@ POSITIF = [
     ("tetep-lokal-modul", """
 tetep WATES: utuh = 40 + 2
 tetep SALAM = "Sugeng rawuh"
-upomo lokal() -> utuh:
+fungsi lokal() -> utuh:
     tetep tambahan = 8
     mbalekake WATES + tambahan
 nulis SALAM
@@ -96,9 +96,9 @@ nulis lokal()
 """, "Sugeng rawuh\n42\n50\n"),
     ("publik-modul-privat", """
 modul itungan:
-    upomo rahasia() -> utuh:
+    fungsi rahasia() -> utuh:
         mbalekake 40
-    publik upomo tambah_loro(n: utuh) -> utuh:
+    publik fungsi tambah_loro(n: utuh) -> utuh:
         mbalekake rahasia() + n
 nulis itungan.tambah_loro(2)
 """, "42\n"),
@@ -106,14 +106,14 @@ nulis itungan.tambah_loro(2)
 modul toko:
     publik tetep PAJAK: utuh = 10
     publik modul rega:
-        publik upomo karo_pajak(n: utuh) -> utuh:
+        publik fungsi karo_pajak(n: utuh) -> utuh:
             mbalekake n + n * PAJAK / 100
 nulis toko.PAJAK
 nulis toko.rega.karo_pajak(15000)
 """, "10\n16500\n"),
     ("makro-nama-ekspresi", """
 makro gawe_salam(jeneng: nama, teks: ekspresi):
-    upomo jeneng() -> tulisan:
+    fungsi jeneng() -> tulisan:
         iki asil = teks
         mbalekake asil
 gawe_salam!(salam_arin, "Halo, Arin")
@@ -135,7 +135,7 @@ nulis identitas!(<utuh>, 42)
 makro cetak_tambah(nilai: ekspresi):
     iki asil = nilai + 1
     nulis asil
-upomo utama():
+fungsi utama():
     iki asil = 7
     cetak_tambah!(asil)
     nulis asil
@@ -144,7 +144,7 @@ utama()
     ("makro-publik-modul", """
 modul alat:
     publik makro gawe(jeneng: nama, teks: ekspresi):
-        upomo jeneng() -> tulisan:
+        fungsi jeneng() -> tulisan:
             mbalekake teks
 alat.gawe!(salam_makro, "Halo saka makro")
 nulis salam_makro()
@@ -160,12 +160,12 @@ bebaya:
 """, "4607182418800017408\n1\n"),
     ("njaba-bebaya", """
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 bebaya:
     nulis strlen_c("halo Jowo")
 """, "9\n"),
     ("ngasilake-kanggo-sabanjure", """
-upomo angka(wates: utuh) -> ngasilake<utuh>:
+fungsi angka(wates: utuh) -> ngasilake<utuh>:
     iki i = 1
     nalika i <= wates:
         ngasilake i
@@ -184,7 +184,7 @@ cocogake g.sabanjure():
     OraAna: nulis "rampung"
 """, "1\n2\n3\n1\n2\nrampung\n"),
     ("ngasilake-kontrol", """
-upomo saringan() -> ngasilake<utuh>:
+fungsi saringan() -> ngasilake<utuh>:
     kanggo i ing 1 nganti 6:
         yen i % 2 == 0:
             terusake
@@ -198,9 +198,9 @@ kanggo x ing saringan():
 wangun Sumber:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Sumber:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "drop", awake.jeneng
-upomo angka(s: Sumber) -> ngasilake<utuh>:
+fungsi angka(s: Sumber) -> ngasilake<utuh>:
     nulis "wiwit", s.jeneng
     ngasilake 1
     ngasilake 2
@@ -210,7 +210,7 @@ kanggo x ing angka(Sumber { jeneng: "siji" }):
 nulis "rampung"
 """, "wiwit siji\n1\ndrop siji\nrampung\n"),
     ("coba-asil", """
-upomo para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
+fungsi para(a: utuh, b: utuh) -> asil<utuh, tulisan>:
     yen b == 0:
         mbalekake Kliru("ora bisa dipara nol")
     mbalekake Kasil(a / b)
@@ -242,7 +242,7 @@ bebaya:
     nulis nilai.bener_salah
 """, "42\n-7\n-2\n1.5\ntrue\n"),
     ("gawan-param-field", """
-upomo salam(jeneng: tulisan gawan "kanca") -> tulisan:
+fungsi salam(jeneng: tulisan gawan "kanca") -> tulisan:
     mbalekake "Halo, " + jeneng
 wangun Siswa:
     jeneng: tulisan gawan "Arin"
@@ -254,18 +254,18 @@ nulis siswa.jeneng, siswa.biji
 """, "Halo, kanca\nHalo, Budi\nArin 90\n"),
     ("gawan-watak", """
 watak Salam:
-    upomo salam(awake, jeneng: tulisan gawan "kanca") -> tulisan
+    fungsi salam(awake, jeneng: tulisan gawan "kanca") -> tulisan
 wangun Wong:
     jeneng: tulisan
 nglakoni Salam kanggo Wong:
-    upomo salam(awake, jeneng: tulisan) -> tulisan:
+    fungsi salam(awake, jeneng: tulisan) -> tulisan:
         mbalekake "Sugeng, " + jeneng
 iki w = Wong { jeneng: "Arin" }
 nulis w.salam()
 nulis w.salam("Budi")
 """, "Sugeng, kanca\nSugeng, Budi\n"),
     ("ngendi-batas", """
-upomo paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
+fungsi paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
     yen a > b:
         mbalekake a
     mbalekake b
@@ -286,17 +286,17 @@ nulis "rampung"
     ("abstrak-warisan-dinamis", """
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
-    upomo sapa(awake) -> tulisan:
+    fungsi swara(awake) -> tulisan
+    fungsi sapa(awake) -> tulisan:
         mbalekake "Halo, " + awake.jeneng
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
 nglakoni Kucing:
-    upomo swara(awake) -> tulisan:
+    fungsi swara(awake) -> tulisan:
         mbalekake awake.swara_kucing
-    warisan upomo sapa(awake) -> tulisan:
+    warisan fungsi sapa(awake) -> tulisan:
         mbalekake "Meong, " + awake.jeneng
-upomo rungokake(kewan: Kewan) -> tulisan:
+fungsi rungokake(kewan: Kewan) -> tulisan:
     mbalekake kewan.sapa() + ", swarane " + kewan.swara()
 iki milo = Kucing { jeneng: "Milo", swara_kucing: "meong" }
 nulis rungokake(milo)
@@ -304,28 +304,28 @@ nulis rungokake(milo)
     ("warisan-rantai", """
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
+    fungsi swara(awake) -> tulisan
 wangun KewanOmah warisan Kewan:
     omah: tulisan
 nglakoni KewanOmah:
-    upomo swara(awake) -> tulisan:
+    fungsi swara(awake) -> tulisan:
         mbalekake "swara omah"
 wangun Kucing warisan KewanOmah:
     swara_kucing: tulisan
 iki k = Kucing { jeneng: "Milo", omah: "omah", swara_kucing: "meong" }
 nulis k.jeneng, k.omah, k.swara()
 """, "Milo omah swara omah\n"),
-    ("aman-njaba-upomo", """
+    ("aman-njaba-fungsi", """
 njaba "libc.so.6":
-    aman upomo abs_c(n: utuh32) -> utuh32 simbol "abs"
-aman upomo mutlak(n: utuh32) -> utuh32:
+    aman fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"
+aman fungsi mutlak(n: utuh32) -> utuh32:
     mbalekake abs_c(n)
 nulis mutlak(0 - 42)
 """, "42\n"),
     ("aman-transitif", """
-aman upomo tambah(a: utuh, b: utuh) -> utuh:
+aman fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b
-aman upomo tambah_loro(n: utuh) -> utuh:
+aman fungsi tambah_loro(n: utuh) -> utuh:
     mbalekake tambah(n, 2)
 nulis tambah_loro(40)
 """, "42\n"),
@@ -349,40 +349,40 @@ iki warisan = 16
 iki aman = 17
 nulis tetep + publik + modul + makro + bebaya + njaba + ngasilake + coba + gabungan + paket + gawan + ngendi + dhewe + tandha + abstrak + warisan + aman
 """, "153\n"),
-    ("nama-lama-upomo", """
-upomo tetep() -> utuh:
+    ("nama-lama-fungsi", """
+fungsi tetep() -> utuh:
     mbalekake 1
-upomo publik() -> utuh:
+fungsi publik() -> utuh:
     mbalekake 2
-upomo modul() -> utuh:
+fungsi modul() -> utuh:
     mbalekake 3
-upomo makro() -> utuh:
+fungsi makro() -> utuh:
     mbalekake 4
-upomo bebaya() -> utuh:
+fungsi bebaya() -> utuh:
     mbalekake 5
-upomo njaba() -> utuh:
+fungsi njaba() -> utuh:
     mbalekake 6
-upomo ngasilake() -> utuh:
+fungsi ngasilake() -> utuh:
     mbalekake 7
-upomo coba() -> utuh:
+fungsi coba() -> utuh:
     mbalekake 8
-upomo gabungan() -> utuh:
+fungsi gabungan() -> utuh:
     mbalekake 9
-upomo paket() -> utuh:
+fungsi paket() -> utuh:
     mbalekake 10
-upomo gawan() -> utuh:
+fungsi gawan() -> utuh:
     mbalekake 11
-upomo ngendi() -> utuh:
+fungsi ngendi() -> utuh:
     mbalekake 12
-upomo dhewe() -> utuh:
+fungsi dhewe() -> utuh:
     mbalekake 13
-upomo tandha() -> utuh:
+fungsi tandha() -> utuh:
     mbalekake 14
-upomo abstrak() -> utuh:
+fungsi abstrak() -> utuh:
     mbalekake 15
-upomo warisan() -> utuh:
+fungsi warisan() -> utuh:
     mbalekake 16
-upomo aman() -> utuh:
+fungsi aman() -> utuh:
     mbalekake 17
 nulis tetep() + publik() + modul() + makro() + bebaya() + njaba() + ngasilake() + coba() + gabungan() + paket() + gawan() + ngendi() + dhewe() + tandha() + abstrak() + warisan() + aman()
 """, "153\n"),
@@ -405,7 +405,7 @@ wangun Wadah:
     abstrak: utuh
     warisan: utuh
     aman: utuh
-upomo gunggung(tetep: utuh, publik: utuh, modul: utuh, makro: utuh, bebaya: utuh, njaba: utuh, ngasilake: utuh, coba: utuh, gabungan: utuh, paket: utuh, gawan: utuh, ngendi: utuh, dhewe: utuh, tandha: utuh, abstrak: utuh, warisan: utuh, aman: utuh) -> utuh:
+fungsi gunggung(tetep: utuh, publik: utuh, modul: utuh, makro: utuh, bebaya: utuh, njaba: utuh, ngasilake: utuh, coba: utuh, gabungan: utuh, paket: utuh, gawan: utuh, ngendi: utuh, dhewe: utuh, tandha: utuh, abstrak: utuh, warisan: utuh, aman: utuh) -> utuh:
     mbalekake tetep + publik + modul + makro + bebaya + njaba + ngasilake + coba + gabungan + paket + gawan + ngendi + dhewe + tandha + abstrak + warisan + aman
 iki w = Wadah { tetep: 1, publik: 1, modul: 1, makro: 1, bebaya: 1, njaba: 1, ngasilake: 1, coba: 1, gabungan: 1, paket: 1, gawan: 1, ngendi: 1, dhewe: 1, tandha: 1, abstrak: 1, warisan: 1, aman: 1 }
 nulis gunggung(w.tetep, w.publik, w.modul, w.makro, w.bebaya, w.njaba, w.ngasilake, w.coba, w.gabungan, w.paket, w.gawan, w.ngendi, w.dhewe, w.tandha, w.abstrak, w.warisan, w.aman)
@@ -418,14 +418,14 @@ NEGATIF = [
     ("tetep-div-nol", "tetep WATES = 1 / 0\nnulis WATES\n"),
     ("publik-privat-modul", """
 modul itungan:
-    upomo rahasia() -> utuh:
+    fungsi rahasia() -> utuh:
         mbalekake 42
 nulis itungan.rahasia()
 """),
     ("modul-nganggo-di-dalam", """
 modul alat:
     nganggo sistem
-    publik upomo siji() -> utuh:
+    publik fungsi siji() -> utuh:
         mbalekake 1
 nulis alat.siji()
 """),
@@ -438,14 +438,14 @@ puter!()
     ("makro-privat-modul", """
 modul alat:
     makro gawe(jeneng: nama, teks: ekspresi):
-        upomo jeneng() -> tulisan:
+        fungsi jeneng() -> tulisan:
             mbalekake teks
 alat.gawe!(salam_makro, "Halo")
 nulis salam_makro()
 """),
     ("bebaya-njaba-di-luar", """
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
 nulis strlen_c("halo")
 """),
     ("bebaya-gabungan-konstruksi-di-luar", """
@@ -458,13 +458,13 @@ iki nilai = Nilai { angka: 1 }
 gabungan Nilai:
     angka: utuh
     pecahan: pecahan
-upomo maca(nilai: Nilai) -> pecahan:
+fungsi maca(nilai: Nilai) -> pecahan:
     mbalekake nilai.pecahan
 nulis "ora tau"
 """),
     ("njaba-denylist", """
 njaba "libc.so.6":
-    upomo mbebayani(s: &tulisan) -> utuh simbol "system"
+    fungsi mbebayani(s: &tulisan) -> utuh simbol "system"
 bebaya:
     nulis mbebayani("echo halo")
 """),
@@ -473,9 +473,9 @@ bebaya:
 wangun Sumber:
     jeneng: tulisan
 nglakoni Pungkasan kanggo Sumber:
-    upomo pungkasan(&owah awake):
+    fungsi pungkasan(&owah awake):
         nulis "drop", awake.jeneng
-upomo angka() -> ngasilake<utuh>:
+fungsi angka() -> ngasilake<utuh>:
     iki s = Sumber { jeneng: "siji" }
     ngasilake 1
 nulis angka()
@@ -503,14 +503,14 @@ bebaya:
     nulis nilai.angka
 """),
     ("gawan-wajib-sesudah", """
-upomo salam(jeneng: tulisan gawan "kanca", umur: utuh) -> tulisan:
+fungsi salam(jeneng: tulisan gawan "kanca", umur: utuh) -> tulisan:
     mbalekake jeneng
 nulis salam()
 """),
     ("ngendi-tidak-memenuhi", """
 wangun Kotak:
     isi: utuh
-upomo paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
+fungsi paling_gedhe<T>(a: T, b: T) -> T ngendi T: BisaUrut:
     mbalekake a
 nulis paling_gedhe(Kotak { isi: 1 }, Kotak { isi: 2 }).isi
 """),
@@ -528,14 +528,14 @@ tandha njaba:
     ("abstrak-konstruksi-langsung", """
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
+    fungsi swara(awake) -> tulisan
 iki kewan = Kewan { jeneng: "Milo" }
 nulis kewan.jeneng
 """),
     ("warisan-cara-abstrak-belum", """
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo swara(awake) -> tulisan
+    fungsi swara(awake) -> tulisan
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
 iki milo = Kucing { jeneng: "Milo", swara_kucing: "meong" }
@@ -544,26 +544,26 @@ nulis milo.jeneng
     ("warisan-override-tanpa-penanda", """
 abstrak wangun Kewan:
     publik jeneng: tulisan
-    upomo sapa(awake) -> tulisan:
+    fungsi sapa(awake) -> tulisan:
         mbalekake awake.jeneng
 wangun Kucing warisan Kewan:
     swara_kucing: tulisan
 nglakoni Kucing:
-    upomo sapa(awake) -> tulisan:
+    fungsi sapa(awake) -> tulisan:
         mbalekake "Meong"
 iki milo = Kucing { jeneng: "Milo", swara_kucing: "meong" }
 nulis milo.sapa()
 """),
     ("aman-melanggar-bebaya", """
-aman upomo mbebayani() -> utuh:
+aman fungsi mbebayani() -> utuh:
     bebaya:
         mbalekake 42
 nulis mbebayani()
 """),
     ("aman-melanggar-njaba", """
 njaba "libc.so.6":
-    upomo strlen_c(s: &tulisan) -> utuh simbol "strlen"
-aman upomo dawa(s: &tulisan) -> utuh:
+    fungsi strlen_c(s: &tulisan) -> utuh simbol "strlen"
+aman fungsi dawa(s: &tulisan) -> utuh:
     mbalekake strlen_c(s)
 nulis dawa("halo")
 """),
@@ -577,7 +577,7 @@ def uji_paket(wadah):
           "jeneng = aplikasi\nversi = 0.1.0\nutama = utama.jowo\n"
           "paket.itungan = ../itungan@^0.2.0\n")
     tulis(aplikasi, "alat.jowo",
-          'upomo salam() -> tulisan:\n    mbalekake "Halo saka dhewe"\n')
+          'fungsi salam() -> tulisan:\n    mbalekake "Halo saka dhewe"\n')
     tulis(aplikasi, "utama.jowo", """
 nganggo paket.itungan
 nganggo dhewe.alat
@@ -589,9 +589,9 @@ nulis alat.salam()
           "jeneng = itungan\nversi = 0.2.0\nutama = utama.jowo\n")
     tulis(itungan, "utama.jowo", """
 publik tetep VERSI: tulisan = "0.2.0"
-upomo rahasia() -> utuh:
+fungsi rahasia() -> utuh:
     mbalekake 0
-publik upomo tambah(a: utuh, b: utuh) -> utuh:
+publik fungsi tambah(a: utuh, b: utuh) -> utuh:
     mbalekake a + b + rahasia()
 """)
     r = jalan([JOWO, "kunci"], cwd=aplikasi)
@@ -669,7 +669,7 @@ def main():
     # tidak boleh lebih lama dari v0.20.0 (rilis 17 kata ini).
     # JOWO_VERSI_DIKAREPAKE mengunci persis untuk rilis.
     sumber = (OYOD / "kompiler/modul.jowo").read_text()
-    m_sumber = re.search(r'upomo versi_kompiler\(\) -> tulisan:\s*\n\s*'
+    m_sumber = re.search(r'fungsi versi_kompiler\(\) -> tulisan:\s*\n\s*'
                          r'mbalekake "(\d+\.\d+\.\d+)"', sumber)
     v_sumber = m_sumber.group(1) if m_sumber else ""
     r = jalan([JOWO, "--version"])

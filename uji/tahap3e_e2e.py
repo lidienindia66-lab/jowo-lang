@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E2E Tahap 3E Jowo v0.10.0: gui/webkit/webview2 backend asli.
 
-Sing dibuktekake: baseline upomo gui 158, webkit 62,
+Sing dibuktekake: baseline fungsi gui 158, webkit 62,
 webview2 20, trapan 13 (v0.18.0) lan fungsi runtime
 gui_*/wk_*/wv2_*/tp_* ana ing berkas
 asli.jowo saben platform; conto tahap3e_gui dikompile backend
@@ -57,17 +57,17 @@ def lakokake(prentah, cwd, env, wektu=120):
         return R()
 
 
-def upomo(modul):
+def fungsi(modul):
     berkas = OYOD / "pustaka" / modul / "utama.jowo"
     if not berkas.is_file():
         return []
     teks = berkas.read_text(encoding="utf-8")
-    return re.findall(r"^\s+upomo (\w+)\(", teks, re.M)
+    return re.findall(r"^\s+fungsi (\w+)\(", teks, re.M)
 
 
 def fungsi_runtime(berkas):
     teks = berkas.read_text(encoding="utf-8")
-    return set(re.findall(r"^upomo (\w+)\(", teks, re.M))
+    return set(re.findall(r"^fungsi (\w+)\(", teks, re.M))
 
 
 def main():
@@ -98,8 +98,8 @@ def main():
     # ---- Baseline + fungsi runtime -------------------------------------
     baseline = {"gui": 158, "webkit": 62, "webview2": 20, "trapan": 13}
     for modul, cacah in baseline.items():
-        priksa(f"baseline {modul} {cacah} upomo",
-               len(upomo(modul)) == cacah, len(upomo(modul)))
+        priksa(f"baseline {modul} {cacah} fungsi",
+               len(fungsi(modul)) == cacah, len(fungsi(modul)))
     pasangan = [
         ("gui", "gui/asli.jowo", "gui_"),
         ("gui", "gui/asli_windows.jowo", "gui_"),
@@ -114,7 +114,7 @@ def main():
             priksa(f"fungsi runtime {modul} ing {relatif}", False, "berkas ora ana")
             continue
         ana = fungsi_runtime(berkas)
-        ilang = [n for n in upomo(modul) if ater + n not in ana]
+        ilang = [n for n in fungsi(modul) if ater + n not in ana]
         priksa(f"fungsi runtime {modul} ing {relatif} jangkep {baseline[modul]}",
                not ilang, f"ilang {ilang}")
     win = fungsi_runtime(OYOD / "pustaka/gui/asli_windows.jowo") \

@@ -15,14 +15,14 @@
 Setelah bab ini kamu tahu isi modul `layanan`: HTTPS, SQLite, WebSocket
 server dan klien, unggahan multipart, sesi, CSRF, sandi Argon2id,
 PostgreSQL, kriptografi portabel, klien HTTP aman, dan klien OAuth2 —
-beserta batas platformnya yang tegas.
+dan batasnya di tiap platform.
 
 ## Konsep dan batas platform (baca dulu)
 
 - `nganggo layanan` adalah modul berat yang terpisah dari `web` dan
   `data`, karena memakai **OpenSSL + SQLite + Argon2** sistem.
-- **Sejak v0.9.0 Tahap 3D, `layanan` jalan di backend asli Linux
-  dan Windows** tanpa rustc: logikanya kode Jowo di
+- Sejak v0.9.0 Tahap 3D, `layanan` jalan di backend asli Linux dan Windows
+  tanpa rustc: logikanya kode Jowo di
   `pustaka/layanan/asli.jowo`, `db_asli.jowo`, `sesi_asli.jowo`,
   dan `net_asli.jowo`. Linux memakai OpenSSL + libargon2 +
   libsqlite3 + libpq sistem. Windows memakai BCrypt/CNG untuk
@@ -56,7 +56,7 @@ Simpan sebagai `sqlite.jowo`:
 ```jowo
 nganggo layanan
 
-upomo mlaku() -> asil<utuh, tulisan>:
+fungsi mlaku() -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen("toko.db")?
     iki a = layanan.lakokake(db, "CREATE TABLE IF NOT EXISTS barang (jeneng TEXT PRIMARY KEY, stok INTEGER NOT NULL)", [])?
     iki b = layanan.lakokake(db, "INSERT OR REPLACE INTO barang (jeneng, stok) VALUES (?, ?)", ["kopi", "17"])?
@@ -93,7 +93,7 @@ Berkas `toko.db` dibuat di folder kerja saat ini (mode WAL).
   isian) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>` untuk `SELECT`.
   Semua nilai hasil berupa tulisan; `NULL` menjadi `""`; hasil lebih dari
   100.000 baris adalah galat.
-- Nilai pengguna **selalu** lewat `?` yang diikat (bind), jumlahnya harus
+- Nilai pengguna selalu lewat `?` yang diikat (bind), jumlahnya harus
   persis. Nama seperti `x' OR 1=1 --` hanya menjadi tulisan biasa, bukan
   perintah SQL. Jangan pernah menempel masukan ke SQL dengan `+`.
 - Satu panggilan satu perintah SQL.
@@ -111,7 +111,7 @@ jowo hansip uji/fixtures/contoh-lama/kriptografi/utama.jowo
 jowo uji/fixtures/contoh-lama/kriptografi/utama.jowo
 ```
 
-Keluaran intinya (kotak enkripsi dan HMAC berubah tiap jalan karena kunci
+Keluaran utamanya (kotak enkripsi dan HMAC berubah tiap jalan karena kunci
 acak baru):
 
 ```text
@@ -150,7 +150,7 @@ rampung
   Argon2id; uyah acak unik 16..64 byte disimpan bersama kotak.
 - Jembatan berkas biner: `berkas_dadi_base64url` /
   `base64url_dadi_berkas` (atomik, maks 16 MiB).
-- Kriptografi **tidak dirakit sendiri** di Jowo: backend Linux memakai
+- Kriptografi tidak dirakit sendiri di Jowo: backend Linux memakai
   OpenSSL dan libargon2 sistem. Kunci jangan ditulis di kode sumber;
   ambil dari lingkungan operator atau penyimpan rahasia, dan jangan
   dicetak/dicatat.
@@ -158,7 +158,7 @@ rampung
 ## HTTPS, sesi, CSRF, multipart
 
 Contoh utuhnya `uji/fixtures/contoh-lama/layanan_aman/utama.jowo` (daftar/masuk, sesi kuki,
-unggahan, WebSocket echo). Intinya:
+unggahan, WebSocket echo). Yang dipakai di contoh itu:
 
 - `layanan.layani_https_alamat(alamat, port, sertifikat, kunci, pangolah)`
   — TLS minimal 1.2 OpenSSL, sertifikat/kunci PEM milik pengguna. Tanpa
@@ -218,7 +218,7 @@ Klien (`uji/fixtures/contoh-lama/websocket_klien/utama.jowo`):
   (`oauth2_cabut`), discovery (`oauth2_panemu`), userinfo
   (`oauth2_info_panganggo`). Hasil token JSON apa adanya, dibaca
   `oauth2_isi`/`oauth2_isi_utuh`, **jangan dicetak/dicatat**.
-- **JWT/`id_token` sengaja tidak ada API-nya.** Verifikasi tanda tangan
+- JWT/`id_token` memang tidak ada API-nya. Verifikasi tanda tangan
   JWK belum terbukti, jadi tidak ada yang pura-pura memeriksa. Jangan
   percaya isi `id_token`; pakai userinfo lewat https.
 - Semua titik layanan harus https (http hanya loopback untuk
@@ -258,9 +258,9 @@ PostgreSQL sungguhan dan paket `libpq5`; TLS PostgreSQL belum diuji E2E.
 
 ## Kesalahan umum
 
-- **Argon2id/PostgreSQL Windows.**
-  backend asli juga ditolak jelas karena pustaka sistemnya tidak
-  ada — itu batas yang disengaja, bukan bug instalasi.
+- **Argon2id/PostgreSQL Windows.** Di Windows, backend asli juga menolaknya
+  dengan pesan jelas karena pustaka sistemnya tidak ada. Itu batas yang
+  disengaja, bukan bug instalasi.
 - **Menempel masukan ke SQL.** Selalu `?` berparameter, di SQLite maupun
   PostgreSQL.
 - **Memakai SHA-256 untuk sandi.** Sandi login memakai

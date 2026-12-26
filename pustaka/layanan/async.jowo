@@ -1,25 +1,25 @@
-# layanan/async — varian bebarengan (async) layanan inti
-# v0.26.0. Berkas iki diimpor layanan/utama.jowo lan diekspor
-# maneh, dadi kabeh jeneng ing kene katon minangka
-# layanan.<jeneng> tanpa nganggo laras. Kabeh upomo
-# bebarengan ditimbali nganggo ngenteni saka tugas liya utawa
-# handler web bebarengan.
+# layanan/async — varian bersamaan (async) layanan inti
+# v0.26.0. Berkas ini diimpor layanan/utama.jowo dan diekspor
+# lagi, jadi semua nama di sini terlihat sebagai
+# layanan.<jeneng> tanpa memakai laras. Semua fungsi
+# bersamaan dipanggil memakai menunggu dari tugas lain atau
+# handler web bersamaan.
 #
-# Kejujuran parkir: sing ngenteni soket (klien HTTP, query
+# Kejujuran parkir: yang menunggu soket (klien HTTP, query
 # PostgreSQL, WebSocket klien, antrean kerja) parkir fiber
-# ing fd/timer, dadi handler liya ing worker sing padha
-# tetep mlaku. Sing FFI/CPU sinkron (query SQLite, Argon2,
-# cache/sesi memori utawa SQLite, DNS getaddrinfo) tetep
-# mblokir executor sajrone mlaku; API bebarengan ing kono
-# mung ngatur giliran (kolam) lan wangun panggilan sing
-# padha. Rincian saben API ing dokumentasi/28-async-inti.md.
+# di fd/timer, jadi handler lain di worker yang sama
+# tetap berjalan. Yang FFI/CPU sinkron (query SQLite, Argon2,
+# cache/sesi memori atau SQLite, DNS getaddrinfo) tetap
+# memblokir executor selama berjalan; API bersamaan di situ
+# hanya mengatur giliran (kolam) dan wangun panggilan yang
+# sama. Rincian setiap API di dokumentasi/28-async-inti.md.
 nganggo _layanan
 
-# ===== Kolam watesan bebarengan (semaphore) =====
-# Kolam matesi pira tugas sing oleh mlebu bageyan tartamtu
-# bebarengan (umpamane query SQLite utawa panggilan
-# upstream). Wangune bisa disalin nganggo salinan(kolam);
-# kabeh salinan nuduhake kahanan sing padha. Batas 1..1024.
+# ===== Kolam watesan bersamaan (semaphore) =====
+# Kolam membatasi berapa tugas yang oleh masuk bagian tertentu
+# bersamaan (umpamane query SQLite atau panggilan
+# upstream). Wangune bisa disalin memakai salinan(kolam);
+# semua salinan menunjukkan keadaan yang sama. Batas 1..1024.
 
 wangun Kolam:
     pangirim: pangirim<utuh>
@@ -27,7 +27,7 @@ wangun Kolam:
     dienggo: bareng<utuh>
     wates: utuh
 
-upomo gawe_kolam(wates: utuh) -> asil<Kolam, tulisan>:
+fungsi gawe_kolam(wates: utuh) -> asil<Kolam, tulisan>:
     yen wates < 1 utawa wates > 1024:
         mbalekake Kliru("wates kolam kudu 1..1024")
     iki (pangirim, panampa) = gawe_saluran<utuh>()
@@ -35,12 +35,12 @@ upomo gawe_kolam(wates: utuh) -> asil<Kolam, tulisan>:
         iki _kirim = kirim_saluran(salinan(pangirim), 1)
     mbalekake Kasil(Kolam { pangirim: pangirim, panampa: panampa, dienggo: gawe_bareng(0), wates: wates })
 
-# Jupuk siji giliran kolam. Yen kabeh giliran lagi dienggo,
-# fiber parkir (ora mblokir executor) nganti ana sing
-# dibalekake utawa wates_ms entek (0 = ngenteni tanpa
-# wates). Batal/tenggat nalika parkir ora ngilangi giliran:
-# token saluran tetep ana kanggo penunggu sabanjure.
-bebarengan upomo jupuk_kolam_bebarengan(kolam: Kolam, wates_ms: utuh) -> asil<utuh, tulisan>:
+# Ambil satu giliran kolam. Jika semua giliran lagi dipakai,
+# fiber parkir (tidak memblokir executor) sampai ada yang
+# dikembalikan atau wates_ms habis (0 = menunggu tanpa
+# batas). Batal/tenggat ketika parkir tidak menghilangkan giliran:
+# token saluran tetap ada untuk penunggu selanjutnya.
+bebarengan fungsi jupuk_kolam_bebarengan(kolam: Kolam, wates_ms: utuh) -> asil<utuh, tulisan>:
     yen wates_ms == 0:
         iki token = ngenteni tampa_bebarengan(salinan(kolam.panampa))
         cocogake token:
@@ -61,10 +61,10 @@ bebarengan upomo jupuk_kolam_bebarengan(kolam: Kolam, wates_ms: utuh) -> asil<ut
         OraAna:
             mbalekake Kliru("wates wektu njupuk giliran kolam entek")
 
-# Balekake siji giliran sing wis dijupuk. Bali salah yen
-# ora ana giliran sing lagi dienggo (balekake kakehan),
-# supaya giliran ora tau ngluwihi wates.
-upomo balekake_kolam(kolam: Kolam) -> bolean:
+# Kembalikan satu giliran yang sudah diambil. Kembali salah jika
+# tidak ada giliran yang lagi dipakai (kembalikan kakehan),
+# agar giliran tidak pernah melebihi batas.
+fungsi balekake_kolam(kolam: Kolam) -> bolean:
     iki saiki = waca_bareng(salinan(kolam.dienggo))
     yen saiki <= 0:
         mbalekake salah
@@ -72,54 +72,54 @@ upomo balekake_kolam(kolam: Kolam) -> bolean:
     iki _kirim = kirim_saluran(salinan(kolam.pangirim), 1)
     mbalekake bener
 
-upomo cacah_dienggo_kolam(kolam: Kolam) -> utuh:
+fungsi cacah_dienggo_kolam(kolam: Kolam) -> utuh:
     mbalekake waca_bareng(salinan(kolam.dienggo))
 
-# ===== Klien HTTP bebarengan =====
-# Wangsulan siji panggilan: kode status, isi UTF-8, lan
-# sirah gantian [jeneng, nilai, jeneng, nilai, ...]. Beda
-# karo http_kirim sinkron, asil ora gumantung kahanan
-# *_pungkasan, dadi akeh panggilan bebarengan aman.
+# ===== Klien HTTP bersamaan =====
+# Jawaban satu panggilan: kode status, isi UTF-8, dan
+# header gantian [nama, nilai, nama, nilai, ...]. Beda
+# dengan http_kirim sinkron, hasil tidak bergantung keadaan
+# *_pungkasan, jadi banyak panggilan bersamaan aman.
 
 wangun WangsulanHttp:
     kode: utuh
     isi: tulisan
     sirah: dhaptar<tulisan>
 
-# Kirim siji panjaluk HTTP(S) kanthi tenggat wutuh
-# wates_ms (100..600000) kanggo sambung+TLS+kirim+waca.
-# Sambung, jabat tangan TLS (Linux/OpenSSL), kirim, lan
-# waca parkir fiber ing fd; batal/tenggat nutup soket
-# resik. https tansah TLS kaverifikasi (CA sistem +
-# JOWO_BERKAS_CA), http mung loopback, alihan ora ditututi.
-# Jeneng inang ngrampungake DNS getaddrinfo sing mblokir
-# executor sedhela; literal IP/localhost ora butuh DNS.
-# Windows: jabat tangan Schannel tetep mblokir executor.
-bebarengan upomo http_kirim_bebarengan(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh) -> asil<WangsulanHttp, tulisan>:
+# Kirim satu permintaan HTTP(S) dengan tenggat utuh
+# wates_ms (100..600000) untuk sambung+TLS+kirim+baca.
+# Sambung, jabat tangan TLS (Linux/OpenSSL), kirim, dan
+# baca parkir fiber di fd; batal/tenggat menutup soket
+# bersih. https selalu TLS kaverifikasi (CA sistem +
+# JOWO_BERKAS_CA), http hanya loopback, alihan tidak ditututi.
+# Nama inang menyelesaikan DNS getaddrinfo yang memblokir
+# executor sebentar; literal IP/localhost tidak butuh DNS.
+# Windows: jabat tangan Schannel tetap memblokir executor.
+bebarengan fungsi http_kirim_bebarengan(cara: tulisan, url: tulisan, sirah: dhaptar<tulisan>, isi: tulisan, jinis_isi: tulisan, wates_ms: utuh) -> asil<WangsulanHttp, tulisan>:
     iki mentah = _layanan.http_kirim_bebarengan_njero(&cara, &url, &sirah, &isi, &jinis_isi, wates_ms)?
     iki sirah_wangsulan: dhaptar<tulisan> = []
     kanggo i ing 2 nganti dawa(mentah) - 1:
         tambah(sirah_wangsulan, mentah[i])
     mbalekake Kasil(WangsulanHttp { kode: tulisan_dadi_utuh(mentah[0]), isi: mentah[1], sirah: sirah_wangsulan })
 
-# ===== SQLite bebarengan =====
-# KolamSqlite matesi pira query sing mlaku bebarengan ing
-# siji berkas. Ngenteni giliran parkir fiber; query dhewe
-# FFI SQLite sinkron ing ulir executor (mblokir sajrone
-# query mlaku), dadi wates cilik njaga handler liya ora
-# ngantri tanpa wates ing mburi query abot. Saben query
-# mbukak/nutup panyimpen dhewe (pool njero saben jalur
-# ndadekake iku murah lan aman saka akeh handler).
+# ===== SQLite bersamaan =====
+# KolamSqlite membatasi berapa kueri yang berjalan bersamaan di
+# satu berkas. Menunggu giliran parkir fiber; query sendiri
+# FFI SQLite sinkron di ulir executor (memblokir selama
+# query berjalan), jadi batas kecil menjaga handler lain tidak
+# ngantri tanpa batas di belakang query berat. Setiap kueri
+# membuka/menutup penyimpanan sendiri (pool dalam setiap jalur
+# menjadikan itu murah dan aman dari banyak handler).
 
 wangun KolamSqlite:
     kolam: Kolam
     jalur: tulisan
 
-upomo gawe_kolam_sqlite(jalur: tulisan, wates: utuh) -> asil<KolamSqlite, tulisan>:
+fungsi gawe_kolam_sqlite(jalur: tulisan, wates: utuh) -> asil<KolamSqlite, tulisan>:
     iki kolam = gawe_kolam(wates)?
     mbalekake Kasil(KolamSqlite { kolam: kolam, jalur: jalur })
 
-bebarengan upomo takon_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
+bebarengan fungsi takon_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
     iki _giliran = (ngenteni jupuk_kolam_bebarengan(salinan(kolam.kolam), wates_ms))?
     iki db = _layanan.bukak_panyimpen(&kolam.jalur)
     cocogake db:
@@ -132,7 +132,7 @@ bebarengan upomo takon_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, i
             iki _balek2 = balekake_kolam(salinan(kolam.kolam))
             mbalekake asil
 
-bebarengan upomo lakokake_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi lakokake_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     iki _giliran = (ngenteni jupuk_kolam_bebarengan(salinan(kolam.kolam), wates_ms))?
     iki db = _layanan.bukak_panyimpen(&kolam.jalur)
     cocogake db:
@@ -145,105 +145,105 @@ bebarengan upomo lakokake_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan
             iki _balek2 = balekake_kolam(salinan(kolam.kolam))
             mbalekake asil
 
-# ===== PostgreSQL bebarengan =====
-# Njupuk sambungan saka pool parkir fiber timer nalika pool
-# kebak (wates_ms 0 = wates pool saka pg_bukak_pool/
-# pg_atur_pool). Takon/lakokake ngirim prentah nonblocking
-# lan parkir fiber ing soket libpq; prepared transparan
-# lan prepared eksplisit (pg_siapake + *_siyap_bebarengan)
-# tetep mlaku. wates_ms 100..600000 iku tenggat klien:
-# yen entek prentah dibatalake (PQcancel) lan dikuras,
-# sambungan bali resik. Batal tugas tumindak padha.
-# Nyambung wiwitan pool (PQconnectdb, kalebu DNS ing DSN)
-# tetep sinkron lan mblokir executor sedhela.
+# ===== PostgreSQL bersamaan =====
+# Mengambil sambungan dari pool parkir fiber timer ketika pool
+# penuh (wates_ms 0 = batas pool dari pg_bukak_pool/
+# pg_atur_pool). Tanya/lakokake mengirim perintah nonblocking
+# dan parkir fiber di soket libpq; prepared transparan
+# dan prepared eksplisit (pg_siapake + *_siyap_bebarengan)
+# tetap berjalan. wates_ms 100..600000 itu tenggat klien:
+# jika habis perintah dibatalkan (PQcancel) dan dikuras,
+# sambungan kembali bersih. Batal tugas tindakan sama.
+# Menyambung awal pool (PQconnectdb, termasuk DNS di DSN)
+# tetap sinkron dan memblokir executor sebentar.
 
-bebarengan upomo pg_jupuk_sambungan_bebarengan(pool: utuh, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi pg_jupuk_sambungan_bebarengan(pool: utuh, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.pg_jupuk_sambungan_bebarengan_njero(pool, wates_ms)
 
-bebarengan upomo pg_takon_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi pg_takon_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.pg_takon_bebarengan_njero(sambungan, &prentah, &isian, wates_ms)
 
-bebarengan upomo pg_lakokake_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi pg_lakokake_bebarengan(sambungan: utuh, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.pg_lakokake_bebarengan_njero(sambungan, &prentah, &isian, wates_ms)
 
-bebarengan upomo pg_takon_siyap_bebarengan(sambungan: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi pg_takon_siyap_bebarengan(sambungan: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.pg_takon_siyap_bebarengan_njero(sambungan, &jeneng, &isian, wates_ms)
 
-bebarengan upomo pg_lakokake_siyap_bebarengan(sambungan: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi pg_lakokake_siyap_bebarengan(sambungan: utuh, jeneng: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.pg_lakokake_siyap_bebarengan_njero(sambungan, &jeneng, &isian, wates_ms)
 
-# ===== Cache bebarengan =====
-# Cache bersama ing PostgreSQL parkir fd nalika ngenteni
-# basis data; cache bersama SQLite lan cache memori proses
-# rampung sinkron (FFI/memori, mblokir executor sedhela).
-# Wangun panggilan padha supaya handler ora perlu mbedakake.
+# ===== Cache bersamaan =====
+# Cache bersama di PostgreSQL parkir fd ketika menunggu
+# basis data; cache bersama SQLite dan cache memori proses
+# selesai sinkron (FFI/memori, memblokir executor sebentar).
+# Wangun panggilan sama agar handler tidak perlu membedakan.
 
-bebarengan upomo simpen_cache_bebarengan(kunci: tulisan, nilai: tulisan, umur_detik: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi simpen_cache_bebarengan(kunci: tulisan, nilai: tulisan, umur_detik: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.simpen_cache(&kunci, &nilai, umur_detik)
 
-bebarengan upomo jupuk_cache_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
+bebarengan fungsi jupuk_cache_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
     mbalekake _layanan.jupuk_cache(&kunci)
 
-bebarengan upomo busak_cache_bebarengan(kunci: tulisan) -> asil<utuh, tulisan>:
+bebarengan fungsi busak_cache_bebarengan(kunci: tulisan) -> asil<utuh, tulisan>:
     mbalekake _layanan.busak_cache(&kunci)
 
-# Jupuk+busak atomik: mung siji panjaluk bebarengan sing
-# entuk nilai sapisan iki (flash/tandha sapisan).
-bebarengan upomo jupuk_busak_cache_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
+# Ambil+hapus atomik: hanya satu permintaan bersamaan yang
+# dapat nilai sekali ini (flash/tanda sekali).
+bebarengan fungsi jupuk_busak_cache_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
     mbalekake _layanan.jupuk_busak_cache(&kunci)
 
-bebarengan upomo simpen_cache_proses_bebarengan(kunci: tulisan, nilai: tulisan, umur_detik: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi simpen_cache_proses_bebarengan(kunci: tulisan, nilai: tulisan, umur_detik: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.simpen_cache_proses(&kunci, &nilai, umur_detik)
 
-bebarengan upomo jupuk_cache_proses_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
+bebarengan fungsi jupuk_cache_proses_bebarengan(kunci: tulisan) -> mbokmenawa<tulisan>:
     mbalekake _layanan.jupuk_cache_proses(&kunci)
 
-bebarengan upomo busak_cache_proses_bebarengan(kunci: tulisan) -> asil<utuh, tulisan>:
+bebarengan fungsi busak_cache_proses_bebarengan(kunci: tulisan) -> asil<utuh, tulisan>:
     mbalekake _layanan.busak_cache_proses(&kunci)
 
-# ===== Antrean kerja bebarengan =====
-# jupuk_kerja_bebarengan ngenteni kerja siyap kanthi parkir
-# fiber: dibangunake antre_kerja/gagal_kerja ing proses iki
-# lan mriksa maneh paling suwe saben 1 detik kanggo kerja
-# saka proses liya (bersama). Bali Kasil([]) yen wates_ms
-# entek tanpa kerja; wates_ms 0 = priksa sapisan.
+# ===== Antrean kerja bersamaan =====
+# jupuk_kerja_bebarengan menunggu kerja siap dengan parkir
+# fiber: dibangun antre_kerja/gagal_kerja di proses ini
+# dan memeriksa lagi paling lama setiap 1 detik untuk kerja
+# dari proses lain (bersama). Kembali Kasil([]) jika wates_ms
+# habis tanpa kerja; wates_ms 0 = periksa sekali.
 
-bebarengan upomo jupuk_kerja_bebarengan(jinis: tulisan, sewa_detik: utuh, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
+bebarengan fungsi jupuk_kerja_bebarengan(jinis: tulisan, sewa_detik: utuh, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
     mbalekake _layanan.jupuk_kerja_bebarengan_njero(&jinis, sewa_detik, wates_ms)
 
-# ===== Sandi (Argon2id) bebarengan =====
-# Argon2 iku CPU/FFI sinkron: mblokir executor sajrone
-# ngitung (puluhan nganti atusan milidhetik). API iki mung
-# wangun panggilan sing padha; kanggo server rame matesi
-# mlebu bebarengan nganggo Kolam lan priksa mlebu_dikunci
-# dhisik supaya serangan ora meksa gawean Argon2 terus.
+# ===== Sandi (Argon2id) bersamaan =====
+# Argon2 itu CPU/FFI sinkron: memblokir executor selama
+# menghitung (puluhan sampai ratusan milidetik). API ini hanya
+# wangun panggilan yang sama; untuk server rame membatasi
+# masuk bersamaan memakai Kolam dan periksa mlebu_dikunci
+# dulu agar serangan tidak meksa pekerjaan Argon2 terus.
 
-bebarengan upomo sandi_digawe_bebarengan(sandi: tulisan) -> asil<tulisan, tulisan>:
+bebarengan fungsi sandi_digawe_bebarengan(sandi: tulisan) -> asil<tulisan, tulisan>:
     mbalekake _layanan.sandi_digawe(&sandi)
 
-bebarengan upomo sandi_cocog_bebarengan(sandi: tulisan, cithakan: tulisan) -> bolean:
+bebarengan fungsi sandi_cocog_bebarengan(sandi: tulisan, cithakan: tulisan) -> bolean:
     mbalekake _layanan.sandi_cocog(&sandi, &cithakan)
 
-# ===== Berkas bebarengan =====
-# Waca/tulis berkas cilik sinkron ing ulir executor (ora
-# ana pool proses ndhelik); mblokir sajrone I/O berkas.
-# Kanggo berkas gedhe utawa alon, matesi nganggo Kolam.
+# ===== Berkas bersamaan =====
+# Waca/tulis berkas kecil sinkron di ulir executor (tidak
+# ada pool proses bersembunyi); memblokir selama I/O berkas.
+# Untuk berkas besar atau pelan, membatasi memakai Kolam.
 
-bebarengan upomo waca_berkas_bebarengan(jalur: tulisan) -> tulisan:
+bebarengan fungsi waca_berkas_bebarengan(jalur: tulisan) -> tulisan:
     mbalekake waca_berkas(jalur)
 
-bebarengan upomo nulis_berkas_bebarengan(jalur: tulisan, isi: tulisan) -> bolean:
+bebarengan fungsi nulis_berkas_bebarengan(jalur: tulisan, isi: tulisan) -> bolean:
     mbalekake nulis_berkas(jalur, isi)
 
-# ===== WebSocket klien bebarengan =====
-# Nyambung (sambung + TLS Linux + jabat tangan) lan waca
-# pesen parkir fiber ing fd. Batal nalika nyambung nutup
-# soket resik; batal nalika waca ninggalake sambungan ing
-# kahanan ora mesthi, dadi tutup nganggo
-# websocket_klien_tutup sawise batal.
+# ===== WebSocket klien bersamaan =====
+# Menyambung (sambung + TLS Linux + jabat tangan) dan baca
+# pesan parkir fiber di fd. Batal ketika menyambung menutup
+# soket bersih; batal ketika baca ninggalake sambungan di
+# keadaan tidak pasti, jadi tutup memakai
+# websocket_klien_tutup setelah batal.
 
-bebarengan upomo websocket_nyambung_bebarengan(url: tulisan, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi websocket_nyambung_bebarengan(url: tulisan, wates_ms: utuh) -> asil<utuh, tulisan>:
     mbalekake _layanan.websocket_nyambung(&url, wates_ms)
 
-bebarengan upomo websocket_klien_waca_bebarengan(tandha: utuh, wates_ms: utuh) -> asil<tulisan, tulisan>:
+bebarengan fungsi websocket_klien_waca_bebarengan(tandha: utuh, wates_ms: utuh) -> asil<tulisan, tulisan>:
     mbalekake _layanan.websocket_klien_waca(tandha, wates_ms)

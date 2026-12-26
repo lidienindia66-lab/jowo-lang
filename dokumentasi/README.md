@@ -1,6 +1,6 @@
 # Belajar Jowo — indeks dokumentasi
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.46.1, rilis
+> Catatan versi: dokumen ini mengikuti Jowo v0.47.0, rilis
 > terakhir yang sudah final saat dokumen ini dirapikan. Sejak
 > v0.34.0 backend asli adalah satu-satunya backend, jadi
 > memasang dan mengompile tidak membutuhkan rustc; flag lama
@@ -10,12 +10,11 @@
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-Selamat datang. Folder ini adalah panduan belajar bahasa
-pemrograman **Jowo** untuk pemula, ditulis dalam bahasa
-Indonesia. Sintaks, kata kunci, nama API, contoh kode, dan pesan
+Folder ini berisi panduan belajar bahasa pemrograman
+Jowo untuk pemula, ditulis dalam bahasa Indonesia. Sintaks, kata kunci, nama API, contoh kode, dan pesan
 galat Hansip tetap bahasa Jawa seperti aslinya.
 
-Versi yang didokumentasikan: **Jowo v0.46.1**, rilis terakhir
+Versi yang didokumentasikan: Jowo v0.47.0, rilis terakhir
 yang sudah final saat indeks ini dirapikan. Bab-babnya ditulis
 bertahap mengikuti rilisnya masing-masing, jadi bab lama
 menyebut versi masanya; keadaan sekarang diringkas di bagian
@@ -28,7 +27,7 @@ status di bawah dan di [README utama](../README.md).
    per satu, keluaran yang diharapkan, penjelasan baris penting,
    latihan kecil, dan kesalahan umum.
 2. Semua contoh di bab 01–08 jalan di backend asli, jadi
-   bisa dijalankan dengan **backend asli tanpa rustc**:
+   bisa dijalankan dengan backend asli tanpa rustc:
 
    ```bash
    jowo --backend=asli halo.jowo
@@ -56,7 +55,7 @@ status di bawah dan di [README utama](../README.md).
 | [01 — Mulai 15 menit](01-mulai-15-menit.md) | Program pertama, menjalankan, mengompile, Hansip pertama | Menjalankan dan mengompile program Jowo pertamamu |
 | [02 — Dasar, tipe, dan variabel](02-dasar-tipe-variabel.md) | `iki`, `utuh`, `pecahan`, `tulisan`, `bolean`, operator, masukan `takon` | Menyimpan dan mengolah nilai dasar |
 | [03 — Percabangan dan perulangan](03-percabangan-perulangan.md) | `yen`/`liyane`, `lan`/`utawa`/`ora`, `kanggo`, `nalika`, `mandheg`/`terusake`, `cocogake` dasar | Membuat program yang memilih dan mengulang |
-| [04 — Deklarasi (fungsi)](04-upomo.md) | `upomo`, parameter, `mbalekake`, rekursi | Memecah program jadi fungsi yang rapi |
+| [04 — Fungsi](04-fungsi.md) | `fungsi`, parameter, `mbalekake`, rekursi | Memecah program jadi fungsi yang rapi |
 | [05 — Dhaptar, peta, dan wangun](05-dhaptar-peta-wangun.md) | Daftar, peta kunci→isi, struktur buatan sendiri | Mengolah kumpulan data |
 | [06 — Asil, mbokmenawa, dan pamilih](06-asil-mbokmenawa.md) | `asil`/`Kasil`/`Kliru`, `mbokmenawa`/`Ana`/`OraAna`, operator `?`, `pamilih` | Menangani kegagalan tanpa program runtuh |
 | [07 — Pinjam dan memori](07-pinjam-dan-memori.md) | `&`, `&owah`, `*`, kepemilikan dasar | Memahami aturan memori yang dijaga Hansip |
@@ -97,7 +96,7 @@ status di bawah dan di [README utama](../README.md).
 | [21 — Kompiler Jowo dan bootstrap](kompiler-bootstrap.md) | Tahap 4A–4C `jowo-ngarep`: front-end + Hansip/typeck + backend ELF/PE ditulis Jowo, cara membangunnya, bootstrap gen2=gen3, peta Tahap 4A–4D |
 | [22 — Trapan lintas platform](22-trapan-lintas-platform.md) | Modul `trapan` v0.18.0: aplikasi desktop HTML/CSS/JS lokal satu kode Linux/Windows, jembatan `timbali`/`rungokake`, prasyarat WebKitGTK/WebView2, batas proot |
 | [23 — Tujuh belas kata v0.20.0](23-tujuh-belas-kata-v0200.md) | `tetep`/`publik`/`modul`/`makro`/`bebaya`/`njaba`/`ngasilake`/`coba`/`gabungan`/`paket`/`gawan`/`ngendi`/`dhewe`/`tandha`/`abstrak`/`warisan`/`aman`: sintaks, makna, galat Hansip, batas, migrasi nama lama |
-| [24 — Fondasi server publik v0.21.0](24-server-publik.md) | Epoll/nonblocking, worker banyak inti, batas 10000, DNS/IPv6, backpressure, sendfile, streaming chunked, angka beban loopback VM, prasyarat deploy, batas jujur |
+| [24 — Fondasi server publik v0.21.0](24-server-publik.md) | Epoll/nonblocking, worker banyak inti, batas 10000, DNS/IPv6, backpressure, sendfile, streaming chunked, angka beban loopback VM, prasyarat deploy, keterbatasan |
 | [25 — Server publik lanjutan v0.22.0](25-server-publik-lanjutan.md) | HTTP/2 h2/h2c, TLS SNI/ALPN/rotasi, ACME HTTP-01/TLS-ALPN-01, sesi/cache/antrean bersama SQLite WAL vs PostgreSQL, lockout/TOTP/reset/CSRF/CORS/CSP/HSTS, WebSocket event, ETag/Range/pra-kompresi, PostgreSQL pool/prepared/async/migrasi, operasi/proxy tepercaya/load balancer, batas Windows, bukti VM vs belum terbukti |
 | [26 — Situs skrip v0.23.0](26-situs-skrip.md) | Mode scripting : `jowo layani`, routing berkas-kaca `[id]`, `layani.konfig`, API `nganggo skrip`, cithakan rangka/komponen/XSS, sesi/CSRF/pesen sapisan, unggahan aman, JSON API, mili, ajeg ETag, cache dev/produksi, deploy HP/server, migrasi `web.rute_*`, batas Windows |
 | [27 — Laras](27-laras.md) | Framework aplikasi web: rute, pangolah, model, migrasi, antrean, jadwal, template `.cithakan` bertipe, keamanan login |
@@ -105,7 +104,7 @@ status di bawah dan di [README utama](../README.md).
 | [29 — Raster Jowo](29-raster-jowo.md) | HTML/CSS subset dirender Jowo sendiri ke framebuffer, tanpa JavaScript |
 | [30 — Kata kunci Jowo](30-kata-kunci.md) | 57 kata aktif/kontekstual satu per satu: arti, contoh, fungsi, kegunaan, bedanya dengan kata terkait; termasuk `wadah` dan `wadah umom` berpengaman |
 | [31 — Kompile inkremental, LSP, dan registry paket](31-inkremental-lsp-registry.md) | Cache kompile yang aman, server `jowo lsp` + autocomplete IDE, dependensi dari registry direktori/HTTP statis dengan kunci hash |
-| [32 — GPU Vulkan](32-gpu-vulkan.md) | Modul `gpu` v0.46.0: kubus 3D berputar dengan kartu grafis lewat Vulkan, API Jawa sederhana, syarat driver, batas jujur |
+| [32 — GPU Vulkan](32-gpu-vulkan.md) | Modul `gpu` v0.46.0: kubus 3D berputar dengan kartu grafis lewat Vulkan, API Jawa sederhana, syarat driver, keterbatasan |
 
 Rujukan teknis pendampingnya adalah dokumen akar repo: `SPESIFIKASI.md` (spesifikasi bahasa),
 `KAMUS.md` (kamus kata kunci dan API), `WINDOWS.md`,
@@ -141,9 +140,8 @@ Rujukan teknis pendampingnya adalah dokumen akar repo: `SPESIFIKASI.md` (spesifi
   tetap bisa dipilih manual. Target Bangun Linux
   aarch64/Linux x86_64/Windows x86_64, Jalan hanya mesin saat
   ini, aset editor masih folder terpisah di samping binari.
-- Hasil uji inti v0.43.0 dicatat di
-  `CATATAN-JOWO-0.43.0.md` di akar repo; angka di sana yang
-  berlaku, bukan angka versi lama di bab-bab ini. Sebagai
+- Angka hasil uji inti v0.43.0 yang berlaku adalah angka
+  versi itu, bukan angka versi lama di bab-bab ini. Sebagai
   riwayat, uji inti v0.42.0 (VM Linux x86_64, 24 Desember
   2026) mencatat `wadah_umom` 20/20, registry builtin 43 OK,
   async inti 14/14, Hansip 69/69, Laras async 44/44, dan

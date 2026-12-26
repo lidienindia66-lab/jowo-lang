@@ -43,10 +43,10 @@ PROGRAM_UJI = r'''# Program uji layanan Jowo: dikompile binari bootstrap backend
 # asli, lalu diuji loopback sungguhan dari Python.
 nganggo layanan
 
-upomo folder_uji() -> tulisan:
+fungsi folder_uji() -> tulisan:
     mbalekake sakubeng("UJI_FOLDER")
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     iki jalur = jalur_http(p)
     yen jalur == "/":
         kirim_teks(klien, 200, "halo aman")
@@ -102,13 +102,13 @@ upomo nangani(klien: sambungan, p: panjaluk):
 
 # Format asil kaya Debug Rust lawas supaya assert Python tetep
 # maca kunci sing padha: Ok(n), Err(...), Ok([["x"]]).
-upomo fmt_utuh(asil: asil<utuh, tulisan>) -> tulisan:
+fungsi fmt_utuh(asil: asil<utuh, tulisan>) -> tulisan:
     cocogake asil:
         Kasil(n): mbalekake "Ok(" + dadi_tulisan(n) + ")"
         Kliru(e): mbalekake "Err(" + e + ")"
     mbalekake "?"
 
-upomo fmt_baris(asil: asil<dhaptar<dhaptar<tulisan>>, tulisan>) -> tulisan:
+fungsi fmt_baris(asil: asil<dhaptar<dhaptar<tulisan>>, tulisan>) -> tulisan:
     cocogake asil:
         Kasil(baris):
             iki weton = "Ok(["
@@ -125,13 +125,13 @@ upomo fmt_baris(asil: asil<dhaptar<dhaptar<tulisan>>, tulisan>) -> tulisan:
         Kliru(e): mbalekake "Err(" + e + ")"
     mbalekake "?"
 
-upomo lebokake_bebarengan(jalur: tulisan, i: utuh) -> asil<utuh, tulisan>:
+fungsi lebokake_bebarengan(jalur: tulisan, i: utuh) -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(jalur)?
     mbalekake layanan.lakokake(db,
         "INSERT INTO wong (jeneng) VALUES (?)",
         ["benang" + dadi_tulisan(i)])
 
-upomo uji_db(jalur: tulisan) -> asil<utuh, tulisan>:
+fungsi uji_db(jalur: tulisan) -> asil<utuh, tulisan>:
     iki db = layanan.bukak_panyimpen(jalur)?
     nulis "gawe=" + fmt_utuh(layanan.lakokake(db,
         "CREATE TABLE wong (id INTEGER PRIMARY KEY, jeneng TEXT, catetan TEXT)", []))
@@ -183,7 +183,7 @@ upomo uji_db(jalur: tulisan) -> asil<utuh, tulisan>:
         "PRAGMA journal_mode", []))
     mbalekake Kasil(0)
 
-upomo uji_sandi_sesi() -> asil<utuh, tulisan>:
+fungsi uji_sandi_sesi() -> asil<utuh, tulisan>:
     iki cithakan = layanan.sandi_digawe("sandi-rahasia-123")?
     nulis "cithakan=" + cithakan
     nulis "cocog=" + dadi_tulisan(

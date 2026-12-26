@@ -85,7 +85,7 @@ def utama():
 
         kasus(w, "wadah-biasa", """
 wadah cacah: utuh = 40
-upomo nambah():
+fungsi nambah():
     cacah = cacah + 1
 nambah()
 nambah()
@@ -107,21 +107,21 @@ wadah umom rw: kancing_waca<tulisan> = gawe_kancing_waca("halo")
 wadah umom lawas: kunci_waca<utuh> = gawe_kunci_waca(1)
 wadah umom sap: sapisan<utuh> = gawe_sapisan()
 nulis tambah_atom(atom, 5)
-iki asil = karo_kancing(kunci, upomo (x: &owah utuh) -> utuh:
+iki asil = karo_kancing(kunci, fungsi (x: &owah utuh) -> utuh:
     *x = *x + 1
     mbalekake *x
 )
 nulis asil
-iki waca = karo_waca_kancing_waca(rw, upomo (x: &tulisan) -> tulisan:
+iki waca = karo_waca_kancing_waca(rw, fungsi (x: &tulisan) -> tulisan:
     mbalekake *x + " donya"
 )
 nulis waca
-iki owah_asil = karo_owah_kancing_waca(rw, upomo (x: &owah tulisan) -> tulisan:
+iki owah_asil = karo_owah_kancing_waca(rw, fungsi (x: &owah tulisan) -> tulisan:
     *x = "sugeng"
     mbalekake *x
 )
 nulis owah_asil
-iki lawas_asil = karo_owah_kunci(lawas, upomo (x: &owah utuh) -> utuh:
+iki lawas_asil = karo_owah_kunci(lawas, fungsi (x: &owah utuh) -> utuh:
     *x = *x + 41
     mbalekake *x
 )
@@ -135,7 +135,7 @@ cocogake waca_sapisan(sap):
         nulis v
     OraAna:
         nulis "ora ana"
-cocogake karo_sapisan(sap, upomo (x: &utuh) -> utuh:
+cocogake karo_sapisan(sap, fungsi (x: &utuh) -> utuh:
     mbalekake *x + 1
 ):
     Ana(v2):
@@ -147,17 +147,17 @@ cocogake karo_sapisan(sap, upomo (x: &utuh) -> utuh:
         kasus(w, "umom-async-atom-kancing", """
 wadah umom cacah: atom_utuh = gawe_atom(0)
 wadah umom kunci: kancing<utuh> = gawe_kancing(0)
-bebarengan upomo tambah_atom_async(n: utuh) -> utuh:
+bebarengan fungsi tambah_atom_async(n: utuh) -> utuh:
     ngenteni turu_milidhetik(1)
     mbalekake tambah_atom(cacah, n)
-bebarengan upomo tambah_kunci(n: utuh) -> utuh:
+bebarengan fungsi tambah_kunci(n: utuh) -> utuh:
     ngenteni turu_milidhetik(1)
-    iki asil = karo_kancing(kunci, upomo (x: &owah utuh) -> utuh:
+    iki asil = karo_kancing(kunci, fungsi (x: &owah utuh) -> utuh:
         *x = *x + n
         mbalekake *x
     )
     mbalekake asil
-bebarengan upomo utama_async() -> tulisan:
+bebarengan fungsi utama_async() -> tulisan:
     iki a = wiwit_gaweyan(tambah_atom_async(10))
     iki b = wiwit_gaweyan(tambah_atom_async(32))
     iki va = ngenteni a
@@ -175,16 +175,16 @@ nulis lakokake_bebarengan(utama_async())
         # turu_milidhetik(1) sampai kunci dilepas. Tidak deadlock.
         kasus(w, "kancing-async-kontensi", """
 wadah umom kunci: kancing_async<utuh> = gawe_kancing_async(0)
-bebarengan upomo nyekel_suwe() -> utuh:
+bebarengan fungsi nyekel_suwe() -> utuh:
     nalika ora coba_cekel_kancing_async(kunci):
         ngenteni turu_milidhetik(1)
     ngenteni turu_milidhetik(30)
-    iki asil = karo_kancing_async(kunci, upomo (x: &owah utuh) -> utuh:
+    iki asil = karo_kancing_async(kunci, fungsi (x: &owah utuh) -> utuh:
         *x = *x + 20
         mbalekake *x
     )
     mbalekake asil
-bebarengan upomo utama_async() -> tulisan:
+bebarengan fungsi utama_async() -> tulisan:
     iki a = wiwit_gaweyan(nyekel_suwe())
     iki b = wiwit_gaweyan(nyekel_suwe())
     iki va = ngenteni a
@@ -245,8 +245,8 @@ cocogake laras.cache_jupuk("wadah-umom-042"):
                 ["Bosok", "ora oleh ditetepake maneh"])
         ditolak(w, "ngenteni-ing-kunci-sinkron", """
 wadah umom kunci: kancing<utuh> = gawe_kancing(0)
-bebarengan upomo ala() -> utuh:
-    iki asil = karo_kancing(kunci, upomo (x: &owah utuh) -> utuh:
+bebarengan fungsi ala() -> utuh:
+    iki asil = karo_kancing(kunci, fungsi (x: &owah utuh) -> utuh:
         ngenteni turu_milidhetik(1)
         mbalekake *x
     )
@@ -285,7 +285,7 @@ nulis lakokake_bebarengan(ala())
         # Tabrakan wadah/umom: berhenti tanpa menulis berkas mana pun.
         tabrak = w / "tabrak.jowo"
         isi_tabrak = ("jembar cacah: utuh = 0\n"
-                      "upomo wadah() -> utuh:\n"
+                      "fungsi wadah() -> utuh:\n"
                       "    mbalekake 1\n")
         tabrak.write_text(isi_tabrak)
         liya = w / "liya.jowo"

@@ -496,10 +496,10 @@ SUMBER_SERVER_SNI = """
 nganggo layanan
 nganggo web
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"halo\\":\\"tls\\"}")
 
-upomo utama():
+fungsi utama():
     iki a = layanan.https_tambah_inang("a.test", "a.pem", "a-kunci.pem")
     iki w = layanan.https_tambah_inang("*.wild.test", "wild.pem", "wild-kunci.pem")
     cocogake a:
@@ -534,7 +534,7 @@ utama()
 SUMBER_MUAT_MANEH = """
 nganggo layanan
 
-upomo utama():
+fungsi utama():
     iki a = layanan.https_tambah_inang("a.test", "a.pem", "a-kunci.pem")
     cocogake a:
         Kliru(g):
@@ -557,7 +557,7 @@ utama()
 SUMBER_ACME = """
 nganggo layanan
 
-upomo utama():
+fungsi utama():
     iki a = layanan.acme_atur_direktori(sakubeng("DIREKTORI"))
     iki b = layanan.acme_atur_kontak("uji@example.test")
     iki c = layanan.acme_atur_wadhah(sakubeng("WADHAH_ACME"))
@@ -587,10 +587,10 @@ SUMBER_OTOMATIS = """
 nganggo layanan
 nganggo web
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"halo\\":\\"otomatis\\"}")
 
-upomo utama():
+fungsi utama():
     iki a = layanan.acme_atur_direktori(sakubeng("DIREKTORI"))
     iki c = layanan.acme_atur_wadhah(sakubeng("WADHAH_ACME"))
     iki d = layanan.acme_atur_tantangan(sakubeng("TANTANGAN"))

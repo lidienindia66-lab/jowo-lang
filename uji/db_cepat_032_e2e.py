@@ -57,7 +57,7 @@ nganggo data
 iki jalur = sakubeng("UJI_DB")
 iki jalur_bersama = sakubeng("UJI_DB_BERSAMA")
 
-upomo priksa(kondisi: bolean, jeneng: tulisan) -> kosong:
+fungsi priksa(kondisi: bolean, jeneng: tulisan) -> kosong:
     yen ora kondisi:
         nulis "GAGAL " + jeneng
 

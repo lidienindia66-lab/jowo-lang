@@ -71,15 +71,15 @@ bukan klaim baru v0.5.2.
 > migrasi `piranti/migrasi-jowo.py`, env `WOJO_*` hanya fallback,
 > kelas CSS `wojo-*`/`jawa-*`/`jawac-*` alias dari `jowo-*`. Rincian
 > rilis, migrasi, kompatibilitas, dan batasnya di
-> `CATATAN-JOWO-0.2.0.md`; riwayat Wojo di `CATATAN-WOJO-0.1.5.md`
-> sampai `CATATAN-WOJO-0.1.md` tetap catatan rilis lamanya, angka uji
+> catatan rilis versi itu; riwayat Wojo di catatan rilis versi itu
+> sampai catatan rilis versi itu tetap catatan rilis lamanya, angka uji
 > lama tetap angka rilis lamanya. Paket/skrip Wojo dan Jawascript lama
 > jangan dipakai untuk v0.2.0.
 
 Tanggal: 12 Desember 2026 (v0.9), diperbarui 13 Desember 2026
 (v0.13.0, lalu catatan v0.14.0: binari `jawac` jadi `jawa` (kini `jowo`), CLI
 langsung/`-c`/REPL/cache, fitur bahasa baru; lalu catatan v0.15.0:
-kata kunci `iki`/`upomo` dan berkas bawaan/aset; bukan kompiler
+kata kunci `iki`/`fungsi` dan berkas bawaan/aset; bukan kompiler
 self-hosting di proyek lain yang ditunda). Audit ini ditulis untuk
 Jawascript, melewati Wojo v0.1.0–v0.1.5, kini Jowo v0.2.0; rename
 Wojo v0.1.0 maupun Jowo v0.2.0 tidak diaudit ulang baris demi baris). Lingkup saat itu: `src/runtime.rs`, `src/runtime_layanan.rs` (sejak v0.1.4 `native/dhasar.rs`, `native/layanan.rs`) (HTTPS,
@@ -164,9 +164,9 @@ bukan audit independen, dan v0.23.0 belum diuji di HP sungguhan.
   jadi penyerang yang bisa menulis folder cache bisa mengganti binari
   dan hash-nya sekaligus. Folder cache harus milik pengguna
   sendiri; belum ada batas ukuran otomatis. Fitur bahasa v0.14.0
-  (cekelan/closure salinan, upomo umum/generic, watak/trait, gandhengan/referensi, `rakit_tulisan`)
+  (cekelan/closure salinan, fungsi umum/generic, watak/trait, gandhengan/referensi, `rakit_tulisan`)
   tidak menambah permukaan jaringan/FFI; callback runtime tetap
-  upomo bernama.
+  fungsi bernama.
 
 ## Temuan yang diperbaiki di v0.9
 
@@ -497,7 +497,7 @@ bocor Hansip hanya pola wadah di `nalika bener` yang dibatasi persis
 di SPESIFIKASI §12a, bukan jaminan semua bocor terdeteksi (Rust pun tidak
 menjamin bebas bocor), jadi batas ketersediaan/RAM di atas tetap
 berlaku. v0.1.1 belum diuji di HP sungguhan maupun PC Windows
-sungguhan; angka pohon v0.1.1 di `CATATAN-WOJO-0.1.1.md`, paket final terpisah dan tidak diklaim terverifikasi di sini, angka lama tetap angka rilis lamanya.
+sungguhan; angka pohon v0.1.1 di catatan rilis versi itu, paket final terpisah dan tidak diklaim terverifikasi di sini, angka lama tetap angka rilis lamanya.
 
 ## Catatan Wojo v0.1.2 (cache gaya CSS)
 
@@ -522,14 +522,14 @@ bukan bukti beban; batas ketersediaan/RAM server di atas (512
 sambungan, satu thread per sambungan, satu proses) tetap berlaku,
 dan CSS tetap tertanam di halaman. v0.1.2 belum diuji di HP
 sungguhan maupun PC Windows sungguhan; rincian di
-`CATATAN-WOJO-0.1.2.md`, angka lama tetap angka rilis lamanya.
+catatan rilis versi itu, angka lama tetap angka rilis lamanya.
 
 ## Catatan Wojo v0.1.4 (njero, native/, WebView2, paket Windows)
 
 Blok `njero` hanya sah di tingkat atas berkas pustaka baku sendiri —
 bukan kode pengguna, REPL, `-c`, atau stdin — dan pustaka yang
 diutak-atik (blok hilang, nama ganda, tipe di luar whitelist,
-upomo tanpa simbol runtime) gagal sebagai pustaka rusak. Itu
+fungsi tanpa simbol runtime) gagal sebagai pustaka rusak. Itu
 bukan sandbox baru: `pustaka/` tetap kode tepercaya yang dibaca
 kompiler, sama seperti sebelumnya. Runtime pindah ke `native/`
 pohon sumber tanpa crate baru.
@@ -592,7 +592,7 @@ pembungkus tetap kode tepercaya; cookie `sesi_wojo` dan header
 `wojo_migrasi` diganti nama `jowo_migrasi` bila hanya yang lama ada
 dan gagal jelas bila keduanya ada, bukan digabung diam-diam. Batas
 server, FFI, WebKit/WebView2, dan temuan lama tetap berlaku; bukti
-HP/PC v0.2.0 belum ada. Rincian CATATAN-JOWO-0.2.0.md.
+HP/PC v0.2.0 belum ada. Rincian catatan rilis versi itu.
 
 ## Catatan v0.3.0–v0.5.2 (backend asli, FFI, dan DLL Windows)
 
@@ -624,5 +624,5 @@ diaudit independen. Batasnya dinyatakan persis:
   HP-nya pada v0.5.0; v0.5.1 belum terbukti di
   HP/PC Windows sungguhan. Temuan server, FFI lama,
   WebKit/WebView2, dan sisa risiko di atas tetap berlaku. Rincian
-  [CATATAN-JOWO-0.5.2.md](CATATAN-JOWO-0.5.2.md) dan
+  catatan rilis versi itu dan
   [WINDOWS.md](WINDOWS.md).

@@ -12,7 +12,7 @@ javascript situs http socket jagad_maya dhata json unicode tanggal
 proses media gambar_swara, lan pandeleng/layanan/webkit/trapan yen
 pustaka sistem-e ana — dilewati cetha yen ora); binari web lan
 binari tanpa trapan ora nautake GTK/WebKitGTK/OpenSSL/SQLite; jinising kliru, silihan &owah, jeneng
-ilang, lan upomo njero `_` ditolak sadurunge rustc; cache owah
+ilang, lan fungsi njero `_` ditolak sadurunge rustc; cache owah
 yen pustaka/web owah; proyek jowo.proyek; rapikake/peling.
 
 Lakokake: python3 uji/modul_ringkas_e2e.py [jalur-jowo]
@@ -143,20 +143,20 @@ def ana_pustaka(soname):
 
 WEB = '''nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     iki naskah = web.js_naskah([web.js_saring_tabel("golekan", "tabel")])
     web.rute_kaca(klien, 200, web.html_kaca("Ringkas", "id", web.css_gaya("otomatis") + web.css_aturan(".cathetan", [("color", "#555555")]), naskah, [web.html_isi_utama([web.html_judhul(1, "Halo <script>"), web.html_wadhah(web.css_KELAS_KOTHAK, [web.html_kertu("", [web.html_paragraf(web.http_sirah(p, "x-uji"))])]), web.html_tabel("tabel", ["Nama"], [["Arin"]], "Kosong."), web.html_formulir("f", "/kirim", "POST", [web.html_isian("nama", "Nama", "text", "", "", bener), web.html_tombol("Kirim", "utama")])])]))
 
-upomo api_siji(klien: sambungan, p: panjaluk):
+fungsi api_siji(klien: sambungan, p: panjaluk):
     web.rute_json(klien, 200, "{\\"id\\":\\"" + web.rute_json_lolos(web.rute_isi_dalan(p, "id")) + "\\",\\"golekan\\":\\"" + web.rute_json_lolos(web.rute_isi_pitakon(p, "golekan")) + "\\"}")
 
-upomo api_kirim(klien: sambungan, p: panjaluk):
+fungsi api_kirim(klien: sambungan, p: panjaluk):
     yen ora web.rute_json_bener(p):
         web.rute_galat_json(klien, 400, "JSON ora sah")
         mbalekake
     web.rute_json(klien, 201, "{\\"nama\\":\\"" + web.rute_json_lolos(web.rute_json_tulisan(p, "nama")) + "\\"}")
 
-upomo kirim_formulir(klien: sambungan, p: panjaluk):
+fungsi kirim_formulir(klien: sambungan, p: panjaluk):
     web.http_kirim_tulisan(klien, web.http_SUKSES, "formulir:" + web.rute_isian(p, "nama"))
 
 iki a = web.rute_jupuk("/", omah)
@@ -309,7 +309,7 @@ nganggo media
 nganggo gambar_swara
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     situs.pesen_json(klien, 200, "halo")
 
 iki a = situs.jupuk("/", omah)
@@ -370,16 +370,16 @@ nulis web.html_paragraf(jeneng)
 *r = "Budi"
 nulis jeneng
 '''), ["galat silihan"])
-    ditolak("upomo web sing ora ana",
+    ditolak("fungsi web sing ora ana",
             gawe(w / "kliru", "c.jowo", 'nganggo web\n\niki x = web.ora_ana_iki()\n'),
             ["ora_ana_iki"])
-    ditolak("upomo njero _ ora diterusake",
+    ditolak("fungsi njero _ ora diterusake",
             gawe(w / "kliru", "d.jowo",
                  'nganggo web\n\niki x = web.html__lolos("x", bener)\n'))
     ditolak("sing nangani rute kliru tandha tangane",
             gawe(w / "kliru", "e.jowo", '''nganggo web
 
-upomo o(p: panjaluk):
+fungsi o(p: panjaluk):
     iki _x = 1
 
 iki x = web.rute_jupuk("/", o)

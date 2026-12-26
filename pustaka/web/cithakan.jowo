@@ -1,106 +1,106 @@
 # cithakan — mesin template .cithakan modul web (v0.26.0).
 #
-# Mesin iki dipindhah saka pustaka/skrip/utama.jowo menyang
-# modul web supaya framework (tuladhane Laras) lan aplikasi
-# web bisa nganggo template tanpa ngimpor host scripting.
-# Skrip tetep nyedhiyakake skrip.cithakan/skrip.cithakan_teks
-# minangka shim kompatibilitas sing ngisi oyod lan isian
-# CSRF saka frame host; asile padha persis.
+# Mesin ini dipindah dari pustaka/skrip/utama.jowo ke
+# modul web agar framework (contohnya Laras) dan aplikasi
+# web bisa memakai template tanpa mengimpor host scripting.
+# Skrip tetap menyediakan skrip.cithakan/skrip.cithakan_teks
+# sebagai shim kompatibilitas yang mengisi akar dan isian
+# CSRF dari frame host; hasilnya sama persis.
 #
-# API (diekspor web utama dadi cithakan_):
+# API (diekspor web utama jadi cithakan_):
 #   web.cithakan_teks(isi, data, jeneng_kanggo_galat)
-#       Render teks template. Kalebu/komponen/rangka sing
-#       butuh berkas ditolak cetha amarga oyod ora diatur;
-#       {% csrf %} dadi isian tandha_csrf kosong.
+#       Render teks template. Kalebu/komponen/rangka yang
+#       butuh berkas ditolak jelas karena akar tidak diatur;
+#       {% csrf %} jadi isian tandha_csrf kosong.
 #   web.cithakan_teks_oyod(isi, data, jeneng, oyod, csrf)
-#       Kaya ndhuwur, nanging kalebu/komponen/rangka
-#       dirampungake minangka dalan relatif .cithakan ing
-#       njero oyod (kanonik, anti-traversal/symlink metu),
-#       lan {% csrf %} diganti teks csrf sing diwenehake
-#       sing nimbali (isian HTML siap, tuladhane
+#       Seperti atas, tetapi kalebu/komponen/rangka
+#       diselesaikan sebagai jalur relatif .cithakan di
+#       dalam akar (kanonik, anti-traversal/symlink keluar),
+#       dan {% csrf %} diganti teks csrf yang diberikan
+#       yang memanggil (isian HTML siap, contohnya
 #       <input type="hidden" name="tandha_csrf" value="...">
-#       mawa tandha sing wis dilolosake atribut).
+#       dengan tanda yang sudah diloloskan atribut).
 #   web.cithakan_berkas(jeneng, data, oyod, csrf)
-#       Render berkas .cithakan relatif ing njero oyod.
+#       Render berkas .cithakan relatif di dalam akar.
 #   web.cithakan_kompile_teks(isi, jeneng)
 #   web.cithakan_kompile_berkas(jeneng, oyod)
-#       Kompile sepisan dadi rencana render (wangun Rencana;
-#       jinisinge ora bisa ditulis sing nimbali, cukup disimpen
-#       ing variabel saka asil kompile). Kabeh ekspresi
-#       divalidasi nalika kompile, kalebu cabang sing ora
-#       dilakoni; kalebu/komponen/rangka isih dirampungake
-#       saben render saka oyod sing diwenehake render.
+#       Kompile sekali jadi rencana render (wangun Rencana;
+#       tipenya tidak bisa ditulis yang memanggil, cukup disimpan
+#       di variabel dari hasil kompile). Semua ekspresi
+#       divalidasi ketika kompile, termasuk cabang yang tidak
+#       dilakukan; kalebu/komponen/rangka masih diselesaikan
+#       setiap render dari akar yang diberikan render.
 #   web.cithakan_render_rencana(&owah rencana, data, csrf)
 #   web.cithakan_render_rencana_oyod(&owah rencana, data,
-#       oyod, csrf)
-#       Render rencana sing wis dikompile nganggo data anyar.
-#       Kabeh ekspresi wis dikompile ing muka, dadi render
-#       maca rencana saka silihan & tanpa mutasi bersama;
-#       &owah ing API iki mung kanggo cache berkas kalebu
-#       snapshot/adopsi oyod rencana teks kaya biyen (cache
-#       iku dianyari ing panggonane). Render dhewe sinkron,
-#       ora ana ngenteni ing njerone.
+#       akar, csrf)
+#       Render rencana yang sudah dikompilasi memakai data baru.
+#       Semua ekspresi sudah dikompilasi di muka, jadi render
+#       membaca rencana dari pinjaman & tanpa mutasi bersama;
+#       &owah di API ini hanya untuk cache berkas termasuk
+#       snapshot/adopsi akar rencana teks seperti dahulu (cache
+#       itu diperbarui di tempatnya). Render sendiri sinkron,
+#       tidak ada menunggu di dalamnya.
 #   web.cithakan_rencana_dadi_tulisan(&rencana)
 #   web.cithakan_rencana_saka_tulisan(serial)
 #   web.cithakan_render_cache(teks, jeneng, oyod, csrf, data,
-#       stamp, cache_lawas) -> (asil, cache_anyar)
+#       stamp, cache_lawas) -> (hasil, cache_anyar)
 #       Cache rencana antar-panjaluk v0.28.0: rencana
-#       diserialisasi dadi tulisan kompak sing disimpen sing
-#       nimbali ing cache proses-e (modul impor ora duwe
-#       kahanan global typed), kaiket stamp isi saka sing
-#       nimbali. Render sabanjure ngliwati urai simpul lan
-#       kompile ekspresi; saben render entuk rencana dhewe,
-#       data/CSRF ora melu cache, kompile gagal tiba menyang
-#       render teks persis semantik lawas. Rincian ing bageyan
-#       cache rencana ing ngisor.
+#       diserialisasi jadi tulisan kompak yang disimpan yang
+#       memanggil di cache proses-e (modul impor tidak punya
+#       keadaan global typed), terikat stamp isi dari yang
+#       memanggil. Render selanjutnya melewati urai simpul dan
+#       kompile ekspresi; setiap render dapat rencana sendiri,
+#       data/CSRF tidak ikut cache, kompile gagal tiba ke
+#       render teks persis semantik lama. Rincian di bagian
+#       cache rencana di bawah.
 #   web.cithakan_render_cache_typed(teks, jeneng, oyod, csrf,
-#       data, stamp) -> asil
+#       data, stamp) -> hasil
 #       Cache rencana bertipe inti v0.29.0: rencana typed
-#       disimpen inti dhewe ing global modul privat (jembar),
-#       kaiket jeneng+stamp saka sing nimbali, wates 128
-#       entri/8 MiB FIFO. Render saka silihan &Rencana tanpa
-#       deserialisasi lan tanpa mutasi rencana bersama; cache
-#       berkas kalebu per-render lokal, data/CSRF ora melu
-#       cache, kompile gagal tiba menyang render teks persis
-#       semantik lawas mawa entri negatif. Laras nganggo iki;
-#       API serial v0.28.0 tetep kanggo kompatibilitas.
+#       disimpan inti sendiri di global modul privat (luas),
+#       terikat nama+stamp dari yang memanggil, batas 128
+#       entri/8 MiB FIFO. Render dari pinjaman &Rencana tanpa
+#       deserialisasi dan tanpa mutasi rencana bersama; cache
+#       berkas termasuk per-render lokal, data/CSRF tidak ikut
+#       cache, kompile gagal tiba ke render teks persis
+#       semantik lama dengan entri negatif. Laras memakai ini;
+#       API serial v0.28.0 tetap untuk kompatibilitas.
 #   web.cithakan_kompile_jupuk_kunci / _jupuk_indeks /
 #   _tampil_isi / _tampil_atribut / _tampil_alamat /
 #   _tampil_mentah / _bener / _itung / _bandhing
-#       Pembantu template terkompile v0.29.0 kanggo generator
-#       (tuladha `jowo laras bangun`): kabeh mbungkus
-#       semantik privat mesin iki persis (segmen dalan, lolos
-#       miturut konteks HTML, itung/bandhing), dadi kode sing
-#       digawe generator ora duplikasi logika lan ora bisa
-#       nyimpang saka render dinamis.
+#       Pembantu template terkompilasi v0.29.0 untuk generator
+#       (contoh `jowo laras bangun`): semua membungkus
+#       semantik privat mesin ini persis (segmen jalur, lolos
+#       menurut konteks HTML, hitung/banding), jadi kode yang
+#       dibuat generator tidak duplikasi logika dan tidak bisa
+#       nyimpang dari render dinamis.
 #   web.cithakan_bertipe_tampil_{isi,atribut,alamat,mentah}_
 #   {teks,utuh,pecahan,bolean}
-#       Pembantu tampil bertipe v0.30.0 kanggo kode asil
-#       generator data template bertipe (wangun, dudu json):
-#       format lan lolos saben konteks padha persis karo
-#       cithakan_kompile_tampil_* ing ndhuwur, nanging tanpa
-#       mbangun/mriksa json lan tanpa asil (jinising bertipe
-#       ora bisa dhaptar/objek sing galat ing dalan dinamis).
-#       Rincian ing bageyan pembantu bertipe ing ngisor.
+#       Pembantu tampil bertipe v0.30.0 untuk kode hasil
+#       generator data template bertipe (wangun, bukan json):
+#       format dan lolos setiap konteks sama persis dengan
+#       cithakan_kompile_tampil_* di atas, tetapi tanpa
+#       membangun/memeriksa json dan tanpa hasil (tipe bertipe
+#       tidak bisa dhaptar/objek yang galat di jalur dinamis).
+#       Rincian di bagian pembantu bertipe di bawah.
 #
-# Kinerja (v0.27.0): teks/berkas diurai lan dipriksa konteks
-# HTML sepisan saben render, ekspresi dikompile sepisan saben
-# simpul banjur dievaluasi saka rencana (dudu diurai maneh
-# saben puteran loop), data/papan ora disalin saben ekspresi,
-# lan berkas kalebu/komponen/rangka sing padha ing sajroning
-# siji render mung diwaca/diurai sepisan (snapshot render;
-# owahan berkas katon ing render sabanjure, dadi mode
-# pangembangan tetep muat ulang saben panjaluk). Wiwit
-# v0.29.0 modul impor duwe global privat terbatas (jembar),
-# dadi cache antar-render bisa rencana typed sing dicekel
-# inti dhewe (cithakan_render_cache_typed ing ngisor);
-# serial tulisan v0.28.0 (cithakan_render_cache) tetep
-# kanggo sing nimbali sing nyimpen cache-e dhewe, lan
-# rencana typed sing dicekel sing nimbali dhewe uga tetep.
+# Kinerja (v0.27.0): teks/berkas diurai dan diperiksa konteks
+# HTML sekali setiap render, ekspresi dikompilasi sekali setiap
+# simpul lalu dievaluasi dari rencana (bukan diurai lagi
+# setiap putaran loop), data/papan tidak disalin setiap ekspresi,
+# dan berkas kalebu/komponen/rangka yang sama di selama
+# satu render hanya dibaca/diurai sekali (snapshot render;
+# perubahan berkas terlihat di render selanjutnya, jadi mode
+# pengembangan tetap muat ulang setiap permintaan). Sejak
+# v0.29.0 modul impor punya global privat terbatas (luas),
+# jadi cache antar-render bisa rencana typed yang dipegang
+# inti sendiri (cithakan_render_cache_typed di bawah);
+# serial tulisan v0.28.0 (cithakan_render_cache) tetap
+# untuk yang memanggil yang menyimpan cache-e sendiri, dan
+# rencana typed yang dipegang yang memanggil sendiri juga tetap.
 #
-# Data iku json (modul data). Ekspresi winates lan lolos
-# HTML miturut konteks persis mesin skrip lawas; ora ana
-# kode Jowo sing dilakokake saka template.
+# Data itu json (modul data). Ekspresi terbatas dan lolos
+# HTML menurut konteks persis mesin skrip lama; tidak ada
+# kode Jowo yang dijalankan dari template.
 
 nganggo data
 nganggo sistem
@@ -114,15 +114,15 @@ wangun _Papan:
     jeneng: tulisan
     nilai: json
 
-# --- Pambantu tulisan dhasar ------------------------------------
+# --- Pambantu tulisan dasar ------------------------------------
 
-upomo _gabung(potongan: &dhaptar<tulisan>) -> tulisan:
+fungsi _gabung(potongan: &dhaptar<tulisan>) -> tulisan:
     iki asil = ""
     kanggo p ing *potongan:
         asil = asil + p
     mbalekake asil
 
-upomo _cilik(s: &tulisan) -> tulisan:
+fungsi _cilik(s: &tulisan) -> tulisan:
     iki ana_gedhe = salah
     kanggo i ing 0 nganti dawa(*s) - 1:
         iki b = aksara(*s, i)
@@ -139,7 +139,7 @@ upomo _cilik(s: &tulisan) -> tulisan:
             wiwit = i + 1
     mbalekake asil + potong_tulisan(*s, wiwit, dawa(*s))
 
-upomo _resik(s: &tulisan) -> tulisan:
+fungsi _resik(s: &tulisan) -> tulisan:
     iki wiwit = 0
     iki pungkasan = dawa(*s)
     nalika wiwit < pungkasan lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
@@ -148,7 +148,7 @@ upomo _resik(s: &tulisan) -> tulisan:
         pungkasan = pungkasan - 1
     mbalekake potong_tulisan(*s, wiwit, pungkasan)
 
-upomo _pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
+fungsi _pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(*s):
@@ -157,7 +157,7 @@ upomo _pecah(s: &tulisan, pamisah: utuh) -> dhaptar<tulisan>:
             wiwit = i + 1
     mbalekake asil
 
-upomo _teks_utuh(s: &tulisan) -> mbokmenawa<utuh>:
+fungsi _teks_utuh(s: &tulisan) -> mbokmenawa<utuh>:
     iki t = _resik(s)
     yen dawa(t) == 0:
         mbalekake OraAna
@@ -183,7 +183,7 @@ upomo _teks_utuh(s: &tulisan) -> mbokmenawa<utuh>:
         nilai = 0 - nilai
     mbalekake Ana(nilai)
 
-upomo _teks_pecahan(s: &tulisan) -> mbokmenawa<pecahan>:
+fungsi _teks_pecahan(s: &tulisan) -> mbokmenawa<pecahan>:
     iki t = _resik(s)
     yen dawa(t) == 0:
         mbalekake OraAna
@@ -203,16 +203,16 @@ upomo _teks_pecahan(s: &tulisan) -> mbokmenawa<pecahan>:
     mbalekake Ana(nilai)
 
 # --- Base64url murni ---------------------------------------------
-# Encoder/decoder ditulis dhewe ing kene supaya modul ora nautake
-# layanan sing abot mung kanggo base64.
+# Encoder/decoder ditulis sendiri di sini agar modul tidak menarik
+# layanan yang berat hanya untuk base64.
 
-upomo _entri_mentah(entri: &dhaptar<_Entri>, kunci: &tulisan) -> mbokmenawa<tulisan>:
+fungsi _entri_mentah(entri: &dhaptar<_Entri>, kunci: &tulisan) -> mbokmenawa<tulisan>:
     kanggo e ing *entri:
         yen e.kunci == *kunci:
             mbalekake Ana(e.nilai)
     mbalekake OraAna
 
-upomo _ing_ngisor(dalan: &tulisan, wadhah: &tulisan) -> bolean:
+fungsi _ing_ngisor(dalan: &tulisan, wadhah: &tulisan) -> bolean:
     iki d = salinan(*dalan)
     iki w = salinan(*wadhah)
     yen sistem.ing_windows():
@@ -225,7 +225,7 @@ upomo _ing_ngisor(dalan: &tulisan, wadhah: &tulisan) -> bolean:
         mbalekake b == 47 utawa b == 92
     mbalekake salah
 
-upomo _relatif_bageyan(relatif: &tulisan) -> mbokmenawa<dhaptar<tulisan>>:
+fungsi _relatif_bageyan(relatif: &tulisan) -> mbokmenawa<dhaptar<tulisan>>:
     yen *relatif == "":
         iki kosong: dhaptar<tulisan> = []
         mbalekake Ana(kosong)
@@ -245,7 +245,7 @@ upomo _relatif_bageyan(relatif: &tulisan) -> mbokmenawa<dhaptar<tulisan>>:
             tambah(asil, bageyan)
     mbalekake Ana(asil)
 
-upomo _gabung_dalan(wadhah: &tulisan, bageyan: &dhaptar<tulisan>) -> tulisan:
+fungsi _gabung_dalan(wadhah: &tulisan, bageyan: &dhaptar<tulisan>) -> tulisan:
     iki asil = salinan(*wadhah)
     kanggo b ing *bageyan:
         yen asil == "" utawa aksara(asil, dawa(asil) - 1) == 47 utawa aksara(asil, dawa(asil) - 1) == 92:
@@ -257,11 +257,11 @@ upomo _gabung_dalan(wadhah: &tulisan, bageyan: &dhaptar<tulisan>) -> tulisan:
                 asil = asil + "/" + b
     mbalekake asil
 
-# Dalan kanonik berkas/wadhah sing wis ana ing njero wadhah;
-# OraAna yen relatif rusak, ora ana, utawa metu saka wadhah
-# (kalebu liwat tautan simbolik).
+# Jalur kanonik berkas/wadah yang sudah ada di dalam wadah;
+# OraAna jika relatif rusak, tidak ada, atau keluar dari wadah
+# (termasuk melalui tautan simbolik).
 
-upomo _dalan_ing_wadhah(wadhah: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
+fungsi _dalan_ing_wadhah(wadhah: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
     cocogake _relatif_bageyan(relatif):
         Ana(bageyan):
             iki oyod_kanonik = sistem.dalan_kanonik(wadhah)
@@ -275,7 +275,7 @@ upomo _dalan_ing_wadhah(wadhah: &tulisan, relatif: &tulisan) -> mbokmenawa<tulis
         OraAna:
             mbalekake OraAna
 
-upomo _bageyan_pungkasan(dalan: &tulisan) -> tulisan:
+fungsi _bageyan_pungkasan(dalan: &tulisan) -> tulisan:
     iki i = dawa(*dalan) - 1
     nalika i >= 0:
         yen aksara(*dalan, i) == 47 utawa aksara(*dalan, i) == 92:
@@ -283,7 +283,7 @@ upomo _bageyan_pungkasan(dalan: &tulisan) -> tulisan:
         i = i - 1
     mbalekake salinan(*dalan)
 
-upomo _ekstensi(jeneng: &tulisan) -> tulisan:
+fungsi _ekstensi(jeneng: &tulisan) -> tulisan:
     iki dhasar = _bageyan_pungkasan(jeneng)
     iki i = dawa(dhasar) - 1
     nalika i > 0:
@@ -293,35 +293,35 @@ upomo _ekstensi(jeneng: &tulisan) -> tulisan:
     mbalekake ""
 
 # --- Cithakan (template) ---------------------------------------------
-# Sintaks: {{ ekspresi }} dilolosake miturut konteks HTML,
-# {{{ ekspresi }}} mentah mung ing isi unsur, {# komentar #},
-# {% yen %}...{% liyane %}...{% rampung %},
-# {% kanggo barang ing ekspresi %}...{% rampung %} (ing njero ana
-# barang, indeks, kapisan, pungkasan), {% kalebu "x.cithakan" %},
+# Sintaks: {{ ekspresi }} diloloskan menurut konteks HTML,
+# {{{ ekspresi }}} mentah hanya di isi unsur, {# komentar #},
+# {% jika %}...{% lainnya %}...{% selesai %},
+# {% untuk barang di ekspresi %}...{% selesai %} (di dalam ada
+# barang, indeks, pertama, akhir), {% termasuk "x.cithakan" %},
 # {% komponen "x.cithakan" ekspresi %}, {% rangka "x.cithakan" %}
-# karo {% bageyan judhul %} ing anak lan {% panggon judhul %} ing
-# rangka (panggon isi iku awak anak ing njaba bageyan), {% csrf %}.
-# Ekspresi: dalan data (jeneng, pangguna.jeneng, barang[0].regane,
-# data iku data wutuh), literal tulisan/angka/bener/salah/kosong,
-# ora, lan, utawa, ==, !=, <, <=, >, >=, +, -, *, /, %, kurung.
-# Variabel sing ora ana iku galat berkas:baris. {{}} ing njero
+# dengan {% bagian judul %} di anak dan {% tempat judul %} di
+# rangka (tempat isi itu isi anak di luar bagian), {% csrf %}.
+# Ekspresi: jalur data (nama, pangguna.jeneng, barang[0].regane,
+# data itu data utuh), literal tulisan/angka/bener/salah/kosong,
+# tidak, dan, atau, ==, !=, <, <=, >, >=, +, -, *, /, %, kurung.
+# Variabel yang tidak ada itu galat berkas:baris. {{}} di dalam
 # <script>/<style>/komentar HTML/atribut tanpa kutip/atribut
-# style/on*/srcdoc iku galat berkas:baris. Kalebu/komponen/rangka
-# mung dalan relatif .cithakan ing njero cithakan_oyod, puteran
-# ditolak, jero paling akeh 16.
+# style/on*/srcdoc itu galat berkas:baris. Kalebu/komponen/rangka
+# hanya jalur relatif .cithakan di dalam cithakan_oyod, putaran
+# ditolak, dalam paling banyak 16.
 
-# Rencana ekspresi sing wis dikompile. jinis: "literal"
-# (nilai), "dalan" (isi jeneng kapisan, anak segmen
+# Rencana ekspresi yang sudah dikompilasi. jinis: "literal"
+# (nilai), "dalan" (isi nama pertama, anak segmen
 # "kunci"/"indeks"/"indeks_eks"), "ora"/"negatif" (anak[0]),
-# "lan"/"utawa"/"bandhing"/"itung" (isi operator kanggo loro
-# sing pungkasan, anak[0]/anak[1]), "galat" (isi pesen galat
-# sing mung diangkat yen simpul iki pancen dievaluasi).
+# "lan"/"utawa"/"bandhing"/"itung" (isi operator untuk dua
+# yang akhir, anak[0]/anak[1]), "galat" (isi pesan galat
+# yang hanya diangkat jika simpul ini memang dievaluasi).
 wangun _Eks:
     jinis: tulisan
     isi: tulisan
     nilai: json
     anak: dhaptar<_Eks>
-    # Kedalaman pohon ekspresi ini (daun = 1), diisi parser supaya
+    # Kedalaman pohon ekspresi ini (daun = 1), diisi parser agar
     # rantai operator panjang bisa ditolak sebelum evaluasi/drop
     # rekursif menjebak proses. Pembaca rencana tidak memakainya.
     jero: utuh
@@ -337,8 +337,8 @@ wangun _Simpul:
     eks_galat: tulisan
     eks_siyap: bolean
 
-# Cache berkas kalebu/komponen/rangka sajroning siji render:
-# dalan kanonik -> simpul sing wis diurai/dipriksa.
+# Cache berkas kalebu/komponen/rangka selama satu render:
+# jalur kanonik -> simpul yang sudah diurai/diperiksa.
 wangun _CacheBerkas:
     jeneng: tulisan
     dalan: tulisan
@@ -361,10 +361,10 @@ wangun _KahananCithakan:
     oyod_kanonik: tulisan
     csrf: tulisan
 
-# mode iku kode utuh (dudu tulisan) supaya mesin kahanan HTML
-# ora mbandhingake tulisan saben aksara: 0 isi, 1 tag_jeneng,
+# mode itu kode utuh (bukan tulisan) agar mesin keadaan HTML
+# tidak membandingkan tulisan setiap aksara: 0 isi, 1 tag_jeneng,
 # 2 tag, 3 atribut_jeneng, 4 atribut_sawise, 5 atribut_miwiti,
-# 6 atribut_kutip, 7 atribut_tanpa, 8 komentar, 9 upomo,
+# 6 atribut_kutip, 7 atribut_tanpa, 8 komentar, 9 fungsi,
 # 10 script, 11 style.
 wangun _Html:
     mode: utuh
@@ -382,23 +382,23 @@ wangun _UraiEkspresi:
     # Kedalaman rekursi parser saat ini (kurung/unary/indeks).
     jero: utuh
 
-upomo _simpul_anyar(jinis: &tulisan, isi: tulisan, baris: utuh) -> _Simpul:
+fungsi _simpul_anyar(jinis: &tulisan, isi: tulisan, baris: utuh) -> _Simpul:
     iki kosong: dhaptar<_Simpul> = []
     iki kosong2: dhaptar<_Simpul> = []
     iki eks_kosong: dhaptar<_Eks> = []
     mbalekake _Simpul { jinis: salinan(*jinis), isi: isi, isi2: "", baris: baris, anak: kosong, anak2: kosong2, eks: eks_kosong, eks_galat: "", eks_siyap: salah }
 
-upomo _cithakan_galat(u: &owah _UraiCithakan, baris: utuh, pesen: &tulisan):
+fungsi _cithakan_galat(u: &owah _UraiCithakan, baris: utuh, pesen: &tulisan):
     yen u.galat == "":
         u.galat = u.berkas + ":" + baris + ": " + salinan(*pesen)
 
-upomo _cithakan_maju(u: &owah _UraiCithakan, cacah: utuh):
+fungsi _cithakan_maju(u: &owah _UraiCithakan, cacah: utuh):
     kanggo i ing 0 nganti cacah - 1:
         yen u.pos < dawa(u.teks) lan aksara(u.teks, u.pos) == 10:
             u.baris = u.baris + 1
         u.pos = u.pos + 1
 
-upomo _wiwitan_ing(s: &tulisan, wiwit: utuh, ater: &tulisan) -> bolean:
+fungsi _wiwitan_ing(s: &tulisan, wiwit: utuh, ater: &tulisan) -> bolean:
     yen wiwit < 0 utawa wiwit + dawa(*ater) > dawa(*s):
         mbalekake salah
     kanggo i ing 0 nganti dawa(*ater) - 1:
@@ -406,9 +406,9 @@ upomo _wiwitan_ing(s: &tulisan, wiwit: utuh, ater: &tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-# Golek panutup cithakan wiwit pos; kutip ing njero ekspresi
-# dilirwakake isine. Bali -1 yen ora ketemu.
-upomo _golek_tutup_cithakan(u: &_UraiCithakan, tutup: &tulisan, nganggo_kutip: bolean) -> utuh:
+# Cari panutup cithakan sejak pos; kutip di dalam ekspresi
+# dilirwakake isinya. Kembali -1 jika tidak ditemukan.
+fungsi _golek_tutup_cithakan(u: &_UraiCithakan, tutup: &tulisan, nganggo_kutip: bolean) -> utuh:
     iki i = u.pos
     iki kutip = 0
     nalika i < dawa(u.teks):
@@ -430,7 +430,7 @@ upomo _golek_tutup_cithakan(u: &_UraiCithakan, tutup: &tulisan, nganggo_kutip: b
         i = i + 1
     mbalekake -1
 
-upomo _tembung_kapisan(s: &tulisan) -> (tulisan, tulisan):
+fungsi _tembung_kapisan(s: &tulisan) -> (tulisan, tulisan):
     iki wiwit = 0
     nalika wiwit < dawa(*s) lan (aksara(*s, wiwit) == 32 utawa aksara(*s, wiwit) == 9):
         wiwit = wiwit + 1
@@ -445,7 +445,7 @@ upomo _tembung_kapisan(s: &tulisan) -> (tulisan, tulisan):
         pungkasan_sisa = pungkasan_sisa - 1
     mbalekake (potong_tulisan(*s, wiwit, i), potong_tulisan(*s, wiwit_sisa, pungkasan_sisa))
 
-upomo _jeneng_bener_cithakan(s: &tulisan) -> bolean:
+fungsi _jeneng_bener_cithakan(s: &tulisan) -> bolean:
     yen *s == "":
         mbalekake salah
     kanggo i ing 0 nganti dawa(*s) - 1:
@@ -461,8 +461,8 @@ upomo _jeneng_bener_cithakan(s: &tulisan) -> bolean:
             mbalekake salah
     mbalekake bener
 
-# Urai "dalan" ing wiwitan s; bali (dalan, sisa, bener).
-upomo _urai_kutip_dalan(s: &tulisan) -> (tulisan, tulisan, bolean):
+# Urai "dalan" pada awal s; kembali (jalur, sisa, bener).
+fungsi _urai_kutip_dalan(s: &tulisan) -> (tulisan, tulisan, bolean):
     iki t = _resik(s)
     yen dawa(t) < 2 utawa (aksara(t, 0) != 34 lan aksara(t, 0) != 39):
         mbalekake ("", t, salah)
@@ -474,7 +474,7 @@ upomo _urai_kutip_dalan(s: &tulisan) -> (tulisan, tulisan, bolean):
         mbalekake ("", t, salah)
     mbalekake (potong_tulisan(t, 1, i), _resik(potong_tulisan(t, i + 1, dawa(t))), bener)
 
-upomo _urai_simpul(u: &owah _UraiCithakan, tataran: utuh) -> dhaptar<_Simpul>:
+fungsi _urai_simpul(u: &owah _UraiCithakan, tataran: utuh) -> dhaptar<_Simpul>:
     iki asil: dhaptar<_Simpul> = []
     nalika u.pos < dawa(u.teks) lan u.galat == "":
         iki wiwit_teks = u.pos
@@ -642,15 +642,15 @@ upomo _urai_simpul(u: &owah _UraiCithakan, tataran: utuh) -> dhaptar<_Simpul>:
     mbalekake asil
 
 # --- Ekspresi cithakan ------------------------------------------------
-upomo _eks_galat(u: &owah _UraiEkspresi, pesen: &tulisan):
+fungsi _eks_galat(u: &owah _UraiEkspresi, pesen: &tulisan):
     yen u.galat == "":
         u.galat = u.berkas + ":" + u.baris + ": " + salinan(*pesen)
 
-# Masuk satu tingkat rekursi parser ekspresi (kurung, ora/-,
-# indeks). Bali salah + galat rapi bila melewati 64 tingkat,
+# Masuk satu tingkat rekursi parser ekspresi (kurung, tidak/-,
+# indeks). Kembali salah + galat rapi bila melewati 64 tingkat,
 # jauh sebelum tumpukan proses habis; yang memanggil wajib
 # mengurangi u.jero lagi sesudah rekursinya selesai.
-upomo _eks_mlebu(u: &owah _UraiEkspresi) -> bolean:
+fungsi _eks_mlebu(u: &owah _UraiEkspresi) -> bolean:
     u.jero = u.jero + 1
     yen u.jero > 64:
         _eks_galat(u, "ekspresi cithakan keseron jero: sarang kurung/ora/indeks paling akeh 64 tataran; Ndandani: pecahen ekspresine dadi bageyan sing luwih cethek utawa etungen dhisik ing kode Jowo")
@@ -658,18 +658,18 @@ upomo _eks_mlebu(u: &owah _UraiEkspresi) -> bolean:
     mbalekake bener
 
 # Isi kedalaman pohon simpul dari anak-anaknya (daun = 1).
-upomo _eks_pasang_jero(simpul: &owah _Eks):
+fungsi _eks_pasang_jero(simpul: &owah _Eks):
     iki paling = 0
     kanggo i ing 0 nganti dawa(simpul.anak) - 1:
         yen simpul.anak[i].jero > paling:
             paling = simpul.anak[i].jero
     simpul.jero = paling + 1
 
-upomo _eks_spasi(u: &owah _UraiEkspresi):
+fungsi _eks_spasi(u: &owah _UraiEkspresi):
     nalika u.pos < dawa(u.teks) lan (aksara(u.teks, u.pos) == 32 utawa aksara(u.teks, u.pos) == 9 utawa aksara(u.teks, u.pos) == 10):
         u.pos = u.pos + 1
 
-upomo _aksara_jeneng_eks(b: utuh, kapisan: bolean) -> bolean:
+fungsi _aksara_jeneng_eks(b: utuh, kapisan: bolean) -> bolean:
     yen b >= 65 lan b <= 90:
         mbalekake bener
     yen b >= 97 lan b <= 122:
@@ -680,7 +680,7 @@ upomo _aksara_jeneng_eks(b: utuh, kapisan: bolean) -> bolean:
         mbalekake bener
     mbalekake salah
 
-upomo _eks_tembung(u: &owah _UraiEkspresi, tembung: &tulisan) -> bolean:
+fungsi _eks_tembung(u: &owah _UraiEkspresi, tembung: &tulisan) -> bolean:
     _eks_spasi(u)
     yen ora _wiwitan_ing(u.teks, u.pos, tembung):
         mbalekake salah
@@ -690,15 +690,15 @@ upomo _eks_tembung(u: &owah _UraiEkspresi, tembung: &tulisan) -> bolean:
     u.pos = sawise
     mbalekake bener
 
-upomo _eks_anyar(jinis: &tulisan, isi: &tulisan) -> _Eks:
+fungsi _eks_anyar(jinis: &tulisan, isi: &tulisan) -> _Eks:
     iki kosong: dhaptar<_Eks> = []
     mbalekake _Eks { jinis: salinan(*jinis), isi: salinan(*isi), nilai: data.json_nul(), anak: kosong, jero: 1 }
 
-upomo _eks_literal(nilai: json) -> _Eks:
+fungsi _eks_literal(nilai: json) -> _Eks:
     iki kosong: dhaptar<_Eks> = []
     mbalekake _Eks { jinis: "literal", isi: "", nilai: nilai, anak: kosong, jero: 1 }
 
-upomo _json_nilai_bener(v: &json) -> bolean:
+fungsi _json_nilai_bener(v: &json) -> bolean:
     iki jinis = data.json_jinising(v)
     yen jinis == "nul":
         mbalekake salah
@@ -728,7 +728,7 @@ upomo _json_nilai_bener(v: &json) -> bolean:
                 mbalekake salah
     mbalekake data.json_cacah(v) > 0
 
-upomo _json_tampil(v: &json) -> asil<tulisan, tulisan>:
+fungsi _json_tampil(v: &json) -> asil<tulisan, tulisan>:
     iki jinis = data.json_jinising(v)
     yen jinis == "nul":
         mbalekake Kasil("")
@@ -760,10 +760,10 @@ upomo _json_tampil(v: &json) -> asil<tulisan, tulisan>:
                 mbalekake Kasil("salah")
     mbalekake Kliru("nilai " + jinis + " ora bisa ditampilake langsung ing cithakan; jupuken isine dhisik")
 
-# Kaya _json_tampil, nanging uga bali apa tampilane aman
-# tanpa lolos (angka/bolean/nul) supaya render ora
-# mriksa jinising kaping pindho. Bali (teks, aman, galat).
-upomo _json_tampil_aman(v: &json) -> (tulisan, bolean, tulisan):
+# Seperti _json_tampil, tetapi juga kembali apa tampilane aman
+# tanpa lolos (angka/bolean/nul) agar render tidak
+# memeriksa tipe dua kali. Kembali (teks, aman, galat).
+fungsi _json_tampil_aman(v: &json) -> (tulisan, bolean, tulisan):
     iki jinis = data.json_jinising(v)
     yen jinis == "tulisan":
         cocogake data.json_isine_tulisan(v):
@@ -795,12 +795,12 @@ upomo _json_tampil_aman(v: &json) -> (tulisan, bolean, tulisan):
         mbalekake ("", bener, "")
     mbalekake ("", salah, "nilai " + jinis + " ora bisa ditampilake langsung ing cithakan; jupuken isine dhisik")
 
-# Urai ekspresi dadi rencana _Eks. Galat sintaks ing sisih
-# tengen lan/utawa disimpen minangka simpul "galat" lan mung
-# diangkat yen sisih iku pancen dievaluasi, kaya mesin lawas
-# sing ora ngangkat galat ing sisih sing ora dilakoni amarga
-# cekak (salah lan ... / bener utawa ...).
-upomo _eks_utawa(u: &owah _UraiEkspresi) -> _Eks:
+# Urai ekspresi jadi rencana _Eks. Galat sintaks di sisi
+# kanan dan/atau disimpan sebagai simpul "galat" dan hanya
+# diangkat jika sisi itu memang dievaluasi, seperti mesin lama
+# yang tidak ngangkat galat di sisi yang tidak dilakukan karena
+# cekak (salah dan ... / bener atau ...).
+fungsi _eks_utawa(u: &owah _UraiEkspresi) -> _Eks:
     iki kiwa = _eks_lan(u)
     nalika _eks_tembung(u, "utawa"):
         iki galat_sadurunge = u.galat
@@ -819,7 +819,7 @@ upomo _eks_utawa(u: &owah _UraiEkspresi) -> _Eks:
         kiwa = simpul
     mbalekake kiwa
 
-upomo _eks_lan(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_lan(u: &owah _UraiEkspresi) -> _Eks:
     iki kiwa = _eks_bandhing(u)
     nalika _eks_tembung(u, "lan"):
         iki galat_sadurunge = u.galat
@@ -838,7 +838,7 @@ upomo _eks_lan(u: &owah _UraiEkspresi) -> _Eks:
         kiwa = simpul
     mbalekake kiwa
 
-upomo _eks_bandhing(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_bandhing(u: &owah _UraiEkspresi) -> _Eks:
     iki kiwa = _eks_tambah(u)
     _eks_spasi(u)
     iki operator = ""
@@ -865,7 +865,7 @@ upomo _eks_bandhing(u: &owah _UraiEkspresi) -> _Eks:
     _eks_pasang_jero(&owah simpul)
     mbalekake simpul
 
-upomo _eks_tambah(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_tambah(u: &owah _UraiEkspresi) -> _Eks:
     iki kiwa = _eks_ping(u)
     nalika bener:
         _eks_spasi(u)
@@ -885,7 +885,7 @@ upomo _eks_tambah(u: &owah _UraiEkspresi) -> _Eks:
             mandheg
     mbalekake kiwa
 
-upomo _eks_ping(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_ping(u: &owah _UraiEkspresi) -> _Eks:
     iki kiwa = _eks_unary(u)
     nalika bener:
         _eks_spasi(u)
@@ -905,7 +905,7 @@ upomo _eks_ping(u: &owah _UraiEkspresi) -> _Eks:
             mandheg
     mbalekake kiwa
 
-upomo _eks_unary(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_unary(u: &owah _UraiEkspresi) -> _Eks:
     _eks_spasi(u)
     yen _eks_tembung(u, "ora"):
         yen ora _eks_mlebu(u):
@@ -928,14 +928,14 @@ upomo _eks_unary(u: &owah _UraiEkspresi) -> _Eks:
         mbalekake simpul
     mbalekake _eks_dhasar(u)
 
-upomo _eks_jeneng(u: &owah _UraiEkspresi) -> tulisan:
+fungsi _eks_jeneng(u: &owah _UraiEkspresi) -> tulisan:
     _eks_spasi(u)
     iki wiwit = u.pos
     nalika u.pos < dawa(u.teks) lan _aksara_jeneng_eks(aksara(u.teks, u.pos), u.pos == wiwit):
         u.pos = u.pos + 1
     mbalekake potong_tulisan(u.teks, wiwit, u.pos)
 
-upomo _eks_dhasar(u: &owah _UraiEkspresi) -> _Eks:
+fungsi _eks_dhasar(u: &owah _UraiEkspresi) -> _Eks:
     _eks_spasi(u)
     yen u.pos >= dawa(u.teks):
         _eks_galat(u, "ekspresi cithakan rampung durung wayahe")
@@ -1076,12 +1076,12 @@ upomo _eks_dhasar(u: &owah _UraiEkspresi) -> _Eks:
     _eks_pasang_jero(&owah simpul)
     mbalekake simpul
 
-# Kompile siji ekspresi: bali (rencana, galat). Galat ora
-# kosong tegese ekspresi ora sah lan kudu diangkat nalika
-# simpul sing ngemot ekspresi iki dievaluasi (dudu nalika
-# cithakan diurai, supaya cabang mati tetep ora galat kaya
-# mesin lawas; kompile_teks ngangkat kabeh galat luwih dhisik).
-upomo _kompile_ekspresi(isi: &tulisan, berkas: &tulisan, baris: utuh) -> (_Eks, tulisan):
+# Kompile satu ekspresi: kembali (rencana, galat). Galat tidak
+# kosong artinya ekspresi tidak sah dan harus diangkat ketika
+# simpul yang memuat ekspresi ini dievaluasi (bukan ketika
+# cithakan diurai, agar cabang mati tetap tidak galat seperti
+# mesin lama; kompile_teks ngangkat semua galat lebih dulu).
+fungsi _kompile_ekspresi(isi: &tulisan, berkas: &tulisan, baris: utuh) -> (_Eks, tulisan):
     iki u = _UraiEkspresi { teks: salinan(*isi), pos: 0, berkas: salinan(*berkas), baris: baris, galat: "", jero: 0 }
     iki nilai = _eks_utawa(&owah u)
     yen nilai.jero > 128:
@@ -1093,11 +1093,11 @@ upomo _kompile_ekspresi(isi: &tulisan, berkas: &tulisan, baris: utuh) -> (_Eks, 
     mbalekake (nilai, u.galat)
 
 # --- Evaluasi rencana ekspresi -------------------------------------
-# Data lan papan disilih, ora tau disalin ing kene: iku bedane
-# paling gedhe saka mesin lawas sing nyalin data JSON wutuh
-# lan papan saben ekspresi dievaluasi.
+# Data dan papan dipinjam, tidak pernah disalin di sini: itu bedanya
+# paling besar dari mesin lama yang menyalin data JSON utuh
+# dan papan setiap ekspresi dievaluasi.
 
-upomo _bandhing_teks(a: &tulisan, b: &tulisan) -> utuh:
+fungsi _bandhing_teks(a: &tulisan, b: &tulisan) -> utuh:
     iki paling = dawa(*a)
     yen dawa(*b) < paling:
         paling = dawa(*b)
@@ -1112,7 +1112,7 @@ upomo _bandhing_teks(a: &tulisan, b: &tulisan) -> utuh:
         mbalekake 1
     mbalekake 0
 
-upomo _itung(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+fungsi _itung(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     iki jinis_kiwa = data.json_jinising(kiwa)
     iki jinis_tengen = data.json_jinising(tengen)
     yen *operator == "+" lan (jinis_kiwa == "tulisan" utawa jinis_tengen == "tulisan"):
@@ -1192,7 +1192,7 @@ upomo _itung(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, b
         Kliru(e):
             mbalekake Kliru(salinan(*berkas) + ":" + baris + ": asil itungan cithakan ora sah: " + e)
 
-upomo _eval_bandhing(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+fungsi _eval_bandhing(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     iki jinis_kiwa = data.json_jinising(kiwa)
     iki jinis_tengen = data.json_jinising(tengen)
     iki angka_kiwa = jinis_kiwa == "utuh" utawa jinis_kiwa == "pecahan"
@@ -1254,10 +1254,10 @@ upomo _eval_bandhing(kiwa: &json, tengen: &json, operator: &tulisan, berkas: &tu
         mbalekake Kasil(data.json_saka_bolean(urut > 0))
     mbalekake Kasil(data.json_saka_bolean(urut >= 0))
 
-# Terapake siji segmen dalan marang nilai sumber tanpa
-# nyalin sumber dhisik (barang ing papan ora disalin saben
+# Terapake satu segmen jalur kepada nilai sumber tanpa
+# menyalin sumber dulu (barang di papan tidak disalin setiap
 # ekspresi barang.nomer dievaluasi).
-upomo _terap_segmen(sumber: &json, segmen: &_Eks, jeneng: &tulisan, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+fungsi _terap_segmen(sumber: &json, segmen: &_Eks, jeneng: &tulisan, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     yen segmen.jinis == "kunci":
         yen data.json_jinising(sumber) != "objek":
             mbalekake Kliru(salinan(*berkas) + ":" + baris + ": '" + salinan(*jeneng) + "' dudu objek, ora duwe isine '" + segmen.isi + "'")
@@ -1309,7 +1309,7 @@ upomo _terap_segmen(sumber: &json, segmen: &_Eks, jeneng: &tulisan, data_cithaka
         Kliru(e):
             mbalekake Kliru(e)
 
-upomo _eval_dalan(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+fungsi _eval_dalan(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     iki jeneng = eks.isi
     iki cacah_segmen = dawa(eks.anak)
     iki i = dawa(*papan) - 1
@@ -1348,9 +1348,9 @@ upomo _eval_dalan(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, ber
     yen data.json_jinising(data_cithakan) == "objek":
         cocogake data.json_jupuk(data_cithakan, jeneng):
             Ana(v):
-                # isian_lawas/galat_lawas.<field> sing durung
-                # ana = tulisan kosong (old-input formulir),
-                # padha karo helper lunak jalur terkompile.
+                # isian_lawas/galat_lawas.<field> yang belum
+                # ada = tulisan kosong (old-input formulir),
+                # sama dengan pembantu lunak jalur terkompilasi.
                 yen (jeneng == "isian_lawas" utawa jeneng == "galat_lawas") lan cacah_segmen >= 1 lan eks.anak[0].jinis == "kunci" lan data.json_jinising(v) == "objek":
                     cocogake data.json_jupuk(v, eks.anak[0].isi):
                         Ana(_ana_isian):
@@ -1369,7 +1369,7 @@ upomo _eval_dalan(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, ber
                 mbalekake Kliru(salinan(*berkas) + ":" + baris + ": variabel '" + jeneng + "' ora ana ing data cithakan")
     mbalekake Kliru(salinan(*berkas) + ":" + baris + ": variabel '" + jeneng + "' ora ana ing data cithakan")
 
-upomo _eval_eks(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+fungsi _eval_eks(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     yen eks.jinis == "galat":
         mbalekake Kliru(salinan(eks.isi))
     yen eks.jinis == "literal":
@@ -1426,16 +1426,16 @@ upomo _eval_eks(eks: &_Eks, data_cithakan: &json, papan: &dhaptar<_Papan>, berka
                 mbalekake Kliru(e)
     mbalekake Kliru(salinan(*berkas) + ":" + baris + ": rencana ekspresi cithakan ora dikenal")
 
-# Evaluasi ekspresi simpul saka silihan & (rencana bersama
-# ora tau dimutasi render). Ekspresi dikompile ing muka
-# sadurunge render (kompile_teks/kompile_berkas, urai teks,
-# utawa muat berkas kalebu), dadi dalan biyasa mung maca
-# rencana ekspresi sing wis siyap. nganggo_isi2 kanggo
-# komponen (ekspresi data ana ing isi2, isi iku dalan berkas
-# komponen). Simpul sing durung siyap (ora kudune ana ing
-# dalan render saiki) dikompile lokal ing kene tanpa
-# nyimpen menyang simpul, semantik galate padha persis.
-upomo _eval_simpul_eks(s: &_Simpul, nganggo_isi2: bolean, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan) -> asil<json, tulisan>:
+# Evaluasi ekspresi simpul dari pinjaman & (rencana bersama
+# tidak pernah dimutasi render). Ekspresi dikompilasi di muka
+# sebelum render (kompile_teks/kompile_berkas, urai teks,
+# atau muat berkas termasuk), jadi jalur biasa hanya membaca
+# rencana ekspresi yang sudah siap. nganggo_isi2 untuk
+# komponen (ekspresi data ada di isi2, isi itu jalur berkas
+# komponen). Simpul yang belum siap (tidak harusnya ada di
+# jalur render sekarang) dikompilasi lokal di sini tanpa
+# menyimpan ke simpul, semantik galatnya sama persis.
+fungsi _eval_simpul_eks(s: &_Simpul, nganggo_isi2: bolean, data_cithakan: &json, papan: &dhaptar<_Papan>, berkas: &tulisan) -> asil<json, tulisan>:
     yen s.eks_siyap:
         yen s.eks_galat != "":
             mbalekake Kliru(salinan(s.eks_galat))
@@ -1448,16 +1448,16 @@ upomo _eval_simpul_eks(s: &_Simpul, nganggo_isi2: bolean, data_cithakan: &json, 
         mbalekake Kliru(pasangan.1)
     mbalekake _eval_eks(pasangan.0, data_cithakan, papan, berkas, s.baris)
 
-# Kompile kabeh ekspresi ing wit simpul ing muka; bali pesen
-# galat kapisan (urutan wit sing padha kaya biyen) utawa "".
-# Kabeh simpul tetep dikompile sanajan ana galat, supaya
-# render saka silihan & ora tau nemu simpul durung siyap ing
-# tengah puteran; sing nimbali kanggo render teks/berkas
-# nglirwakake galat ing kene amarga galat ekspresi mung
-# diangkat yen simpul iku pancen dievaluasi (semantik
-# males lawas), dene kompile_teks/kompile_berkas nglaporake
-# galat kapisan iku saiki uga.
-upomo _kompile_simpul_kabeh(simpul: &owah dhaptar<_Simpul>, berkas: &tulisan) -> tulisan:
+# Kompile semua ekspresi di pohon simpul di muka; kembali pesan
+# galat pertama (urutan pohon yang sama seperti dahulu) atau "".
+# Semua simpul tetap dikompilasi meskipun ada galat, agar
+# render dari pinjaman & tidak pernah menemukan simpul belum siap di
+# tengah putaran; yang memanggil untuk render teks/berkas
+# nglirwakake galat di sini karena galat ekspresi hanya
+# diangkat jika simpul itu memang dievaluasi (semantik
+# males lama), sedangkan kompile_teks/kompile_berkas nglaporake
+# galat pertama itu sekarang juga.
+fungsi _kompile_simpul_kabeh(simpul: &owah dhaptar<_Simpul>, berkas: &tulisan) -> tulisan:
     iki galat_kapisan = ""
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
@@ -1488,23 +1488,23 @@ upomo _kompile_simpul_kabeh(simpul: &owah dhaptar<_Simpul>, berkas: &tulisan) ->
     mbalekake galat_kapisan""
 
 # --- Konteks HTML cithakan --------------------------------------------
-# Kode mode ana ing wangun _Html. Jeneng mode mung kanggo
-# pesen galat, persis kaya mesin lawas.
+# Kode mode ada di wangun _Html. Nama mode hanya untuk
+# pesan galat, persis seperti mesin lama.
 
-upomo _html_anyar() -> _Html:
+fungsi _html_anyar() -> _Html:
     mbalekake _Html { mode: 0, kutip: 0, atribut: "", unsur: "", nutup: salah }
 
-upomo _html_salin(h: &_Html) -> _Html:
+fungsi _html_salin(h: &_Html) -> _Html:
     mbalekake _Html { mode: h.mode, kutip: h.kutip, atribut: h.atribut, unsur: h.unsur, nutup: h.nutup }
 
-upomo _html_pasang(h: &owah _Html, saka: &_Html):
+fungsi _html_pasang(h: &owah _Html, saka: &_Html):
     h.mode = saka.mode
     h.kutip = saka.kutip
     h.atribut = saka.atribut
     h.unsur = saka.unsur
     h.nutup = saka.nutup
 
-upomo _mode_jeneng(mode: utuh) -> tulisan:
+fungsi _mode_jeneng(mode: utuh) -> tulisan:
     yen mode == 0:
         mbalekake "isi"
     yen mode == 1:
@@ -1524,12 +1524,12 @@ upomo _mode_jeneng(mode: utuh) -> tulisan:
     yen mode == 8:
         mbalekake "komentar"
     yen mode == 9:
-        mbalekake "upomo"
+        mbalekake "fungsi"
     yen mode == 10:
         mbalekake "script"
     mbalekake "style"
 
-upomo _html_rampung_tag(h: &owah _Html):
+fungsi _html_rampung_tag(h: &owah _Html):
     yen ora h.nutup lan h.unsur == "script":
         h.mode = 10
     liyane:
@@ -1540,7 +1540,7 @@ upomo _html_rampung_tag(h: &owah _Html):
     h.atribut = ""
     h.kutip = 0
 
-upomo _aksara_unsur(b: utuh) -> bolean:
+fungsi _aksara_unsur(b: utuh) -> bolean:
     yen b >= 65 lan b <= 90:
         mbalekake bener
     yen b >= 97 lan b <= 122:
@@ -1549,7 +1549,7 @@ upomo _aksara_unsur(b: utuh) -> bolean:
         mbalekake bener
     mbalekake b == 45
 
-upomo _cilik_siji(b: utuh) -> tulisan:
+fungsi _cilik_siji(b: utuh) -> tulisan:
     yen b >= 65 lan b <= 90:
         mbalekake potong_tulisan("abcdefghijklmnopqrstuvwxyz", b - 65, b - 64)
     yen b >= 32 lan b < 127:
@@ -1562,11 +1562,11 @@ upomo _cilik_siji(b: utuh) -> tulisan:
             s = "?"
     mbalekake s
 
-# Lakokake mesin kahanan HTML ngliwati tulisan literal supaya
-# konteks {{ }} sabanjure dingerteni. Dalan cepet: yen aksara
-# sing bisa ngowahi kahanan ora ana ing teks (telusuran
-# ngandhut runtime), kahanan mesthi ora owah.
-upomo _html_liwat(h: &owah _Html, teks: &tulisan):
+# Jalankan mesin keadaan HTML melewati tulisan literal agar
+# konteks {{ }} selanjutnya diketahui. Jalur cepet: jika aksara
+# yang bisa mengubah keadaan tidak ada di teks (telusuran
+# mengandung runtime), keadaan pasti tidak berubah.
+fungsi _html_liwat(h: &owah _Html, teks: &tulisan):
     yen h.mode == 0 lan ora ngandhut(*teks, "<"):
         mbalekake
     yen h.mode == 6:
@@ -1582,8 +1582,8 @@ upomo _html_liwat(h: &owah _Html, teks: &tulisan):
         mbalekake
     iki i = 0
     nalika i < dawa(*teks):
-        # Maju cepet ngliwati aksara sing ora bisa ngowahi
-        # kahanan ing mode saiki.
+        # Maju cepat melewati aksara yang tidak bisa mengubah
+        # keadaan di mode sekarang.
         yen h.mode == 0 utawa h.mode == 10 utawa h.mode == 11:
             nalika i < dawa(*teks) lan aksara(*teks, i) != 60:
                 i = i + 1
@@ -1625,9 +1625,9 @@ upomo _html_liwat(h: &owah _Html, teks: &tulisan):
             terusake
         yen h.mode == 1:
             yen _aksara_unsur(b):
-                # Mung script/style sing perlu dingerteni persis;
-                # jeneng unsur liya dadi tandha "?" supaya ora
-                # ngrakit tulisan saben aksara.
+                # Hanya script/style yang perlu diketahui persis;
+                # nama unsur lain jadi tanda "?" agar tidak
+                # merakit tulisan setiap aksara.
                 yen h.unsur != "?":
                     iki calon = h.unsur + _cilik_siji(b)
                     yen wiwitan("script", calon) utawa wiwitan("style", calon):
@@ -1743,9 +1743,9 @@ upomo _html_liwat(h: &owah _Html, teks: &tulisan):
             terusake
         i = i + 1
 
-# Konteks cithak ing kahanan HTML saiki: "isi", "atribut", utawa
-# "alamat"; Kliru yen panggonane mbebayani.
-upomo _konteks_cithak(h: &_Html, mentah: bolean, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+# Konteks cetak di keadaan HTML sekarang: "isi", "atribut", atau
+# "alamat"; Kliru jika tempatnya berbahaya.
+fungsi _konteks_cithak(h: &_Html, mentah: bolean, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
     yen h.mode == 0:
         mbalekake Kasil("isi")
     yen mentah:
@@ -1764,7 +1764,7 @@ upomo _konteks_cithak(h: &_Html, mentah: bolean, berkas: &tulisan, baris: utuh) 
         mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing atribut tanpa kutip; wenehana kutip ing nilai atribut")
     mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {{ }} ora oleh ing njero tag ing njaba nilai atribut berkutip")
 
-upomo _priksa_simpul(simpul: &dhaptar<_Simpul>, berkas: &tulisan, h: &owah _Html) -> tulisan:
+fungsi _priksa_simpul(simpul: &dhaptar<_Simpul>, berkas: &tulisan, h: &owah _Html) -> tulisan:
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
         yen jinis == "teks":
@@ -1807,24 +1807,24 @@ upomo _priksa_simpul(simpul: &dhaptar<_Simpul>, berkas: &tulisan, h: &owah _Html
                 mbalekake galat
     mbalekake ""
 
-# Lolos HTML cepet (v0.31.0): asil byte-sama persis
-# _html.lolos/lolos_atribut (entitas & urutan ing ngisor kudu
-# tetep padha karo _lolos ing html.jowo; uji
-# inti_cepat_031_e2e mbandingake korpus loro-lorone), nanging
-# siji pindai aksara wae — sadurunge 3-5 telusuran ngandhut
-# naif saben field banjur salinan jero. Tulisan resik (umume)
-# dibalekake berbagi incref (*s, pola sing padha karo
-# mentah_ora_aman/_ganti_kabeh ing html.jowo): sing nimbali
-# ora bisa ngowahi tulisan bareng amarga mutasi tansah liwat
-# unik/COW, dadi ora ana salinan jero lan ora ana risiko
-# owahan bocor menyang nilai asale. Sing kotor dirakit saka
-# segmen ing pindai sing padha, tanpa pindai kapindho.
-# V0.32.0: cabang gabungan dhisik — bita resik (umume) mung
-# siji priksa gabungan, dudu limang bandhing kapisah mawa
-# tulisan ganti kosong saben bita. Mikro loop 2000x20 field
-# 33 bita: resik 12,5 -> 7,6 us/iter, kotor 29,4 -> 26,5.
-# Entitas lan urutan segmen persis padha karo sadurunge.
-upomo _lolos_cepat(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
+# Lolos HTML cepat (v0.31.0): hasil byte-sama persis
+# _html.lolos/lolos_atribut (entitas & urutan di bawah harus
+# tetap sama dengan _lolos di html.jowo; uji
+# inti_cepat_031_e2e mbandingake korpus keduanya), tetapi
+# satu pindai aksara saja — sebelum 3-5 telusuran mengandung
+# naif setiap field lalu salinan dalam. Tulisan bersih (umume)
+# dikembalikan berbagi incref (*s, pola yang sama dengan
+# mentah_ora_aman/_ganti_kabeh di html.jowo): yang memanggil
+# tidak bisa mengubah tulisan bersama karena mutasi selalu melalui
+# unik/COW, jadi tidak ada salinan dalam dan tidak ada risiko
+# perubahan bocor ke nilai asalnya. Yang kotor dirakit dari
+# segmen di pindai yang sama, tanpa pindai kedua.
+# V0.32.0: cabang gabungan dulu — bita bersih (umume) hanya
+# satu periksa gabungan, bukan lima banding terpisah dengan
+# tulisan ganti kosong setiap bita. Mikro loop 2000x20 field
+# 33 bita: bersih 12,5 -> 7,6 us/iter, kotor 29,4 -> 26,5.
+# Entitas dan urutan segmen persis sama dengan sebelum.
+fungsi _lolos_cepat(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
     iki dawa_s = dawa(*s)
     iki asil = ""
     iki wiwit = 0
@@ -1849,16 +1849,16 @@ upomo _lolos_cepat(s: &tulisan, kanggo_atribut: bolean) -> tulisan:
     mbalekake asil + potong_tulisan(*s, wiwit, dawa_s)
 
 # --- Render cithakan ----------------------------------------------------
-# Papan (variabel loop) disilih &owah lan dianyari ing
-# panggonane: kanggo nambah papat slot sepisan, nganyari
-# isine saben puteran, banjur mateni jenenge sawise rampung
-# (jeneng kosong ora tau cocog karo jeneng ekspresi). Mesin
-# lawas nyalin papan wutuh saben puteran.
-# Cache berkas mung urip sajroning siji render ndhuwur:
-# kalebu/komponen/rangka sing padha diwaca/diurai sepisan,
-# owahan berkas katon ing render sabanjure.
+# Papan (variabel loop) dipinjam &owah dan diperbarui di
+# tempatnya: untuk menambah empat slot sekali, memperbarui
+# isinya setiap putaran, lalu mematikan namanya setelah selesai
+# (nama kosong tidak pernah cocok dengan nama ekspresi). Mesin
+# lama menyalin papan utuh setiap putaran.
+# Cache berkas hanya hidup selama satu render atas:
+# kalebu/komponen/rangka yang sama dibaca/diurai sekali,
+# perubahan berkas terlihat di render selanjutnya.
 
-upomo _urai_lan_priksa(teks: &tulisan, jeneng_tampil: &tulisan) -> asil<dhaptar<_Simpul>, tulisan>:
+fungsi _urai_lan_priksa(teks: &tulisan, jeneng_tampil: &tulisan) -> asil<dhaptar<_Simpul>, tulisan>:
     iki u = _UraiCithakan { teks: salinan(*teks), pos: 0, baris: 1, berkas: salinan(*jeneng_tampil), galat: "", mandheg: "", mandheg_baris: 0 }
     iki simpul = _urai_simpul(&owah u, 0)
     yen u.galat != "":
@@ -1871,11 +1871,11 @@ upomo _urai_lan_priksa(teks: &tulisan, jeneng_tampil: &tulisan) -> asil<dhaptar<
         mbalekake Kliru(galat_priksa)
     mbalekake Kasil(simpul)
 
-# Rampungake jeneng berkas dadi (indeks cache utawa -1,
-# dalan kanonik). Ekstensi/oyod/traversal dipriksa ing kene;
-# berkas sing wis ana ing cache render iki ora dikanonik
-# maneh amarga wis divalidasi nalika kapisan dilebokake.
-upomo _dalan_cache_berkas(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<(utuh, tulisan), tulisan>:
+# Selesaikan nama berkas jadi (indeks cache atau -1,
+# jalur kanonik). Ekstensi/oyod/traversal diperiksa di sini;
+# berkas yang sudah ada di cache render ini tidak dikanonik
+# lagi karena sudah divalidasi ketika pertama dimasukkan.
+fungsi _dalan_cache_berkas(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<(utuh, tulisan), tulisan>:
     yen ora _ekstensi_cithakan(jeneng):
         mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan kudu berkas .cithakan: " + salinan(*jeneng))
     yen kahanan.oyod == "":
@@ -1891,8 +1891,8 @@ upomo _dalan_cache_berkas(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cac
         OraAna:
             mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora ketemu utawa metu saka wadhah cithakan: " + salinan(*jeneng))
 
-# Waca/urais berkas lan lebokake cache; bali indeks cache.
-upomo _isi_cache_berkas(jeneng: &tulisan, dalan: &tulisan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<utuh, tulisan>:
+# Waca/urais berkas dan masukkan cache; kembali indeks cache.
+fungsi _isi_cache_berkas(jeneng: &tulisan, dalan: &tulisan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<utuh, tulisan>:
     yen sistem.jinising_dalan(dalan) != "berkas" lan ora berkas_ana(dalan):
         mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora ketemu: " + salinan(*jeneng))
     iki isi = waca_berkas(dalan)
@@ -1905,9 +1905,9 @@ upomo _isi_cache_berkas(jeneng: &tulisan, dalan: &tulisan, cache: &owah dhaptar<
                 mbalekake Kliru(salinan(*saka_berkas) + ":" + saka_baris + ": cithakan ora bisa diwaca: " + salinan(*jeneng))
     cocogake _urai_lan_priksa(isi, jeneng):
         Kasil(simpul_anyar):
-            # Kompile ekspresi ing muka (galat dilirwakake ing
-            # kene, diangkat nalika dievaluasi) supaya render
-            # berkas iki saka silihan & tanpa mutasi simpul.
+            # Kompile ekspresi di muka (galat dilirwakake di
+            # sini, diangkat ketika dievaluasi) agar render
+            # berkas ini dari pinjaman & tanpa mutasi simpul.
             iki simpul_kompile = simpul_anyar
             iki _galat_kompile = _kompile_simpul_kabeh(&owah simpul_kompile, jeneng)
             tambah(*cache, _CacheBerkas { jeneng: salinan(*jeneng), dalan: salinan(*dalan), simpul: simpul_kompile, aman_komponen: 0 })
@@ -1915,7 +1915,7 @@ upomo _isi_cache_berkas(jeneng: &tulisan, dalan: &tulisan, cache: &owah dhaptar<
         Kliru(e):
             mbalekake Kliru(e)
 
-upomo _render_berkas_cithakan(jeneng: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<tulisan, tulisan>:
+fungsi _render_berkas_cithakan(jeneng: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> asil<tulisan, tulisan>:
     cocogake _dalan_cache_berkas(jeneng, kahanan, cache, saka_berkas, saka_baris):
         Kasil(pasangan):
             iki indeks_cache = pasangan.0
@@ -1945,13 +1945,13 @@ upomo _render_berkas_cithakan(jeneng: &tulisan, data_cithakan: &json, papan: &ow
         Kliru(e):
             mbalekake Kliru(e)
 
-# Apa komponen berkas iki aman dirender nganggo data nilai
-# langsung + papan jeneng iket, tanpa ngrakit objek data
-# anyar saben puteran? Ora aman yen cithakane (utawa berkas
-# sing dikalebu) maca variabel data wutuh, amarga data
-# gabungan lawas beda karo nilai langsung. Galat muat berkas
-# dibalekake salah supaya dalan lawas sing nglaporake galate.
-upomo _eks_nganggo_data(eks: &_Eks) -> bolean:
+# Apa komponen berkas ini aman dirender memakai data nilai
+# langsung + papan nama ikat, tanpa merakit objek data
+# baru setiap putaran? Tidak aman jika cithakane (atau berkas
+# yang dikalebu) membaca variabel data utuh, karena data
+# gabungan lama berbeda dengan nilai langsung. Galat muat berkas
+# dikembalikan salah agar jalur lama yang nglaporake galatnya.
+fungsi _eks_nganggo_data(eks: &_Eks) -> bolean:
     yen eks.jinis == "dalan" lan eks.isi == "data":
         mbalekake bener
     kanggo anak ing eks.anak:
@@ -1959,7 +1959,7 @@ upomo _eks_nganggo_data(eks: &_Eks) -> bolean:
             mbalekake bener
     mbalekake salah
 
-upomo _simpul_aman_komponen(simpul: &dhaptar<_Simpul>) -> bolean:
+fungsi _simpul_aman_komponen(simpul: &dhaptar<_Simpul>) -> bolean:
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
         yen jinis == "kalebu" utawa jinis == "komponen" utawa jinis == "rangka":
@@ -1972,7 +1972,7 @@ upomo _simpul_aman_komponen(simpul: &dhaptar<_Simpul>) -> bolean:
             mbalekake salah
     mbalekake bener
 
-upomo _komponen_aman(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> bolean:
+fungsi _komponen_aman(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, saka_berkas: &tulisan, saka_baris: utuh) -> bolean:
     cocogake _dalan_cache_berkas(jeneng, kahanan, cache, saka_berkas, saka_baris):
         Kasil(pasangan):
             iki indeks_cache = pasangan.0
@@ -1996,10 +1996,10 @@ upomo _komponen_aman(jeneng: &tulisan, kahanan: &owah _KahananCithakan, cache: &
         Kliru(e):
             mbalekake salah
 
-# Ekstensi .cithakan persis _ekstensi(jeneng) == "cithakan"
-# (ora peka gedhe-cilik, jeneng dhasar ora mung ekstensine)
-# tanpa ngrakit tulisan anyar.
-upomo _ekstensi_cithakan(jeneng: &tulisan) -> bolean:
+# Ekstensi .cithakan persis _ekstensi(nama) == "cithakan"
+# (tidak peka besar-kecil, nama dasar tidak hanya ekstensine)
+# tanpa merakit tulisan baru.
+fungsi _ekstensi_cithakan(jeneng: &tulisan) -> bolean:
     iki dawa_jeneng = dawa(*jeneng)
     yen dawa_jeneng <= 9:
         mbalekake salah
@@ -2010,9 +2010,9 @@ upomo _ekstensi_cithakan(jeneng: &tulisan) -> bolean:
         mbalekake salah
     mbalekake _cilik(potong_tulisan(*jeneng, wiwit_ekstensi + 1, dawa_jeneng)) == "cithakan"
 
-# Kaya _dalan_ing_wadhah nanging oyod wis kanonik (dietung
-# sepisan saben render ndhuwur, dudu saben berkas kalebu).
-upomo _dalan_ing_wadhah_kanonik(oyod_kanonik: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
+# Seperti _dalan_ing_wadhah tetapi akar sudah kanonik (dihitung
+# sekali setiap render atas, bukan setiap berkas termasuk).
+fungsi _dalan_ing_wadhah_kanonik(oyod_kanonik: &tulisan, relatif: &tulisan) -> mbokmenawa<tulisan>:
     yen *oyod_kanonik == "":
         mbalekake OraAna
     cocogake _relatif_bageyan(relatif):
@@ -2025,9 +2025,9 @@ upomo _dalan_ing_wadhah_kanonik(oyod_kanonik: &tulisan, relatif: &tulisan) -> mb
         OraAna:
             mbalekake OraAna
 
-# Jeneng pungkasan ekspresi dalan prasaja: "barang" -> "barang",
-# "pangguna.barang" -> "barang"; ekspresi liya -> "".
-upomo _jeneng_pungkasan_ekspresi(ekspresi: &tulisan) -> tulisan:
+# Nama akhir ekspresi jalur sederhana: "barang" -> "barang",
+# "pangguna.barang" -> "barang"; ekspresi lain -> "".
+fungsi _jeneng_pungkasan_ekspresi(ekspresi: &tulisan) -> tulisan:
     iki teks = _resik(ekspresi)
     iki wiwit = 0
     kanggo i ing 0 nganti dawa(teks) - 1:
@@ -2044,10 +2044,10 @@ upomo _jeneng_pungkasan_ekspresi(ekspresi: &tulisan) -> tulisan:
         mbalekake ""
     mbalekake potong_tulisan(teks, wiwit, dawa(teks))
 
-# Render wit simpul saka silihan &: rencana bersama ora tau
-# dimutasi; sing owah mung papan/kahanan/cache berkas
-# per-render lokal lan kahanan HTML sing nimbali.
-upomo _render_simpul(simpul: &dhaptar<_Simpul>, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, berkas: &tulisan, h: &owah _Html) -> asil<tulisan, tulisan>:
+# Render pohon simpul dari pinjaman &: rencana bersama tidak pernah
+# dimutasi; yang berubah hanya papan/kahanan/cache berkas
+# per-render lokal dan keadaan HTML yang memanggil.
+fungsi _render_simpul(simpul: &dhaptar<_Simpul>, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, berkas: &tulisan, h: &owah _Html) -> asil<tulisan, tulisan>:
     iki asil = ""
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
@@ -2152,15 +2152,15 @@ upomo _render_simpul(simpul: &dhaptar<_Simpul>, data_cithakan: &json, papan: &ow
             cocogake _eval_simpul_eks((*simpul)[i], bener, data_cithakan, papan, berkas):
                 Kasil(nilai_komponen):
                     # Data komponen = nilai ekspresi. Bila nilai
-                    # objek, isine tersedia langsung ({{ jeneng }});
-                    # jeneng pungkasan ekspresi uga kaiket, dadi
+                    # objek, isinya tersedia langsung ({{ nama }});
+                    # nama akhir ekspresi juga terikat, jadi
                     # {% komponen "kertu.cithakan" barang %} bisa
-                    # diwaca {{ barang.jeneng }} ing komponen.
+                    # dibaca {{ barang.jeneng }} di komponen.
                     iki jeneng_iket = _jeneng_pungkasan_ekspresi((*simpul)[i].isi2)
-                    # Dalan cepet: data nilai langsung + papan
-                    # jeneng iket, tanpa ngrakit objek anyar,
-                    # mung yen cithakan komponen ora maca data
-                    # wutuh (dipriksa _komponen_aman).
+                    # Jalur cepet: data nilai langsung + papan
+                    # nama ikat, tanpa merakit objek baru,
+                    # hanya jika cithakan komponen tidak membaca data
+                    # utuh (diperiksa _komponen_aman).
                     yen dawa(jeneng_iket) > 0 lan _komponen_aman((*simpul)[i].isi, kahanan, cache, berkas, baris):
                         iki papan_komponen: dhaptar<_Papan> = [_Papan { jeneng: jeneng_iket, nilai: salinan(nilai_komponen) }]
                         iki panggon_kosong_cepat: dhaptar<_Entri> = []
@@ -2214,7 +2214,7 @@ upomo _render_simpul(simpul: &dhaptar<_Simpul>, data_cithakan: &json, papan: &ow
             mbalekake Kliru(salinan(*berkas) + ":" + baris + ": {% rangka %} mung oleh sepisan ing tataran ndhuwur")
     mbalekake Kasil(asil)
 
-upomo _render_simpul_terurai(simpul: &dhaptar<_Simpul>, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+fungsi _render_simpul_terurai(simpul: &dhaptar<_Simpul>, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
     iki rangka_jeneng = ""
     iki rangka_baris = 0
     kanggo s ing *simpul:
@@ -2253,13 +2253,13 @@ upomo _render_simpul_terurai(simpul: &dhaptar<_Simpul>, jeneng_tampil: &tulisan,
             mbalekake Kliru(e)
     mbalekake _render_berkas_cithakan(rangka_jeneng, data_cithakan, papan, panggon_anyar, kahanan, cache, jeneng_tampil, rangka_baris)
 
-upomo _render_teks_cithakan(teks: &tulisan, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+fungsi _render_teks_cithakan(teks: &tulisan, jeneng_tampil: &tulisan, data_cithakan: &json, papan: &owah dhaptar<_Papan>, panggon: &dhaptar<_Entri>, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
     cocogake _urai_lan_priksa(teks, jeneng_tampil):
         Kasil(simpul):
-            # Kompile ekspresi ing muka sepisan (dudu saben
-            # puteran); galat dilirwakake ing kene supaya
-            # semantik males lawas tetep: galat ekspresi mung
-            # diangkat yen simpul iku pancen dievaluasi.
+            # Kompile ekspresi di muka sekali (bukan setiap
+            # putaran); galat dilirwakake di sini agar
+            # semantik males lama tetep: galat ekspresi hanya
+            # diangkat jika simpul itu memang dievaluasi.
             iki simpul_owah = simpul
             iki _galat_kompile = _kompile_simpul_kabeh(&owah simpul_owah, jeneng_tampil)
             mbalekake _render_simpul_terurai(simpul_owah, jeneng_tampil, data_cithakan, papan, panggon, kahanan, cache)
@@ -2274,27 +2274,27 @@ wangun Rencana:
     simpul: dhaptar<_Simpul>
     cache: dhaptar<_CacheBerkas>
 
-upomo teks_oyod(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+fungsi teks_oyod(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
     iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
     iki papan_kosong: dhaptar<_Papan> = []
     iki panggon_kosong: dhaptar<_Entri> = []
     iki cache_kosong: dhaptar<_CacheBerkas> = []
     mbalekake _render_teks_cithakan(isi_cithakan, jeneng_kanggo_galat, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, &owah cache_kosong)
 
-upomo teks(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan) -> asil<tulisan, tulisan>:
+fungsi teks(isi_cithakan: &tulisan, data_cithakan: &json, jeneng_kanggo_galat: &tulisan) -> asil<tulisan, tulisan>:
     mbalekake teks_oyod(isi_cithakan, data_cithakan, jeneng_kanggo_galat, "", "<input type=\"hidden\" name=\"tandha_csrf\" value=\"\">")
 
-upomo berkas(jeneng: &tulisan, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+fungsi berkas(jeneng: &tulisan, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
     iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
     iki papan_kosong: dhaptar<_Papan> = []
     iki panggon_kosong: dhaptar<_Entri> = []
     iki cache_kosong: dhaptar<_CacheBerkas> = []
     mbalekake _render_berkas_cithakan(jeneng, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, &owah cache_kosong, jeneng, 1)
 
-# Kompile teks dadi rencana: urai + priksa konteks + kompile
-# kabeh ekspresi saiki uga (galat ekspresi ing cabang mati
-# uga dilaporake ing kene, beda karo teks sing males).
-upomo kompile_teks(isi_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan) -> asil<Rencana, tulisan>:
+# Kompile teks jadi rencana: urai + periksa konteks + kompile
+# semua ekspresi sekarang juga (galat ekspresi di cabang mati
+# juga dilaporake di sini, berbeda dengan teks yang males).
+fungsi kompile_teks(isi_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan) -> asil<Rencana, tulisan>:
     cocogake _urai_lan_priksa(isi_cithakan, jeneng_kanggo_galat):
         Kasil(simpul):
             iki simpul_owah = simpul
@@ -2306,11 +2306,11 @@ upomo kompile_teks(isi_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan) -> asi
         Kliru(e):
             mbalekake Kliru(e)
 
-# Kompile berkas kalebu/komponen/rangka sing dirujuk wit
-# simpul, rekursif, menyang cache rencana. Puteran/jero/
-# traversal/ekstensi divalidasi saiki uga nganggo berkas lan
-# baris simpul sing ngrujuk. Bali pesen galat utawa "".
-upomo _kompile_kalebu_kabeh(simpul: &dhaptar<_Simpul>, berkas: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, tumpukan: &owah dhaptar<tulisan>) -> tulisan:
+# Kompile berkas kalebu/komponen/rangka yang dirujuk pohon
+# simpul, rekursif, ke cache rencana. Putaran/jero/
+# traversal/ekstensi divalidasi sekarang juga memakai berkas dan
+# baris simpul yang ngrujuk. Kembali pesan galat atau "".
+fungsi _kompile_kalebu_kabeh(simpul: &dhaptar<_Simpul>, berkas: &tulisan, kahanan: &owah _KahananCithakan, cache: &owah dhaptar<_CacheBerkas>, tumpukan: &owah dhaptar<tulisan>) -> tulisan:
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
         yen jinis == "kalebu" utawa jinis == "komponen" utawa jinis == "rangka":
@@ -2356,14 +2356,14 @@ upomo _kompile_kalebu_kabeh(simpul: &dhaptar<_Simpul>, berkas: &tulisan, kahanan
             mbalekake galat_anak2
     mbalekake ""
 
-# Kompile berkas ndhuwur dadi rencana snapshot: berkas iki
-# lan kabeh kalebu/komponen/rangka sing dirujuk diwaca,
-# diurai, dipriksa, lan ekspresine dikompile saiki uga.
-# Render rencana nganggo oyod sing padha ora maca berkas
-# maneh; owahan berkas katon sawise kompile maneh (snapshot
-# produksi). Render nganggo oyod liya ora nganggo snapshot
-# iki lan maca saka oyod iku kaya biyasa.
-upomo kompile_berkas(jeneng: &tulisan, oyod: &tulisan) -> asil<Rencana, tulisan>:
+# Kompile berkas atas jadi rencana snapshot: berkas ini
+# dan semua kalebu/komponen/rangka yang dirujuk dibaca,
+# diurai, diperiksa, dan ekspresinya dikompilasi sekarang juga.
+# Render rencana memakai akar yang sama tidak membaca berkas
+# lagi; perubahan berkas terlihat setelah kompile lagi (snapshot
+# produksi). Render memakai akar lain tidak memakai snapshot
+# ini dan membaca dari akar itu seperti biasa.
+fungsi kompile_berkas(jeneng: &tulisan, oyod: &tulisan) -> asil<Rencana, tulisan>:
     iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: "" }
     iki cache: dhaptar<_CacheBerkas> = []
     cocogake _dalan_cache_berkas(jeneng, &owah kahanan, cache, jeneng, 1):
@@ -2379,45 +2379,45 @@ upomo kompile_berkas(jeneng: &tulisan, oyod: &tulisan) -> asil<Rencana, tulisan>
                     iki galat_kalebu = _kompile_kalebu_kabeh(simpul, jeneng, &owah kahanan, &owah cache, &owah tumpukan)
                     yen galat_kalebu != "":
                         mbalekake Kliru(galat_kalebu)
-                    # Berkas ndhuwur dhewe ora melu cache:
-                    # simpule wis dipindah menyang rencana.
+                    # Berkas atas sendiri tidak ikut cache:
+                    # simpulnya sudah dipindah ke rencana.
                     iki cache_rencana: dhaptar<_CacheBerkas> = []
                     kanggo j ing 0 nganti dawa(cache) - 1:
                         yen j != indeks_cache:
                             tambah(cache_rencana, cache[j])
                     mbalekake Kasil(Rencana { jeneng: salinan(*jeneng), oyod: salinan(*oyod), simpul: simpul, cache: cache_rencana })
                 Kliru(e):
-                    # Berkas ndhuwur ora ana: pesen lawas nyebut
-                    # ora ketemu utawa metu saka wadhah.
+                    # Berkas atas tidak ada: pesan lama menyebut
+                    # tidak ditemukan atau keluar dari wadah.
                     yen e == salinan(*jeneng) + ":1: cithakan ora ketemu: " + salinan(*jeneng):
                         mbalekake Kliru(salinan(*jeneng) + ":1: cithakan ora ketemu utawa metu saka wadhah cithakan: " + salinan(*jeneng))
                     mbalekake Kliru(e)
         Kliru(e):
             mbalekake Kliru(e)
 
-# Render rencana saka silihan &Rencana: wit simpul lan
-# ekspresi sing wis dikompile ing muka mung diwaca, ora ana
-# mutasi rencana bersama, dadi rencana sing padha aman
-# dirender maneh (lan ora ana kahanan panjaluk sing nempel
-# ing rencana). Cache berkas kalebu/komponen/rangka iku
-# per-render lokal sing diwenehake sing nimbali: kosong
-# kanggo cache bertipe (kalebu dirampungake saka oyod saben
-# render kaya teks_oyod), utawa cache snapshot rencana
-# kanggo pembungkus API lawas ing ngisor.
-upomo _render_rencana_dalam(rencana: &Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
+# Render rencana dari pinjaman &Rencana: pohon simpul dan
+# ekspresi yang sudah dikompilasi di muka hanya dibaca, tidak ada
+# mutasi rencana bersama, jadi rencana yang sama aman
+# dirender lagi (dan tidak ada keadaan permintaan yang nempel
+# di rencana). Cache berkas kalebu/komponen/rangka itu
+# per-render lokal yang diberikan yang memanggil: kosong
+# untuk cache bertipe (termasuk diselesaikan dari akar setiap
+# render seperti teks_oyod), atau cache snapshot rencana
+# untuk pembungkus API lama di bawah.
+fungsi _render_rencana_dalam(rencana: &Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan, cache: &owah dhaptar<_CacheBerkas>) -> asil<tulisan, tulisan>:
     iki kahanan = _KahananCithakan { tumpukan: [], jero: 0, oyod: salinan(*oyod), oyod_kanonik: "", csrf: salinan(*csrf) }
     iki papan_kosong: dhaptar<_Papan> = []
     iki panggon_kosong: dhaptar<_Entri> = []
     mbalekake _render_simpul_terurai(rencana.simpul, rencana.jeneng, data_cithakan, &owah papan_kosong, panggon_kosong, &owah kahanan, cache)
 
-# Pembungkus API lawas: render dhewe saka &Rencana kaya
-# ndhuwur; &owah mung kanggo cache snapshot lan adopsi
-# oyod. Cache snapshot mung dienggo yen oyod render padha
-# karo oyod kompile; rencana teks (oyod kosong) ngadopsi
-# oyod render kapisan lan nyimpen cache-e kanggo render
-# sabanjure ing oyod sing padha. Render nganggo oyod liya
-# ora nganggo snapshot lan maca saka oyod iku kaya biyasa.
-upomo render_rencana_oyod(rencana: &owah Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
+# Pembungkus API lawas: render sendiri dari &Rencana seperti
+# atas; &owah hanya untuk cache snapshot dan adopsi
+# akar. Cache snapshot hanya dipakai jika akar render sama
+# dengan akar kompile; rencana teks (akar kosong) ngadopsi
+# akar render pertama dan menyimpan cache-e untuk render
+# selanjutnya di akar yang sama. Render memakai akar lain
+# tidak memakai snapshot dan membaca dari akar itu seperti biasa.
+fungsi render_rencana_oyod(rencana: &owah Rencana, data_cithakan: &json, oyod: &tulisan, csrf: &tulisan) -> asil<tulisan, tulisan>:
     iki nganggo_cache_rencana = rencana.oyod == *oyod utawa rencana.oyod == ""
     iki cache: dhaptar<_CacheBerkas> = []
     yen nganggo_cache_rencana:
@@ -2429,38 +2429,38 @@ upomo render_rencana_oyod(rencana: &owah Rencana, data_cithakan: &json, oyod: &t
         rencana.cache = cache
     mbalekake asil
 
-upomo render_rencana(rencana: &owah Rencana, data_cithakan: &json, csrf: &tulisan) -> asil<tulisan, tulisan>:
+fungsi render_rencana(rencana: &owah Rencana, data_cithakan: &json, csrf: &tulisan) -> asil<tulisan, tulisan>:
     mbalekake render_rencana_oyod(rencana, data_cithakan, "", csrf)
 
 
-# --- Pembantu template terkompile (v0.29.0) -----------------------
-# Kanggo kode sing digawe generator (tuladha `jowo laras
-# bangun` ngompile .cithakan dadi upomo langsung):
-# diekspor web utama dadi web.cithakan_kompile_*. Kabeh
-# mbungkus fungsi privat mesin iki, ora ana logika kapindho,
-# dadi semantik segmen dalan, lolos miturut konteks HTML,
-# lan itung/bandhing padha persis karo render dinamis
-# kalebu pesen galat berkas:baris-e. Generator mung
-# ngrakit urutan cithak/kanggo/yen lan njupuk variabel
-# ndhuwur dhewe; saben langkah dalan lan saben cithak
-# ngliwati pembantu iki.
+# --- Pembantu template terkompilasi (v0.29.0) -----------------------
+# Untuk kode yang dibuat generator (contoh `jowo laras
+# bangun` mengompilasi .cithakan jadi fungsi langsung):
+# diekspor web utama jadi web.cithakan_kompile_*. Semua
+# membungkus fungsi privat mesin ini, tidak ada logika kedua,
+# jadi semantik segmen jalur, lolos menurut konteks HTML,
+# dan hitung/banding sama persis dengan render dinamis
+# termasuk pesan galat berkas:baris-e. Generator hanya
+# merakit urutan cetak/kanggo/yen dan mengambil variabel
+# atas sendiri; setiap langkah jalur dan setiap cetak
+# melewati pembantu ini.
 
-# Siji segmen kunci dalan: sumber.kunci, semantik persis
-# segmen "kunci" _terap_segmen (sumber kudu objek, kunci
-# kudu ana). jeneng iku jeneng variabel ndhuwur kanggo
-# pesen galat, berkas/baris panggonan ing template.
-upomo kompile_jupuk_kunci(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+# Satu segmen kunci dalan: sumber.kunci, semantik persis
+# segmen "kunci" _terap_segmen (sumber harus objek, kunci
+# harus ada). nama itu nama variabel atas untuk
+# pesan galat, berkas/baris tempat di template.
+fungsi kompile_jupuk_kunci(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     iki segmen = _eks_anyar("kunci", kunci)
     iki papan_kosong: dhaptar<_Papan> = []
     mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
 
-# Kaya kompile_jupuk_kunci, nanging kunci sing durung ana
-# bali tulisan kosong. Kanggo variabel framework
-# isian_lawas/galat_lawas: formulir anyar durung duwe
-# isian lawas, dadi {{ isian_lawas.jeneng }} kudu kosong,
-# dudu galat 500 (semantik old-input). Sumber dudu objek
-# tetep galat sing padha.
-upomo kompile_jupuk_kunci_lunak(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+# Seperti kompile_jupuk_kunci, tetapi kunci yang belum ada
+# kembali tulisan kosong. Untuk variabel framework
+# isian_lawas/galat_lawas: formulir baru belum punya
+# isian lama, jadi {{ isian_lawas.jeneng }} harus kosong,
+# bukan galat 500 (semantik old-input). Sumber bukan objek
+# tetap galat yang sama.
+fungsi kompile_jupuk_kunci_lunak(sumber: &json, kunci: &tulisan, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     yen data.json_jinising(sumber) == "objek":
         cocogake data.json_jupuk(sumber, kunci):
             Ana(v):
@@ -2471,21 +2471,21 @@ upomo kompile_jupuk_kunci_lunak(sumber: &json, kunci: &tulisan, jeneng: &tulisan
     iki papan_kosong: dhaptar<_Papan> = []
     mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
 
-# Siji segmen indeks dinamis dalan: sumber[indeks] mawa
-# indeks sing wis dievaluasi generator, semantik persis
-# segmen "indeks_eks" _terap_segmen (dhaptar mawa indeks
-# utuh, objek mawa kunci tulisan, liyane galat sing padha).
-upomo kompile_jupuk_indeks(sumber: &json, indeks: &json, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+# Satu segmen indeks dinamis dalan: sumber[indeks] dengan
+# indeks yang sudah dievaluasi generator, semantik persis
+# segmen "indeks_eks" _terap_segmen (daftar dengan indeks
+# utuh, objek dengan kunci tulisan, lainnya galat yang sama).
+fungsi kompile_jupuk_indeks(sumber: &json, indeks: &json, jeneng: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     iki segmen = _eks_anyar("indeks_eks", "")
     tambah(segmen.anak, _eks_literal(salinan(*indeks)))
     iki papan_kosong: dhaptar<_Papan> = []
     mbalekake _terap_segmen(sumber, segmen, jeneng, sumber, papan_kosong, berkas, baris)
 
-# Cithak {{ }} ing isi unsur: tampilan aman _json_tampil_aman
-# banjur lolos isi yen dudu angka/bolean/nul, persis
+# Cetak {{ }} di isi unsur: tampilan aman _json_tampil_aman
+# lalu lolos isi jika bukan angka/bolean/nul, persis
 # konteks "isi" _render_simpul. Nilai dhaptar/objek galat
-# berkas:baris sing padha.
-upomo kompile_tampil_isi(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+# berkas:baris yang sama.
+fungsi kompile_tampil_isi(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
     iki pasangan_tampil = _json_tampil_aman(v)
     yen pasangan_tampil.2 != "":
         mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
@@ -2493,9 +2493,9 @@ upomo kompile_tampil_isi(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisa
         mbalekake Kasil(pasangan_tampil.0)
     mbalekake Kasil(_lolos_cepat(pasangan_tampil.0, salah))
 
-# Cithak {{ }} ing nilai atribut berkutip: kaya isi, nanging
+# Cetak {{ }} di nilai atribut berkutip: seperti isi, tetapi
 # lolos atribut, persis konteks "atribut" _render_simpul.
-upomo kompile_tampil_atribut(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+fungsi kompile_tampil_atribut(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
     iki pasangan_tampil = _json_tampil_aman(v)
     yen pasangan_tampil.2 != "":
         mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
@@ -2503,195 +2503,195 @@ upomo kompile_tampil_atribut(v: &json, berkas: &tulisan, baris: utuh) -> asil<tu
         mbalekake Kasil(pasangan_tampil.0)
     mbalekake Kasil(_lolos_cepat(pasangan_tampil.0, bener))
 
-# Cithak {{ }} ing atribut alamat (href/src/action/
-# formaction/cite/poster): alamat_aman dhisik banjur lolos
-# atribut, persis konteks "alamat" _render_simpul (ing kana
-# alamat_aman lan lolos tansah dilakoni, kalebu angka).
-upomo kompile_tampil_alamat(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+# Cetak {{ }} di atribut alamat (href/src/action/
+# formaction/cite/poster): alamat_aman dulu lalu lolos
+# atribut, persis konteks "alamat" _render_simpul (di sana
+# alamat_aman dan lolos selalu dilakukan, termasuk angka).
+fungsi kompile_tampil_alamat(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
     iki pasangan_tampil = _json_tampil_aman(v)
     yen pasangan_tampil.2 != "":
         mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
     mbalekake Kasil(_html.lolos_alamat(pasangan_tampil.0))
 
-# Cithak mentah {{{ }}} ing isi unsur: tampilan tanpa lolos,
-# persis jinis cithak_mentah _render_simpul. Generator mung
-# oleh nganggo iki kanggo {{{ }}} sing wis dipriksa konteks
-# HTML-e nalika bangun, padha karo mesin dinamis.
-upomo kompile_tampil_mentah(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
+# Cetak mentah {{{ }}} di isi unsur: tampilan tanpa lolos,
+# persis jenis cithak_mentah _render_simpul. Generator hanya
+# oleh memakai ini untuk {{{ }}} yang sudah diperiksa konteks
+# HTML-e ketika bangun, sama dengan mesin dinamis.
+fungsi kompile_tampil_mentah(v: &json, berkas: &tulisan, baris: utuh) -> asil<tulisan, tulisan>:
     iki pasangan_tampil = _json_tampil_aman(v)
     yen pasangan_tampil.2 != "":
         mbalekake Kliru(salinan(*berkas) + ":" + baris + ": " + pasangan_tampil.2)
     mbalekake Kasil(pasangan_tampil.0)
 
-# Kabeneran nilai kanggo {% yen %} lan lan/utawa/ora:
+# Kabeneran nilai untuk {% jika %} dan dan/atau/tidak:
 # persis _json_nilai_bener.
-upomo kompile_bener(v: &json) -> bolean:
+fungsi kompile_bener(v: &json) -> bolean:
     mbalekake _json_nilai_bener(v)
 
-# Itungan + - * / % persis _itung (tulisan mung kanggo +,
-# bagi nol lan jinising salah galat berkas:baris sing padha).
-upomo kompile_itung(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+# Itungan + - * / % persis _itung (tulisan hanya untuk +,
+# bagi nol dan tipe salah galat berkas:baris yang sama).
+fungsi kompile_itung(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     mbalekake _itung(a, b, op, berkas, baris)
 
-# Bandhing == != < <= > >= persis _eval_bandhing.
-upomo kompile_bandhing(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
+# Banding == != < <= > >= persis _eval_bandhing.
+fungsi kompile_bandhing(a: &json, b: &json, op: &tulisan, berkas: &tulisan, baris: utuh) -> asil<json, tulisan>:
     mbalekake _eval_bandhing(a, b, op, berkas, baris)
 
 # --- Pembantu tampil bertipe (v0.30.0) ----------------------------
-# Kanggo kode asil generator sing data template-e wangun
-# bertipe (tuladha DataKaryawan { jeneng: tulisan, gaji:
-# utuh, aktif: bolean }), dudu json dinamis: diekspor web
-# utama dadi web.cithakan_bertipe_tampil_*. Papat konteks
-# padha karo kompile_tampil_* ing ndhuwur (isi unsur, nilai
-# atribut berkutip, atribut alamat, mentah {{{ }}}), saben
-# konteks papat jinising skalar. Format persis _json_tampil/
-# _json_tampil_aman dalan dinamis: tulisan apa anane, utuh
-# desimal ("" + n), pecahan format tulisan gawan bahasa
-# ("" + n, padha karo pecahan json; NaN/tanpa wates sing ora
-# bisa ana ing json diformat gawan bahasa uga), bolean
-# "bener"/"salah" (dudu true/false). Lolos persis konteks-e:
-# isi/atribut mung tulisan sing dilolosake (angka/bolean
-# aman tanpa lolos ing dalan dinamis lan ing kene langsung
-# bali), alamat tansah alamat_aman banjur lolos atribut
-# kalebu angka/bolean, mentah tanpa lolos. Ora ana json
-# sing dibangun utawa dipriksa jinisinge, lan ora ana asil:
-# jinising bertipe ora bisa dhaptar/objek sing dadi galat
-# berkas:baris ing dalan dinamis. Generator tetep tanggung
-# jawab milih konteks sing bener saka priksa HTML nalika
-# bangun, padha karo kompile_tampil_*.
+# Untuk kode hasil generator yang data template-e wangun
+# bertipe (contoh DataKaryawan { jeneng: tulisan, gaji:
+# utuh, aktif: bolean }), bukan json dinamis: diekspor web
+# utama jadi web.cithakan_bertipe_tampil_*. Empat konteks
+# sama dengan kompile_tampil_* di atas (isi unsur, nilai
+# atribut berkutip, atribut alamat, mentah {{{ }}}), setiap
+# konteks empat tipe skalar. Format persis _json_tampil/
+# _json_tampil_aman jalur dinamis: tulisan apa adanya, utuh
+# desimal ("" + n), pecahan format tulisan bawaan bahasa
+# ("" + n, sama dengan pecahan json; NaN/tanpa batas yang tidak
+# bisa ada di json diformat bawaan bahasa juga), bolean
+# "bener"/"salah" (bukan true/false). Lolos persis konteks-e:
+# isi/atribut hanya tulisan yang diloloskan (angka/bolean
+# aman tanpa lolos di jalur dinamis dan di sini langsung
+# kembali), alamat selalu alamat_aman lalu lolos atribut
+# termasuk angka/bolean, mentah tanpa lolos. Tidak ada json
+# yang dibangun atau diperiksa tipenya, dan tidak ada hasil:
+# tipe bertipe tidak bisa dhaptar/objek yang jadi galat
+# berkas:baris di jalur dinamis. Generator tetap tanggung
+# jawab memilih konteks yang bener dari periksa HTML ketika
+# bangun, sama dengan kompile_tampil_*.
 
-upomo _bertipe_teks_bolean(nilai: bolean) -> tulisan:
+fungsi _bertipe_teks_bolean(nilai: bolean) -> tulisan:
     yen nilai:
         mbalekake "bener"
     mbalekake "salah"
 
-# Cache tulisan angka cilik (v0.32.0): id, cacah, taun, lan
-# rega cilik ing template umume 0..9999, lan saben
-# interpolasi utuh sadurunge ngalokasi tulisan angka anyar
-# liwat "" + nilai (mikro 60 angka/render: helper 5,4 us,
-# dadi_tulisan 4,0 us, cache iki 1,7 us). Cache dibangun
-# tuwuh sakbutuhe nganti 10000 entri, mung sepisan saben
-# proses saben worker; kabeh sinkron tanpa ngenteni dadi
-# fiber ing siji worker ora bisa nyela ing tengah bangun.
-# Sing dibalekake tulisan bareng incref: mutasi sing nimbali
-# dilindhungi COW persis tulisan resik _lolos_cepat, dadi
-# isi cache ora bisa owah saka njaba. Nilai njaba wates
-# tetep dadi_tulisan biasa, byte persis padha.
+# Cache tulisan angka kecil (v0.32.0): id, jumlah, tahun, dan
+# harga kecil di template umume 0..9999, dan setiap
+# interpolasi utuh sebelum mengalokasi tulisan angka baru
+# melalui "" + nilai (mikro 60 angka/render: helper 5,4 us,
+# dadi_tulisan 4,0 us, cache ini 1,7 us). Cache dibangun
+# tumbuh sakbutuhe sampai 10000 entri, hanya sekali setiap
+# proses setiap worker; semua sinkron tanpa menunggu jadi
+# fiber di satu worker tidak bisa nyela di tengah bangun.
+# Yang dikembalikan tulisan bersama incref: mutasi yang memanggil
+# dilindhungi COW persis tulisan bersih _lolos_cepat, jadi
+# isi cache tidak bisa berubah dari luar. Nilai luar batas
+# tetap dadi_tulisan biasa, byte persis sama.
 wadah _cache_angka_cithakan: dhaptar<tulisan> = []
 
-upomo _bertipe_teks_utuh(nilai: utuh) -> tulisan:
+fungsi _bertipe_teks_utuh(nilai: utuh) -> tulisan:
     yen nilai >= 0 lan nilai < 10000:
         nalika dawa(_cache_angka_cithakan) <= nilai:
             tambah(_cache_angka_cithakan, dadi_tulisan(dawa(_cache_angka_cithakan)))
         mbalekake _cache_angka_cithakan[nilai]
     mbalekake dadi_tulisan(nilai)
 
-# Cithak {{ }} ing isi unsur, nilai tulisan: lolos isi.
-upomo bertipe_tampil_isi_teks(nilai: &tulisan) -> tulisan:
+# Cetak {{ }} di isi unsur, nilai tulisan: lolos isi.
+fungsi bertipe_tampil_isi_teks(nilai: &tulisan) -> tulisan:
     mbalekake _lolos_cepat(nilai, salah)
 
-# Cithak {{ }} ing nilai atribut berkutip, nilai tulisan:
+# Cetak {{ }} di nilai atribut berkutip, nilai tulisan:
 # lolos atribut.
-upomo bertipe_tampil_atribut_teks(nilai: &tulisan) -> tulisan:
+fungsi bertipe_tampil_atribut_teks(nilai: &tulisan) -> tulisan:
     mbalekake _lolos_cepat(nilai, bener)
 
-# Cithak {{ }} ing atribut alamat, nilai tulisan:
-# alamat_aman dhisik banjur lolos atribut.
-upomo bertipe_tampil_alamat_teks(nilai: &tulisan) -> tulisan:
+# Cetak {{ }} di atribut alamat, nilai tulisan:
+# alamat_aman dulu lalu lolos atribut.
+fungsi bertipe_tampil_alamat_teks(nilai: &tulisan) -> tulisan:
     mbalekake _html.lolos_alamat(*nilai)
 
-# Cithak mentah {{{ }}} ing isi unsur, nilai tulisan: apa
-# anane tanpa lolos. Generator mung oleh nganggo iki kanggo
-# {{{ }}} sing wis dipriksa konteks HTML-e nalika bangun.
-upomo bertipe_tampil_mentah_teks(nilai: &tulisan) -> tulisan:
-    # Berbagi incref, dudu salinan jero (v0.31.0): mutasi
-    # asil dilindhungi COW, padha mentah_ora_aman html.jowo.
+# Cetak mentah {{{ }}} di isi unsur, nilai tulisan: apa
+# adanya tanpa lolos. Generator hanya oleh memakai ini untuk
+# {{{ }}} yang sudah diperiksa konteks HTML-e ketika bangun.
+fungsi bertipe_tampil_mentah_teks(nilai: &tulisan) -> tulisan:
+    # Berbagi incref, bukan salinan dalam (v0.31.0): mutasi
+    # hasil dilindhungi COW, sama mentah_ora_aman html.jowo.
     mbalekake *nilai
 
-# Cithak {{ }} ing isi unsur, nilai utuh: desimal, aman
-# tanpa lolos kaya dalan dinamis.
-upomo bertipe_tampil_isi_utuh(nilai: utuh) -> tulisan:
+# Cetak {{ }} di isi unsur, nilai utuh: desimal, aman
+# tanpa lolos seperti jalur dinamis.
+fungsi bertipe_tampil_isi_utuh(nilai: utuh) -> tulisan:
     mbalekake _bertipe_teks_utuh(nilai)
 
-# Cithak {{ }} ing nilai atribut berkutip, nilai utuh.
-upomo bertipe_tampil_atribut_utuh(nilai: utuh) -> tulisan:
+# Cetak {{ }} di nilai atribut berkutip, nilai utuh.
+fungsi bertipe_tampil_atribut_utuh(nilai: utuh) -> tulisan:
     mbalekake _bertipe_teks_utuh(nilai)
 
-# Cithak {{ }} ing atribut alamat, nilai utuh: alamat_aman
-# lan lolos atribut tansah dilakoni kaya dalan dinamis.
-upomo bertipe_tampil_alamat_utuh(nilai: utuh) -> tulisan:
+# Cetak {{ }} di atribut alamat, nilai utuh: alamat_aman
+# dan lolos atribut selalu dilakukan seperti jalur dinamis.
+fungsi bertipe_tampil_alamat_utuh(nilai: utuh) -> tulisan:
     mbalekake _html.lolos_alamat(_bertipe_teks_utuh(nilai))
 
-# Cithak mentah {{{ }}}, nilai utuh.
-upomo bertipe_tampil_mentah_utuh(nilai: utuh) -> tulisan:
+# Cetak mentah {{{ }}}, nilai utuh.
+fungsi bertipe_tampil_mentah_utuh(nilai: utuh) -> tulisan:
     mbalekake _bertipe_teks_utuh(nilai)
 
-# Cithak {{ }} ing isi unsur, nilai pecahan: format tulisan
-# gawan bahasa, padha karo pecahan json dalan dinamis.
-upomo bertipe_tampil_isi_pecahan(nilai: pecahan) -> tulisan:
+# Cetak {{ }} di isi unsur, nilai pecahan: format tulisan
+# bawaan bahasa, sama dengan pecahan json jalur dinamis.
+fungsi bertipe_tampil_isi_pecahan(nilai: pecahan) -> tulisan:
     mbalekake dadi_tulisan(nilai)
 
-# Cithak {{ }} ing nilai atribut berkutip, nilai pecahan.
-upomo bertipe_tampil_atribut_pecahan(nilai: pecahan) -> tulisan:
+# Cetak {{ }} di nilai atribut berkutip, nilai pecahan.
+fungsi bertipe_tampil_atribut_pecahan(nilai: pecahan) -> tulisan:
     mbalekake dadi_tulisan(nilai)
 
-# Cithak {{ }} ing atribut alamat, nilai pecahan:
-# alamat_aman lan lolos atribut tansah dilakoni.
-upomo bertipe_tampil_alamat_pecahan(nilai: pecahan) -> tulisan:
+# Cetak {{ }} di atribut alamat, nilai pecahan:
+# alamat_aman dan lolos atribut selalu dilakukan.
+fungsi bertipe_tampil_alamat_pecahan(nilai: pecahan) -> tulisan:
     mbalekake _html.lolos_alamat(dadi_tulisan(nilai))
 
-# Cithak mentah {{{ }}}, nilai pecahan.
-upomo bertipe_tampil_mentah_pecahan(nilai: pecahan) -> tulisan:
+# Cetak mentah {{{ }}}, nilai pecahan.
+fungsi bertipe_tampil_mentah_pecahan(nilai: pecahan) -> tulisan:
     mbalekake dadi_tulisan(nilai)
 
-# Cithak {{ }} ing isi unsur, nilai bolean:
-# "bener"/"salah" kaya dalan dinamis.
-upomo bertipe_tampil_isi_bolean(nilai: bolean) -> tulisan:
+# Cetak {{ }} di isi unsur, nilai bolean:
+# "bener"/"salah" seperti jalur dinamis.
+fungsi bertipe_tampil_isi_bolean(nilai: bolean) -> tulisan:
     mbalekake _bertipe_teks_bolean(nilai)
 
-# Cithak {{ }} ing nilai atribut berkutip, nilai bolean.
-upomo bertipe_tampil_atribut_bolean(nilai: bolean) -> tulisan:
+# Cetak {{ }} di nilai atribut berkutip, nilai bolean.
+fungsi bertipe_tampil_atribut_bolean(nilai: bolean) -> tulisan:
     mbalekake _bertipe_teks_bolean(nilai)
 
-# Cithak {{ }} ing atribut alamat, nilai bolean:
-# alamat_aman lan lolos atribut tansah dilakoni.
-upomo bertipe_tampil_alamat_bolean(nilai: bolean) -> tulisan:
+# Cetak {{ }} di atribut alamat, nilai bolean:
+# alamat_aman dan lolos atribut selalu dilakukan.
+fungsi bertipe_tampil_alamat_bolean(nilai: bolean) -> tulisan:
     mbalekake _html.lolos_alamat(_bertipe_teks_bolean(nilai))
 
-# Cithak mentah {{{ }}}, nilai bolean.
-upomo bertipe_tampil_mentah_bolean(nilai: bolean) -> tulisan:
+# Cetak mentah {{{ }}}, nilai bolean.
+fungsi bertipe_tampil_mentah_bolean(nilai: bolean) -> tulisan:
     mbalekake _bertipe_teks_bolean(nilai)
 
 # --- Cache rencana antar-panjaluk (v0.28.0) ------------------------
-# Wiwit v0.29.0 ana cache rencana bertipe inti ing ngisor
-# (render_cache_typed, global modul privat jembar) lan Laras
-# nganggo iku; serial iki tetep kanggo kompatibilitas sing
-# nimbali sing nyimpen cache-e dhewe. Nalika v0.28.0 modul
-# sing diimpor ora duwe kahanan global typed lan ora ana
-# slot extension anyar tanpa owahan kompiler, dadi rencana
-# typed ora bisa dicekel inti antar-panjaluk. Sing bisa lan
-# aman: rencana diserialisasi dadi tulisan kompak dening inti,
-# disimpen sing nimbali ing cache proses sing wis ana (tuladha
-# cache proses layanan sing dienggo Laras), banjur
-# dideserialisasi maneh saben render (konteks HTML wis
-# dipriksa nalika kompile sadurunge serial digawe).
-# Iki ngliwati urai simpul lan kompile ekspresi (bageyan larang
-# saka urai), nanging dudu rencana typed sing dicekel: saben
-# render entuk rencana anyar dhewe, dadi ora ana rencana &owah
-# sing dienggo bebarengan fiber lan ora ana data panjaluk sing
-# melu cache (data lan CSRF tetep parameter saben render).
-# Kalebu/komponen/rangka ing rencana serial dirampungake saka
-# oyod saben render kaya teks_oyod (snapshot kompile_berkas
-# ora melu serial); oyod ora disimpen ing serial.
+# Sejak v0.29.0 ada cache rencana bertipe inti di bawah
+# (render_cache_typed, global modul privat luas) dan Laras
+# memakai itu; serial ini tetap untuk kompatibilitas yang
+# memanggil yang menyimpan cache-e sendiri. Ketika v0.28.0 modul
+# yang diimpor tidak punya keadaan global typed dan tidak ada
+# slot extension baru tanpa perubahan kompiler, jadi rencana
+# typed tidak bisa dipegang inti antar-panjaluk. Yang bisa dan
+# aman: rencana diserialisasi jadi tulisan kompak oleh inti,
+# disimpan yang memanggil di cache proses yang sudah ada (contoh
+# cache proses layanan yang dipakai Laras), lalu
+# dideserialisasi lagi setiap render (konteks HTML sudah
+# diperiksa ketika kompile sebelum serial dibuat).
+# Ini melewati urai simpul dan kompile ekspresi (bagian larang
+# dari urai), tetapi bukan rencana typed yang dipegang: setiap
+# render dapat rencana baru sendiri, jadi tidak ada rencana &owah
+# yang dipakai bersamaan fiber dan tidak ada data permintaan yang
+# ikut cache (data dan CSRF tetap parameter setiap render).
+# Kalebu/komponen/rangka di rencana serial diselesaikan dari
+# akar setiap render seperti teks_oyod (snapshot kompile_berkas
+# tidak ikut serial); akar tidak disimpan di serial.
 #
 # Format serial v1 ("R1"): tulisan dawa-prefiks "<dawa>:<isi>",
-# angka "<angka>;", simpul/ekspresi siji aksara kode jinis.
-# Deserialisasi mvalidasi jinis/operator, wates jero 128,
-# cacah simpul+ekspresi, lan dawa saben tulisan supaya serial
-# rusak bali Kliru dudu crash; traversal kalebu/komponen/
-# rangka tetep dipriksa nalika render saka oyod persis
-# teks_oyod. Serial iku format cache tepercaya (simpul teks
-# ngemot HTML bebas kaya template), dudu masukan ora
+# angka "<angka>;", simpul/ekspresi satu aksara kode jenis.
+# Deserialisasi mvalidasi jinis/operator, batas dalam 128,
+# jumlah simpul+ekspresi, dan panjang setiap tulisan agar serial
+# rusak kembali Kliru bukan crash; traversal kalebu/komponen/
+# rangka tetap diperiksa ketika render dari akar persis
+# teks_oyod. Serial itu format cache tepercaya (simpul teks
+# memuat HTML bebas seperti template), bukan masukan tidak
 # tepercaya.
 
 wangun _WacaRencana:
@@ -2701,10 +2701,10 @@ wangun _WacaRencana:
     galat: bolean
     cacah: utuh
 
-upomo _rencana_tulis_teks(potongan: &owah dhaptar<tulisan>, s: &tulisan):
+fungsi _rencana_tulis_teks(potongan: &owah dhaptar<tulisan>, s: &tulisan):
     tambah(*potongan, dadi_tulisan(dawa(*s)) + ":" + *s)
 
-upomo _rencana_tulis_eks(potongan: &owah dhaptar<tulisan>, eks: &_Eks):
+fungsi _rencana_tulis_eks(potongan: &owah dhaptar<tulisan>, eks: &_Eks):
     yen eks.jinis == "literal":
         iki jinis_nilai = data.json_jinising(eks.nilai)
         yen jinis_nilai == "bolean":
@@ -2808,15 +2808,15 @@ upomo _rencana_tulis_eks(potongan: &owah dhaptar<tulisan>, eks: &_Eks):
             liyane:
                 tambah(*potongan, "ln")
         mbalekake
-    # "galat" lan jinis ora dikenal: dadi simpul galat supaya
-    # render nglaporake, dudu meneng-meneng ngasilake liya.
+    # "galat" dan jenis tidak dikenal: jadi simpul galat agar
+    # render nglaporake, bukan diam-diam menghasilkan lain.
     tambah(*potongan, "e")
     yen eks.jinis == "galat" lan dawa(eks.isi) > 0:
         _rencana_tulis_teks(potongan, eks.isi)
     liyane:
         _rencana_tulis_teks(potongan, "rencana ekspresi cithakan ora dikenal")
 
-upomo _rencana_kode_simpul(jinis: &tulisan) -> tulisan:
+fungsi _rencana_kode_simpul(jinis: &tulisan) -> tulisan:
     yen *jinis == "teks":
         mbalekake "T"
     yen *jinis == "cithak":
@@ -2841,7 +2841,7 @@ upomo _rencana_kode_simpul(jinis: &tulisan) -> tulisan:
         mbalekake "G"
     mbalekake "?"
 
-upomo _rencana_tulis_simpul(potongan: &owah dhaptar<tulisan>, simpul: &dhaptar<_Simpul>):
+fungsi _rencana_tulis_simpul(potongan: &owah dhaptar<tulisan>, simpul: &dhaptar<_Simpul>):
     tambah(*potongan, dadi_tulisan(dawa(*simpul)) + ";")
     kanggo i ing 0 nganti dawa(*simpul) - 1:
         iki jinis = (*simpul)[i].jinis
@@ -2856,10 +2856,10 @@ upomo _rencana_tulis_simpul(potongan: &owah dhaptar<tulisan>, simpul: &dhaptar<_
             _rencana_tulis_eks(potongan, (*simpul)[i].eks[0])
         liyane:
             tambah(*potongan, "0")
-        # isi: teks ekspresi ora ditulis maneh yen ekspresi wis
-        # dikompile (render nganggo rencana ekspresi); isi2 mung
-        # kanggo kanggo (variabel) lan komponen (ekspresi data,
-        # jeneng iket dijupuk saka kono nalika render).
+        # isi: teks ekspresi tidak ditulis lagi jika ekspresi sudah
+        # dikompilasi (render memakai rencana ekspresi); isi2 hanya
+        # untuk untuk (variabel) dan komponen (ekspresi data,
+        # nama ikat diambil dari situ ketika render).
         yen jinis == "teks" utawa jinis == "kalebu" utawa jinis == "rangka" utawa jinis == "bageyan" utawa jinis == "panggon" utawa jinis == "komponen":
             _rencana_tulis_teks(potongan, (*simpul)[i].isi)
         liyane:
@@ -2870,11 +2870,11 @@ upomo _rencana_tulis_simpul(potongan: &owah dhaptar<tulisan>, simpul: &dhaptar<_
         _rencana_tulis_simpul(potongan, (*simpul)[i].anak)
         _rencana_tulis_simpul(potongan, (*simpul)[i].anak2)
 
-# Serialisasi rencana dadi tulisan kanggo cache antar-panjaluk
-# sing disimpen sing nimbali. Bali "" yen asile ngluwihi
-# 1 MiB (ora layak di-cache). Snapshot berkas kalebu lan oyod
-# rencana ora melu serial (delengen cathetan ing ndhuwur).
-upomo rencana_dadi_tulisan(rencana: &Rencana) -> tulisan:
+# Serialisasi rencana jadi tulisan untuk cache antar-panjaluk
+# yang disimpan yang memanggil. Kembali "" jika hasilnya melebihi
+# 1 MiB (tidak layak di-cache). Snapshot berkas termasuk dan akar
+# rencana tidak ikut serial (lihat catatan di atas).
+fungsi rencana_dadi_tulisan(rencana: &Rencana) -> tulisan:
     iki potongan: dhaptar<tulisan> = ["R1"]
     _rencana_tulis_teks(&owah potongan, rencana.jeneng)
     _rencana_tulis_simpul(&owah potongan, rencana.simpul)
@@ -2883,7 +2883,7 @@ upomo rencana_dadi_tulisan(rencana: &Rencana) -> tulisan:
         mbalekake ""
     mbalekake asil
 
-upomo _waca_aksara(w: &owah _WacaRencana) -> utuh:
+fungsi _waca_aksara(w: &owah _WacaRencana) -> utuh:
     yen w.pos >= w.dawa_teks:
         w.galat = bener
         mbalekake 0 - 1
@@ -2891,7 +2891,7 @@ upomo _waca_aksara(w: &owah _WacaRencana) -> utuh:
     w.pos = w.pos + 1
     mbalekake b
 
-upomo _waca_utuh(w: &owah _WacaRencana, pamisah: utuh) -> utuh:
+fungsi _waca_utuh(w: &owah _WacaRencana, pamisah: utuh) -> utuh:
     iki negatif = salah
     yen w.pos < w.dawa_teks lan aksara(w.teks, w.pos) == 45:
         negatif = bener
@@ -2920,7 +2920,7 @@ upomo _waca_utuh(w: &owah _WacaRencana, pamisah: utuh) -> utuh:
     w.galat = bener
     mbalekake 0
 
-upomo _waca_teks(w: &owah _WacaRencana) -> tulisan:
+fungsi _waca_teks(w: &owah _WacaRencana) -> tulisan:
     iki dawa_teks = _waca_utuh(w, 58)
     yen w.galat utawa dawa_teks < 0 utawa w.pos + dawa_teks > w.dawa_teks:
         w.galat = bener
@@ -2929,7 +2929,7 @@ upomo _waca_teks(w: &owah _WacaRencana) -> tulisan:
     w.pos = w.pos + dawa_teks
     mbalekake asil
 
-upomo _waca_eks(w: &owah _WacaRencana, jero: utuh) -> _Eks:
+fungsi _waca_eks(w: &owah _WacaRencana, jero: utuh) -> _Eks:
     w.cacah = w.cacah + 1
     yen jero > 128 utawa w.cacah > 262144:
         w.galat = bener
@@ -2966,7 +2966,7 @@ upomo _waca_eks(w: &owah _WacaRencana, jero: utuh) -> _Eks:
         w.galat = bener
         mbalekake _eks_literal(data.json_nul())
     yen kode == 100:
-        # d: dalan
+        # d: jalur
         iki jeneng = _waca_teks(w)
         iki simpul = _eks_anyar("dalan", jeneng)
         iki cacah_segmen = _waca_utuh(w, 59)
@@ -3034,7 +3034,7 @@ upomo _waca_eks(w: &owah _WacaRencana, jero: utuh) -> _Eks:
     w.galat = bener
     mbalekake _eks_literal(data.json_nul())
 
-upomo _rencana_jinis_saka_kode(kode: utuh) -> tulisan:
+fungsi _rencana_jinis_saka_kode(kode: utuh) -> tulisan:
     yen kode == 84:
         mbalekake "teks"
     yen kode == 67:
@@ -3059,7 +3059,7 @@ upomo _rencana_jinis_saka_kode(kode: utuh) -> tulisan:
         mbalekake "panggon"
     mbalekake ""
 
-upomo _waca_simpul(w: &owah _WacaRencana, jero: utuh) -> dhaptar<_Simpul>:
+fungsi _waca_simpul(w: &owah _WacaRencana, jero: utuh) -> dhaptar<_Simpul>:
     iki asil: dhaptar<_Simpul> = []
     yen jero > 128:
         w.galat = bener
@@ -3112,16 +3112,16 @@ upomo _waca_simpul(w: &owah _WacaRencana, jero: utuh) -> dhaptar<_Simpul>:
             mbalekake asil
     mbalekake asil
 
-# Deserialisasi rencana saka tulisan rencana_dadi_tulisan.
-# Serial iku format cache tepercaya saka kompile sing wis
-# dipriksa konteks HTML-e, dudu masukan ora tepercaya: simpul
-# teks ngemot HTML bebas persis template, dadi priksa konteks
-# ulang ora nambah keamanan lan mung nglarangake saben render.
-# Sing tetep divalidasi: wujud, jinis/operator, wates jero/
-# cacah/dawa, lan persis entek ing pungkasan; serial rusak
-# bali Kliru, ora tau rencana separo. Aja menehi serial saka
-# sumber sing ora kokpercaya, padha karo template dhewe.
-upomo rencana_saka_tulisan(teks_serial: &tulisan) -> asil<Rencana, tulisan>:
+# Deserialisasi rencana dari tulisan rencana_dadi_tulisan.
+# Serial itu format cache tepercaya dari kompile yang sudah
+# diperiksa konteks HTML-e, bukan masukan tidak tepercaya: simpul
+# teks memuat HTML bebas persis template, jadi periksa konteks
+# ulang tidak menambah keamanan dan hanya nglarangake setiap render.
+# Yang tetap divalidasi: wujud, jinis/operator, batas jero/
+# cacah/dawa, dan persis habis pada akhir; serial rusak
+# kembali Kliru, tidak pernah rencana separo. Jangan memberi serial dari
+# sumber yang tidak kokpercaya, sama dengan template sendiri.
+fungsi rencana_saka_tulisan(teks_serial: &tulisan) -> asil<Rencana, tulisan>:
     yen dawa(*teks_serial) < 2 utawa dawa(*teks_serial) > 1048576 utawa potong_tulisan(*teks_serial, 0, 2) != "R1":
         mbalekake Kliru("serial rencana cithakan ora sah")
     iki w = _WacaRencana { teks: salinan(*teks_serial), dawa_teks: dawa(*teks_serial), pos: 2, galat: salah, cacah: 0 }
@@ -3132,24 +3132,24 @@ upomo rencana_saka_tulisan(teks_serial: &tulisan) -> asil<Rencana, tulisan>:
     iki cache_kosong: dhaptar<_CacheBerkas> = []
     mbalekake Kasil(Rencana { jeneng: jeneng, oyod: "", simpul: simpul, cache: cache_kosong })
 
-# Render nganggo cache rencana serial sing dicekel sing
-# nimbali: bali (asil render, cache_anyar). cache_lawas iku
-# cache_anyar saka panggilan sadurunge kanggo kunci sing padha
-# (utawa ""); stamp iku tandha isi saka sing nimbali (tuladha
-# stamp gumantung berkas Laras) — cache mung dienggo yen
-# stamp ing njero cache cocog persis, dadi owahan isi kanthi
-# stamp anyar mesthi ngompile maneh. Stamp kosong, teks
-# ngluwihi 900.000 bita, utawa serial ngluwihi 1 MiB: render
-# langsung tanpa cache lan cache_anyar "". Kompile sing gagal
-# (tuladha galat ekspresi ing cabang mati, sing ing render
-# teks biyasa ora galat) ora ngotori cache rencana: render
-# tiba menyang teks_oyod persis semantik lawas lan cache_anyar
-# tandha negatif mawa stamp, supaya kompile ora dicoba maneh
-# nganti stamp owah. Kabeh sinkron tanpa ngenteni; sing
-# nimbali nyimpen cache_anyar ing cache proses-e dhewe lan
-# ngatur wates entri/bita/eviksi ing kana. Data lan CSRF ora
-# tau mlebu cache.
-upomo render_cache(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan, cache_lawas: &tulisan) -> (asil<tulisan, tulisan>, tulisan):
+# Render memakai cache rencana serial yang dipegang yang
+# memanggil: kembali (hasil render, cache_anyar). cache_lawas itu
+# cache_anyar dari panggilan sebelum untuk kunci yang sama
+# (atau ""); stamp itu tanda isi dari yang memanggil (contoh
+# stamp bergantung berkas Laras) — cache hanya dipakai jika
+# stamp di dalam cache cocok persis, jadi perubahan isi dengan
+# stamp baru pasti mengompilasi lagi. Stamp kosong, teks
+# melebihi 900.000 bita, atau serial melebihi 1 MiB: render
+# langsung tanpa cache dan cache_anyar "". Kompile yang gagal
+# (contoh galat ekspresi di cabang mati, yang di render
+# teks biasa tidak galat) tidak ngotori cache rencana: render
+# tiba ke teks_oyod persis semantik lama dan cache_anyar
+# tanda negatif dengan stamp, agar kompile tidak dicoba lagi
+# sampai stamp berubah. Semua sinkron tanpa menunggu; yang
+# memanggil menyimpan cache_anyar di cache proses-e sendiri dan
+# mengatur batas entri/bita/eviksi di sana. Data dan CSRF tidak
+# pernah masuk cache.
+fungsi render_cache(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan, cache_lawas: &tulisan) -> (asil<tulisan, tulisan>, tulisan):
     yen dawa(*stamp) == 0 utawa dawa(*stamp) > 65536 utawa dawa(*teks_cithakan) > 900000:
         mbalekake (teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf), "")
     iki ater_stamp = dadi_tulisan(dawa(*stamp)) + ":" + *stamp
@@ -3176,31 +3176,31 @@ upomo render_cache(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod:
             mbalekake (teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf), "X" + ater_stamp)
 
 # --- Cache rencana bertipe inti (v0.29.0) -------------------------
-# Rencana typed dicekel inti dhewe ing global modul privat
-# (jembar: mung modul iki sing bisa ngakses, ora diekspor),
-# kaiket kunci jeneng+stamp saka sing nimbali (tuladha stamp
-# gumantung berkas Laras): stamp owah mesthi kompile maneh,
-# entri stamp lawas kanggo jeneng sing padha dibuwang nalika
-# entri anyar disimpen. Hit render rencana saka silihan
-# &Rencana tanpa deserialisasi lan tanpa mutasi bersama;
+# Rencana typed dipegang inti sendiri di global modul privat
+# (luas: hanya modul ini yang bisa ngakses, tidak diekspor),
+# terikat kunci nama+stamp dari yang memanggil (contoh stamp
+# bergantung berkas Laras): stamp berubah pasti kompile lagi,
+# entri stamp lama untuk nama yang sama dibuang ketika
+# entri baru disimpan. Hit render rencana dari pinjaman
+# &Rencana tanpa deserialisasi dan tanpa mutasi bersama;
 # cache berkas kalebu/komponen/rangka per-render lokal,
-# dadi kalebu dirampungake saka oyod saben render persis
+# jadi termasuk diselesaikan dari akar setiap render persis
 # teks_oyod/render_cache serial (snapshot kompile_berkas
-# ora melu cache iki). Data lan CSRF tetep parameter saben
-# render lan ora tau mlebu cache/registry apa wae.
-# Wates: 128 entri lan 8 MiB gunggung bita teks saben
-# proses, eviksi FIFO sing paling lawas (saben worker
-# prefork nduwe cache proses dhewe). Stamp kosong/keseron
-# dawa utawa teks ngluwihi 900.000 bita: render langsung
-# tanpa cache, persis render_cache. Kompile sing gagal
-# (tuladha galat ekspresi cabang mati, sing ing render teks
-# biyasa ora galat) tiba menyang teks_oyod persis semantik
-# lawas lan disimpen minangka entri negatif (bita -1,
-# rencana kosong) supaya ora kompile maneh nganti stamp
-# owah. Kabeh sinkron tanpa ngenteni, dadi fiber ing siji
-# worker ora bisa nyela ing tengah golek/render/simpen;
-# rencana disalin metu saka cache sadurunge render supaya
-# eviksi/daftar ulang ing tengah render ora ngganggu.
+# tidak ikut cache ini). Data dan CSRF tetap parameter setiap
+# render dan tidak pernah masuk cache/registry apa saja.
+# Wates: 128 entri dan 8 MiB jumlah bita teks setiap
+# proses, eviksi FIFO yang paling lama (setiap worker
+# prefork mempunyai cache proses sendiri). Stamp kosong/keseron
+# panjang atau teks melebihi 900.000 bita: render langsung
+# tanpa cache, persis render_cache. Kompile yang gagal
+# (contoh galat ekspresi cabang mati, yang di render teks
+# biasa tidak galat) tiba ke teks_oyod persis semantik
+# lama dan disimpan sebagai entri negatif (bita -1,
+# rencana kosong) agar tidak kompile lagi sampai stamp
+# berubah. Semua sinkron tanpa menunggu, jadi fiber di satu
+# worker tidak bisa nyela di tengah cari/render/simpen;
+# rencana disalin keluar dari cache sebelum render agar
+# eviksi/daftar ulang di tengah render tidak ngganggu.
 
 wangun _EntriRencana:
     kunci: tulisan
@@ -3209,16 +3209,16 @@ wangun _EntriRencana:
 
 wadah _cache_rencana: dhaptar<_EntriRencana> = []
 
-upomo _rencana_kosong() -> Rencana:
+fungsi _rencana_kosong() -> Rencana:
     iki simpul_kosong: dhaptar<_Simpul> = []
     iki cache_kosong: dhaptar<_CacheBerkas> = []
     mbalekake Rencana { jeneng: "", oyod: "", simpul: simpul_kosong, cache: cache_kosong }
 
-# Simpen entri anyar: buwang entri jeneng padha (stamp
-# lawas), tambah ing pungkasan, eviksi FIFO nganti ing
-# wates 128 entri/8 MiB (entri anyar dhewe ora tau
-# dieviksi ing kene amarga teks-e wis diwatesi 900.000).
-upomo _cache_rencana_simpen(kunci: &tulisan, ater_jeneng: &tulisan, rencana: Rencana, bita: utuh):
+# Simpan entri anyar: buang entri nama sama (stamp
+# lama), tambah pada akhir, eviksi FIFO sampai di
+# batas 128 entri/8 MiB (entri baru sendiri tidak pernah
+# dieviksi di sini karena teks-e sudah dibatasi 900.000).
+fungsi _cache_rencana_simpen(kunci: &tulisan, ater_jeneng: &tulisan, rencana: Rencana, bita: utuh):
     iki sisa: dhaptar<_EntriRencana> = []
     kanggo entri ing _cache_rencana:
         yen ora wiwitan(entri.kunci, *ater_jeneng):
@@ -3237,15 +3237,15 @@ upomo _cache_rencana_simpen(kunci: &tulisan, ater_jeneng: &tulisan, rencana: Ren
         sisa = anyar
     _cache_rencana = sisa
 
-# Render teks nganggo cache rencana bertipe inti: hit stamp
-# cocog render rencana typed langsung, miss kompile_teks
-# banjur simpen. Bali asil render wae; sing nimbali mung
-# nyedhiyakake stamp isi sing bener kanggo teks iki.
-upomo render_cache_typed(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan) -> asil<tulisan, tulisan>:
+# Render teks memakai cache rencana bertipe inti: hit stamp
+# cocok render rencana typed langsung, miss kompile_teks
+# lalu simpan. Kembali hasil render saja; yang memanggil hanya
+# menyediakan stamp isi yang bener untuk teks ini.
+fungsi render_cache_typed(teks_cithakan: &tulisan, jeneng_kanggo_galat: &tulisan, oyod: &tulisan, csrf: &tulisan, data_cithakan: &json, stamp: &tulisan) -> asil<tulisan, tulisan>:
     yen dawa(*stamp) == 0 utawa dawa(*stamp) > 65536 utawa dawa(*teks_cithakan) > 900000:
         mbalekake teks_oyod(teks_cithakan, data_cithakan, jeneng_kanggo_galat, oyod, csrf)
     # Kunci: "<dawa jeneng>:<jeneng><baris-anyar><stamp>",
-    # ora ambigu sanajan jeneng/stamp ngemot aksara apa wae.
+    # tidak ambigu meskipun jeneng/stamp memuat aksara apa saja.
     iki ater_jeneng = dadi_tulisan(dawa(*jeneng_kanggo_galat)) + ":" + *jeneng_kanggo_galat + "\n"
     iki kunci = ater_jeneng + *stamp
     kanggo i ing 0 nganti dawa(_cache_rencana) - 1:

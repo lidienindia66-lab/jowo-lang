@@ -145,14 +145,14 @@ cocogake mbok:
         nulis "ora ana"
 """,
     "generik-cekelan": """
-upomo kaping_pindho<T>(x: T) -> dhaptar<T>:
+fungsi kaping_pindho<T>(x: T) -> dhaptar<T>:
     mbalekake [x, x]
 nulis kaping_pindho(21)[1]
 nulis kaping_pindho("jowo")[0]
 iki tambahan = 10
-iki f = upomo (x: utuh) -> utuh: x + tambahan
+iki f = fungsi (x: utuh) -> utuh: x + tambahan
 nulis f(5)
-upomo lakokake(g: upomo(utuh) -> utuh, x: utuh) -> utuh:
+fungsi lakokake(g: fungsi(utuh) -> utuh, x: utuh) -> utuh:
     mbalekake g(x)
 nulis lakokake(f, 1)
 """,
@@ -160,9 +160,9 @@ nulis lakokake(f, 1)
 wangun Kotak:
     isi: utuh
 nglakoni Kotak:
-    upomo gedhekake(&owah awake, n: utuh):
+    fungsi gedhekake(&owah awake, n: utuh):
         awake.isi = awake.isi + n
-    upomo nilai(awake) -> utuh:
+    fungsi nilai(awake) -> utuh:
         mbalekake awake.isi
 iki k = Kotak { isi: 1 }
 k.gedhekake(41)
@@ -202,7 +202,7 @@ tambah(y[0], "b")
 nulis y
 """,
     "teks-kosong-gabung": """
-upomo f() -> tulisan:
+fungsi f() -> tulisan:
     mbalekake ""
 nulis "a" + f() + "b"
 nulis ""
@@ -307,7 +307,7 @@ def main():
             diferensial(w, ngarep, jeneng, sumber, env)
         # Modul kapisah + tetepan modul.
         (w / "alat.jowo").write_text(
-            "iki WATES = 100\nupomo tikel(x: utuh) -> utuh:\n    mbalekake x * 2\n")
+            "iki WATES = 100\nfungsi tikel(x: utuh) -> utuh:\n    mbalekake x * 2\n")
         diferensial(w, ngarep, "modul",
                     'nganggo "alat.jowo" dadi alat\nnulis alat.tikel(21)\nnulis alat.WATES\n', env)
 
@@ -340,7 +340,7 @@ def main():
     if bagean("ffi"):
         sumber = """
 njero dinamis "libc.so.6":
-    upomo abs(x: utuh32) -> utuh32
+    fungsi abs(x: utuh32) -> utuh32
 nulis abs(0 - 42)
 """
         diferensial(w, ngarep, "ffi-libc", sumber, env)
@@ -348,9 +348,9 @@ nulis abs(0 - 42)
         # (regresi: anotasi FFI mentah kudu dikanonisake pemeriksa).
         sumber_sqlite = """
 njero dinamis "libsqlite3.so.0":
-    upomo sqlite3_libversion() -> tulisan_c
-    upomo sqlite3_open(nama: &tulisan, db: &owah penunjuk) -> utuh32
-    upomo sqlite3_close(db: penunjuk) -> utuh32
+    fungsi sqlite3_libversion() -> tulisan_c
+    fungsi sqlite3_open(nama: &tulisan, db: &owah penunjuk) -> utuh32
+    fungsi sqlite3_close(db: penunjuk) -> utuh32
 iki db: penunjuk = penunjuk_kosong()
 nulis dawa(sqlite3_libversion()) > 0
 nulis sqlite3_open(":memory:", &owah db)

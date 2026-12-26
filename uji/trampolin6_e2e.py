@@ -4,10 +4,10 @@
 Kontrak sing diuji:
 - __asli_cb_trampolin(6): callback C (a,b,c,d,e,konteks), konteks
   pungkasan. Dispatcher runtime cb_bali_jalan6(konteks,a,b,c,d,e,f)
-  kanthi f == konteks; upomo kadhaptar liwat cb_daftar nampa
+  kanthi f == konteks; fungsi kadhaptar liwat cb_daftar nampa
   (data,a,b,c,d,e,f); balene diterusake menyang C. Nomer varian
   njero 9, amarga 6..8 wis dienggo COM WebView2. Konteks sing
-  dibatalake (cb_batal) bali 0 tanpa nimbali upomo.
+  dibatalake (cb_batal) bali 0 tanpa nimbali fungsi.
 - Varian 5 lawas ora regresi (kalebu offset isian tumpukan
   Windows [rbp+48]).
 - web_os_stat_utuh(jalur,nututi) -> (asil,mode,ukuran,mtime_ns,
@@ -63,16 +63,16 @@ STUB = r'''
 # nimpa lay_kripto_sha256 saka asli.jowo kanggo mbuktekake
 # bersama_asli dimuat sawise db_asli lan sadurunge sesi_asli.
 # Isian teks: "mode,alamat_panggil,tandha" utawa "stat,nututi,jalur".
-upomo uji6_handler(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh) -> utuh:
+fungsi uji6_handler(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh, e: utuh, f: utuh) -> utuh:
     iki tandha_f = 0
     yen f != 0:
         tandha_f = 1000000
     mbalekake data + a * 2 + b * 3 + c * 4 + d * 5 + e * 6 + tandha_f
 
-upomo uji5_handler(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
+fungsi uji5_handler(data: utuh, a: utuh, b: utuh, c: utuh, d: utuh) -> utuh:
     mbalekake data + a * 2 + b * 3 + c * 4 + d * 5
 
-upomo uji6_angka(teks: tulisan, wiwit: utuh) -> (utuh, utuh):
+fungsi uji6_angka(teks: tulisan, wiwit: utuh) -> (utuh, utuh):
     iki nilai = 0
     iki i = wiwit
     nalika i < dawa(teks) lan aksara(teks, i) >= 48 lan aksara(teks, i) <= 57:
@@ -80,7 +80,7 @@ upomo uji6_angka(teks: tulisan, wiwit: utuh) -> (utuh, utuh):
         i = i + 1
     mbalekake (nilai, i)
 
-upomo lay_kripto_sha256(teks: tulisan) -> tulisan:
+fungsi lay_kripto_sha256(teks: tulisan) -> tulisan:
     yen dawa(teks) > 5 lan potong_tulisan(teks, 0, 5) == "stat,":
         iki nututi = aksara(teks, 5) - 48
         iki jalur = potong_tulisan(teks, 7, dawa(teks))
@@ -158,8 +158,8 @@ def gawe_pustaka_uji(kerja):
 def program_teks(so, dalan_stat, dalan_pranala, dalan_hilang):
     return f'''nganggo layanan
 njero "{so}":
-    upomo panggil6_alamat() -> utuh simbol "panggil6_alamat"
-    upomo panggil5_alamat() -> utuh simbol "panggil5_alamat"
+    fungsi panggil6_alamat() -> utuh simbol "panggil6_alamat"
+    fungsi panggil5_alamat() -> utuh simbol "panggil5_alamat"
 tulis(layanan.kripto_sha256("6," + dadi_tulisan(panggil6_alamat()) + ",7"))
 tulis(layanan.kripto_sha256("5," + dadi_tulisan(panggil5_alamat()) + ",7"))
 tulis(layanan.kripto_sha256("stat,1,{dalan_stat}"))

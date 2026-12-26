@@ -77,11 +77,11 @@ def port_kosong():
 SERVER = r'''
 nganggo web
 
-upomo info(klien: sambungan, p: panjaluk):
+fungsi info(klien: sambungan, p: panjaluk):
     iki _s = web.rute_sirah(klien, "X-Uji-Sirah", "siji")
     web.rute_json(klien, 200, "{\"protokol\":\"" + web.http_protokol(p) + "\",\"alamat\":\"" + web.http_alamat_klien(p) + "\",\"skema\":\"" + web.http_skema(p) + "\",\"tandha\":\"" + web.http_tandha_panjaluk(p) + "\",\"cara\":\"" + web.http_cara(p) + "\",\"isi\":\"" + web.http_json_lolos(web.http_isi(p)) + "\",\"nonce\":\"" + web.rute_nonce_csp(p) + "\"}")
 
-upomo stream(klien: sambungan, p: panjaluk):
+fungsi stream(klien: sambungan, p: panjaluk):
     iki a = web.http_miwiti_wangsulan(klien, 200, "text/plain")
     iki b = web.http_kirim_potongan(klien, "siji\n")
     iki c = web.http_kirim_potongan(klien, "loro\n")
@@ -89,14 +89,14 @@ upomo stream(klien: sambungan, p: panjaluk):
     yen ora (a lan b lan c lan d):
         nulis "stream gagal", a, b, c, d
 
-upomo lambat(klien: sambungan, p: panjaluk):
+fungsi lambat(klien: sambungan, p: panjaluk):
     turu(0.3)
     web.rute_json(klien, 200, "{\"lambat\":true,\"protokol\":\"" + web.http_protokol(p) + "\"}")
 
-upomo priksa_bener() -> bolean:
+fungsi priksa_bener() -> bolean:
     mbalekake bener
 
-upomo priksa_salah() -> bolean:
+fungsi priksa_salah() -> bolean:
     mbalekake salah
 
 iki a = web.http_atur_http2(bener)
@@ -134,7 +134,7 @@ nulis "mandheg rapi rampung"
 KLI = r'''
 nganggo web
 
-upomo priksa_bener() -> bolean:
+fungsi priksa_bener() -> bolean:
     mbalekake bener
 
 nulis "http2", web.http_atur_http2(bener), web.http_atur_http2(salah), web.http_atur_http2(bener)

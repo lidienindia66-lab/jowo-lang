@@ -17,7 +17,7 @@ sekali ke server HTTP lokal sungguhan di 127.0.0.1 (GET dan POST).
 
 Plus: nama baku dipesan (html.jowo lokal tidak menimpa), berkas
 pustaka benar-benar dibaca dan cache berubah bila salinannya berubah,
-alias `dadi js`, tipe salah dan upomo yang tidak ada ditolak
+alias `dadi js`, tipe salah dan fungsi yang tidak ada ditolak
 sebelum rustc, rapikake --priksa dan peling --kenceng di ketiga berkas
 pustaka. Node yang tidak ada dilewati dengan sebab tertulis.
 
@@ -97,7 +97,7 @@ UTAMA = r'''nganggo html
 nganggo css
 nganggo javascript dadi js
 
-upomo naskah_kaca() -> tulisan:
+fungsi naskah_kaca() -> tulisan:
     iki bageyan: dhaptar<tulisan> = []
     tambah(bageyan, js.muat_json("/api/ringkesan", "ringkesan", "ringkesan", "status"))
     tambah(bageyan, js.isi_tabel_json("/api/absensi", "tabel-absensi", ["nama", "kahanan"], "Belum ada data.", "status"))
@@ -109,7 +109,7 @@ upomo naskah_kaca() -> tulisan:
     tambah(bageyan, js.mesthekake_formulir("formulir-busak", "Hapus catatan ini?"))
     mbalekake js.naskah(bageyan)
 
-upomo kaca_absensi() -> tulisan:
+fungsi kaca_absensi() -> tulisan:
     iki awak: dhaptar<tulisan> = []
     tambah(awak, html.navigasi("Absensi", "/", [("/", "Beranda"), ("/dhata", "Data"), ("javascript:alert(1)", "Jahat")]))
     iki isi: dhaptar<tulisan> = []
@@ -546,7 +546,7 @@ def main():
 
     # ---- Jeneng dipesan, berkas diwaca, cache, alias -------------------
     d = w / "dipesan"
-    gawe(d, "html.jowo", 'upomo garis() -> tulisan:\n    mbalekake "LOKAL"\n')
+    gawe(d, "html.jowo", 'fungsi garis() -> tulisan:\n    mbalekake "LOKAL"\n')
     r, weton = kompile_mlaku(gawe(d, "utama.jowo",
                                   'nganggo html\n\nnulis html.garis()\n'))
     priksa("jeneng baku html dipesan: html.jowo lokal ora nimpa",
@@ -590,7 +590,7 @@ nulis html.paragraf(jeneng)
 nulis jeneng
 '''), ["galat silihan"])
 
-    # ---- Jinising kliru lan upomo ilang, sadurunge rustc -----------
+    # ---- Jinising kliru lan fungsi ilang, sadurunge rustc -----------
     kasus = [
         ("judhul tataran tulisan", 'nganggo html\n\niki x = html.judhul("siji", "X")\n'),
         ("tabel baris dudu dhaptar tulisan",
@@ -605,7 +605,7 @@ nulis jeneng
     for i, (jeneng, isi) in enumerate(kasus):
         ditolak(f"jinising kliru ditolak: {jeneng}",
                 gawe(w / "kliru", f"kasus{i}.jowo", isi))
-    ditolak("upomo sing ora ana ditolak cetha",
+    ditolak("fungsi sing ora ana ditolak cetha",
             gawe(w / "kliru", "ilang.jowo",
                  'nganggo html\n\niki x = html.ora_ana_iki()\n'),
             ["ora_ana_iki"])

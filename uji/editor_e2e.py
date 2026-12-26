@@ -241,7 +241,7 @@ def uji_jinising(td):
             'nganggo proses\nnulis proses.lakokake("x", [], "", "", 1.5, 4096)\n',
         "kursor tulisan":
             'nganggo pandeleng\nnulis pandeleng.atur_kursor("k", "siji", 1)\n',
-        "cegat nutup dudu upomo":
+        "cegat nutup dudu fungsi":
             'nganggo pandeleng\nnulis pandeleng.nalika_arep_tutup("utama", "metu")\n',
         "nomer baris dudu bolean":
             'nganggo pandeleng\nnulis pandeleng.atur_nomer_baris("k", "ya")\n',
@@ -253,7 +253,7 @@ def uji_jinising(td):
             'nganggo gui\nnulis gui.atur_ukuran_aksara("k", 13.5)\n',
         "katon dudu bolean":
             'nganggo gui\nnulis gui.atur_katon("k", "ya")\n',
-        "pintasan dudu upomo":
+        "pintasan dudu fungsi":
             'nganggo gui\nnulis gui.pintasan("utama", "ctrl+s", "simpen")\n',
         "isi wadhah utuh":
             'nganggo sistem\nnulis sistem.isi_wadhah(7)\n',
@@ -277,16 +277,16 @@ wadah kursor_owah: utuh = 0
 wadah arep_tutup: utuh = 0
 wadah owah_cacah: utuh = 0
 
-upomo kursor_aksi():
+fungsi kursor_aksi():
     kursor_owah = kursor_owah + 1
 
-upomo tutup_aksi():
+fungsi tutup_aksi():
     arep_tutup = arep_tutup + 1
 
-upomo owah_aksi():
+fungsi owah_aksi():
     owah_cacah = owah_cacah + 1
 
-upomo uji():
+fungsi uji():
     nulis "katon:", pandeleng.katon("kode"), pandeleng.katon("weton")
     nulis "kursor awale:", pandeleng.baris_kursor("kode"), pandeleng.kolom_kursor("kode")
     nulis "atur kursor:", pandeleng.atur_kursor("kode", 2, 7), pandeleng.baris_kursor("kode"), pandeleng.kolom_kursor("kode")
@@ -348,10 +348,10 @@ def uji_api(layar, td):
 API_MODERN = '''
 nganggo gui
 
-upomo aksi():
+fungsi aksi():
     nulis "aksi"
 
-upomo uji():
+fungsi uji():
     nulis "ndhelik wiwitan:", gui.katon("panel"), gui.katon("isi_tandha")
     gui.atur_katon("panel", bener)
     gui.anyarake_layar()
@@ -687,7 +687,7 @@ def judhul_ana(layar, judhul):
     return any(j == judhul for _, j in layar.jendela())
 
 
-KODE = '# TODO\nupomo f() -> utuh:\n    iki x=40+2\n    mbalekake x\nnulis "ASIL",f()'
+KODE = '# TODO\nfungsi f() -> utuh:\n    iki x=40+2\n    mbalekake x\nnulis "ASIL",f()'
 
 
 def uji_editor(layar, td, binari):
@@ -1015,7 +1015,7 @@ def uji_editor_v023(layar, td, binari):
     berkas = omah / "warna.jowo"
     berkas.write_text(
         '# Komentar é Jowo\n'
-        'upomo etung(biji: utuh) -> tulisan:\n'
+        'fungsi etung(biji: utuh) -> tulisan:\n'
         '    yen biji >= 17 lan bener:\n'
         '        mbalekake "lulus # dudu komentar"\n'
         '    mbalekake "durung"\n'
@@ -1618,14 +1618,14 @@ def uji_editor_v0182(layar, td, binari):
     proyek = td / "proyek0182"
     (proyek / "src").mkdir(parents=True)
     (proyek / "inti.jowo").write_text(
-        '# inti\nupomo siji() -> utuh:\n    mbalekake 1\n'
+        '# inti\nfungsi siji() -> utuh:\n    mbalekake 1\n'
         'nulis siji()\n')
     (proyek / "tampilan.jowo").write_text(
-        '# tampilan\nupomo judhul() -> tulisan:\n'
+        '# tampilan\nfungsi judhul() -> tulisan:\n'
         '    mbalekake "Proyek"\n')
     (proyek / "src" / "data.jowo").write_text(
         '# data\n' + "".join(
-            f"upomo nilai{n}() -> utuh:\n    mbalekake {n}\n\n"
+            f"fungsi nilai{n}() -> utuh:\n    mbalekake {n}\n\n"
             for n in range(1, 30)))
     omah = td / "omah0182"
     pengaturan = omah / ".config" / "jowo" / "editor-pengaturan.txt"
@@ -1652,7 +1652,7 @@ def uji_editor_v0182(layar, td, binari):
         time.sleep(0.8)
         cek("v0182 Ctrl+P mbukak src/data.jowo",
             judhul_ana(layar, "data.jowo - Jowo IDE"), layar.jendela())
-        # STRUKTUR: klik upomo ngisor, tampilan kode mlumpat.
+        # STRUKTUR: klik fungsi ngisor, tampilan kode mlumpat.
         sadurunge = gambar_saiki(layar, td, "v0182-sadurunge.png")
         tata = panggon(layar, td)
         layar.klik(80, tata["kahanan"] - 65)
@@ -1662,7 +1662,7 @@ def uji_editor_v0182(layar, td, binari):
             1 for y in range(tata["kode"][0] + 30, tata["kode"][1], 3)
             for x in range(tata["kode_x"] + 60, 900, 3)
             if sadurunge.getpixel((x, y)) != sakwise.getpixel((x, y)))
-        cek("v0182 klik STRUKTUR mlumpat menyang upomo",
+        cek("v0182 klik STRUKTUR mlumpat menyang fungsi",
             beda_kode > 200, beda_kode)
         # Minimap: klik ngisor minimap, kode mlumpat adoh.
         sadurunge = sakwise
@@ -1713,13 +1713,13 @@ def uji_screenshot(layar, td, binari):
         '    rega: utuh\n'
         '    cacah: utuh\n'
         '\n'
-        'upomo gunggung(dhaptar_blanja: &dhaptar<Barang>) -> utuh:\n'
+        'fungsi gunggung(dhaptar_blanja: &dhaptar<Barang>) -> utuh:\n'
         '    iki total = 0\n'
         '    kanggo b ing dhaptar_blanja:\n'
         '        total = total + b.rega * b.cacah\n'
         '    mbalekake total\n'
         '\n'
-        'upomo diskon(total: utuh) -> utuh:\n'
+        'fungsi diskon(total: utuh) -> utuh:\n'
         '    yen total >= 200000 lan bener:\n'
         '        mbalekake total * 10 / 100\n'
         '    yen total >= 100000:\n'

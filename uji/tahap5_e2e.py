@@ -8,7 +8,7 @@ tabel Unicode malas, rapikake/peling tanpa pindai ganda) ora ngowahi
 semantik: asil program, trap 101, cekelan, COW literal, potong UTF-8,
 geser bit kejepit, cache rusak dikompile ulang, rapikake idempoten,
 kompile deterministik. Benchmark rinci ana ing
-PROFIL-OPTIMASI-0.15.0.md lan CATATAN-JOWO-0.15.0.md; ing kene mung
+PROFIL-OPTIMASI-0.15.0.md lan catatan rilis versi itu; ing kene mung
 smoke wates longgar supaya ora flaky ing VM abot.
 
 Ringkesan "tahap5: X/Y lulus"; metu 0 mung yen kabeh lulus.
@@ -92,7 +92,7 @@ def main():
     priksa("versi 0.34.0", kode == 0 and metu.strip() == "jowo 0.34.0 — basa pamrograman Jowo", metu)
 
     print("== semantik optimasi backend/runtime")
-    kompile_lan_lakokake("literal_cow", '''upomo owahi(s: &owah tulisan):
+    kompile_lan_lakokake("literal_cow", '''fungsi owahi(s: &owah tulisan):
     *s = *s + "X"
 
 iki a = "asli"

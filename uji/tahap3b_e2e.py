@@ -164,7 +164,7 @@ nulis berkas_ana("putu-urip.txt")
     "proses-latar": r'''
 nganggo sistem
 
-upomo ngenteni(id: utuh) -> utuh:
+fungsi ngenteni(id: utuh) -> utuh:
     iki kahanan = sistem.priksa_latar(id)
     nalika kahanan == -3:
         turu(0.01)

@@ -44,7 +44,7 @@ Screenshot disimpan sebagai tema-glossy-{linux,windows}-
 {1180x760,1024x640}.png (+ -bantuan.png) di --screenshot-dir, atau
 wadah sementara bila tidak diberikan (jalurnya dicetak).
 
-Batas jujur: Windows di sini cross-compile + Wine/Xvfb prefix khusus,
+Keterbatasannya: Windows di sini cross-compile + Wine/Xvfb prefix khusus,
 BUKAN PC Windows dan BUKAN Winlator; di Winlator tema harus dibuktikan
 lagi di HP (Win32 sama, tetapi ukuran jendela dan penyimpanan
 pengaturan di profil Winlator belum terbukti). Tanpa Xvfb/ffmpeg/PIL/
@@ -448,13 +448,13 @@ wangun Barang:
     rega: utuh
     cacah: utuh
 
-upomo gunggung(dhaptar_blanja: &dhaptar<Barang>) -> utuh:
+fungsi gunggung(dhaptar_blanja: &dhaptar<Barang>) -> utuh:
     iki total = 0
     kanggo b ing dhaptar_blanja:
         total = total + b.rega * b.cacah
     mbalekake total
 
-upomo diskon(total: utuh) -> utuh:
+fungsi diskon(total: utuh) -> utuh:
     yen total >= 200000 lan bener:
         mbalekake total * 10 / 100
     yen total >= 100000:
@@ -479,10 +479,10 @@ def gawe_proyek(td, jeneng):
     (proyek / "src").mkdir(parents=True)
     (proyek / "inti.jowo").write_text(UTAMA, encoding="utf-8")
     (proyek / "tampilan.jowo").write_text(
-        "# Tampilan\nupomo judhul() -> tulisan:\n"
+        "# Tampilan\nfungsi judhul() -> tulisan:\n"
         '    mbalekake "Kasir"\n')
     (proyek / "src" / "data.jowo").write_text(
-        "# Data\nupomo rega_dhasar() -> utuh:\n"
+        "# Data\nfungsi rega_dhasar() -> utuh:\n"
         "    mbalekake 1000\n")
     (proyek / "README.md").write_text("# Toko\n")
     return proyek

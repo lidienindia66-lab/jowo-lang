@@ -46,10 +46,10 @@ PROGRAM_UJI = r'''# Program uji pengerasan Jowo: dikompile binari bootstrap
 # backend asli, lalu diserang dari luar oleh Python.
 nganggo layanan
 
-upomo folder_uji() -> tulisan:
+fungsi folder_uji() -> tulisan:
     mbalekake sakubeng("UJI_FOLDER")
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     iki jalur = jalur_http(p)
     yen jalur == "/":
         kirim_teks(klien, 200, "halo kuwat")
@@ -88,7 +88,7 @@ upomo nangani(klien: sambungan, p: panjaluk):
     liyane:
         kirim_teks(klien, 404, "ora ana")
 
-upomo siyapake():
+fungsi siyapake():
     iki wates = sakubeng("UJI_WATES")
     yen wates != "":
         iki koma = 0
@@ -541,7 +541,7 @@ def main():
         (sementara / "kuwat.jowo").write_text(f'''
 nganggo layanan
 
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     yen dalan_cocog(p, "GET", "/ws"):
         yen ora layanan.tampani_websocket(klien, p):
             kirim_tulisan(klien, 400, "dudu websocket\\n")
@@ -575,7 +575,7 @@ layani_http_alamat("127.0.0.1", {port}, nangani)
                 b" 400 " in ws_sirah(port, "Origin: https://jahat.example\r\n"))
             proses.kill(); proses.communicate(timeout=10)
         (sementara / "kliru.jowo").write_text('''
-upomo nangani(klien: sambungan, p: panjaluk):
+fungsi nangani(klien: sambungan, p: panjaluk):
     kirim_tulisan(klien, 200, "x")
 
 layani_http_alamat("127.0.0.1", "wolung ewu", nangani)

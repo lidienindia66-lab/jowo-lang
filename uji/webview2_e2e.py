@@ -4,7 +4,7 @@
 Sing dibuktekake, lan sing ORA:
 
 - Statis tansah: pohon paket lan loader resmi (hash DLL persis pin,
-  lisensi, ASAL.md), 20 upomo njero (19 wiwit v0.1.4 + dialog_pesen), urutan slot saben vtable
+  lisensi, ASAL.md), 20 fungsi njero (19 wiwit v0.1.4 + dialog_pesen), urutan slot saben vtable
   marang dhaptar WebView2.idl resmi ing ngisor, IID, lan pager runtime
   (settings FALSE, variabel sakubeng dibusak, loader mutlak).
 - Hansip dan penolakan tanpa rustc: Hansip tidak memeriksa
@@ -14,7 +14,7 @@ Sing dibuktekake, lan sing ORA:
   rusak/tanpa lisensi gagal sebelum kompile, --rust galat
   migrasi dan tidak menyalin apa pun.
 - Cross-compile backend asli (tanpa mingw/std rustc): probe semua
-  upomo njero, contoh browser_windows menjadi PE x64 dengan
+  fungsi njero, contoh browser_windows menjadi PE x64 dengan
   manifest/ikon tanpa WebView2Loader.dll sebagai impor statis,
   DLL+lisensi di samping .exe untuk -o dan asil/ proyek. Slot
   vtable/IID/pager diperiksa statis di pustaka/webview2/asli.jowo.
@@ -153,26 +153,26 @@ IID_HANDLER = [
     "5c19e9e0-092f-486b-affa-ca8231913039",
 ]
 DEKLARASI = [
-    "upomo kasedhiya() -> bolean",
-    "upomo nomer_undhakan() -> tulisan",
-    "upomo galat_pungkasan() -> tulisan",
-    "upomo dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean",
-    "upomo jendela(id: &tulisan, judhul: &tulisan, jembar: utuh, dhuwur: utuh, profil: &tulisan) -> bolean",
-    "upomo bukak(id: &tulisan, alamat: &tulisan) -> bolean",
-    "upomo momot_html(id: &tulisan, html: &tulisan) -> bolean",
-    "upomo bali(id: &tulisan) -> bolean",
-    "upomo maju(id: &tulisan) -> bolean",
-    "upomo momot_maneh(id: &tulisan) -> bolean",
-    "upomo mandheg(id: &tulisan) -> bolean",
-    "upomo bisa_bali(id: &tulisan) -> bolean",
-    "upomo bisa_maju(id: &tulisan) -> bolean",
-    "upomo lagi_momot(id: &tulisan) -> bolean",
-    "upomo alamat(id: &tulisan) -> tulisan",
-    "upomo judhul_kaca(id: &tulisan) -> tulisan",
-    "upomo kahanan(id: &tulisan) -> tulisan",
-    "upomo galat(id: &tulisan) -> tulisan",
-    "upomo mlaku() -> bolean",
-    "upomo tutup() -> bolean",
+    "fungsi kasedhiya() -> bolean",
+    "fungsi nomer_undhakan() -> tulisan",
+    "fungsi galat_pungkasan() -> tulisan",
+    "fungsi dialog_pesen(judhul: &tulisan, pesen: &tulisan) -> bolean",
+    "fungsi jendela(id: &tulisan, judhul: &tulisan, jembar: utuh, dhuwur: utuh, profil: &tulisan) -> bolean",
+    "fungsi bukak(id: &tulisan, alamat: &tulisan) -> bolean",
+    "fungsi momot_html(id: &tulisan, html: &tulisan) -> bolean",
+    "fungsi bali(id: &tulisan) -> bolean",
+    "fungsi maju(id: &tulisan) -> bolean",
+    "fungsi momot_maneh(id: &tulisan) -> bolean",
+    "fungsi mandheg(id: &tulisan) -> bolean",
+    "fungsi bisa_bali(id: &tulisan) -> bolean",
+    "fungsi bisa_maju(id: &tulisan) -> bolean",
+    "fungsi lagi_momot(id: &tulisan) -> bolean",
+    "fungsi alamat(id: &tulisan) -> tulisan",
+    "fungsi judhul_kaca(id: &tulisan) -> tulisan",
+    "fungsi kahanan(id: &tulisan) -> tulisan",
+    "fungsi galat(id: &tulisan) -> tulisan",
+    "fungsi mlaku() -> bolean",
+    "fungsi tutup() -> bolean",
 ]
 
 
@@ -245,7 +245,7 @@ def main():
     w = Path(tempfile.mkdtemp(prefix="webview2-e2e-"))
     ENV["JOWO_CACHE"] = str(w / "cache")
 
-    # ---- Statis: paket, loader, upomo, vtable -----------------------
+    # ---- Statis: paket, loader, fungsi, vtable -----------------------
     paket = OYOD / "pustaka" / "webview2"
     loader = paket / "loader" / "x64"
     pohon = sorted(str(x.relative_to(paket)).replace(os.sep, "/")
@@ -268,10 +268,10 @@ def main():
            and "Copyright (C) Microsoft Corporation" in lisensi
            and (loader / "NOTICE.txt").stat().st_size > 0)
     utama = (paket / "utama.jowo").read_text(encoding="utf-8")
-    upomo = [b.strip() for b in utama.splitlines()
-                 if b.strip().startswith("upomo ")]
-    priksa("blok njero _webview2 persis 20 upomo",
-           "njero _webview2:" in utama and upomo == DEKLARASI, upomo)
+    fungsi = [b.strip() for b in utama.splitlines()
+                 if b.strip().startswith("fungsi ")]
+    priksa("blok njero _webview2 persis 20 fungsi",
+           "njero _webview2:" in utama and fungsi == DEKLARASI, fungsi)
 
     runtime = (paket / "asli.jowo").read_text(encoding="utf-8")
     # Slot vtable yang dipakai dicatat di kepala asli.jowo dari
@@ -387,7 +387,7 @@ nulis webview2.jendela("u", "U", 900.5, 650, "profil")
     # pemeriksaan PE opsional, bukan prasyarat kompile.
     objdump = shutil.which("x86_64-w64-mingw32-objdump", path=ENV["PATH"])
 
-    # Probe njero: kabeh upomo ditimbali, dikompile wae.
+    # Probe njero: kabeh fungsi ditimbali, dikompile wae.
     baris = ["nganggo webview2", ""]
     for i, d in enumerate(DEKLARASI):
         jeneng = d.split("(")[0].split()[-1]
@@ -399,7 +399,7 @@ nulis webview2.jendela("u", "U", 900.5, 650, "profil")
         baris.append(f"iki asil{i} = webview2.{jeneng}({', '.join(argumen)})")
     probe = gawe(w / "probe", "utama.jowo", "\n".join(baris) + "\n")
     r = lakokake([JOWO, probe, "-o", w / "probe" / "app", "--target", TARGET])
-    priksa("probe 20 upomo njero webview2 cross Windows",
+    priksa("probe 20 fungsi njero webview2 cross Windows",
            r.returncode == 0 and (w / "probe" / "app.exe").is_file(),
            r.stdout + r.stderr)
 

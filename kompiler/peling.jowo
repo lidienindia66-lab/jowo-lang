@@ -1,13 +1,13 @@
 # peling.jowo — linter `jowo peling`, ditulis Jowo (Tahap 4D).
-# Padanan src/peling.rs kompiler Rust: aturan J001-J011 sing bisa
-# dibuktekake saka AST utawa komentar, saben layang dipriksa dhewe
-# tanpa ngetutake impor (jinising, memori, lan impor tenanan iku
-# gaweyane Hansip). Layang sing ora sah sintakse iku galat Bosok sing
-# padha karo kompiler, dudu peling. Peling wujude
-# 'label:baris:kolom: peling[J00x]: pesen' mawa cuplikan baris,
-# terurut baris/kolom/kode. AST arena saka parser.jowo: simpul
-# dirujuk nomer indeks, jinisinge ing perangan jenis (iki, yen,
-# upomo, binop, lan sakpiturute; rincian ing ast.jowo).
+# Padanan src/peling.rs kompiler Rust: aturan J001-J011 yang bisa
+# dibuktikan dari AST atau komentar, setiap berkas diperiksa sendiri
+# tanpa ngetutake impor (tipe, memori, dan impor sungguhan itu
+# gaweyane Hansip). Berkas yang tidak sah sintakse itu galat Bosok yang
+# sama dengan kompiler, bukan peling. Peling wujudnya
+# 'label:baris:kolom: peling[J00x]: pesen' dengan cuplikan baris,
+# terurut baris/kolom/kode. AST arena dari parser.jowo: simpul
+# dirujuk nomor indeks, tipenya di bagian jenis (ini, jika,
+# fungsi, binop, dan sakpiturute; rincian di ast.jowo).
 
 nganggo "ast.jowo" dadi ast
 nganggo "diagnostik.jowo" dadi diagnostik
@@ -15,10 +15,10 @@ nganggo "rapikake.jowo" dadi rapikake
 nganggo "unicode.jowo" dadi unicode
 nganggo sistem
 
-# Kahanan pamriksa siji layang. Dhaptar paralel kanggo peling,
-# ikatan variabel, lan impor; lingkup iku tumpukan dhaptar nomer
-# ikatan urut digawe, dadi nggoleki saka mburi nemu sing paling
-# anyar (bayangan menang persis kaya pemeriksa jinising).
+# Kahanan pemeriksa satu berkas. Dhaptar paralel untuk peling,
+# ikatan variabel, dan impor; lingkup itu tumpukan daftar nomor
+# ikatan urut dibuat, jadi mencari dari belakang menemukan yang paling
+# baru (bayangan menang persis seperti pemeriksa tipe).
 wangun Pamriksa:
     node: dhaptar<ast.Node>
     peling_baris: dhaptar<utuh>
@@ -42,45 +42,45 @@ wangun Pamriksa:
     span_baris: utuh
     span_kolom: utuh
 
-upomo gawe_pamriksa(node: dhaptar<ast.Node>) -> Pamriksa:
+fungsi gawe_pamriksa(node: dhaptar<ast.Node>) -> Pamriksa:
     iki ember: dhaptar<dhaptar<utuh>> = []
     kanggo i ing 1 nganti 1024:
         tambah(ember, [])
     mbalekake Pamriksa { node: node, peling_baris: [], peling_kolom: [], peling_kode: [], peling_pesen: [], ikatan_nama: [], ikatan_baris: [], ikatan_kolom: [], ikatan_dienggo: [], ikatan_dipelingi: [], ikatan_aktif: [], ember: ember, lingkup: [[]], impor_alias: [], impor_baris: [], impor_kolom: [], impor_dienggo: [], jeneng_ndhuwur: [], alias_lawas_dipelingi: [], span_baris: 1, span_kolom: 1 }
 
-# Hash jeneng kanggo ember ikatan (dhaptar berindeks, dudu peta
-# linear sing alon ing layang gedhe).
-upomo hash_nama(nama: &tulisan) -> utuh:
+# Hash nama untuk ember ikatan (daftar berindeks, bukan peta
+# linear yang pelan di berkas besar).
+fungsi hash_nama(nama: &tulisan) -> utuh:
     iki h = 0
     kanggo i ing 0 nganti dawa(nama) - 1:
         h = (h * 31 + aksara(nama, i)) % 1024
     mbalekake h
 
-upomo jenis(p: &Pamriksa, id: utuh) -> tulisan:
-    # Tanpa salinan: tulisan ora bisa diowahi, sing nimbali mung
-    # mbandhingake utawa nyimpen rujugane.
+fungsi jenis(p: &Pamriksa, id: utuh) -> tulisan:
+    # Tanpa salinan: tulisan tidak bisa diubah, yang memanggil hanya
+    # membandingkan atau menyimpan rujugane.
     mbalekake p.node[id].jenis
 
-upomo cacah_anak(p: &Pamriksa, id: utuh) -> utuh:
+fungsi cacah_anak(p: &Pamriksa, id: utuh) -> utuh:
     mbalekake dawa(p.node[id].anak)
 
-upomo anak(p: &Pamriksa, id: utuh, i: utuh) -> utuh:
+fungsi anak(p: &Pamriksa, id: utuh, i: utuh) -> utuh:
     mbalekake p.node[id].anak[i]
 
-# Anak wiwit indeks wiwit nganti pungkasan.
-upomo anak_saka(p: &Pamriksa, id: utuh, wiwit: utuh) -> dhaptar<utuh>:
+# Anak sejak indeks sejak sampai akhir.
+fungsi anak_saka(p: &Pamriksa, id: utuh, wiwit: utuh) -> dhaptar<utuh>:
     iki asil: dhaptar<utuh> = []
     kanggo i ing wiwit nganti cacah_anak(p, id) - 1:
         tambah(asil, anak(p, id, i))
     mbalekake asil
 
-upomo tambah_peling(p: &owah Pamriksa, baris: utuh, kolom: utuh, kode: tulisan, pesen: tulisan):
+fungsi tambah_peling(p: &owah Pamriksa, baris: utuh, kolom: utuh, kode: tulisan, pesen: tulisan):
     tambah(p.peling_baris, baris)
     tambah(p.peling_kolom, kolom)
     tambah(p.peling_kode, kode)
     tambah(p.peling_pesen, pesen)
 
-upomo ikat(p: &owah Pamriksa, nama: tulisan, baris: utuh, kolom: utuh, dipelingi: bolean):
+fungsi ikat(p: &owah Pamriksa, nama: tulisan, baris: utuh, kolom: utuh, dipelingi: bolean):
     tambah(p.ikatan_nama, nama)
     tambah(p.ikatan_baris, baris)
     tambah(p.ikatan_kolom, kolom)
@@ -90,10 +90,10 @@ upomo ikat(p: &owah Pamriksa, nama: tulisan, baris: utuh, kolom: utuh, dipelingi
     tambah(p.lingkup[dawa(p.lingkup) - 1], dawa(p.ikatan_nama) - 1)
     tambah(p.ember[hash_nama(&nama)], dawa(p.ikatan_nama) - 1)
 
-# Ikatan aktif paling anyar sing jenenge padha: bayangan ing lingkup
-# njero tansah digawe luwih keri tinimbang sing dibayangi, lan sing
-# wis metu lingkup ditandhani ora aktif.
-upomo goleki(p: &Pamriksa, nama: &tulisan) -> utuh:
+# Ikatan aktif paling baru yang namanya sama: bayangan di lingkup
+# dalam selalu dibuat lebih keri daripada yang dibayangi, dan yang
+# sudah keluar lingkup ditandai tidak aktif.
+fungsi goleki(p: &Pamriksa, nama: &tulisan) -> utuh:
     iki calon = p.ember[hash_nama(nama)]
     iki i = dawa(calon) - 1
     nalika i >= 0:
@@ -103,8 +103,8 @@ upomo goleki(p: &Pamriksa, nama: &tulisan) -> utuh:
         i = i - 1
     mbalekake -1
 
-# Metu saka lingkup paling njero: ikatane ora aktif maneh.
-upomo metu_lingkup(p: &owah Pamriksa):
+# Keluar dari lingkup paling njero: ikatane tidak aktif lagi.
+fungsi metu_lingkup(p: &owah Pamriksa):
     kanggo nomer ing p.lingkup[dawa(p.lingkup) - 1]:
         p.ikatan_aktif[nomer] = salah
     iki anyar: dhaptar<dhaptar<utuh>> = []
@@ -112,15 +112,15 @@ upomo metu_lingkup(p: &owah Pamriksa):
         tambah(anyar, p.lingkup[i])
     p.lingkup = anyar
 
-upomo enggo_impor(p: &owah Pamriksa, nama: tulisan):
+fungsi enggo_impor(p: &owah Pamriksa, nama: tulisan):
     kanggo i ing 0 nganti dawa(p.impor_alias) - 1:
         yen p.impor_alias[i] == nama:
             p.impor_dienggo[i] = bener
 
-# Panganggo jeneng: lokal sing paling anyar menang, banjur jeneng
-# tataran ndhuwur, lagi impor.
-# Bandhing tulisan bita-bita: -1, 0, utawa 1.
-upomo bandhing_tulisan(a: &tulisan, b: &tulisan) -> utuh:
+# Pengguna jeneng: lokal yang paling baru menang, lalu nama
+# tingkat atas, lagi impor.
+# Banding tulisan bita-bita: -1, 0, atau 1.
+fungsi bandhing_tulisan(a: &tulisan, b: &tulisan) -> utuh:
     iki cacah = dawa(a)
     yen dawa(b) < cacah:
         cacah = dawa(b)
@@ -135,9 +135,9 @@ upomo bandhing_tulisan(a: &tulisan, b: &tulisan) -> utuh:
         mbalekake -1
     mbalekake 1
 
-# Urutake jeneng tataran ndhuwur kanthi gabung (merge), supaya
-# nggoleki bisa biner ing layang sing upomone akeh.
-upomo urut_jeneng(dhaptar: &dhaptar<tulisan>) -> dhaptar<tulisan>:
+# Urutkan nama tingkat atas dengan gabung (merge), agar
+# mencari bisa biner di berkas yang fungsine banyak.
+fungsi urut_jeneng(dhaptar: &dhaptar<tulisan>) -> dhaptar<tulisan>:
     iki indeks: dhaptar<utuh> = []
     kanggo i ing 0 nganti dawa(dhaptar) - 1:
         tambah(indeks, i)
@@ -169,7 +169,7 @@ upomo urut_jeneng(dhaptar: &dhaptar<tulisan>) -> dhaptar<tulisan>:
         tambah(asil, salinan(dhaptar[i]))
     mbalekake asil
 
-upomo ana_jeneng_ndhuwur(p: &Pamriksa, nama: &tulisan) -> bolean:
+fungsi ana_jeneng_ndhuwur(p: &Pamriksa, nama: &tulisan) -> bolean:
     iki ngisor = 0
     iki ndhuwur = dawa(p.jeneng_ndhuwur) - 1
     nalika ngisor <= ndhuwur:
@@ -187,7 +187,7 @@ upomo ana_jeneng_ndhuwur(p: &Pamriksa, nama: &tulisan) -> bolean:
 # registry/builtin.tsv (kolom alias_dari). Nama lama tetap jalan
 # sebagai alias depresiasi; peling J011 mengarahkan ke nama baku.
 # Mengembalikan nama baku, atau "" bila bukan alias lama.
-upomo jeneng_baku_alias_lawas(nama: &tulisan) -> tulisan:
+fungsi jeneng_baku_alias_lawas(nama: &tulisan) -> tulisan:
     yen *nama == "metode":
         mbalekake "cara"
     yen *nama == "metode_http":
@@ -228,7 +228,7 @@ upomo jeneng_baku_alias_lawas(nama: &tulisan) -> tulisan:
         mbalekake "sakubeng_pecahan"
     mbalekake ""
 
-upomo enggo(p: &owah Pamriksa, nama: tulisan):
+fungsi enggo(p: &owah Pamriksa, nama: tulisan):
     iki i = goleki(p, &nama)
     yen i >= 0:
         p.ikatan_dienggo[i] = bener
@@ -246,10 +246,10 @@ upomo enggo(p: &owah Pamriksa, nama: tulisan):
                 iki kolom_sementara = p.span_kolom
                 tambah_peling(p, baris_sementara, kolom_sementara, "J011", "jeneng lawas '" + nama_salin + "' isih jalan minangka alias, nanging jeneng bakune '" + baku + "'; gantinen dadi " + baku + "(...) supaya kodene ajeg")
 
-# Alias impor ing tulisan jinising: alat.Wong, dhaptar<alat.Wong>,
-# &alat.Wong, Sumber<Asil=alat.Wong>. Wates-e dipriksa supaya
-# alatku.Wong utawa x.alat.Wong ora diitung kanggo alias alat.
-upomo cathet_jinising(p: &owah Pamriksa, jinising: tulisan):
+# Alias impor di tulisan tipe: alat.Wong, dhaptar<alat.Wong>,
+# &alat.Wong, Sumber<Asil=alat.Wong>. Wates-e diperiksa agar
+# alatku.Wong atau x.alat.Wong tidak dihitung untuk alias alat.
+fungsi cathet_jinising(p: &owah Pamriksa, jinising: tulisan):
     kanggo a ing 0 nganti dawa(p.impor_alias) - 1:
         yen ora p.impor_dienggo[a]:
             iki alias = salinan(p.impor_alias[a])
@@ -258,8 +258,8 @@ upomo cathet_jinising(p: &owah Pamriksa, jinising: tulisan):
                 iki wiwit = 0
                 iki ketemu = salah
                 nalika ora ketemu:
-                    # Golek golekan wiwit wiwit, tanpa nyalin sisa
-                    # tulisan saben puteran.
+                    # Cari golekan sejak sejak, tanpa menyalin sisa
+                    # tulisan setiap putaran.
                     iki i = -1
                     iki calon = wiwit
                     nalika i < 0 lan calon + dawa(golekan) <= dawa(jinising):
@@ -287,8 +287,8 @@ upomo cathet_jinising(p: &owah Pamriksa, jinising: tulisan):
                         liyane:
                             wiwit = i + 1
 
-# Wates jinising umum: anak simpul umum iku simpul jinising.
-upomo cathet_umum(p: &owah Pamriksa, id: utuh):
+# Batas tipe umum: anak simpul umum itu simpul tipe.
+fungsi cathet_umum(p: &owah Pamriksa, id: utuh):
     kanggo i ing 0 nganti cacah_anak(p, id) - 1:
         iki a = anak(p, id, i)
         yen jenis(p, a) == "umum":
@@ -296,16 +296,16 @@ upomo cathet_umum(p: &owah Pamriksa, id: utuh):
                 iki teks_sementara = salinan(p.node[anak(p, a, k)].nilai)
                 cathet_jinising(p, teks_sementara)
 
-# Parameter: simpul param perangan teks-e jinising.
-upomo cathet_params(p: &owah Pamriksa, id: utuh):
+# Parameter: simpul param bagian teks-e tipe.
+fungsi cathet_params(p: &owah Pamriksa, id: utuh):
     kanggo i ing 0 nganti cacah_anak(p, id) - 1:
         iki a = anak(p, id, i)
         yen jenis(p, a) == "param":
             iki teks_sementara = salinan(p.node[a].teks)
             cathet_jinising(p, teks_sementara)
 
-# Awak upomo/cara: anak sing dudu umum/param/bebarengan/owah.
-upomo awak_upomo(p: &Pamriksa, id: utuh) -> dhaptar<utuh>:
+# Isi fungsi/cara: anak yang bukan umum/param/bersamaan/berubah.
+fungsi awak_fungsi(p: &Pamriksa, id: utuh) -> dhaptar<utuh>:
     iki asil: dhaptar<utuh> = []
     kanggo i ing 0 nganti cacah_anak(p, id) - 1:
         iki a = anak(p, id, i)
@@ -314,7 +314,7 @@ upomo awak_upomo(p: &Pamriksa, id: utuh) -> dhaptar<utuh>:
             tambah(asil, a)
     mbalekake asil
 
-upomo jeneng_param(p: &Pamriksa, id: utuh) -> dhaptar<tulisan>:
+fungsi jeneng_param(p: &Pamriksa, id: utuh) -> dhaptar<tulisan>:
     iki asil: dhaptar<tulisan> = []
     kanggo i ing 0 nganti cacah_anak(p, id) - 1:
         iki a = anak(p, id, i)
@@ -322,9 +322,9 @@ upomo jeneng_param(p: &Pamriksa, id: utuh) -> dhaptar<tulisan>:
             tambah(asil, salinan(p.node[a].nilai))
     mbalekake asil
 
-# --- Panggon sing padha (J004/J005) ---
+# --- Tempat yang sama (J004/J005) ---
 
-upomo panggon_padha(p: &Pamriksa, a: utuh, b: utuh) -> bolean:
+fungsi panggon_padha(p: &Pamriksa, a: utuh, b: utuh) -> bolean:
     iki ja = jenis(p, a)
     iki jb = jenis(p, b)
     yen ja == "var" lan jb == "var":
@@ -345,7 +345,7 @@ upomo panggon_padha(p: &Pamriksa, a: utuh, b: utuh) -> bolean:
         mbalekake salah
     mbalekake salah
 
-upomo jeneng_panggon(p: &Pamriksa, id: utuh) -> tulisan:
+fungsi jeneng_panggon(p: &Pamriksa, id: utuh) -> tulisan:
     iki j = jenis(p, id)
     yen j == "var":
         mbalekake salinan(p.node[id].nilai)
@@ -364,8 +364,8 @@ upomo jeneng_panggon(p: &Pamriksa, id: utuh) -> tulisan:
 
 # --- Kunci pola (J008) ---
 
-# Tulisan desimal saka bita f64 (dhuwur lan cendhek 32 bita).
-upomo desimal_bita(dhuwur: utuh, cendhek: utuh) -> tulisan:
+# Tulisan desimal dari bita f64 (tinggi dan cendhek 32 bita).
+fungsi desimal_bita(dhuwur: utuh, cendhek: utuh) -> tulisan:
     iki digit: dhaptar<tulisan> = []
     iki h = dhuwur
     iki c = cendhek
@@ -382,9 +382,9 @@ upomo desimal_bita(dhuwur: utuh, cendhek: utuh) -> tulisan:
         tambah(walik, digit[dawa(digit) - 1 - i])
     mbalekake ast.gabung_bageyan(&walik)
 
-# Bita IEEE-754 pecahan, persis f64::to_bits Rust, dietung nganggo
-# skala pangkat loro sing eksak ing aritmetika pecahan.
-upomo bita_pecahan(teks: &tulisan) -> tulisan:
+# Bita IEEE-754 pecahan, persis f64::to_bits Rust, dihitung memakai
+# skala pangkat dua yang eksak di aritmetika pecahan.
+fungsi bita_pecahan(teks: &tulisan) -> tulisan:
     iki x = tulisan_dadi_pecahan(salinan(*teks))
     iki tandha = 0
     yen wiwitan(teks, "-"):
@@ -414,7 +414,7 @@ upomo bita_pecahan(teks: &tulisan) -> tulisan:
     iki cendhek = pecahan_bita % 4294967296
     mbalekake desimal_bita(dhuwur, cendhek)
 
-upomo kunci_pola(p: &Pamriksa, id: utuh) -> tulisan:
+fungsi kunci_pola(p: &Pamriksa, id: utuh) -> tulisan:
     iki jinis_pola = p.node[id].nilai
     yen jinis_pola == "utuh":
         mbalekake salinan(p.node[id].teks)
@@ -428,9 +428,9 @@ upomo kunci_pola(p: &Pamriksa, id: utuh) -> tulisan:
         mbalekake "_"
     mbalekake salinan(p.node[id].teks)
 
-# --- Baris pungkasan awak (J009) ---
+# --- Baris akhir isi (J009) ---
 
-upomo baris_pungkasan(p: &Pamriksa, stmts: &dhaptar<utuh>) -> utuh:
+fungsi baris_pungkasan(p: &Pamriksa, stmts: &dhaptar<utuh>) -> utuh:
     iki paling = 0
     kanggo i ing 0 nganti dawa(stmts) - 1:
         iki s = stmts[i]
@@ -461,8 +461,8 @@ upomo baris_pungkasan(p: &Pamriksa, stmts: &dhaptar<utuh>) -> utuh:
                     yen b > calon:
                         calon = b
                 liyane:
-                    yen j == "upomo":
-                        iki awak = awak_upomo(p, s)
+                    yen j == "fungsi":
+                        iki awak = awak_fungsi(p, s)
                         iki b = baris_pungkasan(p, &awak)
                         yen b > calon:
                             calon = b
@@ -484,7 +484,7 @@ upomo baris_pungkasan(p: &Pamriksa, stmts: &dhaptar<utuh>) -> utuh:
             paling = calon
     mbalekake paling
 
-upomo baris_pungkasan_pranyatan(p: &Pamriksa, s: utuh) -> utuh:
+fungsi baris_pungkasan_pranyatan(p: &Pamriksa, s: utuh) -> utuh:
     iki ekspresi: dhaptar<utuh> = []
     iki j = jenis(p, s)
     yen j == "iki" utawa j == "wadah" utawa j == "iki-gandhengan" utawa j == "cocogake":
@@ -515,7 +515,7 @@ upomo baris_pungkasan_pranyatan(p: &Pamriksa, s: utuh) -> utuh:
             paling = b
     mbalekake paling
 
-upomo baris_pungkasan_ekspresi(p: &Pamriksa, e: utuh) -> utuh:
+fungsi baris_pungkasan_ekspresi(p: &Pamriksa, e: utuh) -> utuh:
     iki j = jenis(p, e)
     yen j == "cekelan":
         yen wiwitan(p.node[e].teks, "ekspresi:"):
@@ -568,16 +568,16 @@ upomo baris_pungkasan_ekspresi(p: &Pamriksa, e: utuh) -> utuh:
         mbalekake paling
     mbalekake 0
 
-# --- Pranyatan lan ekspresi ---
+# --- Pernyataan dan ekspresi ---
 
-upomo priksa_dawa(p: &owah Pamriksa, jinis: tulisan, nama: tulisan, baris: utuh, kolom: utuh, awak: &dhaptar<utuh>):
+fungsi priksa_dawa(p: &owah Pamriksa, jinis: tulisan, nama: tulisan, baris: utuh, kolom: utuh, awak: &dhaptar<utuh>):
     iki dawa_baris = baris_pungkasan(p, awak) - baris + 1
     yen dawa_baris > 100:
         tambah_peling(p, baris, kolom, "J009", jinis + " '" + nama + "' dawane " + dadi_tulisan(dawa_baris) + " baris (watese 100); pecahen dadi bageyan sing luwih cilik")
 
-upomo dhaptar_stmt(p: &owah Pamriksa, stmts: &dhaptar<utuh>):
-    # J001: mung pranyatan kapisan sawise mbalekake/mandheg/
-    # terusake sing dipelingi.
+fungsi dhaptar_stmt(p: &owah Pamriksa, stmts: &dhaptar<utuh>):
+    # J001: hanya pernyataan pertama setelah mbalekake/mandheg/
+    # teruskan yang dipelingi.
     iki wis_metu = ""
     iki wis_dipelingi = salah
     kanggo i ing 0 nganti dawa(stmts) - 1:
@@ -594,14 +594,14 @@ upomo dhaptar_stmt(p: &owah Pamriksa, stmts: &dhaptar<utuh>):
             wis_metu = jenis(p, s)
         pranyatan(p, s)
 
-upomo blok(p: &owah Pamriksa, stmts: &dhaptar<utuh>):
+fungsi blok(p: &owah Pamriksa, stmts: &dhaptar<utuh>):
     tambah(p.lingkup, [])
     dhaptar_stmt(p, stmts)
     metu_lingkup(p)
 
-# Awak upomo/cara: lingkup anyar resik, ora nyekel variabel
-# sakubenge.
-upomo awak_anyar(p: &owah Pamriksa, params: &dhaptar<tulisan>, awak: &dhaptar<utuh>, baris: utuh, kolom: utuh):
+# Isi fungsi/cara: lingkup baru bersih, tidak memegang variabel
+# sekitarnya.
+fungsi awak_anyar(p: &owah Pamriksa, params: &dhaptar<tulisan>, awak: &dhaptar<utuh>, baris: utuh, kolom: utuh):
     iki lawas = p.lingkup
     iki wiwit_ikatan = dawa(p.ikatan_nama)
     iki aktif_lawas: dhaptar<utuh> = []
@@ -619,7 +619,7 @@ upomo awak_anyar(p: &owah Pamriksa, params: &dhaptar<tulisan>, awak: &dhaptar<ut
         p.ikatan_aktif[i] = bener
     p.lingkup = lawas
 
-upomo cara_kabeh(p: &owah Pamriksa, id: utuh):
+fungsi cara_kabeh(p: &owah Pamriksa, id: utuh):
     kanggo i ing 0 nganti cacah_anak(p, id) - 1:
         iki c = anak(p, id, i)
         yen jenis(p, c) == "cara":
@@ -631,7 +631,7 @@ upomo cara_kabeh(p: &owah Pamriksa, id: utuh):
                 cathet_jinising(p, salinan(tipe_balik))
             liyane:
                 cathet_jinising(p, salinan(tipe_balik))
-                iki awak = awak_upomo(p, c)
+                iki awak = awak_fungsi(p, c)
                 iki teks_sementara = salinan(p.node[c].nilai)
                 iki baris_sementara = p.node[c].baris
                 iki kolom_sementara = p.node[c].kolom
@@ -643,7 +643,7 @@ upomo cara_kabeh(p: &owah Pamriksa, id: utuh):
                 iki kolom_sementara = p.node[c].kolom
                 awak_anyar(p, &params, &awak, baris_sementara, kolom_sementara)
 
-upomo pranyatan(p: &owah Pamriksa, s: utuh):
+fungsi pranyatan(p: &owah Pamriksa, s: utuh):
     iki sadurunge_baris = p.span_baris
     iki sadurunge_kolom = p.span_kolom
     p.span_baris = p.node[s].baris
@@ -759,7 +759,7 @@ upomo pranyatan(p: &owah Pamriksa, s: utuh):
     p.span_baris = sadurunge_baris
     p.span_kolom = sadurunge_kolom
 
-upomo pranyatan_liyane(p: &owah Pamriksa, s: utuh):
+fungsi pranyatan_liyane(p: &owah Pamriksa, s: utuh):
     iki j = jenis(p, s)
     yen j == "bebaya":
         iki awak_bebaya = anak_saka(p, s, 0)
@@ -770,16 +770,16 @@ upomo pranyatan_liyane(p: &owah Pamriksa, s: utuh):
             iki awak_tandha: dhaptar<utuh> = [anak(p, s, 0)]
             dhaptar_stmt(p, &awak_tandha)
         mbalekake
-    yen j == "upomo":
+    yen j == "fungsi":
         cathet_umum(p, s)
         cathet_params(p, s)
         iki teks_sementara = salinan(p.node[s].teks)
         cathet_jinising(p, teks_sementara)
-        iki awak = awak_upomo(p, s)
+        iki awak = awak_fungsi(p, s)
         iki teks_sementara = salinan(p.node[s].nilai)
         iki baris_sementara = p.node[s].baris
         iki kolom_sementara = p.node[s].kolom
-        priksa_dawa(p, "upomo", teks_sementara, baris_sementara, kolom_sementara, &awak)
+        priksa_dawa(p, "fungsi", teks_sementara, baris_sementara, kolom_sementara, &awak)
         iki params = jeneng_param(p, s)
         iki baris_sementara = p.node[s].baris
         iki kolom_sementara = p.node[s].kolom
@@ -854,7 +854,7 @@ upomo pranyatan_liyane(p: &owah Pamriksa, s: utuh):
                                                 iki teks_sementara = salinan(p.node[d].teks)
                                                 cathet_jinising(p, teks_sementara)
 
-upomo pranyatan_cocogake(p: &owah Pamriksa, s: utuh):
+fungsi pranyatan_cocogake(p: &owah Pamriksa, s: utuh):
     iki anak_sementara = anak(p, s, 0)
     ekspresi(p, anak_sementara)
     iki ketutup: dhaptar<tulisan> = []
@@ -898,7 +898,7 @@ upomo pranyatan_cocogake(p: &owah Pamriksa, s: utuh):
         dhaptar_stmt(p, &stmts)
         metu_lingkup(p)
 
-upomo ekspresi(p: &owah Pamriksa, e: utuh):
+fungsi ekspresi(p: &owah Pamriksa, e: utuh):
     iki j = jenis(p, e)
     yen j == "var":
         iki teks_sementara = salinan(p.node[e].nilai)
@@ -955,7 +955,7 @@ upomo ekspresi(p: &owah Pamriksa, e: utuh):
                     liyane:
                         ekspresi_liyane(p, e)
 
-upomo ekspresi_liyane(p: &owah Pamriksa, e: utuh):
+fungsi ekspresi_liyane(p: &owah Pamriksa, e: utuh):
     iki j = jenis(p, e)
     yen j == "wangun-literal":
         yen p.node[e].teks != "":
@@ -1031,15 +1031,15 @@ upomo ekspresi_liyane(p: &owah Pamriksa, e: utuh):
                                 ekspresi(p, anak_sementara)
 
 # Bandhingan urutan peling: baris, kolom, kode.
-upomo peling_sadurunge(p: &Pamriksa, a: utuh, b: utuh) -> bolean:
+fungsi peling_sadurunge(p: &Pamriksa, a: utuh, b: utuh) -> bolean:
     yen p.peling_baris[a] != p.peling_baris[b]:
         mbalekake p.peling_baris[a] < p.peling_baris[b]
     yen p.peling_kolom[a] != p.peling_kolom[b]:
         mbalekake p.peling_kolom[a] < p.peling_kolom[b]
     mbalekake tulisan_dadi_utuh(potong_tulisan(p.peling_kode[a], 1, 4)) < tulisan_dadi_utuh(potong_tulisan(p.peling_kode[b], 1, 4))
 
-# Urutake indeks peling kanthi gabung (merge) sing ajeg.
-upomo urut_peling(p: &Pamriksa) -> dhaptar<utuh>:
+# Urutkan indeks peling dengan gabung (merge) yang tetap.
+fungsi urut_peling(p: &Pamriksa) -> dhaptar<utuh>:
     iki indeks: dhaptar<utuh> = []
     kanggo i ing 0 nganti dawa(p.peling_kode) - 1:
         tambah(indeks, i)
@@ -1068,9 +1068,9 @@ upomo urut_peling(p: &Pamriksa) -> dhaptar<utuh>:
         jembar = jembar * 2
     mbalekake indeks
 
-# Apa aksara ing posisi bita iku dudu alfanumerik/garis ngisor
-# (wates tembung TODO/FIXME persis char::is_alphanumeric Rust)?
-upomo wates_tembung(tabel: &unicode.TabelAksara, teks: &tulisan, posisi: utuh) -> bolean:
+# Apa aksara di posisi bita itu bukan alfanumerik/garis bawah
+# (batas kata TODO/FIXME persis char::is_alphanumeric Rust)?
+fungsi wates_tembung(tabel: &unicode.TabelAksara, teks: &tulisan, posisi: utuh) -> bolean:
     iki (kode, dawa_bita) = diagnostik.dekode(teks, posisi)
     yen kode == 95:
         mbalekake salah
@@ -1078,14 +1078,14 @@ upomo wates_tembung(tabel: &unicode.TabelAksara, teks: &tulisan, posisi: utuh) -
         mbalekake ora ((kode >= 48 lan kode <= 57) utawa (kode >= 65 lan kode <= 90) utawa (kode >= 97 lan kode <= 122))
     mbalekake ora unicode.alfanumerik(tabel, kode)
 
-# Posisi bita wiwitan aksara sadurunge posisi.
-upomo aksara_sadurunge(teks: &tulisan, posisi: utuh) -> utuh:
+# Posisi bita awal aksara sebelum posisi.
+fungsi aksara_sadurunge(teks: &tulisan, posisi: utuh) -> utuh:
     iki i = posisi - 1
     nalika i > 0 lan aksara(teks, i) >= 128 lan aksara(teks, i) < 192:
         i = i - 1
     mbalekake i
 
-upomo priksa_sumber(sumber: &tulisan, label: &tulisan) -> asil<dhaptar<tulisan>, tulisan>:
+fungsi priksa_sumber(sumber: &tulisan, label: &tulisan) -> asil<dhaptar<tulisan>, tulisan>:
     iki asil_urai = rapikake.urai(sumber, label)
     yen asil_urai.galat != "":
         mbalekake Kliru(asil_urai.galat)
@@ -1102,15 +1102,15 @@ upomo priksa_sumber(sumber: &tulisan, label: &tulisan) -> asil<dhaptar<tulisan>,
                 tambah(p.impor_kolom, p.node[s].kolom)
                 tambah(p.impor_dienggo, salah)
         liyane:
-            yen j == "iki" utawa j == "wadah" utawa j == "upomo" utawa j == "wangun" utawa j == "gabungan" utawa j == "pamilih" utawa j == "watak":
+            yen j == "iki" utawa j == "wadah" utawa j == "fungsi" utawa j == "wangun" utawa j == "gabungan" utawa j == "pamilih" utawa j == "watak":
                 tambah(p.jeneng_ndhuwur, salinan(p.node[s].nilai))
             liyane:
                 yen j == "iki-gandhengan":
                     kanggo k ing 0 nganti cacah_anak(&p, s) - 2:
                         tambah(p.jeneng_ndhuwur, salinan(p.node[anak(&p, s, k)].nilai))
     p.jeneng_ndhuwur = urut_jeneng(&p.jeneng_ndhuwur)
-    # Tataran ndhuwur: J001 tetep mlaku, nanging iki tataran ndhuwur
-    # ora diikat (bisa tetepan modul kanggo layang liya).
+    # Tingkat atas: J001 tetap berjalan, tetapi ini tingkat atas
+    # tidak diikat (bisa konstanta modul untuk berkas lain).
     iki wis_mbalekake = salah
     iki wis_dipelingi = salah
     kanggo i ing 0 nganti dawa(stmts) - 1:
@@ -1151,12 +1151,12 @@ upomo priksa_sumber(sumber: &tulisan, label: &tulisan) -> asil<dhaptar<tulisan>,
             iki baris_sementara = p.impor_baris[i]
             iki kolom_sementara = p.impor_kolom[i]
             tambah_peling(&owah p, baris_sementara, kolom_sementara, "J003", "impor '" + alias + "' ora tau dienggo ing layang iki; busaken baris nganggo-ne yen pancen ora perlu")
-    # J010: TODO/FIXME minangka tembung wutuh ing komentar wae.
-    # komentar_sumber saiki pindhai bita-bita mung kanggo
-    # komentar; tandha digoleki bita-bita kanthi cacah aksara
-    # mlaku, tanpa potong_tulisan saben posisi. Urutan tambah
-    # persis lawas: saben komentar, TODO dhisik banjur FIXME,
-    # posisi munggah. Tabel Unicode mung yen wates tembunge
+    # J010: TODO/FIXME sebagai kata utuh di komentar saja.
+    # komentar_sumber sekarang pindai bita-bita hanya untuk
+    # komentar; tanda dicari bita-bita dengan jumlah aksara
+    # berjalan, tanpa potong_tulisan setiap posisi. Urutan tambah
+    # persis lawas: setiap komentar, TODO dulu lalu FIXME,
+    # posisi naik. Tabel Unicode hanya jika batas katanya
     # non-ASCII.
     iki (k_baris, k_kolom, k_teks) = rapikake.komentar_sumber(sumber)
     iki tabel = unicode.TabelAksara { alfabetik: [], numerik: [] }
@@ -1201,15 +1201,15 @@ upomo priksa_sumber(sumber: &tulisan, label: &tulisan) -> asil<dhaptar<tulisan>,
         tambah(asil, salinan(*label) + ":" + diagnostik.format_galat(&baris_sumber, p.peling_baris[idx], p.peling_kolom[idx], &pesen))
     mbalekake Kasil(asil)
 
-# --- Prentah ---
+# --- Perintah ---
 
-upomo carane() -> tulisan:
+fungsi carane() -> tulisan:
     mbalekake "carane: jowo peling [--kenceng] <layang.jowo> [layang...], utawa jowo peling - (stdin)"
 
-upomo cetak_bantuan():
-    nulis "jowo peling — linter kanggo layang .jowo\n\n  jowo peling <layang.jowo> [layang...]   peling menyang stdout, metu 0\n  jowo peling --kenceng <layang.jowo>...  metu 1 yen ana peling siji wae\n  jowo peling -                           program saka stdin\n\n  J001 pranyatan ora kejangkau sawise mbalekake\n  J002 variabel iki lokal sing ora tau diwaca\n  J003 nganggo sing ora tau dienggo\n  J004 mbandhingake panggon karo awake dhewe\n  J005 tetepan menyang awake dhewe\n  J006 kahanan ajeg (yen bener/salah, nalika salah)\n  J007 puteran kanggo literal sing kosong\n  J008 pang cocogake sing ora kejangkau\n  J009 upomo/cara luwih saka 100 baris\n  J010 komentar TODO/FIXME\n  J011 jeneng builtin lawas, enggo jeneng baku Jawa\n\n  Saben layang dipriksa dhewe tanpa ngetutake impor; jinising lan\n  memori tetep gaweyane Hansip (jowo hansip). Layang sing ora sah\n  sintakse iku panolakan Hansip, dudu peling."
+fungsi cetak_bantuan():
+    nulis "jowo peling — linter kanggo layang .jowo\n\n  jowo peling <layang.jowo> [layang...]   peling menyang stdout, metu 0\n  jowo peling --kenceng <layang.jowo>...  metu 1 yen ana peling siji wae\n  jowo peling -                           program saka stdin\n\n  J001 pranyatan ora kejangkau sawise mbalekake\n  J002 variabel iki lokal sing ora tau diwaca\n  J003 nganggo sing ora tau dienggo\n  J004 mbandhingake panggon karo awake dhewe\n  J005 tetepan menyang awake dhewe\n  J006 kahanan ajeg (yen bener/salah, nalika salah)\n  J007 puteran kanggo literal sing kosong\n  J008 pang cocogake sing ora kejangkau\n  J009 fungsi/cara luwih saka 100 baris\n  J010 komentar TODO/FIXME\n  J011 jeneng builtin lawas, enggo jeneng baku Jawa\n\n  Saben layang dipriksa dhewe tanpa ngetutake impor; jinising lan\n  memori tetep gaweyane Hansip (jowo hansip). Layang sing ora sah\n  sintakse iku panolakan Hansip, dudu peling."
 
-upomo mlaku(args: &dhaptar<tulisan>) -> utuh:
+fungsi mlaku(args: &dhaptar<tulisan>) -> utuh:
     iki kenceng = salah
     iki stdin = salah
     iki layang: dhaptar<tulisan> = []
@@ -1245,9 +1245,9 @@ upomo mlaku(args: &dhaptar<tulisan>) -> utuh:
     yen ora stdin lan dawa(layang) == 0:
         rapikake.cetak_galat(carane())
         mbalekake 1
-    # Kabeh diwaca dhisik, banjur diurai kabeh: siji sing ora sah iku
-    # galat, dudu weton peling setengah-setengah. Layang sing padha
-    # mung sepisan.
+    # Semua dibaca dulu, lalu diurai semua: satu yang tidak sah itu
+    # galat, bukan weton peling setengah-setengah. Berkas yang sama
+    # hanya sekali.
     iki sumber_label: dhaptar<tulisan> = []
     iki sumber_isi: dhaptar<tulisan> = []
     yen stdin:

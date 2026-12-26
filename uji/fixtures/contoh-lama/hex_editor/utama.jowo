@@ -1,0 +1,2006 @@
+# Editor Heksadesimal — hex editor native Linux GTK3 Jowo
+# fitur Jawascript v0.25.0, saiki Jowo v0.2.0, Linux wae (durung diport/diuji Windows: dalan POSIX lan prilaku GtkTextView dhewe; modul gui + sistem, di atas API bita mentah
+# ukuran_berkas/waca_bita_bageyan/simpen_bita/ganti_bita_bageyan).
+# Tanpa WebKit, tanpa HTML/CSS/JS, tanpa pustaka tambahan.
+#
+#   ./jowo-hex-editor [berkas]
+# Kompile dengan ikon Jowo dari akar proyek:
+#   jowo contoh/hex_editor/utama.jowo -o jowo-hex-editor --ikon aset/jowo-icon-512.png
+#
+# Berkas bisa diberikan sebagai argumen, dibuka lewat dialog
+# (Ctrl+O), atau diseret dari pengatur berkas ke jendela. Tampilan
+# ramping seperti editor profesional: menu tipis, area data
+# mendominasi jendela, bilah cari/lompat hanya muncul saat
+# dibutuhkan, bilah status tipis di bawah. Enam belas byte per
+# baris: offset heksadesimal, kolom hex, lalu kolom ASCII.
+#
+# Menyunting diketik langsung di area data. Di kolom hex satu digit
+# mengganti satu nibble lalu kursor maju; di kolom ASCII satu
+# karakter cetak mengganti satu byte (F6 atau Tab pindah kolom).
+# Tempel (Ctrl+V) juga bekerja: digit hex boleh berpisah spasi,
+# teks di kolom ASCII ditulis byte demi byte. Insert menyisipkan
+# byte 00 sebelum byte terpilih, Ctrl+Insert sesudahnya, Delete
+# menghapus byte terpilih. Ada cari heksadesimal/teks ke depan dan
+# ke belakang dengan melingkar (Ctrl+F, Ctrl+Shift+F untuk teks,
+# F3/Shift+F3), lompat ke offset 0x... atau desimal (Ctrl+G),
+# urungkan/ulangi (Ctrl+Z/Ctrl+Y), halaman berikut/sebelum
+# (Ctrl+PageDown/Ctrl+PageUp), awal/akhir berkas
+# (Ctrl+Home/Ctrl+End), byte berikut/sebelum dan baris
+# berikut/sebelum (Ctrl+panah), ukuran aksara (Ctrl++/Ctrl+-), dan
+# tema gelap/terang. Panah biasa, klik, seret-untuk-memilih,
+# Ctrl+A, dan Ctrl+C adalah perilaku GtkTextView apa adanya,
+# jadi tampilan satu halaman bisa disalin sebagai teks.
+#
+# Model berkas besar, supaya ringan di HP proot RAM terbatas:
+# berkas TIDAK pernah dimuat utuh. Yang ada di memori hanya satu
+# halaman 1.024 byte yang sedang ditampilkan, ditambah halaman
+# yang sudah disunting tetapi belum disimpan (paling banyak 128
+# halaman; satu halaman hasil sisipan paling banyak 8.192 byte).
+# Sisip/hapus boleh di halaman mana pun dan beberapa halaman
+# sekaligus: offset yang ditampilkan sudah memperhitungkan
+# geseran halaman suntingan sebelumnya. Cari mengalir per
+# potongan 64 KiB dan melihat isi hasil suntingan, bukan isi lama
+# di cakram, termasuk pola yang menyeberangi batas halaman atau
+# batas potongan. Simpan menulis tiap halaman suntingan dengan
+# ganti_bita_bageyan dari halaman paling belakang supaya offset
+# halaman di depannya tidak bergeser; tiap panggilan atomik
+# (sementara + fsync + rename) tetapi beberapa halaman bukan satu
+# transaksi: kalau satu gagal sesudah ada yang berhasil, editor
+# mengatakannya terus terang lalu memuat ulang dari cakram,
+# bukan menebak keadaan campuran. Setiap simpan menyalin ulang
+# berkas di runtime, jadi perlu ruang kosong seukuran berkas di
+# folder yang sama. Simpan sebagai dan cadangan .bak mengalir per
+# potongan 512 KiB; karena API hanya punya simpan utuh dan ganti
+# bagian, tiap potongan tambahan menyalin ulang tujuannya, jadi
+# berkas sangat besar bisa lama — di atas 32 MiB cadangan otomatis
+# dilewati dengan catatan dan simpan sebagai minta konfirmasi
+# dulu. Cadangan .bak (isi cakram sebelum simpan, bisa dimatikan
+# di bilah atas) yang gagal membatalkan simpan.
+#
+# Sebelum menyimpan, ukuran berkas dan isi asli halaman yang
+# disunting dibaca ulang: berkas yang berubah di luar editor
+# ditolak, bukan ditimpa diam-diam. Perubahan isi sama panjang di
+# halaman yang tidak disunting tidak bisa dideteksi tanpa kunci
+# berkas; itu batas API bita juga. Symlink dibuka mengikuti
+# tujuannya tetapi ditolak saat menyimpan oleh runtime (rename
+# akan mengganti symlink-nya sendiri), dengan pesan galat apa
+# adanya; berkas hanya-baca, folder, FIFO, dan alat juga ditolak
+# jelas. Riwayat urungkan (200 suntingan) dikosongkan sesudah
+# simpan atau muat ulang, karena tata letak halaman di cakram
+# berubah. Belum ada: memilih rentang byte untuk disalin sebagai
+# byte, cari-ganti, inspektur nilai 16/32/64 bit, dan tab banyak
+# berkas. Satu berkas per jendela; buka berkas lain saat ada
+# perubahan selalu minta konfirmasi membuang perubahan.
+#
+# Butuh Linux desktop + runtime GTK3 (libgtk-3.so.0). Bukan untuk
+# Termux/Android; di HP jalankan di Linux ARM64 proot.
+nganggo gui
+nganggo sistem
+
+# --- Keadaan ---
+# Satu halaman 1.024 byte berkas asli. Cache suntingan terurut
+# menurut nomor halaman; byte-nya disambung dalam satu dhaptar
+# (bahasa ini tidak punya dhaptar di dalam jembar selain utuh dan
+# tulisan), begitu juga salinan aslinya untuk deteksi perubahan
+# luar dan riwayat urungkan.
+wadah ukuran_halaman: utuh = 1024
+wadah maks_halaman_sunting: utuh = 128
+wadah maks_isi_halaman: utuh = 8192
+wadah maks_riwayat: utuh = 200
+wadah batas_besar: utuh = 33554432
+wadah dokumen: bolean = salah
+wadah dalan: tulisan = ""
+wadah ukuran_asli: utuh = 0
+wadah halaman: utuh = 0
+wadah isi_halaman: dhaptar<utuh> = []
+wadah asli_halaman: dhaptar<utuh> = []
+wadah pilih: utuh = -1
+wadah mode_ascii: bolean = salah
+wadah nibble: utuh = 0
+wadah lebar_offset: utuh = 8
+wadah teks_tampil: tulisan = ""
+wadah pesan: tulisan = ""
+wadah galat_terakhir: tulisan = ""
+wadah sunting_halaman: dhaptar<utuh> = []
+wadah sunting_panjang: dhaptar<utuh> = []
+wadah sunting_bita: dhaptar<utuh> = []
+wadah sunting_asli: dhaptar<utuh> = []
+wadah riwayat_halaman: dhaptar<utuh> = []
+wadah riwayat_posisi: dhaptar<utuh> = []
+wadah riwayat_lama_panjang: dhaptar<utuh> = []
+wadah riwayat_baru_panjang: dhaptar<utuh> = []
+wadah riwayat_lama: dhaptar<utuh> = []
+wadah riwayat_baru: dhaptar<utuh> = []
+wadah riwayat_pilih_awal: dhaptar<utuh> = []
+wadah riwayat_pilih_akhir: dhaptar<utuh> = []
+wadah posisi_riwayat: utuh = 0
+wadah lagi_program: bolean = salah
+wadah ketikan_tertunda: bolean = salah
+wadah sibuk: bolean = salah
+wadah fokus_isian: tulisan = ""
+wadah bar_cari_katon: bolean = salah
+wadah bar_lompat_katon: bolean = salah
+wadah peteng: bolean = bener
+wadah ukuran_aksara: utuh = 14
+# Hasil pemetaan posisi teks/offset terakhir (fungsi hanya
+# mengembalikan satu nilai yang enak dipakai di sini).
+wadah peta_byte: utuh = -1
+wadah peta_ascii: bolean = salah
+wadah peta_nibble: utuh = 0
+wadah peta_halaman: utuh = 0
+wadah peta_indeks: utuh = 0
+# Aliran logis untuk cari dan simpan sebagai.
+wadah tujuan_aliran: tulisan = ""
+wadah galat_aliran: tulisan = ""
+wadah cari_pola: dhaptar<utuh> = []
+wadah cari_arah: utuh = 1
+wadah cari_dari: utuh = 0
+wadah cari_pertama: utuh = -1
+wadah cari_terakhir: utuh = -1
+wadah cari_hasil: utuh = -1
+wadah cari_ekor: dhaptar<utuh> = []
+wadah cari_ekor_awal: utuh = 0
+wadah simpen_jalur: tulisan = ""
+wadah simpen_buffer: dhaptar<utuh> = []
+wadah simpen_tertulis: utuh = 0
+wadah simpen_total: utuh = 0
+wadah simpen_pertama: bolean = bener
+wadah simpen_judhul: tulisan = ""
+
+# --- Alat kecil ---
+
+fungsi kecil(a: utuh, b: utuh) -> utuh:
+    yen a < b:
+        mbalekake a
+    mbalekake b
+
+fungsi besar(a: utuh, b: utuh) -> utuh:
+    yen a > b:
+        mbalekake a
+    mbalekake b
+
+fungsi jepit(n: utuh, a: utuh, b: utuh) -> utuh:
+    mbalekake besar(a, kecil(n, b))
+
+fungsi digit_hex(n: utuh) -> tulisan:
+    mbalekake potong_tulisan("0123456789ABCDEF", n, n + 1)
+
+fungsi hex_nilai(n: utuh, lebar: utuh) -> tulisan:
+    iki asil = ""
+    iki sisa = n
+    iki i = 0
+    nalika i < lebar:
+        asil = digit_hex(sisa % 16) + asil
+        sisa = sisa / 16
+        i = i + 1
+    mbalekake asil
+
+fungsi hex2(b: utuh) -> tulisan:
+    mbalekake hex_nilai(b, 2)
+
+fungsi nilai_digit_hex(c: utuh) -> utuh:
+    yen c >= 48 lan c <= 57:
+        mbalekake c - 48
+    yen c >= 65 lan c <= 70:
+        mbalekake c - 55
+    yen c >= 97 lan c <= 102:
+        mbalekake c - 87
+    mbalekake -1
+
+fungsi aksara_ascii(b: utuh) -> tulisan:
+    # Byte 32..126 apa adanya, sisanya titik, seperti hex editor
+    # pada umumnya. Bahasa ini tidak punya chr(), jadi tabelnya
+    # tulisan ini sendiri.
+    yen b < 32 utawa b > 126:
+        mbalekake "."
+    mbalekake potong_tulisan(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", b - 32, b - 31)
+
+fungsi nama_ascii(b: utuh) -> tulisan:
+    yen b >= 32 lan b <= 126:
+        mbalekake "'" + aksara_ascii(b) + "'"
+    iki jeneng = ["NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS", "TAB", "LF", "VT", "FF", "CR", "SO", "SI", "DLE", "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB", "CAN", "EM", "SUB", "ESC", "FS", "GS", "RS", "US"]
+    yen b < 32:
+        mbalekake jeneng[b]
+    yen b == 127:
+        mbalekake "DEL"
+    mbalekake "bukan ASCII"
+
+fungsi format_ribuan(n: utuh) -> tulisan:
+    iki teks = dadi_tulisan(n)
+    iki asil = ""
+    iki i = dawa(teks)
+    nalika i > 3:
+        asil = "." + potong_tulisan(teks, i - 3, i) + asil
+        i = i - 3
+    mbalekake potong_tulisan(teks, 0, i) + asil
+
+fungsi spasi(cacah: utuh) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < cacah:
+        asil = asil + " "
+        i = i + 1
+    mbalekake asil
+
+fungsi pangkas(t: tulisan) -> tulisan:
+    iki a = 0
+    iki b = dawa(t)
+    nalika a < b lan (aksara(t, a) == 32 utawa aksara(t, a) == 9):
+        a = a + 1
+    nalika b > a lan (aksara(t, b - 1) == 32 utawa aksara(t, b - 1) == 9):
+        b = b - 1
+    mbalekake potong_tulisan(t, a, b)
+
+fungsi urai_offset(t: tulisan) -> utuh:
+    # "0x1F", "0X1f", atau desimal "31". -1 kalau tidak sah atau
+    # kelewat besar; tidak ada jepitan diam-diam.
+    iki teks = pangkas(t)
+    iki dhasar = 10
+    iki i = 0
+    yen dawa(teks) > 2 lan aksara(teks, 0) == 48 lan (aksara(teks, 1) == 120 utawa aksara(teks, 1) == 88):
+        dhasar = 16
+        i = 2
+    yen i >= dawa(teks):
+        mbalekake -1
+    iki nilai = 0
+    nalika i < dawa(teks):
+        iki d = nilai_digit_hex(aksara(teks, i))
+        yen d < 0 utawa d >= dhasar:
+            mbalekake -1
+        yen nilai > 1152921504606846975:
+            mbalekake -1
+        nilai = nilai * dhasar + d
+        i = i + 1
+    mbalekake nilai
+
+fungsi rentang(d: &dhaptar<utuh>, awal: utuh, cacah: utuh) -> dhaptar<utuh>:
+    iki asil: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < cacah lan awal + i < dawa(d):
+        tambah(asil, d[awal + i])
+        i = i + 1
+    mbalekake asil
+
+fungsi sama_bita(a: &dhaptar<utuh>, b: &dhaptar<utuh>) -> bolean:
+    yen dawa(a) != dawa(b):
+        mbalekake salah
+    iki i = 0
+    nalika i < dawa(a):
+        yen a[i] != b[i]:
+            mbalekake salah
+        i = i + 1
+    mbalekake bener
+
+# Jalur mutlak tekstual, pola yang sama dengan Editor Jowo:
+# "//", ".", dan ".." dirapikan; symlink tidak dibuka di sini.
+fungsi posisi_pemisah(d: tulisan) -> utuh:
+    iki panggon = -1
+    iki i = 0
+    nalika i < dawa(d):
+        yen aksara(d, i) == 47:
+            panggon = i
+        i = i + 1
+    mbalekake panggon
+
+fungsi nama_dari_jalur(d: tulisan) -> tulisan:
+    iki panggon = posisi_pemisah(salinan(d))
+    yen panggon < 0 utawa panggon == dawa(d) - 1:
+        mbalekake d
+    mbalekake potong_tulisan(d, panggon + 1, dawa(d))
+
+fungsi rapikan_jalur(d: tulisan) -> tulisan:
+    iki asil = ""
+    iki i = 0
+    nalika i < dawa(d):
+        nalika i < dawa(d) lan aksara(d, i) == 47:
+            i = i + 1
+        iki wiwit = i
+        nalika i < dawa(d) lan aksara(d, i) != 47:
+            i = i + 1
+        iki perangan = potong_tulisan(d, wiwit, i)
+        yen perangan == "..":
+            asil = potong_tulisan(asil, 0, posisi_pemisah(salinan(asil)))
+        liyane:
+            yen perangan != "" lan perangan != ".":
+                asil = asil + "/" + perangan
+    yen asil == "":
+        mbalekake "/"
+    mbalekake asil
+
+fungsi mutlak(d: tulisan) -> tulisan:
+    yen wiwitan(d, "/"):
+        mbalekake rapikan_jalur(d)
+    iki saiki = sistem.wadhah_saiki()
+    yen saiki == "":
+        mbalekake d
+    mbalekake rapikan_jalur(saiki + "/" + d)
+
+# --- API bita dengan galat_terakhir ---
+# Pesan Kliru runtime menyebut jalurnya sendiri; ditampilkan apa
+# adanya, bukan diganti "gagal" yang tidak menolong.
+
+fungsi ukuran_aman(d: tulisan) -> utuh:
+    cocogake ukuran_berkas(d):
+        Kasil(n):
+            galat_terakhir = ""
+            mbalekake n
+        Kliru(e):
+            galat_terakhir = e
+            mbalekake -1
+
+fungsi baca_bageyan_aman(d: tulisan, awal: utuh, cacah: utuh) -> dhaptar<utuh>:
+    cocogake waca_bita_bageyan(d, awal, cacah):
+        Kasil(bita):
+            galat_terakhir = ""
+            mbalekake bita
+        Kliru(e):
+            galat_terakhir = e
+            iki kosong: dhaptar<utuh> = []
+            mbalekake kosong
+
+fungsi simpen_aman(d: tulisan, bita: dhaptar<utuh>) -> utuh:
+    cocogake simpen_bita(d, bita):
+        Kasil(n):
+            galat_terakhir = ""
+            mbalekake n
+        Kliru(e):
+            galat_terakhir = e
+            mbalekake -1
+
+fungsi ganti_aman(d: tulisan, awal: utuh, cacah_lama: utuh, bita: dhaptar<utuh>) -> utuh:
+    cocogake ganti_bita_bageyan(d, awal, cacah_lama, bita):
+        Kasil(n):
+            galat_terakhir = ""
+            mbalekake n
+        Kliru(e):
+            galat_terakhir = e
+            mbalekake -1
+
+# --- Model halaman ---
+
+fungsi panjang_asli_halaman(h: utuh) -> utuh:
+    mbalekake jepit(ukuran_asli - h * ukuran_halaman, 0, ukuran_halaman)
+
+fungsi jumlah_halaman() -> utuh:
+    yen ukuran_asli <= 0:
+        mbalekake 1
+    mbalekake (ukuran_asli + ukuran_halaman - 1) / ukuran_halaman
+
+fungsi indeks_sunting(h: utuh) -> utuh:
+    iki i = 0
+    nalika i < dawa(sunting_halaman):
+        yen sunting_halaman[i] == h:
+            mbalekake i
+        i = i + 1
+    mbalekake -1
+
+fungsi bita_sunting(i: utuh) -> dhaptar<utuh>:
+    iki awal = 0
+    iki j = 0
+    nalika j < i:
+        awal = awal + sunting_panjang[j]
+        j = j + 1
+    iki kabeh = sunting_bita
+    mbalekake rentang(&kabeh, awal, sunting_panjang[i])
+
+fungsi asli_sunting(i: utuh) -> dhaptar<utuh>:
+    iki awal = 0
+    iki j = 0
+    nalika j < i:
+        awal = awal + panjang_asli_halaman(sunting_halaman[j])
+        j = j + 1
+    iki kabeh = sunting_asli
+    mbalekake rentang(&kabeh, awal, panjang_asli_halaman(sunting_halaman[i]))
+
+fungsi delta_sebelum(h: utuh) -> utuh:
+    # Geseran offset karena sisip/hapus di halaman sebelum h.
+    iki delta = 0
+    iki i = 0
+    nalika i < dawa(sunting_halaman):
+        yen sunting_halaman[i] < h:
+            delta = delta + sunting_panjang[i] - panjang_asli_halaman(sunting_halaman[i])
+        i = i + 1
+    mbalekake delta
+
+fungsi ukuran_logis() -> utuh:
+    mbalekake ukuran_asli + delta_sebelum(jumlah_halaman())
+
+fungsi offset_awal_halaman(h: utuh) -> utuh:
+    mbalekake h * ukuran_halaman + delta_sebelum(h)
+
+fungsi kotor() -> bolean:
+    mbalekake dawa(sunting_halaman) > 0
+
+fungsi tulis_cache():
+    # Halaman semasa ditulis ke cache kalau beda dari aslinya, dan
+    # dikeluarkan lagi kalau suntingan/uruhan mengembalikannya
+    # persis seperti di cakram. Jadi "belum disimpan" selalu jujur.
+    iki isi = isi_halaman
+    iki asli = asli_halaman
+    iki beda = ora sama_bita(&isi, &asli)
+    iki halaman_baru: dhaptar<utuh> = []
+    iki panjang_baru: dhaptar<utuh> = []
+    iki bita_baru: dhaptar<utuh> = []
+    iki asli_baru: dhaptar<utuh> = []
+    iki sudah = salah
+    iki i = 0
+    nalika i < dawa(sunting_halaman):
+        yen beda lan ora sudah lan halaman < sunting_halaman[i]:
+            tambah(halaman_baru, halaman)
+            tambah(panjang_baru, dawa(isi))
+            kanggo b ing isi:
+                tambah(bita_baru, b)
+            kanggo b ing asli:
+                tambah(asli_baru, b)
+            sudah = bener
+        yen sunting_halaman[i] != halaman:
+            tambah(halaman_baru, sunting_halaman[i])
+            tambah(panjang_baru, sunting_panjang[i])
+            kanggo b ing bita_sunting(i):
+                tambah(bita_baru, b)
+            kanggo b ing asli_sunting(i):
+                tambah(asli_baru, b)
+        i = i + 1
+    yen beda lan ora sudah:
+        tambah(halaman_baru, halaman)
+        tambah(panjang_baru, dawa(isi))
+        kanggo b ing isi:
+            tambah(bita_baru, b)
+        kanggo b ing asli:
+            tambah(asli_baru, b)
+    sunting_halaman = halaman_baru
+    sunting_panjang = panjang_baru
+    sunting_bita = bita_baru
+    sunting_asli = asli_baru
+
+fungsi kosongkan_suntingan():
+    iki kosong: dhaptar<utuh> = []
+    sunting_halaman = salinan(kosong)
+    sunting_panjang = salinan(kosong)
+    sunting_bita = salinan(kosong)
+    sunting_asli = salinan(kosong)
+    riwayat_halaman = salinan(kosong)
+    riwayat_posisi = salinan(kosong)
+    riwayat_lama_panjang = salinan(kosong)
+    riwayat_baru_panjang = salinan(kosong)
+    riwayat_lama = salinan(kosong)
+    riwayat_baru = salinan(kosong)
+    riwayat_pilih_awal = salinan(kosong)
+    riwayat_pilih_akhir = kosong
+    posisi_riwayat = 0
+
+fungsi muat_halaman(h: utuh) -> bolean:
+    # Hanya halaman ini yang dibaca dari cakram. Halaman suntingan
+    # datang dari cache beserta salinan aslinya, jadi berpindah
+    # halaman tidak pernah membuang suntingan dan tidak membaca
+    # ulang berkas yang mungkin sudah berubah di luar.
+    iki tujuan = jepit(h, 0, jumlah_halaman() - 1)
+    iki i = indeks_sunting(tujuan)
+    yen i >= 0:
+        halaman = tujuan
+        isi_halaman = bita_sunting(i)
+        asli_halaman = asli_sunting(i)
+        mbalekake bener
+    yen dalan == "":
+        halaman = tujuan
+        iki kosong: dhaptar<utuh> = []
+        isi_halaman = salinan(kosong)
+        asli_halaman = kosong
+        mbalekake bener
+    iki bita = baca_bageyan_aman(dalan, tujuan * ukuran_halaman, ukuran_halaman)
+    yen galat_terakhir != "":
+        mbalekake salah
+    halaman = tujuan
+    isi_halaman = salinan(bita)
+    asli_halaman = bita
+    mbalekake bener
+
+fungsi petakan_offset(off: utuh):
+    # Offset logis ke (peta_halaman, peta_indeks). Halaman suntingan
+    # jarang, jadi cukup berjalan melewati cache; berkas raksasa
+    # tanpa suntingan langsung dibagi.
+    iki delta = 0
+    iki i = 0
+    nalika i < dawa(sunting_halaman):
+        iki p = sunting_halaman[i]
+        iki awal = p * ukuran_halaman + delta
+        yen off < awal:
+            peta_halaman = (off - delta) / ukuran_halaman
+            peta_indeks = (off - delta) % ukuran_halaman
+            mbalekake
+        yen off < awal + sunting_panjang[i]:
+            peta_halaman = p
+            peta_indeks = off - awal
+            mbalekake
+        delta = delta + sunting_panjang[i] - panjang_asli_halaman(p)
+        i = i + 1
+    peta_halaman = (off - delta) / ukuran_halaman
+    peta_indeks = (off - delta) % ukuran_halaman
+
+fungsi offset_pilih() -> utuh:
+    yen pilih < 0:
+        mbalekake offset_awal_halaman(halaman)
+    mbalekake offset_awal_halaman(halaman) + pilih
+
+fungsi boleh_sunting_halaman() -> bolean:
+    yen indeks_sunting(halaman) >= 0 utawa dawa(sunting_halaman) < maks_halaman_sunting:
+        mbalekake bener
+    pesan = "Sudah " + dadi_tulisan(maks_halaman_sunting) + " halaman belum disimpan; simpan dulu sebelum menyunting halaman lain."
+    perbarui_status()
+    mbalekake salah
+
+# --- Riwayat urungkan/ulangi ---
+# Satu suntingan adalah satu rentang di satu halaman: byte lama
+# diganti byte baru. Ketikan satu nibble, tempelan, sisip, dan
+# hapus semuanya bentuk itu, jadi urungkan tinggal menukarnya.
+
+fungsi bita_riwayat(i: utuh, lama: bolean) -> dhaptar<utuh>:
+    iki awal = 0
+    iki j = 0
+    nalika j < i:
+        yen lama:
+            awal = awal + riwayat_lama_panjang[j]
+        liyane:
+            awal = awal + riwayat_baru_panjang[j]
+        j = j + 1
+    yen lama:
+        iki kabeh = riwayat_lama
+        mbalekake rentang(&kabeh, awal, riwayat_lama_panjang[i])
+    iki kabeh_baru = riwayat_baru
+    mbalekake rentang(&kabeh_baru, awal, riwayat_baru_panjang[i])
+
+fungsi potong_riwayat(awal: utuh, akhir: utuh):
+    iki h: dhaptar<utuh> = []
+    iki p: dhaptar<utuh> = []
+    iki lp: dhaptar<utuh> = []
+    iki bp: dhaptar<utuh> = []
+    iki l: dhaptar<utuh> = []
+    iki b: dhaptar<utuh> = []
+    iki pa: dhaptar<utuh> = []
+    iki pk: dhaptar<utuh> = []
+    iki i = awal
+    nalika i < akhir:
+        tambah(h, riwayat_halaman[i])
+        tambah(p, riwayat_posisi[i])
+        tambah(lp, riwayat_lama_panjang[i])
+        tambah(bp, riwayat_baru_panjang[i])
+        kanggo x ing bita_riwayat(i, bener):
+            tambah(l, x)
+        kanggo x ing bita_riwayat(i, salah):
+            tambah(b, x)
+        tambah(pa, riwayat_pilih_awal[i])
+        tambah(pk, riwayat_pilih_akhir[i])
+        i = i + 1
+    riwayat_halaman = h
+    riwayat_posisi = p
+    riwayat_lama_panjang = lp
+    riwayat_baru_panjang = bp
+    riwayat_lama = l
+    riwayat_baru = b
+    riwayat_pilih_awal = pa
+    riwayat_pilih_akhir = pk
+
+fungsi ganti_rentang_isi(posisi: utuh, cacah_lama: utuh, baru: &dhaptar<utuh>):
+    iki asil: dhaptar<utuh> = []
+    iki i = 0
+    nalika i < posisi:
+        tambah(asil, isi_halaman[i])
+        i = i + 1
+    kanggo b ing baru:
+        tambah(asil, b)
+    i = posisi + cacah_lama
+    nalika i < dawa(isi_halaman):
+        tambah(asil, isi_halaman[i])
+        i = i + 1
+    isi_halaman = asil
+
+fungsi catat_dan_terapkan(posisi: utuh, lama: dhaptar<utuh>, baru: dhaptar<utuh>, pilih_awal: utuh, pilih_akhir: utuh):
+    # Suntingan baru membuang ekor ulangi; riwayat dibatasi supaya
+    # sesi panjang di HP tidak menumbuhkan memori tanpa akhir.
+    yen posisi_riwayat < dawa(riwayat_halaman):
+        potong_riwayat(0, posisi_riwayat)
+    tambah(riwayat_halaman, halaman)
+    tambah(riwayat_posisi, posisi)
+    tambah(riwayat_lama_panjang, dawa(lama))
+    tambah(riwayat_baru_panjang, dawa(baru))
+    kanggo b ing lama:
+        tambah(riwayat_lama, b)
+    kanggo b ing baru:
+        tambah(riwayat_baru, b)
+    tambah(riwayat_pilih_awal, pilih_awal)
+    tambah(riwayat_pilih_akhir, pilih_akhir)
+    posisi_riwayat = posisi_riwayat + 1
+    yen dawa(riwayat_halaman) > maks_riwayat:
+        potong_riwayat(dawa(riwayat_halaman) - maks_riwayat, dawa(riwayat_halaman))
+        posisi_riwayat = maks_riwayat
+    ganti_rentang_isi(posisi, dawa(lama), &baru)
+    tulis_cache()
+
+fungsi terapkan_riwayat(i: utuh, mundur: bolean) -> bolean:
+    yen riwayat_halaman[i] != halaman lan ora muat_halaman(riwayat_halaman[i]):
+        gui.dialog_pesen("utama", "Gagal membaca halaman", galat_terakhir)
+        mbalekake salah
+    yen mundur:
+        iki bita = bita_riwayat(i, bener)
+        ganti_rentang_isi(riwayat_posisi[i], riwayat_baru_panjang[i], &bita)
+        pilih = riwayat_pilih_awal[i]
+    liyane:
+        iki bita = bita_riwayat(i, salah)
+        ganti_rentang_isi(riwayat_posisi[i], riwayat_lama_panjang[i], &bita)
+        pilih = riwayat_pilih_akhir[i]
+    tulis_cache()
+    yen dawa(isi_halaman) == 0:
+        pilih = -1
+    liyane:
+        pilih = jepit(pilih, 0, dawa(isi_halaman) - 1)
+    nibble = 0
+    mbalekake bener
+
+# --- Tampilan satu halaman ---
+# Baris kepala dan semua baris data panjangnya persis sama, jadi
+# posisi teks GtkTextView bisa dipetakan balik ke byte dengan
+# hitungan, bukan tebakan piksel. Kolom dihitung dari lebar
+# offset: hex mulai lebar+2, byte ke-8 digeser satu spasi ekstra
+# seperti pengelompokan hex editor pada umumnya.
+
+fungsi hitung_lebar_offset():
+    iki pungkasan = besar(0, ukuran_logis() - 1)
+    lebar_offset = 8
+    yen pungkasan > 4294967295:
+        lebar_offset = 12
+    yen pungkasan > 281474976710655:
+        lebar_offset = 16
+
+fungsi kolom_hex(i: utuh) -> utuh:
+    iki kolom = lebar_offset + 2 + i * 3
+    yen i >= 8:
+        kolom = kolom + 1
+    mbalekake kolom
+
+fungsi kolom_ascii() -> utuh:
+    mbalekake kolom_hex(15) + 5
+
+fungsi panjang_baris() -> utuh:
+    mbalekake kolom_ascii() + 17
+
+fungsi baris_kepala() -> tulisan:
+    iki asil = "Offset" + spasi(lebar_offset + 2 - 6)
+    iki i = 0
+    nalika i < 16:
+        yen i == 8:
+            asil = asil + " "
+        asil = asil + hex2(i)
+        yen i < 15:
+            asil = asil + " "
+        i = i + 1
+    asil = asil + "   ASCII"
+    mbalekake asil + spasi(panjang_baris() - dawa(asil))
+
+fungsi buat_teks() -> tulisan:
+    yen ora dokumen:
+        mbalekake "Editor Heksadesimal\n\nBuka berkas dengan Ctrl+O, seret berkas ke jendela ini,\natau Ctrl+N untuk berkas baru yang kosong.\n\nBerkas besar dibaca per halaman 1.024 byte, tidak dimuat utuh.\nKetik langsung di kolom hex atau ASCII; F6 pindah kolom,\nInsert menyisipkan byte, Delete menghapus, Ctrl+F mencari,\nCtrl+G melompat ke offset, Ctrl+S menyimpan.\n\nPintasan lengkap: menu Bantuan > Tentang dan pintasan."
+    hitung_lebar_offset()
+    iki asil = baris_kepala()
+    yen dawa(isi_halaman) == 0:
+        yen ukuran_logis() == 0:
+            mbalekake asil + "\n\n(berkas kosong - Insert menyisipkan byte pertama)"
+        mbalekake asil + "\n\n(halaman ini kosong karena byte-nya dihapus - Insert menyisipkan byte di sini)"
+    iki awal_halaman = offset_awal_halaman(halaman)
+    iki baris = 0
+    nalika baris * 16 < dawa(isi_halaman):
+        iki teks = hex_nilai(awal_halaman + baris * 16, lebar_offset) + "  "
+        iki i = 0
+        nalika i < 16:
+            yen i == 8:
+                teks = teks + " "
+            yen baris * 16 + i < dawa(isi_halaman):
+                teks = teks + hex2(isi_halaman[baris * 16 + i])
+            liyane:
+                teks = teks + "  "
+            yen i < 15:
+                teks = teks + " "
+            i = i + 1
+        teks = teks + "  |"
+        i = 0
+        nalika i < 16:
+            yen baris * 16 + i < dawa(isi_halaman):
+                teks = teks + aksara_ascii(isi_halaman[baris * 16 + i])
+            liyane:
+                teks = teks + " "
+            i = i + 1
+        asil = asil + "\n" + teks + "|"
+        baris = baris + 1
+    mbalekake asil
+
+fungsi posisi_teks_pilih() -> utuh:
+    iki baris = pilih / 16
+    iki i = pilih % 16
+    iki kolom = kolom_hex(i) + nibble
+    yen mode_ascii:
+        kolom = kolom_ascii() + i
+    mbalekake (baris + 1) * (panjang_baris() + 1) + kolom
+
+fungsi nama_dokumen() -> tulisan:
+    yen dalan == "":
+        mbalekake "Tanpa judul"
+    mbalekake nama_dari_jalur(dalan)
+
+fungsi perbarui_status():
+    yen ora dokumen:
+        gui.atur_judhul_jendela("utama", "Editor Heksadesimal")
+        gui.atur_isi("status_kiri", "Belum ada berkas yang dibuka")
+        gui.atur_isi("status_kanan", "")
+        gui.atur_isi("tandha_halaman", "")
+        mbalekake
+    iki tandha = ""
+    yen kotor():
+        tandha = "* "
+    gui.atur_judhul_jendela("utama", tandha + nama_dokumen() + " - Editor Heksadesimal")
+    iki kiri = pesan
+    yen kiri == "":
+        yen dalan == "":
+            kiri = "Berkas baru, belum punya nama"
+        liyane:
+            kiri = salinan(dalan)
+    yen kotor():
+        kiri = "• " + kiri
+    gui.atur_isi("status_kiri", kiri)
+    gui.atur_isi("tandha_halaman", "Halaman " + format_ribuan(halaman + 1) + "/" + format_ribuan(jumlah_halaman()))
+    iki rincian = format_ribuan(ukuran_logis()) + " byte"
+    yen pilih >= 0 lan pilih < dawa(isi_halaman):
+        iki b = isi_halaman[pilih]
+        rincian = "Offset 0x" + hex_nilai(offset_pilih(), lebar_offset) + " (" + format_ribuan(offset_pilih()) + ")  ·  0x" + hex2(b) + "  ·  " + dadi_tulisan(b) + "  ·  " + nama_ascii(b) + "  ·  " + rincian
+    gui.atur_isi("status_kanan", rincian)
+
+fungsi tampilkan():
+    # Mengganti isi papan memanggil callback ubah/kursor GTK juga;
+    # lagi_program membedakan gambar ulang sendiri dari ketikan.
+    teks_tampil = buat_teks()
+    lagi_program = bener
+    gui.atur_isi("data", salinan(teks_tampil))
+    yen dokumen lan pilih >= 0 lan pilih < dawa(isi_halaman):
+        iki pos = posisi_teks_pilih()
+        gui.pilih_tulisan("data", pos, pos + 1)
+    liyane:
+        gui.atur_kursor("data", 1, 1)
+    lagi_program = salah
+    perbarui_status()
+
+fungsi petakan_posisi_teks(pos: utuh, cara_peta: utuh) -> bolean:
+    # cara_peta 0 longgar (kursor: jepit ke byte terdekat), 1
+    # ketik (kursor harus di kolom hex/ASCII byte yang ada), 2
+    # hapus (karakter yang hilang harus nibble atau ASCII-nya
+    # sendiri, bukan spasi, offset, atau kepala).
+    yen ora dokumen utawa dawa(isi_halaman) == 0:
+        mbalekake salah
+    iki langkah = panjang_baris() + 1
+    iki baris_teks = pos / langkah
+    iki kolom = pos % langkah
+    yen baris_teks == 0:
+        yen cara_peta > 0:
+            mbalekake salah
+        baris_teks = 1
+    iki baris = baris_teks - 1
+    iki cacah_baris = (dawa(isi_halaman) + 15) / 16
+    yen baris >= cacah_baris:
+        yen cara_peta > 0:
+            mbalekake salah
+        baris = cacah_baris - 1
+    iki awal = baris * 16
+    iki ada = kecil(16, dawa(isi_halaman) - awal)
+    yen kolom < lebar_offset + 2:
+        yen cara_peta > 0:
+            mbalekake salah
+        peta_byte = awal
+        peta_ascii = salah
+        peta_nibble = 0
+        mbalekake bener
+    yen kolom >= kolom_ascii() - 1:
+        iki i = kolom - kolom_ascii()
+        yen cara_peta > 0 lan (i < 0 utawa i >= ada):
+            mbalekake salah
+        peta_byte = awal + jepit(i, 0, ada - 1)
+        peta_ascii = bener
+        peta_nibble = 0
+        mbalekake bener
+    iki i = 0
+    nalika i < 15 lan kolom > kolom_hex(i) + 2:
+        i = i + 1
+    yen cara_peta == 2 lan kolom != kolom_hex(i) lan kolom != kolom_hex(i) + 1:
+        mbalekake salah
+    yen cara_peta > 0 lan i >= ada:
+        mbalekake salah
+    peta_byte = awal + kecil(i, ada - 1)
+    peta_ascii = salah
+    peta_nibble = 0
+    yen kolom > kolom_hex(i):
+        peta_nibble = 1
+    mbalekake bener
+
+fungsi kursor_berubah():
+    # Klik dan panah GtkTextView apa adanya, termasuk memilih
+    # dengan seretan dan Ctrl+A: di sini hanya byte terpilih dan
+    # status yang mengikuti kursor, kursornya tidak pernah
+    # ditarik paksa sehingga pilihan pengguna tidak rusak.
+    yen lagi_program utawa sibuk utawa ketikan_tertunda:
+        mbalekake
+    fokus_isian = ""
+    yen petakan_posisi_teks(gui.panggonan_kursor_bita("data"), 0):
+        pilih = peta_byte
+        mode_ascii = peta_ascii
+        nibble = peta_nibble
+    perbarui_status()
+
+fungsi fokus_data():
+    fokus_isian = ""
+    gui.fokus("data")
+
+# --- Menyunting dengan mengetik di area data ---
+# GtkTextView tidak punya callback tombol per widget di API gui,
+# dan pintasan jendela untuk digit polos akan merusak ketikan di
+# isian cari. Jadi papannya boleh diowahi dan ketikan dibaca dari
+# beda teksnya: sinyal ubah ditunda satu milidetik (mengetik di
+# atas pilihan adalah hapus lalu sisip, dua sinyal dalam satu
+# kejadian tombol), lalu beda terakhir ditafsirkan satu kali
+# dengan posisi kursor GTK sebagai jangkar. Jangkar itu penting:
+# menyisipkan "0" ke byte 00 membuat beda teks yang ambigu, tetapi
+# kursor selalu tahu ketikan terjadi di mana. Yang tidak masuk
+# akal sebagai suntingan byte digambar ulang apa adanya.
+
+fungsi tolak_ketikan(alasan: tulisan):
+    pesan = salinan(alasan)
+    tampilkan()
+
+fungsi hapus_byte_di(b: utuh):
+    yen ora boleh_sunting_halaman():
+        tampilkan()
+        mbalekake
+    iki lama = [isi_halaman[b]]
+    iki baru: dhaptar<utuh> = []
+    iki akhir = kecil(b, dawa(isi_halaman) - 2)
+    catat_dan_terapkan(b, lama, baru, b, akhir)
+    pilih = akhir
+    yen dawa(isi_halaman) == 0:
+        pilih = -1
+    nibble = 0
+    pesan = ""
+    tampilkan()
+
+fungsi ketik_di(segmen: tulisan):
+    yen ora boleh_sunting_halaman():
+        tampilkan()
+        mbalekake
+    iki b = peta_byte
+    iki ascii = peta_ascii
+    iki n = peta_nibble
+    iki kerja = isi_halaman
+    iki alasan = ""
+    iki i = 0
+    nalika i < dawa(segmen) lan alasan == "":
+        iki c = aksara(segmen, i)
+        yen c == 9 utawa c == 10 utawa c == 13 utawa (ora ascii lan c == 32):
+            # Pemisah tempelan: "DE AD" dan baris baru dilewati.
+            i = i + 1
+        liyane:
+            yen b >= dawa(kerja):
+                alasan = "Akhir halaman; sisa ketikan atau tempelan tidak ditulis. Lanjutkan di halaman berikut."
+            liyane:
+                yen ascii:
+                    yen c >= 32 lan c <= 126:
+                        kerja[b] = c
+                        b = b + 1
+                    liyane:
+                        alasan = "Kolom ASCII hanya menerima karakter cetak 32..126; byte lain sunting di kolom hex."
+                liyane:
+                    iki d = nilai_digit_hex(c)
+                    yen d < 0:
+                        alasan = "Bukan digit heksadesimal: " + potong_tulisan(segmen, i, i + 1)
+                    liyane:
+                        yen n == 0:
+                            kerja[b] = d * 16 + kerja[b] % 16
+                            n = 1
+                        liyane:
+                            kerja[b] = kerja[b] / 16 * 16 + d
+                            n = 0
+                            b = b + 1
+                i = i + 1
+    iki isi = isi_halaman
+    iki awal = 0
+    nalika awal < dawa(isi) lan isi[awal] == kerja[awal]:
+        awal = awal + 1
+    mode_ascii = ascii
+    nibble = n
+    pesan = salinan(alasan)
+    yen awal < dawa(isi):
+        iki akhir = dawa(isi)
+        nalika akhir > awal lan isi[akhir - 1] == kerja[akhir - 1]:
+            akhir = akhir - 1
+        catat_dan_terapkan(awal, rentang(&isi, awal, akhir - awal), rentang(&kerja, awal, akhir - awal), peta_byte, jepit(b, 0, dawa(isi) - 1))
+    yen b >= dawa(isi_halaman) lan alasan == "" lan halaman + 1 < jumlah_halaman():
+        # Mengetik terus menyeberangi halaman, seperti editor
+        # sungguhan; tempelan yang kelewat panjang berhenti dengan
+        # pesan di atas, bukan meluber diam-diam.
+        yen muat_halaman(halaman + 1):
+            pilih = 0
+            yen dawa(isi_halaman) == 0:
+                pilih = -1
+            nibble = 0
+            tampilkan()
+            mbalekake
+    pilih = jepit(b, 0, dawa(isi_halaman) - 1)
+    tampilkan()
+
+fungsi proses_ketikan():
+    yen ora ketikan_tertunda:
+        mbalekake
+    ketikan_tertunda = salah
+    iki teks_baru = gui.isine("data")
+    yen teks_baru == teks_tampil:
+        mbalekake
+    yen sibuk utawa ora dokumen:
+        tampilkan()
+        mbalekake
+    iki awal = 0
+    nalika awal < kecil(dawa(teks_tampil), dawa(teks_baru)) lan aksara(teks_tampil, awal) == aksara(teks_baru, awal):
+        awal = awal + 1
+    iki ekor = 0
+    nalika ekor < kecil(dawa(teks_tampil), dawa(teks_baru)) - awal lan aksara(teks_tampil, dawa(teks_tampil) - 1 - ekor) == aksara(teks_baru, dawa(teks_baru) - 1 - ekor):
+        ekor = ekor + 1
+    iki lama_panjang = dawa(teks_tampil) - awal - ekor
+    iki segmen = potong_tulisan(teks_baru, awal, dawa(teks_baru) - ekor)
+    iki karet = gui.panggonan_kursor_bita("data")
+    yen segmen == "" lan lama_panjang == 1:
+        yen petakan_posisi_teks(karet, 2):
+            hapus_byte_di(peta_byte)
+        liyane:
+            tolak_ketikan("Delete atau Backspace menghapus byte hanya dari kolom hex atau ASCII-nya.")
+        mbalekake
+    yen segmen == "\t" lan lama_panjang <= 1:
+        mode_ascii = ora mode_ascii
+        nibble = 0
+        pesan = ""
+        tampilkan()
+        mbalekake
+    yen segmen != "" lan lama_panjang <= 1:
+        yen dawa(isi_halaman) == 0:
+            tolak_ketikan("Halaman kosong; Insert menyisipkan byte pertama.")
+            mbalekake
+        yen petakan_posisi_teks(karet - dawa(segmen), 1):
+            ketik_di(segmen)
+        liyane:
+            tolak_ketikan("Ketik di kolom hex atau ASCII byte yang ada; offset dan kepala tidak bisa disunting.")
+        mbalekake
+    tolak_ketikan("Suntingan teks banyak karakter tidak diterjemahkan jadi byte; ketik atau tempel di satu byte, Insert menyisipkan, Delete menghapus satu byte.")
+
+fungsi teks_berubah():
+    yen lagi_program utawa ketikan_tertunda:
+        mbalekake
+    ketikan_tertunda = bener
+    gui.sawise(1, proses_ketikan)
+
+fungsi selesaikan_ketikan():
+    yen ketikan_tertunda:
+        proses_ketikan()
+
+fungsi sisipkan_byte(sesudah: bolean):
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa fokus_isian != "":
+        mbalekake
+    yen ora boleh_sunting_halaman():
+        mbalekake
+    yen dawa(isi_halaman) >= maks_isi_halaman:
+        pesan = "Satu halaman hasil sisipan paling banyak " + format_ribuan(maks_isi_halaman) + " byte; simpan dulu."
+        perbarui_status()
+        mbalekake
+    iki posisi = 0
+    yen pilih >= 0:
+        posisi = pilih
+        yen sesudah:
+            posisi = posisi + 1
+    iki lama: dhaptar<utuh> = []
+    catat_dan_terapkan(posisi, lama, [0], pilih, posisi)
+    pilih = posisi
+    mode_ascii = salah
+    nibble = 0
+    pesan = ""
+    tampilkan()
+    fokus_data()
+
+fungsi sisip_sebelum_aksi():
+    sisipkan_byte(salah)
+
+fungsi sisip_sesudah_aksi():
+    sisipkan_byte(bener)
+
+fungsi hapus_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa pilih < 0 utawa fokus_isian != "":
+        mbalekake
+    hapus_byte_di(pilih)
+    fokus_data()
+
+fungsi urungkan_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    yen posisi_riwayat <= 0:
+        pesan = "Tidak ada suntingan untuk diurungkan."
+        perbarui_status()
+        mbalekake
+    yen terapkan_riwayat(posisi_riwayat - 1, bener):
+        posisi_riwayat = posisi_riwayat - 1
+        pesan = ""
+        tampilkan()
+        fokus_data()
+
+fungsi ulangi_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    yen posisi_riwayat >= dawa(riwayat_halaman):
+        pesan = "Tidak ada suntingan untuk diulangi."
+        perbarui_status()
+        mbalekake
+    yen terapkan_riwayat(posisi_riwayat, salah):
+        posisi_riwayat = posisi_riwayat + 1
+        pesan = ""
+        tampilkan()
+        fokus_data()
+
+fungsi ganti_kolom_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa pilih < 0:
+        mbalekake
+    mode_ascii = ora mode_ascii
+    nibble = 0
+    pesan = ""
+    tampilkan()
+    fokus_data()
+
+# --- Navigasi ---
+
+fungsi ke_halaman(h: utuh, pilih_baru: utuh):
+    yen ora muat_halaman(h):
+        gui.dialog_pesen("utama", "Gagal membaca halaman", galat_terakhir)
+        mbalekake
+    yen dawa(isi_halaman) == 0:
+        pilih = -1
+    liyane:
+        pilih = jepit(pilih_baru, 0, dawa(isi_halaman) - 1)
+    nibble = 0
+    tampilkan()
+
+fungsi ke_offset(off: utuh):
+    petakan_offset(off)
+    ke_halaman(peta_halaman, peta_indeks)
+
+fungsi halaman_berikut_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    yen halaman + 1 >= jumlah_halaman():
+        pesan = "Sudah halaman terakhir."
+        perbarui_status()
+        mbalekake
+    pesan = ""
+    ke_halaman(halaman + 1, 0)
+    fokus_data()
+
+fungsi halaman_sebelum_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    yen halaman <= 0:
+        pesan = "Sudah halaman pertama."
+        perbarui_status()
+        mbalekake
+    pesan = ""
+    ke_halaman(halaman - 1, 0)
+    fokus_data()
+
+fungsi awal_berkas_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    pesan = ""
+    ke_halaman(0, 0)
+    fokus_data()
+
+fungsi akhir_berkas_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    pesan = ""
+    yen ukuran_logis() == 0:
+        ke_halaman(0, 0)
+    liyane:
+        ke_offset(ukuran_logis() - 1)
+    fokus_data()
+
+fungsi geser_byte(delta: utuh):
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa pilih < 0 utawa fokus_isian != "":
+        mbalekake
+    pesan = ""
+    ke_offset(jepit(offset_pilih() + delta, 0, ukuran_logis() - 1))
+    fokus_data()
+
+fungsi byte_berikut_aksi():
+    geser_byte(1)
+
+fungsi byte_sebelum_aksi():
+    geser_byte(-1)
+
+fungsi baris_berikut_aksi():
+    geser_byte(16)
+
+fungsi baris_sebelum_aksi():
+    geser_byte(-16)
+
+# --- Aliran isi logis ---
+# Satu jalan untuk cari dan simpan sebagai: rentang asli yang
+# tidak disunting dibaca per potongan, halaman suntingan datang
+# dari cache. Berkas besar tidak pernah ada utuh di memori, dan
+# yang dicari/disimpan adalah isi hasil suntingan.
+
+fungsi tulis_potongan_aman(potongan: dhaptar<utuh>) -> utuh:
+    yen simpen_pertama:
+        mbalekake simpen_aman(salinan(simpen_jalur), potongan)
+    mbalekake ganti_aman(salinan(simpen_jalur), simpen_tertulis, 0, potongan)
+
+fungsi kirim_buffer(cacah: utuh) -> bolean:
+    iki kabeh = simpen_buffer
+    iki potongan = rentang(&kabeh, 0, cacah)
+    yen tulis_potongan_aman(potongan) < 0:
+        galat_aliran = galat_terakhir
+        mbalekake salah
+    simpen_pertama = salah
+    simpen_tertulis = simpen_tertulis + cacah
+    simpen_buffer = rentang(&kabeh, cacah, dawa(kabeh) - cacah)
+    pesan = simpen_judhul + " " + format_ribuan(simpen_tertulis) + " dari " + format_ribuan(simpen_total) + " byte..."
+    perbarui_status()
+    gui.anyarake_layar()
+    mbalekake bener
+
+fungsi beri_potongan_simpen(bita: dhaptar<utuh>) -> bolean:
+    kanggo b ing bita:
+        tambah(simpen_buffer, b)
+    nalika dawa(simpen_buffer) >= 524288:
+        yen ora kirim_buffer(524288):
+            mbalekake salah
+    mbalekake bener
+
+fungsi mulai_simpen_aliran(jalur: tulisan, judhul: tulisan, total: utuh):
+    simpen_jalur = jalur
+    simpen_judhul = judhul
+    simpen_total = total
+    simpen_tertulis = 0
+    simpen_pertama = bener
+    iki kosong: dhaptar<utuh> = []
+    simpen_buffer = kosong
+    galat_aliran = ""
+
+fungsi akhiri_simpen_aliran() -> bolean:
+    yen galat_aliran != "":
+        mbalekake salah
+    yen dawa(simpen_buffer) > 0 utawa simpen_pertama:
+        mbalekake kirim_buffer(dawa(simpen_buffer))
+    mbalekake bener
+
+fungsi cari_di_potongan(bita: dhaptar<utuh>, awal_logis: utuh) -> bolean:
+    # Ekor potongan sebelumnya ditempel di depan supaya pola yang
+    # menyeberangi batas potongan atau halaman tetap ketemu, dan
+    # tidak ada temuan ganda: yang mulai di ekor belum muat tadi.
+    iki gabung: dhaptar<utuh> = []
+    kanggo b ing cari_ekor:
+        tambah(gabung, b)
+    kanggo b ing bita:
+        tambah(gabung, b)
+    iki awal = awal_logis
+    yen dawa(cari_ekor) > 0:
+        awal = cari_ekor_awal
+    iki j = 0
+    nalika j + dawa(cari_pola) <= dawa(gabung):
+        iki cocok = bener
+        iki k = 0
+        nalika k < dawa(cari_pola) lan cocok:
+            yen gabung[j + k] != cari_pola[k]:
+                cocok = salah
+            k = k + 1
+        yen cocok:
+            iki off = awal + j
+            yen cari_pertama < 0:
+                cari_pertama = off
+            cari_terakhir = off
+            yen cari_arah > 0 lan off > cari_dari:
+                cari_hasil = off
+                mbalekake salah
+            yen cari_arah < 0 lan off < cari_dari:
+                cari_hasil = off
+            yen cari_arah < 0 lan off >= cari_dari lan cari_hasil >= 0:
+                mbalekake salah
+        j = j + 1
+    iki simpan_ekor = kecil(dawa(cari_pola) - 1, dawa(gabung))
+    cari_ekor = rentang(&gabung, dawa(gabung) - simpan_ekor, simpan_ekor)
+    cari_ekor_awal = awal + dawa(gabung) - simpan_ekor
+    mbalekake bener
+
+fungsi proses_potongan(bita: dhaptar<utuh>, awal_logis: utuh) -> bolean:
+    yen tujuan_aliran == "cari":
+        mbalekake cari_di_potongan(bita, awal_logis)
+    mbalekake beri_potongan_simpen(bita)
+
+fungsi aliri_logis() -> bolean:
+    iki potongan_maks = 65536
+    yen tujuan_aliran != "cari":
+        potongan_maks = 524288
+    iki pos_asli = 0
+    iki pos_logis = 0
+    iki i = 0
+    iki lanjut = bener
+    nalika lanjut lan (pos_asli < ukuran_asli utawa i < dawa(sunting_halaman)):
+        yen i < dawa(sunting_halaman) lan sunting_halaman[i] * ukuran_halaman <= pos_asli:
+            iki p = sunting_halaman[i]
+            iki bita = bita_sunting(i)
+            iki n = dawa(bita)
+            lanjut = proses_potongan(bita, pos_logis)
+            pos_logis = pos_logis + n
+            pos_asli = pos_asli + panjang_asli_halaman(p)
+            i = i + 1
+        liyane:
+            iki batas = ukuran_asli
+            yen i < dawa(sunting_halaman):
+                batas = sunting_halaman[i] * ukuran_halaman
+            iki cacah = kecil(potongan_maks, batas - pos_asli)
+            iki bita = baca_bageyan_aman(dalan, pos_asli, cacah)
+            yen galat_terakhir != "" utawa dawa(bita) != cacah:
+                galat_aliran = galat_terakhir
+                yen galat_aliran == "":
+                    galat_aliran = "Berkas berubah ukuran saat dibaca: " + dalan
+                mbalekake salah
+            lanjut = proses_potongan(bita, pos_logis)
+            pos_asli = pos_asli + cacah
+            pos_logis = pos_logis + cacah
+    mbalekake galat_aliran == ""
+
+# --- Cari dan lompat ---
+
+fungsi urai_pola_hex(t: tulisan) -> dhaptar<utuh>:
+    # "DEADBEEF", "DE AD be ef", "0xDEAD". Kosong berarti tidak sah.
+    iki digit: dhaptar<utuh> = []
+    iki asil: dhaptar<utuh> = []
+    iki teks = pangkas(t)
+    iki i = 0
+    yen dawa(teks) > 2 lan aksara(teks, 0) == 48 lan (aksara(teks, 1) == 120 utawa aksara(teks, 1) == 88):
+        i = 2
+    nalika i < dawa(teks):
+        iki c = aksara(teks, i)
+        yen c != 32 lan c != 9:
+            iki d = nilai_digit_hex(c)
+            yen d < 0:
+                mbalekake asil
+            tambah(digit, d)
+        i = i + 1
+    yen dawa(digit) == 0 utawa dawa(digit) % 2 != 0 utawa dawa(digit) > 128:
+        mbalekake asil
+    i = 0
+    nalika i < dawa(digit):
+        tambah(asil, digit[i] * 16 + digit[i + 1])
+        i = i + 2
+    mbalekake asil
+
+fungsi cari_sekarang(arah: utuh):
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    iki teks = gui.isine("isian_cari")
+    yen gui.isine("jenis_cari") == "Teks":
+        iki pola: dhaptar<utuh> = []
+        iki i = 0
+        nalika i < dawa(teks):
+            tambah(pola, aksara(teks, i))
+            i = i + 1
+        cari_pola = pola
+        yen dawa(cari_pola) == 0 utawa dawa(cari_pola) > 128:
+            pesan = "Teks yang dicari 1..128 byte UTF-8, peka huruf besar/kecil."
+            perbarui_status()
+            mbalekake
+    liyane:
+        cari_pola = urai_pola_hex(salinan(teks))
+        yen dawa(cari_pola) == 0:
+            pesan = "Pola hex tidak sah; contoh DEADBEEF, DE AD, atau 0xDEAD, paling banyak 64 byte."
+            perbarui_status()
+            mbalekake
+    yen ukuran_logis() == 0:
+        pesan = "Berkas kosong, tidak ada yang dicari."
+        perbarui_status()
+        mbalekake
+    cari_arah = arah
+    cari_dari = offset_pilih()
+    yen pilih < 0 lan arah > 0:
+        cari_dari = cari_dari - 1
+    cari_pertama = -1
+    cari_terakhir = -1
+    cari_hasil = -1
+    iki kosong: dhaptar<utuh> = []
+    cari_ekor = kosong
+    galat_aliran = ""
+    tujuan_aliran = "cari"
+    sibuk = bener
+    pesan = "Mencari di " + format_ribuan(ukuran_logis()) + " byte..."
+    perbarui_status()
+    gui.anyarake_layar()
+    iki rampung = aliri_logis()
+    sibuk = salah
+    yen ora rampung:
+        gui.dialog_pesen("utama", "Gagal mencari", galat_aliran)
+        pesan = ""
+        perbarui_status()
+        mbalekake
+    iki melingkar = salah
+    yen cari_hasil < 0:
+        melingkar = bener
+        yen arah > 0:
+            cari_hasil = cari_pertama
+        liyane:
+            cari_hasil = cari_terakhir
+    yen cari_hasil < 0:
+        pesan = "Tidak ditemukan: " + teks
+        perbarui_status()
+        mbalekake
+    pesan = "Ditemukan di offset 0x" + hex_nilai(cari_hasil, lebar_offset) + " (" + format_ribuan(cari_hasil) + ")"
+    yen melingkar:
+        pesan = pesan + " (melingkar)"
+    mode_ascii = salah
+    ke_offset(cari_hasil)
+
+fungsi cari_berikut_aksi():
+    yen gui.isine("isian_cari") == "":
+        buka_bar_cari(salah)
+        mbalekake
+    cari_sekarang(1)
+
+fungsi cari_sebelum_aksi():
+    yen gui.isine("isian_cari") == "":
+        buka_bar_cari(salah)
+        mbalekake
+    cari_sekarang(-1)
+
+fungsi lompat_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    iki teks = gui.isine("isian_lompat")
+    iki off = urai_offset(teks)
+    yen off < 0:
+        pesan = "Offset tidak sah; contoh 0x1F atau 31."
+        perbarui_status()
+        mbalekake
+    yen off >= ukuran_logis():
+        pesan = "Offset " + format_ribuan(off) + " di luar berkas (" + format_ribuan(ukuran_logis()) + " byte)."
+        perbarui_status()
+        mbalekake
+    pesan = ""
+    mode_ascii = salah
+    ke_offset(off)
+    tutup_bar_lompat()
+    fokus_data()
+
+# --- Buka, simpan, cadangan ---
+
+fungsi konfirmasi_buang() -> bolean:
+    yen ora kotor():
+        mbalekake bener
+    mbalekake gui.dialog_takon("utama", "Buang perubahan?", "Perubahan di " + nama_dokumen() + " belum disimpan dan akan hilang. Buang perubahan itu?")
+
+fungsi buka_jalur(d: tulisan) -> bolean:
+    yen ora konfirmasi_buang():
+        mbalekake salah
+    iki tujuan = mutlak(d)
+    iki ukuran = ukuran_aman(salinan(tujuan))
+    yen ukuran < 0:
+        gui.dialog_pesen("utama", "Gagal membuka berkas", galat_terakhir)
+        mbalekake salah
+    iki bita = baca_bageyan_aman(salinan(tujuan), 0, ukuran_halaman)
+    yen galat_terakhir != "":
+        gui.dialog_pesen("utama", "Gagal membuka berkas", galat_terakhir)
+        mbalekake salah
+    dokumen = bener
+    dalan = tujuan
+    ukuran_asli = ukuran
+    kosongkan_suntingan()
+    halaman = 0
+    isi_halaman = salinan(bita)
+    asli_halaman = bita
+    pilih = 0
+    yen dawa(isi_halaman) == 0:
+        pilih = -1
+    mode_ascii = salah
+    nibble = 0
+    pesan = ""
+    tampilkan()
+    mbalekake bener
+
+fungsi buka_aksi():
+    selesaikan_ketikan()
+    yen sibuk:
+        mbalekake
+    iki tujuan = gui.dialog_bukak_berkas("utama", "Buka berkas")
+    yen tujuan != "" lan buka_jalur(tujuan):
+        fokus_data()
+
+fungsi baru_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora konfirmasi_buang():
+        mbalekake
+    dokumen = bener
+    dalan = ""
+    ukuran_asli = 0
+    kosongkan_suntingan()
+    halaman = 0
+    iki kosong: dhaptar<utuh> = []
+    isi_halaman = salinan(kosong)
+    asli_halaman = kosong
+    pilih = -1
+    mode_ascii = salah
+    nibble = 0
+    pesan = "Berkas baru kosong; Insert menyisipkan byte pertama."
+    tampilkan()
+    fokus_data()
+
+fungsi muat_ulang_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa dalan == "":
+        mbalekake
+    iki off = offset_pilih()
+    yen buka_jalur(salinan(dalan)):
+        yen ukuran_logis() > 0:
+            ke_offset(jepit(off, 0, ukuran_logis() - 1))
+        pesan = "Dimuat ulang dari cakram."
+        perbarui_status()
+        fokus_data()
+
+fungsi berubah_di_luar() -> tulisan:
+    # Ukuran dan isi asli halaman yang disunting dibaca ulang
+    # sebelum menulis. Kosong berarti tidak ada yang ketahuan
+    # berubah; isi sama panjang di halaman lain memang tidak bisa
+    # dideteksi tanpa kunci berkas.
+    yen dalan == "":
+        mbalekake ""
+    iki ukuran = ukuran_aman(dalan)
+    yen ukuran < 0:
+        mbalekake galat_terakhir
+    yen ukuran != ukuran_asli:
+        mbalekake "Ukuran berkas berubah dari " + format_ribuan(ukuran_asli) + " menjadi " + format_ribuan(ukuran) + " byte sejak dibuka: " + dalan
+    iki i = 0
+    nalika i < dawa(sunting_halaman):
+        iki p = sunting_halaman[i]
+        iki saiki = baca_bageyan_aman(dalan, p * ukuran_halaman, panjang_asli_halaman(p))
+        yen galat_terakhir != "":
+            mbalekake galat_terakhir
+        iki asli = asli_sunting(i)
+        yen ora sama_bita(&saiki, &asli):
+            mbalekake "Isi halaman " + format_ribuan(p + 1) + " berubah di luar editor sejak dibuka: " + dalan
+        i = i + 1
+    mbalekake ""
+
+fungsi buat_cadangan() -> bolean:
+    # Isi cakram apa adanya ke <berkas>.bak, per potongan. Cadangan
+    # lama ditimpa atomik oleh potongan pertama; symlink .bak
+    # ditolak runtime, dan simpan dibatalkan oleh pemanggil.
+    mulai_simpen_aliran(dalan + ".bak", "Membuat cadangan", ukuran_asli)
+    iki pos = 0
+    nalika pos < ukuran_asli:
+        iki cacah = kecil(524288, ukuran_asli - pos)
+        iki bita = baca_bageyan_aman(dalan, pos, cacah)
+        yen galat_terakhir != "" utawa dawa(bita) != cacah:
+            galat_aliran = galat_terakhir
+            yen galat_aliran == "":
+                galat_aliran = "Berkas berubah ukuran saat dicadangkan: " + dalan
+            mbalekake salah
+        yen ora beri_potongan_simpen(bita):
+            mbalekake salah
+        pos = pos + cacah
+    mbalekake akhiri_simpen_aliran()
+
+fungsi cadangan_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen utawa dalan == "":
+        mbalekake
+    yen ukuran_asli > batas_besar lan ora gui.dialog_takon("utama", "Berkas besar", "Cadangan menulis " + format_ribuan(ukuran_asli) + " byte per potongan 512 KiB, dan tiap potongan menyalin ulang tujuannya di runtime, jadi ini bisa lama dan tidak bisa dibatalkan di tengah. Lanjutkan?"):
+        mbalekake
+    sibuk = bener
+    iki rampung = buat_cadangan()
+    sibuk = salah
+    yen rampung:
+        pesan = "Cadangan dibuat: " + dalan + ".bak"
+        perbarui_status()
+    liyane:
+        gui.dialog_pesen("utama", "Gagal membuat cadangan", galat_aliran)
+        pesan = ""
+        perbarui_status()
+
+fungsi selesai_simpan(kabar: tulisan):
+    # Tata letak halaman di cakram sekarang isi logis tadi, jadi
+    # cache dan riwayat lama tidak berlaku lagi. Offset terpilih
+    # dipertahankan.
+    iki off = offset_pilih()
+    ukuran_asli = ukuran_logis()
+    kosongkan_suntingan()
+    pesan = kabar
+    yen ukuran_asli == 0:
+        ke_halaman(0, 0)
+    liyane:
+        ke_offset(jepit(off, 0, ukuran_asli - 1))
+    perbarui_status()
+    fokus_data()
+
+fungsi simpan_biasa():
+    yen ora kotor():
+        pesan = "Tidak ada perubahan untuk disimpan."
+        perbarui_status()
+        mbalekake
+    iki luar = berubah_di_luar()
+    yen luar != "":
+        gui.dialog_pesen("utama", "Berkas berubah di luar", luar + "\n\nTidak ada yang disimpan. Muat ulang (F5) untuk melihat isi cakram, atau Simpan sebagai ke berkas lain sesudah memuat ulang.")
+        mbalekake
+    iki kabar_cadangan = "Tanpa cadangan .bak."
+    yen gui.dicenthang("cadangan"):
+        yen ukuran_asli > batas_besar:
+            kabar_cadangan = "Cadangan .bak dilewati karena berkas di atas 32 MiB; buat sendiri kalau perlu."
+        liyane:
+            kabar_cadangan = "Cadangan isi lama dibuat dulu di " + nama_dokumen() + ".bak."
+    yen ora gui.dialog_takon("utama", "Simpan perubahan?", "Simpan " + dadi_tulisan(dawa(sunting_halaman)) + " halaman yang berubah ke " + dalan + "?\nUkuran menjadi " + format_ribuan(ukuran_logis()) + " byte. " + kabar_cadangan + "\nTiap halaman ditulis atomik, tetapi menyunting byte berkas bisa merusaknya kalau nilainya salah."):
+        mbalekake
+    sibuk = bener
+    pesan = "Menyimpan..."
+    perbarui_status()
+    gui.anyarake_layar()
+    yen gui.dicenthang("cadangan") lan ukuran_asli <= batas_besar lan ora buat_cadangan():
+        sibuk = salah
+        gui.dialog_pesen("utama", "Gagal membuat cadangan", galat_aliran + "\n\nTidak ada yang disimpan. Matikan Cadangan .bak di bilah atas kalau memang mau menyimpan tanpa cadangan.")
+        pesan = ""
+        perbarui_status()
+        mbalekake
+    iki diterapkan = 0
+    iki gagal = ""
+    iki i = dawa(sunting_halaman) - 1
+    nalika i >= 0 lan gagal == "":
+        iki p = sunting_halaman[i]
+        pesan = "Menyimpan halaman " + format_ribuan(p + 1) + " dari " + format_ribuan(jumlah_halaman()) + "..."
+        perbarui_status()
+        gui.anyarake_layar()
+        yen ganti_aman(dalan, p * ukuran_halaman, panjang_asli_halaman(p), bita_sunting(i)) < 0:
+            gagal = galat_terakhir
+        liyane:
+            diterapkan = diterapkan + 1
+        i = i - 1
+    sibuk = salah
+    yen gagal != "":
+        yen diterapkan > 0:
+            gui.dialog_pesen("utama", "Simpan hanya sebagian", gagal + "\n\n" + dadi_tulisan(diterapkan) + " halaman sudah terlanjur tersimpan; beberapa halaman bukan satu transaksi. Berkas dimuat ulang dari cakram supaya yang ditampilkan persis isi cakram.")
+            kosongkan_suntingan()
+            buka_jalur(salinan(dalan))
+        liyane:
+            gui.dialog_pesen("utama", "Gagal menyimpan", gagal + "\n\nBerkas asli utuh dan suntinganmu masih di editor.")
+            pesan = ""
+            perbarui_status()
+        mbalekake
+    selesai_simpan("Tersimpan: " + dalan + " (" + format_ribuan(ukuran_logis()) + " byte). " + kabar_cadangan)
+
+fungsi simpan_sebagai():
+    iki jeneng = "tanpa-judul.bin"
+    yen dalan != "":
+        jeneng = nama_dari_jalur(dalan)
+    iki dipilih = gui.dialog_simpen_berkas("utama", "Simpan sebagai", jeneng)
+    yen dipilih == "":
+        mbalekake
+    iki tujuan = mutlak(dipilih)
+    yen tujuan == dalan:
+        simpan_biasa()
+        mbalekake
+    iki luar = berubah_di_luar()
+    yen luar != "":
+        gui.dialog_pesen("utama", "Berkas berubah di luar", luar + "\n\nTidak ada yang disimpan, supaya isi campuran lama dan baru tidak tertulis. Muat ulang dulu (F5).")
+        mbalekake
+    yen ukuran_logis() > batas_besar lan ora gui.dialog_takon("utama", "Berkas besar", "Simpan sebagai menulis " + format_ribuan(ukuran_logis()) + " byte per potongan 512 KiB, dan tiap potongan menyalin ulang tujuannya di runtime, jadi ini bisa lama dan tidak bisa dibatalkan di tengah. Lanjutkan?"):
+        mbalekake
+    sibuk = bener
+    tujuan_aliran = "simpen"
+    mulai_simpen_aliran(salinan(tujuan), "Menyimpan", ukuran_logis())
+    iki rampung = aliri_logis() lan akhiri_simpen_aliran()
+    sibuk = salah
+    yen ora rampung:
+        gui.dialog_pesen("utama", "Gagal menyimpan", galat_aliran + "\n\nTujuan mungkin tertinggal sebagian dan jangan dipakai: " + tujuan + "\nBerkas asli dan suntinganmu tidak berubah.")
+        pesan = ""
+        perbarui_status()
+        mbalekake
+    dalan = tujuan
+    selesai_simpan("Tersimpan sebagai: " + dalan)
+
+fungsi simpan_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    yen dalan == "":
+        simpan_sebagai()
+    liyane:
+        simpan_biasa()
+
+fungsi simpan_sebagai_aksi():
+    selesaikan_ketikan()
+    yen sibuk utawa ora dokumen:
+        mbalekake
+    simpan_sebagai()
+
+fungsi berkas_diseret_aksi():
+    selesaikan_ketikan()
+    yen sibuk:
+        mbalekake
+    kanggo d ing gui.berkas_diseret():
+        yen buka_jalur(d):
+            fokus_data()
+        mbalekake
+
+fungsi keluar_aksi():
+    selesaikan_ketikan()
+    yen sibuk:
+        mbalekake
+    yen konfirmasi_buang():
+        gui.tutup()
+
+fungsi salin_offset_aksi():
+    yen dokumen lan pilih >= 0:
+        gui.salin_clipboard("0x" + hex_nilai(offset_pilih(), lebar_offset))
+        pesan = "Offset disalin: 0x" + hex_nilai(offset_pilih(), lebar_offset)
+        perbarui_status()
+
+fungsi salin_byte_aksi():
+    yen dokumen lan pilih >= 0 lan pilih < dawa(isi_halaman):
+        gui.salin_clipboard(hex2(isi_halaman[pilih]))
+        pesan = "Byte disalin: " + hex2(isi_halaman[pilih])
+        perbarui_status()
+
+# --- Bilah cari/lompat, tema, bantuan ---
+
+fungsi buka_bar_cari(teks: bolean):
+    yen teks:
+        gui.atur_isi("jenis_cari", "Teks")
+    bar_cari_katon = bener
+    gui.atur_katon("bar_cari", bener)
+    fokus_isian = "cari"
+    gui.fokus("isian_cari")
+
+fungsi cari_aksi():
+    selesaikan_ketikan()
+    yen bar_cari_katon lan fokus_isian == "cari":
+        bar_cari_katon = salah
+        gui.atur_katon("bar_cari", salah)
+        fokus_data()
+        mbalekake
+    gui.atur_isi("jenis_cari", "Heksadesimal")
+    buka_bar_cari(salah)
+
+fungsi cari_teks_aksi():
+    selesaikan_ketikan()
+    buka_bar_cari(bener)
+
+fungsi tutup_bar_cari_aksi():
+    bar_cari_katon = salah
+    gui.atur_katon("bar_cari", salah)
+    fokus_data()
+
+fungsi tutup_bar_lompat():
+    bar_lompat_katon = salah
+    gui.atur_katon("bar_lompat", salah)
+
+fungsi lompat_bar_aksi():
+    selesaikan_ketikan()
+    yen bar_lompat_katon lan fokus_isian == "lompat":
+        tutup_bar_lompat()
+        fokus_data()
+        mbalekake
+    bar_lompat_katon = bener
+    gui.atur_isi("isian_lompat", "")
+    gui.atur_katon("bar_lompat", bener)
+    fokus_isian = "lompat"
+    gui.fokus("isian_lompat")
+
+fungsi tutup_bar_lompat_aksi():
+    tutup_bar_lompat()
+    fokus_data()
+
+fungsi escape_aksi():
+    yen bar_cari_katon utawa bar_lompat_katon:
+        bar_cari_katon = salah
+        gui.atur_katon("bar_cari", salah)
+        tutup_bar_lompat()
+        fokus_data()
+
+fungsi enter_aksi():
+    # Enter jendela: di isian cari berarti cari berikutnya, di
+    # isian lompat berarti lompat, di area data tidak menyisipkan
+    # baris baru ke tampilan byte.
+    yen fokus_isian == "cari":
+        cari_sekarang(1)
+    liyane:
+        yen fokus_isian == "lompat":
+            lompat_aksi()
+
+fungsi isian_cari_berubah():
+    fokus_isian = "cari"
+
+fungsi isian_lompat_berubah():
+    fokus_isian = "lompat"
+
+fungsi aksara_besar_aksi():
+    yen ukuran_aksara < 24:
+        ukuran_aksara = ukuran_aksara + 1
+    gui.atur_ukuran_aksara("data", ukuran_aksara)
+
+fungsi aksara_kecil_aksi():
+    yen ukuran_aksara > 9:
+        ukuran_aksara = ukuran_aksara - 1
+    gui.atur_ukuran_aksara("data", ukuran_aksara)
+
+fungsi pasang_gaya():
+    # Palet yang sama dengan Editor Jowo, tanpa logo, merek,
+    # atau aset orang lain; ikon digambar runtime sendiri.
+    yen peteng:
+        gui.gaya("peteng")
+    liyane:
+        gui.gaya("padhang")
+    iki sisih = "#1a1f2b"
+    iki papan = "#1e2431"
+    iki garis = "#10131b"
+    iki teks = "#d6dce9"
+    iki samar = "#8b95b0"
+    iki ngaso = "#252c3e"
+    iki kapilih = "#2c3650"
+    iki isian = "#141821"
+    iki aksen = "#7c6cff"
+    yen ora peteng:
+        sisih = "#eef0f6"
+        papan = "#ffffff"
+        garis = "#d3d8e4"
+        teks = "#1c2130"
+        samar = "#5a6378"
+        ngaso = "#e2e6f0"
+        kapilih = "#d5dbef"
+        isian = "#ffffff"
+        aksen = "#5b4bdb"
+    iki css = "window.hx{background:" + papan + ";color:" + teks + ";}"
+    css = css + "box.hx-sirah{background:" + sisih + ";border-bottom:1px solid " + garis + ";}"
+    css = css + "menubar.hx-menu{background:" + sisih + ";color:" + teks + ";border:none;padding:0;}"
+    css = css + "menubar.hx-menu menuitem{color:" + teks + ";padding:6px 10px;font-size:13px;font-weight:normal;}"
+    css = css + "menubar.hx-menu menuitem:hover{background:" + ngaso + ";}"
+    css = css + "menu{background:" + sisih + ";color:" + teks + ";border:1px solid " + garis + ";padding:4px 0;}"
+    css = css + "menu menuitem{color:" + teks + ";padding:5px 14px;font-size:13px;}"
+    css = css + "menu menuitem:hover{background:" + kapilih + ";}"
+    css = css + "menu separator{background:" + garis + ";margin:4px 0;}"
+    css = css + "box.hx-bar{background:" + sisih + ";border-bottom:1px solid " + garis + ";}"
+    css = css + "box.hx-kahanan{background:#3556c9;}"
+    css = css + "button.hx-ikon{background:transparent;background-image:none;border:none;box-shadow:none;color:" + samar + ";padding:4px 8px;border-radius:4px;font-weight:normal;}"
+    css = css + "button.hx-ikon:hover{background:" + ngaso + ";color:" + teks + ";}"
+    css = css + "button.hx-cilik{background:" + ngaso + ";background-image:none;border:1px solid " + garis + ";box-shadow:none;color:" + teks + ";padding:3px 10px;border-radius:4px;font-size:12px;font-weight:normal;}"
+    css = css + "button.hx-cilik:hover{background:" + kapilih + ";}"
+    css = css + "label.hx-samar{color:" + samar + ";font-size:12px;font-weight:normal;padding:0 6px;}"
+    css = css + "label.hx-status{color:#ffffff;font-size:12px;font-weight:normal;padding:4px 10px;}"
+    css = css + "checkbutton.hx-centhang{color:" + samar + ";font-size:12px;padding:0 6px;}"
+    css = css + "scrolledwindow.hx-gulung{border:none;}"
+    css = css + "textview.hx-data{background:" + papan + ";color:" + teks + ";caret-color:" + teks + ";}"
+    css = css + "textview.hx-data text{background:" + papan + ";color:" + teks + ";}"
+    css = css + "textview.hx-data text selection{background:" + aksen + ";color:#ffffff;}"
+    css = css + "entry.hx-isian{background:" + isian + ";color:" + teks + ";border:1px solid " + garis + ";border-radius:4px;padding:4px 8px;font-size:13px;caret-color:" + teks + ";}"
+    css = css + "entry.hx-isian:focus{border-color:" + aksen + ";}"
+    css = css + "combobox.hx-pilihan button{background:" + ngaso + ";background-image:none;color:" + teks + ";border:1px solid " + garis + ";border-radius:4px;padding:3px 8px;font-size:12px;font-weight:normal;}"
+    css = css + "scrollbar{background:transparent;border:none;}"
+    css = css + "scrollbar slider{background:" + kapilih + ";border-radius:6px;min-width:8px;min-height:8px;}"
+    css = css + "tooltip{background:" + sisih + ";color:" + teks + ";border:1px solid " + garis + ";}"
+    gui.gaya_css(css)
+
+fungsi gaya_aksi():
+    peteng = ora peteng
+    pasang_gaya()
+
+fungsi tentang_aksi():
+    gui.dialog_pesen("utama", "Tentang Editor Heksadesimal", "Hex editor native GTK3 Jowo v0.2.0 (Linux saja), di atas API bita mentah. Berkas besar dibaca per halaman 1.024 byte dan tidak pernah dimuat utuh; yang di memori hanya halaman yang ditampilkan dan halaman suntingan yang belum disimpan (paling banyak 128 halaman, satu halaman hasil sisipan paling banyak 8.192 byte).\n\nKetik langsung di area data: digit hex mengganti nibble, karakter cetak di kolom ASCII mengganti byte, tempelan hex boleh berpisah spasi. Insert menyisipkan byte 00 sebelum byte terpilih, Ctrl+Insert sesudahnya, Delete menghapus satu byte. F6 atau Tab pindah kolom hex/ASCII.\n\nPintasan: Ctrl+N baru, Ctrl+O buka, Ctrl+S simpan, Ctrl+Shift+S simpan sebagai, F5 muat ulang, Ctrl+Q keluar, Ctrl+Z urungkan, Ctrl+Y ulangi, Ctrl+F cari hex, Ctrl+Shift+F cari teks, F3/Shift+F3 temuan berikut/sebelum, Ctrl+G lompat ke offset (0x1F atau 31), Ctrl+PageDown/Ctrl+PageUp halaman, Ctrl+Home/Ctrl+End awal/akhir berkas, Ctrl+panah byte atau baris berikut/sebelum, Ctrl++/Ctrl+- ukuran aksara, Escape menutup bilah cari/lompat. Panah biasa, seretan, Ctrl+A, dan Ctrl+C milik GtkTextView.\n\nKeterbatasannya: tiap halaman disimpan atomik tetapi beberapa halaman bukan satu transaksi, dan tiap simpan menyalin ulang berkas di runtime sehingga perlu ruang kosong seukuran berkas. Cadangan .bak otomatis dilewati di atas 32 MiB. Berkas yang ukuran atau halaman suntingannya berubah di luar editor ditolak sebelum menyimpan; symlink ditolak saat menyimpan oleh runtime. Riwayat urungkan 200 suntingan dan dikosongkan sesudah simpan. Belum ada rentang byte, cari-ganti, inspektur 16/32/64 bit, atau tab banyak berkas.")
+
+# --- Jendela ---
+pasang_gaya()
+gui.jendela("utama", "Editor Heksadesimal", 820, 620)
+gui.atur_kelas("utama", "hx")
+gui.atur_pinggir("utama", 0)
+gui.atur_jarak("utama", 0)
+
+gui.baris("utama", "sirah")
+gui.atur_kelas("sirah", "hx-sirah")
+gui.atur_jarak("sirah", 0)
+gui.bilah_menu("sirah", "bilah")
+gui.atur_kelas("bilah", "hx-menu")
+gui.menu("bilah", "menu_berkas", "Berkas")
+gui.menu_tumindak("menu_berkas", "menu_baru", "Baru    Ctrl+N", baru_aksi)
+gui.menu_tumindak("menu_berkas", "menu_buka", "Buka...    Ctrl+O", buka_aksi)
+gui.menu_tumindak("menu_berkas", "menu_simpan", "Simpan    Ctrl+S", simpan_aksi)
+gui.menu_tumindak("menu_berkas", "menu_simpan_sebagai", "Simpan sebagai...    Ctrl+Shift+S", simpan_sebagai_aksi)
+gui.menu_tumindak("menu_berkas", "menu_muat_ulang", "Muat ulang    F5", muat_ulang_aksi)
+gui.pamisah_menu("menu_berkas")
+gui.menu_tumindak("menu_berkas", "menu_cadangan", "Buat cadangan .bak sekarang", cadangan_aksi)
+gui.pamisah_menu("menu_berkas")
+gui.menu_tumindak("menu_berkas", "menu_keluar", "Keluar    Ctrl+Q", keluar_aksi)
+gui.menu("bilah", "menu_edit", "Edit")
+gui.menu_tumindak("menu_edit", "menu_urungkan", "Urungkan    Ctrl+Z", urungkan_aksi)
+gui.menu_tumindak("menu_edit", "menu_ulangi", "Ulangi    Ctrl+Y", ulangi_aksi)
+gui.pamisah_menu("menu_edit")
+gui.menu_tumindak("menu_edit", "menu_sisip", "Sisipkan byte sebelum    Insert", sisip_sebelum_aksi)
+gui.menu_tumindak("menu_edit", "menu_sisip_sesudah", "Sisipkan byte sesudah    Ctrl+Insert", sisip_sesudah_aksi)
+gui.menu_tumindak("menu_edit", "menu_hapus", "Hapus byte    Delete", hapus_aksi)
+gui.pamisah_menu("menu_edit")
+gui.menu_tumindak("menu_edit", "menu_kolom", "Pindah kolom hex/ASCII    F6", ganti_kolom_aksi)
+gui.menu_tumindak("menu_edit", "menu_salin_offset", "Salin offset", salin_offset_aksi)
+gui.menu_tumindak("menu_edit", "menu_salin_byte", "Salin nilai hex byte", salin_byte_aksi)
+gui.menu("bilah", "menu_cari", "Cari")
+gui.menu_tumindak("menu_cari", "menu_cari_aksi", "Cari heksadesimal...    Ctrl+F", cari_aksi)
+gui.menu_tumindak("menu_cari", "menu_cari_teks", "Cari teks...    Ctrl+Shift+F", cari_teks_aksi)
+gui.menu_tumindak("menu_cari", "menu_cari_berikut", "Temuan berikutnya    F3", cari_berikut_aksi)
+gui.menu_tumindak("menu_cari", "menu_cari_sebelum", "Temuan sebelumnya    Shift+F3", cari_sebelum_aksi)
+gui.pamisah_menu("menu_cari")
+gui.menu_tumindak("menu_cari", "menu_lompat", "Lompat ke offset...    Ctrl+G", lompat_bar_aksi)
+gui.menu("bilah", "menu_tampilan", "Tampilan")
+gui.menu_tumindak("menu_tampilan", "menu_halaman_berikut", "Halaman berikutnya    Ctrl+PageDown", halaman_berikut_aksi)
+gui.menu_tumindak("menu_tampilan", "menu_halaman_sebelum", "Halaman sebelumnya    Ctrl+PageUp", halaman_sebelum_aksi)
+gui.menu_tumindak("menu_tampilan", "menu_awal", "Awal berkas    Ctrl+Home", awal_berkas_aksi)
+gui.menu_tumindak("menu_tampilan", "menu_akhir", "Akhir berkas    Ctrl+End", akhir_berkas_aksi)
+gui.pamisah_menu("menu_tampilan")
+gui.menu_tumindak("menu_tampilan", "menu_aksara_besar", "Aksara lebih besar    Ctrl++", aksara_besar_aksi)
+gui.menu_tumindak("menu_tampilan", "menu_aksara_kecil", "Aksara lebih kecil    Ctrl+-", aksara_kecil_aksi)
+gui.menu_tumindak("menu_tampilan", "menu_gaya", "Ganti tema gelap/terang", gaya_aksi)
+gui.menu("bilah", "menu_bantuan", "Bantuan")
+gui.menu_tumindak("menu_bantuan", "menu_tentang", "Tentang dan pintasan", tentang_aksi)
+gui.tandha("sirah", "panyurung_sirah", "")
+gui.atur_ngembang_arah("panyurung_sirah", bener, salah)
+gui.centhang("sirah", "cadangan", "Cadangan .bak", bener)
+gui.atur_kelas("cadangan", "hx-centhang")
+gui.atur_tooltip("cadangan", "Buat <berkas>.bak dari isi lama sebelum menyimpan; dilewati di atas 32 MiB")
+gui.tombol("sirah", "tombol_sebelum", "‹", halaman_sebelum_aksi)
+gui.atur_kelas("tombol_sebelum", "hx-ikon")
+gui.atur_tooltip("tombol_sebelum", "Halaman sebelumnya (Ctrl+PageUp)")
+gui.tandha("sirah", "tandha_halaman", "")
+gui.atur_kelas("tandha_halaman", "hx-samar")
+gui.tombol("sirah", "tombol_berikut", "›", halaman_berikut_aksi)
+gui.atur_kelas("tombol_berikut", "hx-ikon")
+gui.atur_tooltip("tombol_berikut", "Halaman berikutnya (Ctrl+PageDown)")
+gui.tombol_ikon("sirah", "tombol_cari", "golek", "Cari (Ctrl+F)", cari_aksi)
+gui.atur_kelas("tombol_cari", "hx-ikon")
+gui.atur_tooltip("tombol_cari", "Cari heksadesimal atau teks (Ctrl+F)")
+gui.tombol_ikon("sirah", "tombol_gaya", "gaya", "Tema gelap/terang", gaya_aksi)
+gui.atur_kelas("tombol_gaya", "hx-ikon")
+gui.atur_tooltip("tombol_gaya", "Tema gelap/terang")
+
+# Bilah cari dan lompat hanya saat dibutuhkan.
+gui.baris("utama", "bar_cari")
+gui.atur_kelas("bar_cari", "hx-bar")
+gui.atur_jarak("bar_cari", 6)
+gui.atur_pinggir("bar_cari", 6)
+gui.tandha("bar_cari", "tandha_cari", "Cari")
+gui.atur_kelas("tandha_cari", "hx-samar")
+gui.isian("bar_cari", "isian_cari", "")
+gui.atur_kelas("isian_cari", "hx-isian")
+gui.pituduh("isian_cari", "DEADBEEF atau teks")
+gui.atur_ukuran("isian_cari", 230, -1)
+gui.nalika_owah("isian_cari", isian_cari_berubah)
+gui.pilihan("bar_cari", "jenis_cari", ["Heksadesimal", "Teks"])
+gui.atur_kelas("jenis_cari", "hx-pilihan")
+gui.tombol("bar_cari", "tombol_cari_berikut", "Berikutnya", cari_berikut_aksi)
+gui.atur_kelas("tombol_cari_berikut", "hx-cilik")
+gui.tombol("bar_cari", "tombol_cari_sebelum", "Sebelumnya", cari_sebelum_aksi)
+gui.atur_kelas("tombol_cari_sebelum", "hx-cilik")
+gui.tandha("bar_cari", "panyurung_cari", "")
+gui.atur_ngembang_arah("panyurung_cari", bener, salah)
+gui.tombol_ikon("bar_cari", "tombol_tutup_cari", "tutup", "Tutup (Escape)", tutup_bar_cari_aksi)
+gui.atur_kelas("tombol_tutup_cari", "hx-ikon")
+gui.atur_katon("bar_cari", salah)
+
+gui.baris("utama", "bar_lompat")
+gui.atur_kelas("bar_lompat", "hx-bar")
+gui.atur_jarak("bar_lompat", 6)
+gui.atur_pinggir("bar_lompat", 6)
+gui.tandha("bar_lompat", "tandha_lompat", "Offset")
+gui.atur_kelas("tandha_lompat", "hx-samar")
+gui.isian("bar_lompat", "isian_lompat", "")
+gui.atur_kelas("isian_lompat", "hx-isian")
+gui.pituduh("isian_lompat", "0x1F atau 31")
+gui.atur_ukuran("isian_lompat", 170, -1)
+gui.nalika_owah("isian_lompat", isian_lompat_berubah)
+gui.tombol("bar_lompat", "tombol_lompat", "Lompat", lompat_aksi)
+gui.atur_kelas("tombol_lompat", "hx-cilik")
+gui.tandha("bar_lompat", "panyurung_lompat", "")
+gui.atur_ngembang_arah("panyurung_lompat", bener, salah)
+gui.tombol_ikon("bar_lompat", "tombol_tutup_lompat", "tutup", "Tutup (Escape)", tutup_bar_lompat_aksi)
+gui.atur_kelas("tombol_tutup_lompat", "hx-ikon")
+gui.atur_katon("bar_lompat", salah)
+
+# Area data mendominasi jendela. Nomor baris runtime dimatikan:
+# offset berkas sudah jadi kolom pertama yang sebenarnya.
+gui.gulung("utama", "gulung_data")
+gui.atur_kelas("gulung_data", "hx-gulung")
+gui.atur_ngembang_arah("gulung_data", bener, bener)
+gui.papan_kode("gulung_data", "data", "")
+gui.atur_kelas("data", "hx-data")
+gui.atur_nomer_baris("data", salah)
+gui.atur_ukuran_aksara("data", ukuran_aksara)
+gui.menu_konteks("data", "konteks_data")
+gui.menu_tumindak("konteks_data", "k_sisip", "Sisipkan byte sebelum", sisip_sebelum_aksi)
+gui.menu_tumindak("konteks_data", "k_sisip_sesudah", "Sisipkan byte sesudah", sisip_sesudah_aksi)
+gui.menu_tumindak("konteks_data", "k_hapus", "Hapus byte", hapus_aksi)
+gui.pamisah_menu("konteks_data")
+gui.menu_tumindak("konteks_data", "k_cari", "Cari...", cari_aksi)
+gui.menu_tumindak("konteks_data", "k_lompat", "Lompat ke offset...", lompat_bar_aksi)
+gui.pamisah_menu("konteks_data")
+gui.menu_tumindak("konteks_data", "k_salin_offset", "Salin offset", salin_offset_aksi)
+gui.menu_tumindak("konteks_data", "k_salin_byte", "Salin nilai hex byte", salin_byte_aksi)
+gui.nalika_berkas_diseret("data", berkas_diseret_aksi)
+gui.nalika_owah("data", teks_berubah)
+gui.nalika_kursor_owah("data", kursor_berubah)
+
+gui.baris("utama", "baris_status")
+gui.atur_kelas("baris_status", "hx-kahanan")
+gui.atur_jarak("baris_status", 0)
+gui.tandha("baris_status", "status_kiri", "")
+gui.atur_kelas("status_kiri", "hx-status")
+gui.cendhakake_tandha("status_kiri")
+gui.atur_ngembang_arah("status_kiri", bener, salah)
+gui.tandha("baris_status", "status_kanan", "")
+gui.atur_kelas("status_kanan", "hx-status")
+
+gui.pintasan("utama", "ctrl+n", baru_aksi)
+gui.pintasan("utama", "ctrl+o", buka_aksi)
+gui.pintasan("utama", "ctrl+s", simpan_aksi)
+gui.pintasan("utama", "ctrl+shift+s", simpan_sebagai_aksi)
+gui.pintasan("utama", "ctrl+q", keluar_aksi)
+gui.pintasan("utama", "ctrl+z", urungkan_aksi)
+gui.pintasan("utama", "ctrl+y", ulangi_aksi)
+gui.pintasan("utama", "ctrl+shift+z", ulangi_aksi)
+gui.pintasan("utama", "ctrl+f", cari_aksi)
+gui.pintasan("utama", "ctrl+shift+f", cari_teks_aksi)
+gui.pintasan("utama", "ctrl+g", lompat_bar_aksi)
+gui.pintasan("utama", "ctrl+d", hapus_aksi)
+gui.pintasan("utama", "F3", cari_berikut_aksi)
+gui.pintasan("utama", "shift+F3", cari_sebelum_aksi)
+# Sebagian peta tombol X11 mengirim Shift+F3 sebagai F15.
+gui.pintasan("utama", "shift+F15", cari_sebelum_aksi)
+gui.pintasan("utama", "F5", muat_ulang_aksi)
+gui.pintasan("utama", "F6", ganti_kolom_aksi)
+gui.pintasan("utama", "Insert", sisip_sebelum_aksi)
+gui.pintasan("utama", "ctrl+Insert", sisip_sesudah_aksi)
+gui.pintasan("utama", "ctrl+Page_Down", halaman_berikut_aksi)
+gui.pintasan("utama", "ctrl+Page_Up", halaman_sebelum_aksi)
+gui.pintasan("utama", "ctrl+Home", awal_berkas_aksi)
+gui.pintasan("utama", "ctrl+End", akhir_berkas_aksi)
+gui.pintasan("utama", "ctrl+Right", byte_berikut_aksi)
+gui.pintasan("utama", "ctrl+Left", byte_sebelum_aksi)
+gui.pintasan("utama", "ctrl+Down", baris_berikut_aksi)
+gui.pintasan("utama", "ctrl+Up", baris_sebelum_aksi)
+gui.pintasan("utama", "ctrl+plus", aksara_besar_aksi)
+gui.pintasan("utama", "ctrl+equal", aksara_besar_aksi)
+gui.pintasan("utama", "ctrl+minus", aksara_kecil_aksi)
+gui.pintasan("utama", "Return", enter_aksi)
+gui.pintasan("utama", "KP_Enter", enter_aksi)
+gui.pintasan("utama", "Escape", escape_aksi)
+gui.nalika_berkas_diseret("utama", berkas_diseret_aksi)
+gui.nalika_arep_tutup("utama", keluar_aksi)
+
+yen cacah_argumen() > 0:
+    yen buka_jalur(argumen(0)):
+        yen cacah_argumen() > 1:
+            pesan = "Satu berkas per jendela; argumen lain diabaikan."
+            perbarui_status()
+    liyane:
+        tampilkan()
+liyane:
+    tampilkan()
+fokus_data()
+
+yen ora gui.mlaku():
+    nulis_galat("Galat: Editor Heksadesimal tidak bisa jalan (butuh Linux desktop + GTK3 + layar)")
+    metu(1)

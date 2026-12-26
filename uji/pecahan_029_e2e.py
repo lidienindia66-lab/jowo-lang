@@ -81,7 +81,7 @@ def kompile(jowo, sumber, metu, w):
 
 def program_korpus(inputs):
     out = [
-        "upomo proses(tekse: dhaptar<tulisan>) -> utuh:",
+        "fungsi proses(tekse: dhaptar<tulisan>) -> utuh:",
         "    iki gagal = 0",
         "    kanggo i ing 0 nganti dawa(tekse) - 1:",
         "        iki x = tulisan_dadi_pecahan(tekse[i])",

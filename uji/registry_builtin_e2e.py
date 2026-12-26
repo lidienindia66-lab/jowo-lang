@@ -92,12 +92,12 @@ def gawe_registry_jowo(rows):
 # pola ffi_*/penunjuk_*/tulisan_c_* adalah Bebaya dan pola __*
 # adalah Internal (fail-closed).
 
-upomo data_registry_builtin() -> tulisan:
+fungsi data_registry_builtin() -> tulisan:
     iki s = ""
 {data}
     mbalekake s + "\\n"
 
-upomo wiwit_awalan_builtin(s: &tulisan, pola: &tulisan) -> bolean:
+fungsi wiwit_awalan_builtin(s: &tulisan, pola: &tulisan) -> bolean:
     yen dawa(*s) < dawa(*pola):
         mbalekake salah
     mbalekake potong_tulisan(s, 0, dawa(*pola)) == *pola
@@ -112,7 +112,7 @@ wadah _registry_taint: dhaptar<bolean> = []
 wadah _registry_memo_jeneng: tulisan = ""
 wadah _registry_memo_indeks: utuh = -2
 
-upomo pesthekake_registry_builtin():
+fungsi pesthekake_registry_builtin():
     yen dawa(_registry_jeneng) > 0:
         mbalekake
     iki data = data_registry_builtin()
@@ -133,7 +133,7 @@ upomo pesthekake_registry_builtin():
             tambah(_registry_taint, potong_tulisan(&data, tab2 + 1, pungkasan) == "1")
         wiwit = pungkasan + 1
 
-upomo indeks_registry_builtin(nama: &tulisan) -> utuh:
+fungsi indeks_registry_builtin(nama: &tulisan) -> utuh:
     pesthekake_registry_builtin()
     yen _registry_memo_indeks >= -1 lan _registry_memo_jeneng == *nama:
         mbalekake _registry_memo_indeks
@@ -146,7 +146,7 @@ upomo indeks_registry_builtin(nama: &tulisan) -> utuh:
     _registry_memo_indeks = asil
     mbalekake asil
 
-upomo golek_baris_registry_builtin(nama: &tulisan) -> tulisan:
+fungsi golek_baris_registry_builtin(nama: &tulisan) -> tulisan:
     iki i = indeks_registry_builtin(nama)
     yen i < 0:
         mbalekake ""
@@ -156,7 +156,7 @@ upomo golek_baris_registry_builtin(nama: &tulisan) -> tulisan:
     mbalekake _registry_klasifikasi[i] + "\\t" + tandha_taint
 
 # Klasifikasi nama persis, "" bila tidak terdaftar.
-upomo klasifikasi_persis_builtin(nama: &tulisan) -> tulisan:
+fungsi klasifikasi_persis_builtin(nama: &tulisan) -> tulisan:
     iki i = indeks_registry_builtin(nama)
     yen i < 0:
         mbalekake ""
@@ -164,7 +164,7 @@ upomo klasifikasi_persis_builtin(nama: &tulisan) -> tulisan:
 
 # Klasifikasi pola fail-closed untuk nama yang tidak terdaftar
 # persis, "" bila pola berisiko tidak cocok.
-upomo klasifikasi_pola_builtin(nama: &tulisan) -> tulisan:
+fungsi klasifikasi_pola_builtin(nama: &tulisan) -> tulisan:
     yen wiwit_awalan_builtin(nama, "__"):
         mbalekake "Internal"
     yen wiwit_awalan_builtin(nama, "ffi_") utawa wiwit_awalan_builtin(nama, "penunjuk_") utawa wiwit_awalan_builtin(nama, "tulisan_c_"):
@@ -176,7 +176,7 @@ upomo klasifikasi_pola_builtin(nama: &tulisan) -> tulisan:
 # Nama yang sama sekali tidak dikenal klasifikasinya "" dan
 # taint-nya bener, karena panggilan yang tidak terklasifikasi
 # tidak pernah dianggap aman.
-upomo catatan_builtin(nama: &tulisan) -> (tulisan, bolean, bolean):
+fungsi catatan_builtin(nama: &tulisan) -> (tulisan, bolean, bolean):
     iki i = indeks_registry_builtin(nama)
     yen i >= 0:
         iki klasifikasi = _registry_klasifikasi[i]
@@ -186,7 +186,7 @@ upomo catatan_builtin(nama: &tulisan) -> (tulisan, bolean, bolean):
 
 # Apakah menyebut nama ini sebagai panggilan mengotori bukti
 # aman? Nama belum terklasifikasi tidak pernah dianggap aman.
-upomo taint_aman_builtin(nama: &tulisan) -> bolean:
+fungsi taint_aman_builtin(nama: &tulisan) -> bolean:
     iki (klasifikasi, persis, taint) = catatan_builtin(nama)
     mbalekake taint
 
@@ -194,7 +194,7 @@ upomo taint_aman_builtin(nama: &tulisan) -> bolean:
 # Berbeda dari panggilan, nama tak dikenal sebagai nilai bukan
 # builtin sehingga tidak mengotori; kekeliruan namanya ditolak
 # tahap nama. Pola berisiko tetap mengotori.
-upomo taint_nilai_builtin(nama: &tulisan) -> bolean:
+fungsi taint_nilai_builtin(nama: &tulisan) -> bolean:
     iki i = indeks_registry_builtin(nama)
     yen i >= 0:
         iki klasifikasi = _registry_klasifikasi[i]
@@ -203,12 +203,12 @@ upomo taint_nilai_builtin(nama: &tulisan) -> bolean:
 
 # Klasifikasi persis atau pola fail-closed, "" bila bukan builtin
 # yang dikenal registry.
-upomo klasifikasi_builtin(nama: &tulisan) -> tulisan:
+fungsi klasifikasi_builtin(nama: &tulisan) -> tulisan:
     iki (klasifikasi, persis, taint) = catatan_builtin(nama)
     mbalekake klasifikasi
 
 # Kandidat gerbang bebaya/internal untuk ekspansi.
-upomo kandidat_gerbang_builtin(nama: &tulisan) -> bolean:
+fungsi kandidat_gerbang_builtin(nama: &tulisan) -> bolean:
     yen jeneng_jalur_builtin(nama):
         mbalekake salah
     iki klasifikasi = klasifikasi_builtin(nama)
@@ -219,7 +219,7 @@ upomo kandidat_gerbang_builtin(nama: &tulisan) -> bolean:
 # FFI dan nilai. Gerbang nama tidak boleh memperlakukannya
 # sebagai builtin Bebaya, karena nama seperti gabungan juga
 # sah dipakai sebagai nama variabel pengguna.
-upomo jeneng_jalur_builtin(nama: &tulisan) -> bolean:
+fungsi jeneng_jalur_builtin(nama: &tulisan) -> bolean:
     mbalekake {jeneng_jalur}
 '''
 
@@ -260,7 +260,7 @@ def priksa_cermin(rows):
         priksa(f"registry pola {pola} ana",
                any(r["nama"] == pola for r in rows))
     for jalur in ("njero-soname", "njaba-nonaman", "njaba-aman",
-                  "upomo-bebaya", "cara-bebaya", "gabungan"):
+                  "fungsi-bebaya", "cara-bebaya", "gabungan"):
         priksa(f"registry jalur {jalur} ana", jalur in persis)
 
     # Daftar FFI backend Jowo harus sama persis dengan registry
@@ -283,8 +283,8 @@ def priksa_cermin(rows):
     # alias registry, 19 pasangan, tidak yatim.
     for berkas in ("kompiler/hansip.jowo", "kompiler/repl.jowo"):
         teks = (OYOD / berkas).read_text()
-        i = teks.index("upomo kanonik_bawaan")
-        j = teks.index("\nupomo ", i + 10)
+        i = teks.index("fungsi kanonik_bawaan")
+        j = teks.index("\nfungsi ", i + 10)
         pasangan = re.findall(
             r'== "([a-z_]+)":\s*\n\s*mbalekake "([a-z_]+)"',
             teks[i:j])
@@ -295,14 +295,14 @@ def priksa_cermin(rows):
                f"pasangan={pasangan}")
 
     for berkas, fungsi in (
-            ("kompiler/priksa.jowo", "upomo builtin_ffi"),
-            ("kompiler/hansip.jowo", "upomo builtin_ffi"),
-            ("kompiler/jinising.jowo", "upomo cacah_builtin_ffi"),
-            ("kompiler/modul.jowo", "upomo builtin_ffi_ana")):
+            ("kompiler/priksa.jowo", "fungsi builtin_ffi"),
+            ("kompiler/hansip.jowo", "fungsi builtin_ffi"),
+            ("kompiler/jinising.jowo", "fungsi cacah_builtin_ffi"),
+            ("kompiler/modul.jowo", "fungsi builtin_ffi_ana")):
         teks = (OYOD / berkas).read_text()
         i = teks.index(fungsi)
-        # Badan fungsi: sampai upomo berikutnya di kolom 0.
-        j = teks.index("\nupomo ", i + len(fungsi))
+        # Badan fungsi: sampai fungsi berikutnya di kolom 0.
+        j = teks.index("\nfungsi ", i + len(fungsi))
         jeneng_cermin = jeneng_ing_teks(teks[i:j])
         priksa(f"{berkas} {fungsi} ora yatim",
                jeneng_cermin <= set(persis),
@@ -317,26 +317,26 @@ KASUS_TOLAK = {
     "ffi-tanpa-bebaya": 'iki h = ffi_bukak_pustaka("libc.so.6")\n',
     "penunjuk-fabrikasi": "iki p = penunjuk_saka_utuh(4096)\n",
     "tulisan-c": "bebaya:\n    iki p = penunjuk_saka_utuh(4096)\niki s = tulisan_c_saka_penunjuk(p)\n",
-    "callback-ffi": "upomo cb(a: penunjuk, b: penunjuk) -> kosong:\n    mbalekake\niki p = ffi_daftar_bali(cb)\n",
+    "callback-ffi": "fungsi cb(a: penunjuk, b: penunjuk) -> kosong:\n    mbalekake\niki p = ffi_daftar_bali(cb)\n",
     "gab-internal": "nulis __gab_utuh_dadi_penunjuk(4096)\n",
     "gab-internal-bebaya": "bebaya:\n    nulis __gab_utuh_dadi_penunjuk(4096)\n",
-    "aman-ffi": 'aman upomo x() -> utuh:\n    iki h = ffi_bukak_pustaka("libc.so.6")\n    mbalekake 1\nnulis x()\n',
-    "aman-njero": 'njero "libc.so.6":\n    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\naman upomo x() -> utuh32:\n    mbalekake abs_c(-3)\nnulis x()\n',
-    "bebaya-nilai": "bebaya upomo maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\niki f = maca\nnulis f(penunjuk_kosong())\n",
-    "bebaya-callback": "bebaya upomo maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\nupomo lakokake(f: upomo(penunjuk) -> utuh, p: penunjuk) -> utuh:\n    mbalekake f(p)\nnulis lakokake(maca, penunjuk_kosong())\n",
-    "dinamis-bebaya": "watak W:\n    bebaya upomo maca(awake, p: penunjuk) -> utuh\nwangun S:\n    x: utuh\nnglakoni W kanggo S:\n    bebaya upomo maca(awake, p: penunjuk) -> utuh:\n        mbalekake penunjuk_maca_utuh(p)\niki s = S { x: 1 }\niki d: dinamis<W> = dinamis<W>(s)\nnulis d.maca(penunjuk_kosong())\n",
-    "shadow-bebaya": "upomo penunjuk_maca_utuh(p: penunjuk) -> utuh:\n    mbalekake 42\nnulis penunjuk_maca_utuh(penunjuk_kosong())\n",
+    "aman-ffi": 'aman fungsi x() -> utuh:\n    iki h = ffi_bukak_pustaka("libc.so.6")\n    mbalekake 1\nnulis x()\n',
+    "aman-njero": 'njero "libc.so.6":\n    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\naman fungsi x() -> utuh32:\n    mbalekake abs_c(-3)\nnulis x()\n',
+    "bebaya-nilai": "bebaya fungsi maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\niki f = maca\nnulis f(penunjuk_kosong())\n",
+    "bebaya-callback": "bebaya fungsi maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\nfungsi lakokake(f: fungsi(penunjuk) -> utuh, p: penunjuk) -> utuh:\n    mbalekake f(p)\nnulis lakokake(maca, penunjuk_kosong())\n",
+    "dinamis-bebaya": "watak W:\n    bebaya fungsi maca(awake, p: penunjuk) -> utuh\nwangun S:\n    x: utuh\nnglakoni W kanggo S:\n    bebaya fungsi maca(awake, p: penunjuk) -> utuh:\n        mbalekake penunjuk_maca_utuh(p)\niki s = S { x: 1 }\niki d: dinamis<W> = dinamis<W>(s)\nnulis d.maca(penunjuk_kosong())\n",
+    "shadow-bebaya": "fungsi penunjuk_maca_utuh(p: penunjuk) -> utuh:\n    mbalekake 42\nnulis penunjuk_maca_utuh(penunjuk_kosong())\n",
     "makro-bebaya": "makro maca(p: ekspresi):\n    mbalekake penunjuk_maca_utuh(p)\nnulis maca!(penunjuk_kosong())\n",
     "ffi-anyar-fail-closed": "nulis ffi_anyar_durung_ana(1)\n",
-    "aman-tembe": "bebarengan upomo kerja() -> utuh:\n    bebaya:\n        mbalekake 9\naman upomo jalan(t: tembe<utuh>) -> utuh:\n    mbalekake lakokake_bebarengan(t)\nnulis jalan(kerja())\n",
+    "aman-tembe": "bebarengan fungsi kerja() -> utuh:\n    bebaya:\n        mbalekake 9\naman fungsi jalan(t: tembe<utuh>) -> utuh:\n    mbalekake lakokake_bebarengan(t)\nnulis jalan(kerja())\n",
 }
 
 KASUS_TERIMA = {
     "bebaya-ffi": 'bebaya:\n    iki h = ffi_bukak_pustaka("libc.so.6")\n    cocogake h:\n        Kasil(handle):\n            nulis ffi_simbol_ana(handle, "strlen")\n            iki tutup = ffi_tutup_pustaka(handle)\n        Kliru(galat):\n            nulis galat\n',
-    "aman-murni": "aman upomo tambah(a: utuh, b: utuh) -> utuh:\n    mbalekake a + b\nnulis tambah(2, 3)\n",
-    "njero-luar-aman": 'njero "libc.so.6":\n    upomo abs_c(n: utuh32) -> utuh32 simbol "abs"\nnulis abs_c(0 - 3)\n',
+    "aman-murni": "aman fungsi tambah(a: utuh, b: utuh) -> utuh:\n    mbalekake a + b\nnulis tambah(2, 3)\n",
+    "njero-luar-aman": 'njero "libc.so.6":\n    fungsi abs_c(n: utuh32) -> utuh32 simbol "abs"\nnulis abs_c(0 - 3)\n',
     "gabungan-internal": "gabungan U:\n    a: utuh\n    p: penunjuk\nbebaya:\n    iki u = U { a: 7 }\n    nulis u.a\n",
-    "bebaya-nilai-ing-bebaya": "bebaya upomo maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\nbebaya:\n    iki f = maca\n    nulis penunjuk_ana(penunjuk_kosong())\n",
+    "bebaya-nilai-ing-bebaya": "bebaya fungsi maca(p: penunjuk) -> utuh:\n    mbalekake penunjuk_maca_utuh(p)\nbebaya:\n    iki f = maca\n    nulis penunjuk_ana(penunjuk_kosong())\n",
 }
 
 

@@ -20,8 +20,8 @@ surat, siaran WebSocket, props halaman, dan deploy satu
 binari. Laras ditulis dalam Jowo di atas fondasi `web`,
 `layanan`, `data`, `sistem`, dan `skrip` yang sudah ada.
 
-Dokumentasi ini bahasa Indonesia ramah pemula, dijelaskan satu
-per satu. Kode dan keluarannya bahasa Jawa. Contoh lengkap yang
+Penjelasan di bab ini bahasa Indonesia untuk pemula,
+dijelaskan satu per satu. Kode dan keluarannya bahasa Jawa. Contoh lengkap yang
 bisa langsung dijalankan ada di `contoh-laras/`.
 
 ## 1. Struktur aplikasi
@@ -133,7 +133,7 @@ Rute didaftarkan dengan makro. Berkas yang mendaftarkan rute wajib
 nganggo laras
 nganggo web
 
-upomo omah(klien: sambungan, p: panjaluk):
+fungsi omah(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     laras.wangsul_teks(klien, 200, "Sugeng rawuh")
@@ -148,7 +148,7 @@ iki e = laras.rute_dalan!("GET", "/api/halo", halo)
 Kenapa makro, bukan fungsi biasa? Callback pangolah tidak bisa
 diteruskan lewat parameter ke registrasi rute fondasi; makro
 mencatat metadata Laras lalu mendaftarkan pangolah literalnya.
-Pangolah juga harus upomo di berkas yang mendaftarkan rute;
+Pangolah juga harus fungsi di berkas yang mendaftarkan rute;
 pangolah di berkas lain dibungkus pangolah tipis di berkas rute.
 
 Baris pertama pangolah wajib gerbang Laras:
@@ -494,7 +494,7 @@ konfig), `GET /laras/csrf`, `GET|POST /laras/mlebu`,
 `POST /laras/mfa/uripake`, `POST /laras/mfa/pateni`. Masuk,
 daftar, dan reset mempunyai batas laju.
 
-Batas jujur: rahasia TOTP terenkripsi di basis data bila
+Keterbatasannya: rahasia TOTP terenkripsi di basis data bila
 `LARAS_KUNCI_TOTP`/`LARAS_KUNCI` terpasang di lingkungan;
 tanpa kunci itu rahasia disimpan teks biasa demi
 kompatibilitas (lihat bab 14). Lindungi basis datanya dan
@@ -601,7 +601,7 @@ Siaran: `laras.siaran_kirim(kamar, pesen)`,
 `laras.siaran_jupuk(kamar, sawise_id)`, dan `laras.rute_ws`
 menerima JSON `{"kamar":"umum","isi":"halo"}` (disimpan, dijawab
 `{kasiaran:id}`), `{"jupuk":"umum","sawise":0}` (mengembalikan
-`{kamar,pesen:[...]}`), teks non-JSON di-echo. Batas jujur:
+`{kamar,pesen:[...]}`), teks non-JSON di-echo. Keterbatasannya:
 push ke semua koneksi terbuka belum bisa karena fondasi tidak
 menyediakan daftar koneksi; klien mengambil berkala lewat
 WebSocket-nya sendiri.
@@ -855,20 +855,20 @@ worker-nya selama berjalan — itu jujur, tidak dipalsukan.
 
 ```jowo
 # Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.
-bebarengan upomo statistik(klien: sambungan, p: panjaluk) -> kosong:
+bebarengan fungsi statistik(klien: sambungan, p: panjaluk) -> kosong:
     yen ora ngenteni laras.panjaluk_miwiti_bebarengan(klien, p):
         mbalekake
     ngenteni turu_milidhetik(200)
     laras.wangsul_teks(klien, 200, "statistik")
 
-upomo ndhaftarake():
+fungsi ndhaftarake():
     iki a = laras.rute_jupuk_bebarengan!("/statistik", statistik)
 ```
 
 - `laras.rute_jupuk_bebarengan!`, `rute_kirim_bebarengan!`,
   `rute_owahi_bebarengan!`, `rute_busak_bebarengan!`,
   `rute_dalan_bebarengan!` sejajar makro lama; pangolah
-  wajib `bebarengan upomo`. Hansip menolak pangolah
+  wajib `bebarengan fungsi`. Hansip menolak pangolah
   sinkron untuk rute bebarengan dan sebaliknya dengan
   pesan Jawa yang jelas.
 - `laras.panjaluk_miwiti_bebarengan(klien, p)` adalah
@@ -951,7 +951,7 @@ permintaan bersamaan tidak membaca pesan yang sama.
 
 ### Antrean, jadwal, alur, kedadeyan
 
-Pangolah boleh `bebarengan upomo` lewat Konfig:
+Pangolah boleh `bebarengan fungsi` lewat Konfig:
 
 ```jowo
 # Aktifkan pangolah bebarengan dengan benderanya.
@@ -984,7 +984,7 @@ scheduler Laras. `kerja_kirim_bebarengan`,
 SMTP karangan), `siaran_kirim/jupuk_bebarengan`, dan
 `klien_http_bebarengan` melengkapi permukaannya.
 
-### Konkurensi dan batas jujur
+### Konkurensi dan keterbatasan
 
 - Konteks pola rute adalah konteks tugas inti, jadi
   `isi_dalan` tidak tertukar antar-pangolah bebarengan;
@@ -1081,7 +1081,7 @@ berkas `cithakan_kompile.jowo` di akar proyek:
   kalebu/komponennya dengan semantik yang sama seperti render
   dinamis, diurai, konteks HTML setiap interpolasi ditentukan
   dari teks statis gabungan, lalu diterbitkan menjadi
-  upomo render langsung. `ndhaftarake()` di berkas itu
+  fungsi render langsung. `ndhaftarake()` di berkas itu
   mendaftarkannya lewat `laras.ndhaftar_cithakan_kompile`.
 - **Jangan mengedit `cithakan_kompile.jowo`.** Isinya ditulis
   ulang (hanya bila berubah) setiap bangun/mlaku/priksa;
@@ -1170,9 +1170,9 @@ Aturannya satu per satu:
 - `T` harus aman rekursif: skalar, wadah
   (`dhaptar`/`mbokmenawa`/`peta`/`asil`/`gandhengan`) dari
   jinising aman, wangun/pamilih yang semua perangan/muatannya
-  aman, atau `upomo` tanpa tangkapan lifetime. Yang
+  aman, atau `fungsi` tanpa tangkapan lifetime. Yang
   ditolak, langsung atau tersembunyi di dalam: pinjaman/
-  lifetime, `upomo_owah`/`upomo_siji`, `dinamis`,
+  lifetime, `fungsi_owah`/`fungsi_siji`, `dinamis`,
   interior/bebarengan (`owah_njero`, `kunci_waca`, dan
   kawan-kawannya), `Pungkasan`, `gabungan`, dan jinising umum
   yang belum tersubstitusi.
@@ -1345,7 +1345,7 @@ generator.
 ### Langkah 2: pangolah memanggil `cithakan_bertipe`
 
 ```jowo
-upomo kaca_karyawan(klien: sambungan, p: panjaluk):
+fungsi kaca_karyawan(klien: sambungan, p: panjaluk):
     yen ora laras.panjaluk_miwiti(klien, p):
         mbalekake
     iki data_kaca = DataKaryawan { jeneng: "Arin Sari", gaji: 5000000, aktif: bener }
@@ -1676,7 +1676,7 @@ yang sama dilayani lebih hemat tenaga:
 
 Kode Laras yang sudah jalan di v0.30.0 tidak perlu diubah.
 Angka benchmark resmi v0.31.0 ada di catatan rilis
-`CATATAN-JOWO-0.31.0.md`; bab ini sengaja tidak mengklaim
+catatan rilis versi itu; bab ini sengaja tidak mengklaim
 angka supaya tidak ada janji kecepatan tanpa bukti ukur.
 
 ## Bab tambahan v0.32.0: optimasi dalan panas lanjutan
