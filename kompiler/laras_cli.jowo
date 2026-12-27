@@ -295,8 +295,8 @@ fungsi waca_konfig(oyod: &tulisan) -> KonfigLaras:
             # Jenis basis data divalidasi di sini agar galatnya
             # muncul saat priksa/bangun, bukan diam-diam jatuh ke
             # sqlite saat server jalan.
-            yen kunci == "db_jinis" lan nilai != "sqlite" lan nilai != "postgres":
-                k.galat = "laras.konfig:" + dadi_tulisan(nomer_baris) + ": db_jinis ora sah: '" + nilai + "' (kudu sqlite utawa postgres). Ndandani: tulisen db_jinis = sqlite kanggo berkas lokal, utawa db_jinis = postgres yen nganggo server Postgres"
+            yen kunci == "db_jinis" lan nilai != "pedaringan":
+                k.galat = "laras.konfig:" + dadi_tulisan(nomer_baris) + ": db_jinis=" + nilai + " wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: tulisen db_jinis = pedaringan lan db = laras.pdn"
                 mbalekake k
             tambah(k.kunci, kunci)
             tambah(k.nilai, nilai)
@@ -396,7 +396,7 @@ fungsi cithakan_wadhah() -> dhaptar<tulisan>:
 
 fungsi cithakan_isi(relatif: &tulisan, jeneng: &tulisan) -> tulisan:
     yen *relatif == "laras.konfig":
-        mbalekake "# Konfigurasi proyek Laras " + *jeneng + ".\n# Format kunci=nilai. Jangan taruh rahasia (sandi, token,\n# kunci TLS) di berkas ini; rahasia datang dari lingkungan\n# (environment), misalnya LARAS_PORT atau LARAS_MODE.\njeneng = " + *jeneng + "\nmode = pangembangan\nalamat = 127.0.0.1\nport = 8767\nworker = 0\ndb = laras.db\ndb_jinis = sqlite\n"
+        mbalekake "# Konfigurasi proyek Laras " + *jeneng + ".\n# Format kunci=nilai. Jangan taruh rahasia (sandi, token,\n# kunci TLS) di berkas ini; rahasia datang dari lingkungan\n# (environment), misalnya LARAS_PORT atau LARAS_MODE.\njeneng = " + *jeneng + "\nmode = pangembangan\nalamat = 127.0.0.1\nport = 8767\nworker = 0\ndb = laras.pdn\ndb_jinis = pedaringan\n"
     yen *relatif == "inti.jowo":
         mbalekake "# inti.jowo — pintu masuk aplikasi Laras " + *jeneng + ".\n# Komentar bahasa Indonesia; kode dan keluaran bahasa Jawa.\n# Jalankan: jowo laras mlaku\n# Periksa:  jowo laras priksa\n# Bangun:   jowo laras bangun\n# Perintah aplikasi: jowo laras migrasi / seed / kerja / jadwal\n# Binari produksi tanpa argumen berarti server; bantuan\n# menampilkan perintah aplikasi. Bendera internal CLI\n# (--oyod/--port/--dev/--produksi) diuraikan framework\n# Laras sendiri, aplikasi tidak perlu menguraikannya.\nnganggo laras\nnganggo \"cithakan_kompile.jowo\" dadi cithakan_kompile\nnganggo \"rute/web.jowo\" dadi rute_web\nnganggo \"rute/api.jowo\" dadi rute_api\n\niki konfig = laras.konfig_saka_berkas(\"laras.konfig\")\nlaras.wiwit(konfig)\ncithakan_kompile.ndhaftarake()\nrute_web.ndhaftarake()\nrute_api.ndhaftarake()\niki kode_prentah = laras.prentah(konfig)\nyen kode_prentah >= 0:\n    metu(kode_prentah)\nlaras.mlaku(konfig)\n"
     yen *relatif == "cithakan_kompile.jowo":
@@ -623,7 +623,7 @@ fungsi perintah_gawe_migrasi(args: &dhaptar<tulisan>) -> utuh:
         mbalekake kode
     iki nomer = nomer_papat_digit(nomer_migrasi_sabanjure(&oyod))
     iki relatif = "migrasi/" + nomer + "_" + jeneng + ".jowo"
-    iki isi = "# migrasi/" + nomer + "_" + jeneng + ".jowo — migrasi " + jeneng + ".\n# Komentar bahasa Indonesia; kode dan nama bahasa Jawa.\n# Daftarkan di inti.jowo sebelum laras.prentah:\n#   nganggo \"migrasi/" + nomer + "_" + jeneng + ".jowo\" dadi migrasi_" + jeneng + "\n#   migrasi_" + jeneng + ".ndhaftarake()\n# Jalankan: jowo laras migrasi\n# Mundur:   jowo laras migrasi-mundur\n# Keadaan:  jowo laras migrasi-kahanan\nnganggo laras\n\n# Ganti SQL SELECT 1 di bawah dengan SQL sungguhan:\n# munggah mengubah basis data ke keadaan baru, mudhun\n# mengembalikannya.\nfungsi ndhaftarake():\n    iki a = laras.migrasi_dhaftar(" + dadi_tulisan(nomer_migrasi_sabanjure(&oyod)) + ", \"" + jeneng + "\", \"SELECT 1\", \"SELECT 1\")\n"
+    iki isi = "# migrasi/" + nomer + "_" + jeneng + ".jowo — migrasi " + jeneng + ".\n# Komentar bahasa Indonesia; kode dan nama bahasa Jawa.\n# Daftarkan di inti.jowo sebelum laras.prentah:\n#   nganggo \"migrasi/" + nomer + "_" + jeneng + ".jowo\" dadi migrasi_" + jeneng + "\n#   migrasi_" + jeneng + ".ndhaftarake()\n# Jalankan: jowo laras migrasi\n# Mundur:   jowo laras migrasi-mundur\n# Keadaan:  jowo laras migrasi-kahanan\nnganggo laras\n\n# Ganti deskriptor Pedaringan di bawah:\n# munggah mengubah penyimpanan ke keadaan baru, mudhun\n# mengembalikannya. Contoh: gawe_tabel|jeneng|id:utuh:0:1\n# dan tabel_busak|jeneng. SQL lama ditolak galat migrasi.\nfungsi ndhaftarake():\n    iki a = laras.migrasi_dhaftar(" + dadi_tulisan(nomer_migrasi_sabanjure(&oyod)) + ", \"" + jeneng + "\", \"priksa\", \"priksa\")\n"
     mbalekake gawe_berkas_generator(&oyod, &relatif, &isi, p.peksa, "Migrasi dibuat")
 
 # gawe-rute <CARA> <dalan> <pangolah> [--api]: menambahkan ke
@@ -4780,7 +4780,7 @@ fungsi _bt_emit_sel_field(g: &owah _BtGen, field: &tulisan, jinis: &tulisan, jen
     _bt_baris(g, indent + 3, "_ana_" + field + " = bener")
     _bt_baris(g, indent + 2, "OraAna:")
     _bt_baris(g, indent + 3, "_ana_" + field + " = salah")
-    # Sel utuh oleh untuk field pecahan/bolean (SQLite
+    # Sel utuh oleh untuk field pecahan/bolean (Pedaringan
     # menyimpan bolean sebagai integer).
     yen jinis_dhasar == "pecahan" utawa jinis_dhasar == "bolean":
         _bt_baris(g, indent, "yen ora _ana_" + field + " lan data.json_jinising(&" + var_sel + ") == \"utuh\":")

@@ -510,6 +510,8 @@ fungsi bk_kanonis_backend_jero(b: &owah Backend, t: &tulisan) -> tulisan:
         mbalekake "wangun<-1:__Tanggal>()"
     yen *t == "__Panjaluk":
         mbalekake "wangun<-1:__Panjaluk>()"
+    yen *t == "__PdAsli" utawa *t == "__PdAsliSimpulAsli" utawa *t == "__PdAsliIsianAsli" utawa *t == "__PdAsliSyaratAsli":
+        mbalekake "wangun<-1:" + *t + ">()"
     yen *t == "tanggal":
         mbalekake "wangun<-1:__Tanggal>()"
     yen *t == "panjaluk":
@@ -759,10 +761,34 @@ fungsi bk_urai_tipe_rt_jero(b: &owah Backend, anotasi: &tulisan, umum: &dhaptar<
     # Anotasi runtime/pustaka asli: nama sederhana, generik baku,
     # wangun runtime sendiri (__Json lsp), dan param umum.
     iki t = salinan(*anotasi)
+    # Referensi menyang wangun runtime (&owah __PdAsli lsp):
+    # urai njerone dhisik, banjur bungkus maneh minangka ref.
+    yen wiwitan(&t, "&~__PdAsli") utawa wiwitan(&t, "&~dhaptar<"):
+        iki njero_owah2 = potong_tulisan(&t, 2, dawa(t))
+        iki asil_owah2 = bk_urai_tipe_rt_jero(b, &njero_owah2, umum)
+        yen asil_owah2 == "?":
+            mbalekake "?"
+        mbalekake "&~" + asil_owah2
+    yen wiwitan(&t, "&owah __PdAsli") utawa wiwitan(&t, "mut __PdAsli") utawa wiwitan(&t, "&mut __PdAsli") utawa wiwitan(&t, "&owah dhaptar<") utawa wiwitan(&t, "mut dhaptar<") utawa wiwitan(&t, "&mut dhaptar<"):
+        iki njero_owah = potong_tulisan(&t, 6, dawa(t))
+        yen wiwitan(&t, "mut "):
+            njero_owah = potong_tulisan(&t, 4, dawa(t))
+        yen wiwitan(&t, "&mut "):
+            njero_owah = potong_tulisan(&t, 5, dawa(t))
+        iki asil_owah = bk_urai_tipe_rt_jero(b, &njero_owah, umum)
+        yen asil_owah == "?":
+            mbalekake "?"
+        mbalekake "&~" + asil_owah
+    yen wiwitan(&t, "&__PdAsli") utawa wiwitan(&t, "&dhaptar<"):
+        iki njero_ref = potong_tulisan(&t, 1, dawa(t))
+        iki asil_ref = bk_urai_tipe_rt_jero(b, &njero_ref, umum)
+        yen asil_ref == "?":
+            mbalekake "?"
+        mbalekake "&" + asil_ref
     kanggo u ing umum:
         yen t == u:
             mbalekake "$" + t
-    yen t == "__Json" utawa t == "__Papan" utawa t == "__Tanggal" utawa t == "__Panjaluk":
+    yen t == "__Json" utawa t == "__Papan" utawa t == "__Tanggal" utawa t == "__Panjaluk" utawa t == "__PdAsli" utawa t == "__PdAsliSimpulAsli" utawa t == "__PdAsliIsianAsli" utawa t == "__PdAsliSyaratAsli":
         mbalekake "wangun<-1:" + t + ">()"
     yen bk_def_node(b, -1, &t) >= 0:
         mbalekake "wangun<-1:" + t + ">()"
@@ -12101,7 +12127,7 @@ fungsi bk_pgl_gen_intrinsik(b: &owah Backend, ctx: &owah Ctx, jeneng: &tulisan, 
             # dibuka dinamis tidak menginterposisi namespace
             # global dan tidak memenuhi dependensi pustaka
             # berikutnya yang tidak menyatakannya di
-            # DT_NEEDED (perbaikan C-02). Pustaka GTK/SQLite/
+            # DT_NEEDED (perbaikan C-02). Pustaka GTK/Pedaringan/
             # OpenSSL yang dibuka lewat ffi_bukak_pustaka
             # tetap bekerja karena dependensinya sendiri
             # tercantum di DT_NEEDED pustaka itu; plugin yang

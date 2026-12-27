@@ -4,7 +4,7 @@
 # Supervisor ini hanya memakai modul/cli_dhasar/sistem agar
 # kompiler tetap bisa mengompilasi dirinya sendiri (bootstrap):
 # tidak mengimpor web/layanan/skrip, jadi binari kompiler tidak
-# menarik OpenSSL/SQLite. Host server ada di
+# menarik OpenSSL. Host server ada di
 # pustaka/skrip/host.jowo dan dikompilasi seperti halaman.
 #
 #   jowo layani [folder] [--dev|--produksi] [--alamat A]
@@ -509,7 +509,7 @@ fungsi resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     gawan_teks(&owah k, "wadhah_acme", "_data/acme")
     gawan_teks(&owah k, "direktori_acme", "")
     gawan_teks(&owah k, "sesi", "mati")
-    gawan_teks(&owah k, "db", "_data/bersama.db")
+    gawan_teks(&owah k, "db", "_data/bersama.pdn")
     gawan_teks(&owah k, "pg_pool", "8")
     gawan_teks(&owah k, "csrf_wajib", "urip")
     gawan_teks(&owah k, "csrf_bebas", "")
@@ -571,7 +571,10 @@ fungsi resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
     galat = priksa_pilihan(&k, "tls", ["mati", "berkas", "otomatis"])
     yen galat != "":
         mbalekake (k, galat)
-    galat = priksa_pilihan(&k, "sesi", ["mati", "sqlite", "postgres"])
+    yen konfig_jupuk(&k, "sesi") == "sqlite" utawa konfig_jupuk(&k, "sesi") == "postgres":
+        iki galat_pesen_sesi = galat_konfig(&k, "sesi", "sesi=" + konfig_jupuk(&k, "sesi") + " wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa sesi=pedaringan lan db=sesi.pdn")
+        mbalekake (k, galat_pesen_sesi)
+    galat = priksa_pilihan(&k, "sesi", ["mati", "pedaringan"])
     yen galat != "":
         mbalekake (k, galat)
     galat = priksa_pilihan(&k, "tantangan_acme", ["http-01", "tls-alpn-01"])
@@ -632,9 +635,6 @@ fungsi resolusi_konfig(p: &Pilihan, oyod: &tulisan) -> (Konfig, tulisan):
         yen sistem.ing_windows():
             iki galat_pesen = galat_konfig(&k, "tls", "tls=otomatis (ACME) durung didhukung ing Windows; nganggoa tls=berkas utawa jalanake ing Linux")
             mbalekake (k, galat_pesen)
-    yen konfig_jupuk(&k, "sesi") == "postgres" lan sistem.ing_windows():
-        iki galat_pesen = galat_konfig(&k, "sesi", "sesi=postgres durung didhukung ing Windows (ora ana libpq/Argon2 Windows); nganggoa sesi=sqlite")
-        mbalekake (k, galat_pesen)
     yen konfig_jupuk(&k, "sesi") != "mati" lan konfig_jupuk(&k, "db") == "":
         iki galat_pesen = galat_konfig(&k, "db", "sesi urip butuh db")
         mbalekake (k, galat_pesen)
@@ -2156,7 +2156,7 @@ fungsi cetak_bantuan():
     nulis "(0 = ora saka sebab iku); pool_rss_mib 0..65536 gawan 256"
     nulis "iku wates RSS saben proses kaca ing Linux (0 = mati)."
     nulis "Boolean: urip/mati (utawa bener/salah/1/0). tls:"
-    nulis "mati/berkas/otomatis; sesi: mati/sqlite/postgres."
+    nulis "mati/berkas/otomatis; sesi: mati/pedaringan."
     nulis "Rahasia ora oleh ditulis ing layani.konfig: nganggoa"
     nulis "sakubeng (lingkungan) utawa berkas rahasia 0600."
     nulis "Mandheg nganggo Ctrl-C."
