@@ -1,24 +1,25 @@
 #!/bin/sh
-# Backup Conto Laras (SQLite): salinan konsisten lewat perintah
-# .backup sqlite3 bila ada, selain itu salin berkas saat server
-# berhenti. BELUM terverifikasi di VPS sungguhan.
-# Pakai: sh deploy/backup-contoh.sh /var/lib/contoh-laras/laras.db /var/backups/contoh-laras
+# Backup Conto Laras (Pedaringan): salin berkas .pdn nalika
+# server+worker mandheg, supaya salinan konsisten. WAL
+# (-wal) uga disalin yen ana lan ora kosong.
+# Pakai: sh deploy/backup-contoh.sh /var/lib/contoh-laras/laras.pdn /var/backups/contoh-laras
 set -eu
-DB="${1:-laras.db}"
+DB="${1:-laras.pdn}"
 TUJUAN="${2:-backup}"
+case "$DB" in
+  *.pdn) ;;
+  *) echo "berkas kudu Pedaringan .pdn: $DB" >&2; exit 1 ;;
+esac
+[ -f "$DB" ] || { echo "berkas ora ana: $DB" >&2; exit 1; }
 mkdir -p "$TUJUAN"
 CAP="$(date +%Y%m%d-%H%M%S)"
-if command -v sqlite3 >/dev/null 2>&1; then
-    sqlite3 "$DB" ".backup '$TUJUAN/laras-$CAP.db'"
-else
-    echo "sqlite3 tidak ada: hentikan server+worker dulu, lalu salin manual $DB" >&2
-    exit 1
+cp "$DB" "$TUJUAN/laras-$CAP.pdn"
+if [ -s "$DB-wal" ]; then
+    cp "$DB-wal" "$TUJUAN/laras-$CAP.pdn-wal"
 fi
-# Folder unggahan ikut dibackup bila ada di samping proyek.
 if [ -d simpen ]; then
     tar -czf "$TUJUAN/simpen-$CAP.tar.gz" simpen
 fi
-echo "backup selesai: $TUJUAN/laras-$CAP.db"
+echo "backup selesai: $TUJUAN/laras-$CAP.pdn"
 # Restore: hentikan server+worker, salin berkas backup menjadi
-# db di laras.konfig, pulihkan simpen/, jalankan migrasi, nyalakan lagi.
-# PostgreSQL: gunakan pg_dump/pg_restore dari server basis data.
+# db ing laras.konfig, pulihkan simpen/, jalankan migrasi, nyalakan lagi.

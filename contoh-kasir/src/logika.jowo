@@ -19,18 +19,16 @@
 # diuji tanpa jendela (mode --uji-diri di utama.jowo). Antarmuka
 # (utama.jowo) hanya menampilkan dan meneruskan perintah ke sini.
 #
-# Data: satu dokumen JSON (kasir.json) di folder data-kasir-jowo di
-# samping .exe. Tidak ada SQLite (layanan tidak jalan di Windows),
-# tidak ada internet. Setiap operasi menerima salinan State,
+# Data: dokumen ing Pedaringan kasir.pdn ing folder data-kasir-jowo
+# ing sandhinge aplikasi. Ora ana SQL; kasir.json lawas dipindhah
+# menyang Pedaringan nalika pisanan dibukak. Ora ana internet. Setiap operasi menerima salinan State,
 # memvalidasi semuanya dulu, lalu mengembalikan State baru; pemanggil
-# menyimpan State baru itu secara atomik (nulis_berkas: berkas
-# sementara + fsync + rename) dan hanya mengganti state tampil bila
-# simpan berhasil. Jadi tidak ada perubahan separuh jalan, setara
-# transaksi SQLite di kasir Linux.
+# menyimpan State baru itu ke Pedaringan dan hanya mengganti state
+# tampil bila simpan berhasil.
 #
 # Cadangan: sebelum berkas utama diganti, isi utama lama yang masih
-# sah ditulis ke kasir.json.bak. Bila berkas utama rusak tetapi .bak
-# sah, data dipulihkan dari .bak dan berkas utama ditulis ulang.
+# sah ditulis ke kasir-cadangan.pdn. Bila berkas utama rusak tetapi
+# cadangan sah, data dipulihkan dari cadangan.
 # Bila keduanya rusak, aplikasi menolak jalan dan tidak menimpa apa
 # pun, agar data masih bisa diselamatkan manual.
 #
@@ -39,6 +37,7 @@
 # keranjang maks 200 barang berbeda dan 100.000 per barang, uang
 # diterima maks Rp1.000.000.000.000.000.
 nganggo data
+nganggo pedaringan
 nganggo sistem
 
 wangun Barang:
@@ -919,10 +918,35 @@ fungsi urai(teks: &tulisan) -> asil<State, tulisan>:
 # ---------- berkas data ----------
 
 fungsi dalan_utama(folder: &tulisan) -> tulisan:
+    mbalekake *folder + "/kasir.pdn"
+
+fungsi dalan_lawas(folder: &tulisan) -> tulisan:
     mbalekake *folder + "/kasir.json"
 
+# Waca dokumen data saka berkas Pedaringan .pdn.
+# Kembali OraAna yen berkas durung ana utawa dokumen kosong.
+fungsi _waca_pdn(dalan: &tulisan) -> mbokmenawa<tulisan>:
+    yen ora berkas_ana(*dalan):
+        mbalekake OraAna
+    cocogake pedaringan.bukak(*dalan):
+        Kliru(sebab):
+            mbalekake OraAna
+        Kasil(_bukak):
+            iki asil = pedaringan.jupuk_dokumen("data")
+            iki _tutup = pedaringan.tutup()
+            mbalekake asil
+
+fungsi _tulis_pdn(dalan: &tulisan, isi: &tulisan) -> bolean:
+    cocogake pedaringan.bukak(*dalan):
+        Kliru(sebab):
+            mbalekake salah
+        Kasil(_bukak):
+            iki asil = pedaringan.simpen_dokumen("data", *isi)
+            iki _tutup = pedaringan.tutup()
+            mbalekake asil
+
 fungsi dalan_cadangan(folder: &tulisan) -> tulisan:
-    mbalekake *folder + "/kasir.json.bak"
+    mbalekake *folder + "/kasir-cadangan.pdn"
 
 # Muat data dari folder. Belum ada berkas sama sekali = toko baru
 # (state kosong, tanpa data contoh otomatis). Berkas utama rusak
@@ -932,50 +956,62 @@ fungsi dalan_cadangan(folder: &tulisan) -> tulisan:
 fungsi muat(folder: &tulisan) -> asil<Hasil, tulisan>:
     iki utama = dalan_utama(folder)
     iki cadangan = dalan_cadangan(folder)
+    iki lawas = dalan_lawas(folder)
     yen ora berkas_ana(utama) lan ora berkas_ana(cadangan):
+        # Migrasi data lawas kasir.json menyang Pedaringan.
+        yen berkas_ana(lawas):
+            iki isi_lawas = waca_berkas(lawas)
+            cocogake urai(isi_lawas):
+                Kasil(s_lawas):
+                    yen ora _tulis_pdn(utama, isi_lawas):
+                        mbalekake Kliru("Data lawas kasir.json ora bisa dipindhah menyang Pedaringan " + utama + ". Berkas lawas ora diubah.")
+                    mbalekake Kasil(Hasil { state: s_lawas, pesan: "Data lawas kasir.json dipindhah menyang Pedaringan kasir.pdn.", struk_id: 0 })
+                Kliru(e_lawas):
+                    mbalekake Kliru("Berkas data lawas rusak (" + e_lawas + "). Berkas ora diubah: " + lawas)
         mbalekake Kasil(Hasil { state: state_kosong(), pesan: "Toko baru: belum ada data. Isi barang di tab Stok, atau data contoh di Pengaturan.", struk_id: 0 })
-    yen berkas_ana(utama):
-        iki isi = waca_berkas(utama)
-        yen isi != "":
+    cocogake _waca_pdn(utama):
+        Ana(isi):
             cocogake urai(isi):
-                Kasil(s): mbalekake Kasil(Hasil { state: s, pesan: "Data kasir dimuat.", struk_id: 0 })
+                Kasil(s): mbalekake Kasil(Hasil { state: s, pesan: "Data kasir dimuat saka Pedaringan kasir.pdn.", struk_id: 0 })
                 Kliru(e):
-                    yen ora berkas_ana(cadangan):
-                        mbalekake Kliru("Berkas data rusak (" + e + ") dan tidak ada cadangan. Berkas tidak diubah: " + utama)
-                    iki isi_bak = waca_berkas(cadangan)
-                    cocogake urai(isi_bak):
-                        Kasil(s2):
-                            iki _ditulis = nulis_berkas(utama, isi_bak)
-                            mbalekake Kasil(Hasil { state: s2, pesan: "Berkas data utama rusak, data dipulihkan dari cadangan kasir.json.bak.", struk_id: 0 })
-                        Kliru(e2): mbalekake Kliru("Berkas data dan cadangannya sama-sama rusak (" + e2 + "). Keduanya tidak diubah: " + utama)
-        mbalekake Kliru("Berkas data kosong atau tidak bisa dibaca: " + utama + ". Berkas tidak diubah.")
-    # Utama hilang tetapi cadangan ada (misalnya terhapus tak sengaja).
-    iki isi_bak2 = waca_berkas(cadangan)
-    cocogake urai(isi_bak2):
-        Kasil(s3):
-            iki _ditulis2 = nulis_berkas(utama, isi_bak2)
-            mbalekake Kasil(Hasil { state: s3, pesan: "Berkas data utama tidak ada, data dipulihkan dari cadangan kasir.json.bak.", struk_id: 0 })
-        Kliru(e3): mbalekake Kliru("Cadangan data rusak (" + e3 + "). Berkas tidak diubah: " + cadangan)
+                    cocogake _waca_pdn(cadangan):
+                        Ana(isi_bak):
+                            cocogake urai(isi_bak):
+                                Kasil(s2):
+                                    iki _ditulis = _tulis_pdn(utama, isi_bak)
+                                    mbalekake Kasil(Hasil { state: s2, pesan: "Data utama rusak, data dipulihkan dari cadangan kasir-cadangan.pdn.", struk_id: 0 })
+                                Kliru(e2): mbalekake Kliru("Data dan cadangannya sama-sama rusak (" + e2 + "). Keduanya tidak diubah: " + utama)
+                        OraAna:
+                            mbalekake Kliru("Data rusak (" + e + ") dan tidak ada cadangan. Berkas tidak diubah: " + utama)
+        OraAna:
+            cocogake _waca_pdn(cadangan):
+                Ana(isi_bak2):
+                    cocogake urai(isi_bak2):
+                        Kasil(s3):
+                            iki _ditulis2 = _tulis_pdn(utama, isi_bak2)
+                            mbalekake Kasil(Hasil { state: s3, pesan: "Data utama tidak ada, data dipulihkan dari cadangan kasir-cadangan.pdn.", struk_id: 0 })
+                        Kliru(e3): mbalekake Kliru("Cadangan data rusak (" + e3 + "). Berkas tidak diubah: " + cadangan)
+                OraAna:
+                    mbalekake Kliru("Data Pedaringan kosong atau tidak bisa dibaca: " + utama + ". Berkas tidak diubah.")
 
-# Simpan Keadaan ke folder secara atomik. Isi utama lama yang masih
-# sah disalin ke .bak lebih dulu, jadi .bak selalu versi sah
-# sebelumnya. Bila tulis utama gagal, berkas utama lama tetap utuh
-# (nulis_berkas atomik) dan pemanggil mempertahankan state lama.
+# Simpan Keadaan menyang Pedaringan kasir.pdn. Dokumen utama
+# lawas sing isih sah disalin menyang kasir-cadangan.pdn
+# dhisik, dadi cadangan tansah versi sah sadurunge.
 fungsi simpan(folder: &tulisan, s: &State) -> asil<utuh, tulisan>:
+    iki _wadhah = sistem.gawe_wadhah(folder)
     iki utama = dalan_utama(folder)
     iki cadangan = dalan_cadangan(folder)
-    yen berkas_ana(utama):
-        iki lawas = waca_berkas(utama)
-        yen lawas != "":
+    cocogake _waca_pdn(utama):
+        Ana(lawas):
             cocogake urai(lawas):
                 Kasil(lawas_sah):
-                    yen ora nulis_berkas(cadangan, lawas):
+                    yen ora _tulis_pdn(cadangan, lawas):
                         mbalekake Kliru("Cadangan data tidak bisa ditulis: " + cadangan + ". Perubahan dibatalkan, data lama tetap.")
                 Kliru(e):
-                    # Utama lama sudah rusak: jangan timpa .bak yang
-                    # mungkin masih sah dengan isi yang rusak.
                     iki _tetep = 0
-    yen ora nulis_berkas(utama, serialisasi(s)):
+        OraAna:
+            iki _tetep2 = 0
+    yen ora _tulis_pdn(utama, serialisasi(s)):
         mbalekake Kliru("Data tidak bisa disimpan ke " + utama + ". Periksa folder data bisa ditulis, lalu coba lagi. Data lama tetap.")
     mbalekake Kasil(1)
 
@@ -1783,10 +1819,13 @@ fungsi uji_diri(folder: &tulisan) -> utuh:
             s = h.state
             u = catat(u, "tutup-buka data sama persis", serialisasi(s) == sebelum)
         Kliru(e): u = catat(u, "tutup-buka: " + e, salah)
-    u = catat(u, "cadangan .bak ada", berkas_ana(dalan_cadangan(data_folder)))
+    u = catat(u, "cadangan Pedaringan ada", berkas_ana(dalan_cadangan(data_folder)))
 
-    # Berkas utama rusak: pulih dari .bak.
-    iki isi_bak = waca_berkas(dalan_cadangan(data_folder))
+    # Berkas utama rusak: pulih dari cadangan Pedaringan.
+    iki isi_bak = ""
+    cocogake _waca_pdn(dalan_cadangan(data_folder)):
+        Ana(isi_cadangan): isi_bak = isi_cadangan
+        OraAna: isi_bak = ""
     iki _rusak_ditulis = nulis_berkas(dalan_utama(data_folder), "{ini bukan json")
     cocogake muat(data_folder):
         Kasil(h):

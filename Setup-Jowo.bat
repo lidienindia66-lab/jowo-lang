@@ -5,7 +5,7 @@ rem ============================================================
 rem Setup Jowo untuk Windows - urutan yang benar:
 rem   1. Pasang sertifikat publik Jowo (Trusted Root + Publishers)
 rem   2. Salin binari + pustaka satu versi ke folder tujuan
-rem   3. Buat shortcut editor di Desktop dan Start Menu
+rem   3. Buat shortcut Jowo Editor dan Pedaringan di Desktop dan Start Menu (ikon aksara Jawa), asosiasi .pdn
 rem   4. Verifikasi: jowo --version lalu kompile contoh GPU
 rem Jalankan berkas ini dari folder hasil ekstrak paket Windows
 rem Jowo (satu folder dengan jowo.exe dan sertifikat-publik-jowo.cer).
@@ -23,7 +23,7 @@ echo Tujuan : %TUJUAN%
 echo.
 
 rem --- Periksa berkas sumber lengkap, satu versi ---
-for %%F in (jowo.exe jowo-editor.exe sertifikat-publik-jowo.cer) do (
+for %%F in (jowo.exe jowo-editor.exe jowo.ico pedaringan.ico sertifikat-publik-jowo.cer) do (
   if not exist "%SUMBER%%%F" (
     echo [GAGAL] %%F tidak ada di folder ini. Ekstrak paket Windows Jowo dulu, lalu jalankan Setup-Jowo.bat dari folder hasil ekstrak.
     pause
@@ -64,13 +64,19 @@ echo       Binari dan pustaka tersalin satu versi.
 
 rem --- 3. Shortcut editor di Desktop dan Start Menu ---
 echo [3/4] Membuat shortcut editor...
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell); foreach($d in @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) { $l=$s.CreateShortcut((Join-Path $d 'Jowo Editor.lnk')); $l.TargetPath='%TUJUAN%\jowo-editor.exe'; $l.WorkingDirectory='%TUJUAN%'; $l.Description='Editor Jowo'; $l.Save() }"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell); foreach($d in @([Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) { $l=$s.CreateShortcut((Join-Path $d 'Jowo Editor.lnk')); $l.TargetPath='%TUJUAN%\jowo-editor.exe'; $l.WorkingDirectory='%TUJUAN%'; $l.Description='Editor Jowo'; $l.IconLocation='%TUJUAN%\jowo.ico,0'; $l.Save(); $l=$s.CreateShortcut((Join-Path $d 'Pedaringan.lnk')); $l.TargetPath='%TUJUAN%\jowo-editor.exe'; $l.WorkingDirectory='%TUJUAN%'; $l.Description='Pedaringan - penyimpanan data Jowo (.pdn)'; $l.IconLocation='%TUJUAN%\pedaringan.ico,0'; $l.Save() }"
 if %errorlevel% NEQ 0 (
   echo [GAGAL] Shortcut tidak bisa dibuat.
   pause
   exit /b 1
 )
-echo       Shortcut "Jowo Editor" ada di Desktop dan Start Menu.
+echo       Shortcut "Jowo Editor" dan "Pedaringan" ada di Desktop dan Start Menu.
+rem Asosiasi .pdn Pedaringan untuk pengguna ini (HKCU, tanpa administrator).
+reg add "HKCU\Software\Classes\.pdn" /ve /d "Pedaringan.Jowo" /f >nul
+reg add "HKCU\Software\Classes\Pedaringan.Jowo" /ve /d "Berkas Pedaringan Jowo" /f >nul
+reg add "HKCU\Software\Classes\Pedaringan.Jowo\DefaultIcon" /ve /d "%TUJUAN%\pedaringan.ico,0" /f >nul
+reg add "HKCU\Software\Classes\Pedaringan.Jowo\shell\open\command" /ve /d "\"%TUJUAN%\jowo-editor.exe\" \"%%1\"" /f >nul
+echo       Berkas .pdn memakai ikon Pedaringan dan dibuka Editor Jowo.
 
 rem --- 4. Verifikasi kompile ---
 echo [4/4] Verifikasi...

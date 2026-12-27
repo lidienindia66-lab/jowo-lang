@@ -48,24 +48,58 @@ mulai dari [bab pertama](dokumentasi/01-mulai-15-menit.md).
 
 ## Status sekarang
 
-Rilis terakhir adalah **Jowo v0.48.1** (26 Desember 2026),
-rilis patch dengan paket lengkap 14 berkas: .deb Linux
+Rilis terakhir adalah **Jowo v0.49.3** (27 Desember 2026),
+rilis dengan paket lengkap 14 berkas yang nama dan isinya
+dipisah jelas per platform: berkas berlabel `linux` (.deb
 aarch64 dan amd64, RPM Fedora aarch64 dan x86_64 yang
-ditandatangani kunci GPG proyek, paket Windows x86_64,
-source lengkap, source IDE, contoh, empat skrip
-(pasang, uji, bootstrap, dan pasang-rpm), kunci publik,
-dan SHA256SUMS. Yang diperbaiki di v0.48.1 adalah seret
-bilah gulir editor Raster: menyeret jempol bilah gulir
-tegak sekarang memindahkan tampilan teks dan hasilnya
-bertahan (sebelumnya tampilan bisa memantul kembali ke
-baris kursor), pegangan jempol mengikuti titik tekan
-supaya tampilan tidak melompat, dan menyeret pilihan
-melewati tepi bawah area kode menggulir tampilan selama
-tetikus bergerak di luar tepi itu. Isi bahasa sama
-dengan v0.48.0, termasuk modul `zstd` dan Arsip Jowo di
-bawah ini.
+ditandatangani kunci GPG proyek, empat skrip pasang/uji/
+bootstrap/pasang-rpm, dan kunci publik RPM) hanya berisi
+binari dan skrip Linux; berkas berlabel `windows` (paket
+Windows x86_64 dan `Setup-Jowo-Windows-x64-v0.49.3.exe`)
+hanya berisi .exe, Setup, sertifikat publik, dan contoh
+untuk Windows. Source lengkap, source IDE, dan contoh
+bersifat netral platform. Yang diperbaiki di v0.49.3:
+pencarian cithakan Laras di Windows menerima pemisah `\`
+dan perbedaan besar-kecil huruf pada jalur kanonik,
+sehingga `laras bangun` contoh-laras tidak lagi gagal
+menganggap cithakan keluar dari wadahnya; di Linux
+pemisahnya tetap `/` saja dan tidak ada penggantian
+pemisah global. Yang berubah di v0.50.0: penyimpanan data
+Jowo hanya memakai Pedaringan berkas `.pdn`, tanpa SQL lagi.
+Model Laras, autentikasi, sesi, CSRF, cache, antrean kerja,
+alur, surat, siaran, jadwal, migrasi, dan contoh aplikasi
+semuanya menyimpan data di Pedaringan; API SQL lama
+(`bersama_sqlite`, `bersama_postgres`, `pg_*`,
+`db_jinis = sqlite`/`postgres`, prentah SQL) ditolak dengan
+galat migrasi yang menyebut Pedaringan. Ikon Jowo dan
+Pedaringan memakai aksara Jawa ꦗꦮ di paket Linux dan
+Windows, termasuk shortcut Desktop/menu dan asosiasi
+berkas `.pdn`. Penjelasannya di
+[dokumentasi/34-pedaringan.md](dokumentasi/34-pedaringan.md).
+Yang berubah di v0.49.2: arena memori
+Windows kini di-reserve 4 GiB tetapi hanya 64 MiB awal
+yang di-commit, lalu potongan 64 MiB berikutnya
+di-commit saat alokasi melewatinya. Sebelumnya tiap
+proses Jowo meng-commit 4 GiB sekaligus, sehingga editor
+dan kompiler anak bersama-sama membebani commit charge
+8 GiB dan kompile contoh besar bisa gagal access
+violation di mesin Windows terbatas. Yang berubah di
+v0.49.1: kompiler
+x86_64 sekarang melakukan stack probing, yaitu menyentuh
+tiap halaman tumpukan sebelum rangka besar dipakai,
+supaya program dengan rangka besar tidak melewati halaman
+jaga di Windows; panel Bangun IDE menampilkan waktu
+kompile; dan tampilan glossy menjadi bawaan IDE Native.
+Perubahan v0.49.0 tetap ada: rasterizer dihapus dari IDE
+dan mode Otomatis memakai tampilan Native, widgetnya
+digambar toolkit sistem (GTK3 di Linux, Win32 di
+Windows) supaya ringan di berbagai perangkat, termasuk
+HP proot dan RDP. Mode HTML/CSS tetap bisa dipilih
+manual; pilihan Raster lama diperlakukan sebagai
+Otomatis. Isi bahasa sama dengan v0.48.0, termasuk modul
+`zstd` dan Arsip Jowo di bawah ini.
 
-Yang baru di v0.48.0 (tetap ada di v0.48.1) adalah modul `zstd`
+Yang baru di v0.48.0 (tetap ada di v0.49.3) adalah modul `zstd`
 untuk kompresi Zstandard dan aplikasi contoh Arsip Jowo
 di folder `contoh-arsip/` yang ikut paket contoh. Modul
 `zstd` mengompres tulisan menjadi rangka Zstandard yang
@@ -87,17 +121,17 @@ kunci turunan sandi. Penjelasan ramah pemulanya di
 [dokumentasi/33-zstd-arsip.md](dokumentasi/33-zstd-arsip.md).
 Jumlah kata kunci tetap 57.
 
-Yang baru di v0.47.0 (tetap ada di v0.48.1) adalah kata kunci
+Yang baru di v0.47.0 (tetap ada di v0.49.3) adalah kata kunci
 `fungsi` untuk membuat fungsi, menggantikan `upomo`. Kode
 lama yang memakai `upomo` ditolak dengan pesan migrasi, dan
 `jowo migrasi` memperbaruinya. Tipe cekelan ikut berganti
 menjadi `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`.
 
-Yang baru di v0.46.2 (tetap ada di v0.48.1) adalah pengerasan
+Yang baru di v0.46.2 (tetap ada di v0.49.3) adalah pengerasan
 binari: program Linux statis sekarang PIE (bisa dimuat di
 alamat acak) dan program Windows memakai Control Flow Guard.
 
-Yang baru di v0.46.0 (tetap ada di v0.48.1): modul `gpu` untuk menggambar 3D
+Yang baru di v0.46.0 (tetap ada di v0.49.3): modul `gpu` untuk menggambar 3D
 dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
 sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
 contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
@@ -204,7 +238,7 @@ Beberapa hal tentang Jowo saat ini:
   penjelasan tiap kata di
   [dokumentasi/30-kata-kunci.md](dokumentasi/30-kata-kunci.md),
   dan contohnya di folder `contoh/`.
-- Ada editor bawaan (IDE Jowo). Mode Otomatisnya memakai renderer raster buatan Jowo sendiri
+- Ada editor bawaan (IDE Jowo). Mode Otomatisnya memakai tampilan Native toolkit sistem (GTK3 di Linux, Win32 di Windows)
   sejak v0.36.0, jadi tidak membutuhkan WebKit, WebView2, GTK,
   atau JavaScript. Mode HTML/CSS dan native tetap bisa dipilih
   manual.
@@ -223,21 +257,42 @@ Beberapa hal tentang Jowo saat ini:
 
 ## Hasil uji
 
-Bootstrap v0.48.1 dari source hasil ekstraksi bersih
-menghasilkan gen2=gen3=gen4 byte-identik, tanpa Rust dan
-tanpa toolchain C pada PATH jebakan. Suite kunci v0.48.1
-lulus 770 pemeriksaan, 0 gagal: seret bilah gulir editor
-11/11, renderer IDE 24/24, zstd dan Arsip Jowo 48/48,
-migrasi kata 18/18, Hansip 69/69, contoh 57 kata 278/278,
-kata17 60/60, LSP 45/45, PIE/CFG 29/29, wadah umom 20/20,
-elf wadah 35/35, GPU Vulkan 4/4, IDE stabil 27/27, IDE
-folder 32/32, menu luncur 28/28, login/seed 30/30, dan
-akun awal 12/12.
+Bootstrap v0.49.3 dari source hasil ekstraksi bersih
+dengan seed kompiler v0.49.2 menghasilkan
+gen2=gen3=gen4 byte-identik (gen1 dari seed lama wajar
+berbeda), tanpa Rust dan tanpa toolchain C pada PATH
+jebakan, deterministik untuk semua target, dan qemu
+aarch64 lulus. Regresi kunci v0.49.3 lulus 124
+pemeriksaan, 0 gagal: cithakan Laras Windows 7/7, commit
+arena Windows 12/12, stack probing tumpukan 13/13,
+kompile editor Windows 23/23 (termasuk bangun di dalam
+Wine), dan Hansip 69/69. Selain itu `laras bangun`
+contoh-laras dijalankan di Linux dan di Windows lewat
+Wine, keduanya menghasilkan binari. Suite penuh belum
+dijalankan untuk v0.49.3.
 
 Hasil uji Jowo sendiri di mesin pengembangan (VM Linux
-x86_64, qemu aarch64, Xvfb, Wine) untuk v0.48.1,
-26 Desember 2026. Ini bukan hasil uji di HP Android
-sungguhan.
+x86_64, qemu aarch64, Xvfb, Wine) untuk v0.49.3,
+27 Desember 2026. Ini bukan hasil uji di HP Android
+atau PC Windows sungguhan.
+
+- **Cithakan Laras dua platform:** regresi
+  `laras_cithakan_windows_e2e` menjaga bentuk statisnya
+  (pemisah `\` dan tidak peka huruf hanya di Windows,
+  pemisah `/` tetap di Linux, tanpa penggantian pemisah
+  global), dan `laras bangun` contoh-laras dijalankan di
+  Linux serta di Windows lewat Wine; keduanya menghasilkan
+  binari. PC Windows/RDP sungguhan belum terbukti untuk
+  v0.49.3.
+- **Commit arena Windows bertahap:** regresi
+  `arena_commit_windows_e2e` lulus 12/12: secara statis
+  tidak ada lagi VirtualAlloc commit 4 GiB sekaligus,
+  arena di-reserve lalu commit awal 64 MiB dan lanjutan
+  per 64 MiB saat alokasi melewatinya; program alokasi
+  tulisan 256 MiB dikompile target Windows dan versi
+  Linux-nya jalan benar; contoh GPU dikompile target
+  Windows berhasil. PC Windows/RDP sungguhan belum
+  terbukti untuk v0.49.3.
 
 - **Modul `zstd` dan Arsip Jowo:** regresi
   `zstd_arsip_e2e` lulus 48/48 tanpa `JOWO_DALAN`: Hansip
@@ -259,6 +314,16 @@ sungguhan.
   biasa yang tidak diubah, tabrakan nama yang berhenti tanpa
   menulis, dan jalan kedua yang tidak mengubah apa pun.
   Contoh 57 kata lulus 278/278 dan Hansip 69/69.
+- **Editor Windows tidak hilang diam-diam:** regresi
+  `editor_windows_hilang_0482_e2e` lulus 38/38. Di Wine,
+  mode HTML/CSS tersimpan tanpa WebView2 Runtime jatuh ke
+  native cadangan dan tercatat di log startup, mode Raster
+  tampil, dan pengaturan rusak tetap membuka editor. Log
+  startup terbukti tertulis sejak tahap paling awal dengan
+  mode tersimpan dan tahap yang dicapai; folder cadangan
+  saat folder konfigurasi utama kosong dibuktikan pada
+  jalur Linux dan pemeriksaan urutan rantai Windows.
+  PC Windows sungguhan belum terbukti untuk v0.49.3.
 - **Seret bilah gulir editor:** regresi
   `editor_seret_gulung_e2e` lulus 11/11 di Xvfb dengan
   kejadian tetikus sintetis: seret jempol bilah gulir
@@ -268,11 +333,11 @@ sungguhan.
   gulir manual kembali mengikuti kursor, dan seret
   pilihan melewati tepi bawah menggulir otomatis.
   Renderer IDE lulus 24/24.
-- **Bootstrap:** source v0.48.1 dibangun dari kompiler
-  v0.48.0 final; generasi berikutnya byte-identik
-  (gen2=gen3=gen4), tanpa Rust dan tanpa toolchain C pada
-  PATH jebakan. Deterministik untuk semua target dan qemu
-  aarch64 lulus.
+- **Bootstrap:** source v0.49.3 dibangun dari kompiler
+  v0.49.2 final; gen2=gen3=gen4 byte-identik, tanpa
+  Rust dan tanpa toolchain C pada PATH jebakan.
+  Deterministik untuk semua target dan qemu aarch64
+  lulus.
 - **GPU Vulkan:** regresi modul `gpu` lulus 4/4. Di VM
   dengan driver Vulkan perangkat lunak, kubus berputar
   tampil di jendela Xvfb dan lapisan validasi Vulkan
@@ -352,30 +417,30 @@ riwayat pengukuran.
 - **Menu aplikasi di HP:** editor v0.45.2 terbukti
   terbuka dari menu Fedora LXQt di HP sesudah `xterm`
   dipasang pada 25 Desember 2026, dan Laras serta Ruang
-  Jowo berjalan mulus di sana. Untuk v0.48.1 sendiri,
+  Jowo berjalan mulus di sana. Untuk v0.49.3 sendiri,
   membuka dari menu di HP masih menunggu uji sesudah
   paketnya terpasang.
 
 ## Memasang
 
-Paket rilis v0.48.1 lengkapnya 14 berkas:
+Paket rilis v0.49.3 lengkapnya 14 berkas, dipisah per platform (Linux, Windows, dan netral):
 
 | Berkas | Untuk apa |
 |---|---|
-| `jowo-0.48.1-aarch64.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
-| `jowo-0.48.1-amd64.deb` | Linux x86_64 (Ubuntu/Debian) |
-| `jowo-windows-amd64-v0.48.1.tar.gz` | Windows x86_64 |
-| `jowo-0.48.1-1.aarch64.rpm` | Fedora ARM64 |
-| `jowo-0.48.1-1.x86_64.rpm` | Fedora x86_64 |
-| `pasang-jowo-rpm-0.48.1.sh` | Memasang .rpm di atas di Fedora (dnf/rpm, pemasangan sistem) |
-| `kunci-publik-jowo.asc` | Kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
-| `pasang-jowo-0.48.1.sh` | Memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
-| `uji-jowo-0.48.1.sh` | Menguji hasil pemasangan |
-| `bootstrap-jowo-0.48.1.sh` | Membangun kompiler dari source di HP (butuh `jowo-0.48.1-source.tar.gz` di folder yang sama) |
-| `jowo-0.48.1-source.tar.gz` | Source lengkap |
-| `ide-jowo-source-v0.48.1.tar.gz` | Source editor saja, siap dikompile sendiri |
-| `contoh-jowo-v0.48.1.tar.gz` | Contoh-contoh saja |
-| `jowo-0.48.1-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
+| `jowo-linux-aarch64-v0.49.3.deb` | Linux ARM64 (misalnya Ubuntu/Debian di HP Android) |
+| `jowo-linux-amd64-v0.49.3.deb` | Linux x86_64 (Ubuntu/Debian) |
+| `jowo-windows-amd64-v0.49.3.tar.gz` | Windows x86_64 |
+| `jowo-linux-fedora-aarch64-v0.49.3.rpm` | Fedora ARM64 |
+| `jowo-linux-fedora-x86_64-v0.49.3.rpm` | Fedora x86_64 |
+| `pasang-jowo-linux-fedora-rpm-v0.49.3.sh` | Linux (Fedora): memasang .rpm di atas (dnf/rpm, pemasangan sistem) |
+| `kunci-publik-jowo-linux-rpm.asc` | Linux (Fedora): kunci publik GPG proyek untuk memverifikasi tanda tangan paket RPM |
+| `pasang-jowo-linux-v0.49.3.sh` | Linux: memasang .deb di atas tanpa root, termasuk ikon IDE di menu dan Desktop |
+| `uji-jowo-linux-v0.49.3.sh` | Linux: menguji hasil pemasangan |
+| `bootstrap-jowo-linux-v0.49.3.sh` | Linux: membangun kompiler dari source di HP (butuh `jowo-source-v0.49.3.tar.gz` di folder yang sama) |
+| `jowo-source-v0.49.3.tar.gz` | Netral platform: source lengkap |
+| `ide-jowo-source-v0.49.3.tar.gz` | Netral platform: source editor saja, siap dikompile sendiri |
+| `contoh-jowo-v0.49.3.tar.gz` | Netral platform: contoh-contoh saja |
+| `jowo-v0.49.3-SHA256SUMS.txt` | Sidik jari SHA-256 berkas-berkas di atas |
 
 Satu aturan penting: **binari `jowo` dan folder `pustaka/`
 wajib satu versi dan tetap bersama.** Jangan mencampur binari
@@ -386,11 +451,11 @@ skrip pemasang versi lama untuk versi baru.
 
 Cara ini untuk HP Android yang menjalankan Ubuntu/Debian ARM64,
 termasuk yang `sudo`-nya bukan root sungguhan. Letakkan
-`jowo-0.48.1-aarch64.deb` dan `pasang-jowo-0.48.1.sh` di satu
+`jowo-linux-aarch64-v0.49.3.deb` dan `pasang-jowo-linux-v0.49.3.sh` di satu
 folder, lalu:
 
 ```bash
-bash pasang-jowo-0.48.1.sh && bash uji-jowo-0.48.1.sh
+bash pasang-jowo-linux-v0.49.3.sh && bash uji-jowo-linux-v0.49.3.sh
 ```
 
 Skrip mencari .deb-nya sendiri, memasang ke `~/.local/jowo`
@@ -406,18 +471,18 @@ Sesudah itu periksa:
 jowo --version
 ```
 
-Hasil yang diharapkan: `jowo 0.48.1 — basa pamrograman Jowo`.
+Hasil yang diharapkan: `jowo 0.49.3 — basa pamrograman Jowo`.
 Kalau muncul `jowo: command not found`, folder `~/.local/bin`
 belum masuk `PATH`; tutup dan buka lagi terminalnya, atau
 jalankan sekali `export PATH="$HOME/.local/bin:$PATH"`.
 
 ### Platform lain
 
-Di Fedora ARM64, letakkan `jowo-0.48.1-1.aarch64.rpm` dan
-`pasang-jowo-rpm-0.48.1.sh` di satu folder, lalu:
+Di Fedora ARM64, letakkan `jowo-linux-fedora-aarch64-v0.49.3.rpm` dan
+`pasang-jowo-linux-fedora-rpm-v0.49.3.sh` di satu folder, lalu:
 
 ```bash
-bash pasang-jowo-rpm-0.48.1.sh
+bash pasang-jowo-linux-fedora-rpm-v0.49.3.sh
 ```
 
 Skrip itu memeriksa sidik jari paketnya lalu memasangnya
@@ -426,21 +491,28 @@ pemasangan sistem, kata sandi administrator bisa diminta.
 
 Paket RPM Jowo ditandatangani kunci GPG proyek **Rilis Jowo**
 (sidik jari `026E 8993 8E09 DBF8 5387 B43A D365 70F7 D2B1 C2AA`).
-Kunci publiknya ada di berkas `kunci-publik-jowo.asc` di repo
-ini. Impor sekali di Fedora supaya dnf/rpm bisa memverifikasi
+Kunci publiknya ada di berkas `kunci-publik-jowo-linux-rpm.asc`
+pada rilis ini (di repo namanya `kunci-publik-jowo.asc`). Impor sekali di Fedora supaya dnf/rpm bisa memverifikasi
 tanda tangan paketnya:
 
 ```bash
-sudo rpm --import kunci-publik-jowo.asc
+sudo rpm --import kunci-publik-jowo-linux-rpm.asc
 ```
 
 Di Linux x86_64 (Ubuntu/Debian), pasang paket amd64-nya
-dengan `sudo apt install ./jowo-0.48.1-amd64.deb`. Di
-Fedora x86_64, pasang `jowo-0.48.1-1.x86_64.rpm` dengan
-`sudo dnf install ./jowo-0.48.1-1.x86_64.rpm`. Paket
-Windows x86_64 cukup diekstrak lalu `jowo.exe` dan
-`jowo-editor.exe` dijalankan dari folder hasil ekstraksi;
-folder `pustaka/` wajib tetap di samping binarinya.
+dengan `sudo apt install ./jowo-linux-amd64-v0.49.3.deb`. Di
+Fedora x86_64, pasang `jowo-linux-fedora-x86_64-v0.49.3.rpm` dengan
+`sudo dnf install ./jowo-linux-fedora-x86_64-v0.49.3.rpm`. Paket
+Windows x86_64 memakai berkas berlabel `windows` saja:
+jalankan `Setup-Jowo-Windows-x64-v0.49.3.exe`, atau ekstrak
+paket Windows lalu jalankan `Setup-Jowo.bat` dari folder
+hasil ekstraksi: urutannya
+memasang sertifikat publik Jowo, menyalin paket ke
+`%LOCALAPPDATA%\Programs\Jowo`, membuat shortcut editor
+di Desktop dan Start Menu, lalu memverifikasi
+`jowo --version` dan kompile contoh GPU. Binari juga bisa
+dijalankan langsung dari folder ekstraksi; folder
+`pustaka/` wajib tetap di samping binarinya.
 
 ## Program pertama
 
@@ -515,7 +587,7 @@ batas yang ditulis di
 
 IDE Jowo hanya mendukung bahasa Jowo. Tombol utamanya
 Buka, Simpan, Jalan, dan Bangun; tidak ada minimap, dan
-bahasa lain tidak bisa dikompile di sini. Mode tampilan (Otomatis/Raster/HTML-CSS/Native) dan tema
+bahasa lain tidak bisa dikompile di sini. Mode tampilan (Otomatis/HTML-CSS/Native) dan tema
 dipilih lewat satu tombol **Tema** dan tersimpan. Target Bangun
 — Linux aarch64, Linux x86_64, atau Windows x86_64 — terlihat
 di samping tombol Bangun, jadi dari HP pun kamu bisa mengompile
@@ -529,7 +601,7 @@ jowo-editor halo.jowo
 ```
 
 Source IDE menjadi kode mesin di binari editor. Aset IDE
-(`aset/`, `aset-raster/`, font raster, lisensinya, dan ikon)
+(`aset/` dan ikon)
 juga tertanam; folder aset di samping binari dipakai bila
 lengkap, bila hilang IDE menulis salinan tertanam ke folder
 konfigurasi pengguna. Yang tetap di luar binari editor adalah
@@ -549,7 +621,8 @@ diringkas per kebutuhan, bukan dipecah per teknologi kecil:
 | `data` | JSON, CSV/papan data, Unicode |
 | `sistem` | Waktu/tanggal, proses, berkas, lingkungan |
 | `media` | Gambar dan suara |
-| `layanan` | Kriptografi, WebSocket, OAuth2, SQLite, PostgreSQL |
+| `layanan` | Kriptografi, WebSocket, OAuth2, penyimpanan Pedaringan `.pdn` |
+| `pedaringan` | Penyimpanan data Jowo berkas `.pdn` (kunci–isi dan dokumen) |
 | `webkit` | WebKitGTK, khusus Linux |
 | `webview2` | WebView2, khusus Windows, butuh Runtime-nya terpasang |
 | `trapan` | Aplikasi desktop HTML/CSS/JavaScript lokal; Linux memakai WebKitGTK, Windows memakai WebView2 |
@@ -559,7 +632,12 @@ diringkas per kebutuhan, bukan dipecah per teknologi kecil:
 Kriptografi memakai pustaka sistem yang terpercaya (OpenSSL di
 Linux, BCrypt/Schannel di Windows), bukan rakitan sendiri.
 Modul `layanan` jalan di Linux dan Windows, kecuali Argon2id
-dan PostgreSQL di Windows yang ditolak dengan pesan jelas.
+di Windows yang ditolak dengan pesan jelas. Penyimpanan data
+Jowo hanya memakai Pedaringan berkas `.pdn`, tanpa SQL:
+model Laras, sesi, cache, antrean, dan contoh aplikasi
+semuanya di Pedaringan, dan API SQL lama ditolak dengan
+pesan migrasi yang menyebut Pedaringan. Penjelasannya di
+[dokumentasi/34-pedaringan.md](dokumentasi/34-pedaringan.md).
 
 Modul buatan sendiri juga bisa. Berkas `hitung.jowo`:
 
@@ -669,7 +747,7 @@ Indonesianya ada di referensi perintah di atas.
   `gui` + `webview2`.
 - Aplikasi `trapan` dan `webview2` di Windows butuh WebView2
   Runtime, yang tidak selalu ada; di sana editor memakai
-  mode Raster atau native. Renderer raster bukan browser:
+  mode Native atau HTML/CSS. Renderer raster bukan browser:
   situs internet, JavaScript, dan SVG tidak didukungnya.
 - Aset IDE tertanam di binari editor; folder `pustaka/`
   tetap di samping binari `jowo` untuk kompile.
@@ -684,4 +762,4 @@ Indonesianya ada di referensi perintah di atas.
   mendapat galat yang jelas bila pustakanya tidak ada.
 - Bukti uji rilis terakhir masih dari VM pengembangan. HP,
   PC Windows, dan internet publik sungguhan belum
-  terbukti untuk v0.48.1.
+  terbukti untuk v0.49.3.
