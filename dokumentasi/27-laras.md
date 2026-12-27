@@ -1,16 +1,12 @@
 # Laras — framework aplikasi web Jowo
 
-> Catatan versi: dokumen ini mengikuti Jowo v0.43.0, rilis
-> terakhir yang sudah final saat dokumen ini dirapikan. Sejak
-> v0.34.0 backend asli adalah satu-satunya backend, jadi
-> memasang dan mengompile tidak membutuhkan rustc; flag lama
-> `--backend=rust`/`--rust` ditolak sebagai galat migrasi.
+> Untuk windows pasang dulu sqlite3.
 > Target yang didukung: Linux x86_64, Linux aarch64, dan
 > Windows x86_64. Bagian yang menyebut versi lama adalah
 > riwayat, bukan petunjuk untuk versi sekarang.
 
 
-Laras adalah framework untuk membuat aplikasi web besar dengan
+Laras adalah framework untuk membuat aplikasi web  dengan
 Jowo: satu binari persisten yang menjadi server, perintah
 migrasi/seed, worker antrean, penjadwal, dan worker alur.
 Isinya antara lain rute web/API, pangolah dengan konteks,
