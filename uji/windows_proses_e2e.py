@@ -157,7 +157,9 @@ DEKLARASI_LOGIKA = (
     # Urutan pencarian binari jowo pindhah menyang logika.jowo
     # (golek_jowo ing aksi.jowo mung bungkus Kahanan); tanpa iki
     # probe gagal Hansip "golek_jowo_dalan ora dikenal".
-    "golek_jowo_dalan",
+    # pustaka_jejer_jowo dipanggil golek_jowo_dalan kanggo
+    # ndhisikake calon sing pustaka-ne jangkep ing sampingnya.
+    "pustaka_jejer_jowo", "golek_jowo_dalan",
 )
 
 
@@ -680,9 +682,12 @@ def uji_piranti_windows(w, probe, omah):
     priksa("Rapikake/Peling Windows tanpa rustc liwat stdin",
            d.get("rapikake_kode") == "0" and d.get("rapikake_isi") == "true"
            and d.get("peling_kode") == "0", r.stdout + r.stderr)
-    priksa("galat Hansip tenan verbatim dikenali, mlumpat baris 3",
+    # Kompiler saiki nulis dalan kanonik biasa (Z:\...), dudu
+    # verbatim \\?\Z:\...; loro-lorone kudu dikenali logika
+    # mlumpat. Wujud verbatim dhewe diuji probe ing dhuwur
+    # ("Windows galat verbatim dikenali logika mlumpat editor").
+    priksa("galat Hansip tenan dikenali, mlumpat baris 3",
            d.get("galat_kode") not in (None, "0")
-           and "\\\\?\\" in r.stdout
            and d.get("galat_baris") == "3" and d.get("galat_mlumpat") == "true",
            r.stdout + r.stderr)
 
