@@ -67,15 +67,27 @@
 # Cara kerja jendela: FFI pengguna Jowo hanya bisa mendaftarkan
 # callback C berparameter paling banyak dua penunjuk, jadi
 # WndProc sendiri (empat parameter) tidak bisa ditulis di
-# lapisan ini. Karena itu dipakai kelas jendela bawaan STATIC
-# (SS_OWNERDRAW agar tidak menggambar teksnya sendiri)
-# dengan gaya jendela tumpang tindih biasa, dan semua pesan
-# masukan dicegat dari antrean utas sebelum DispatchMessage:
-# klik/ketik/roda dibaca lapisan ini, WM_SYSCOMMAND SC_CLOSE
-# (tombol X, Alt+F4) menjadi kejadian tutup tanpa menghancurkan
-# jendela, WM_PAINT divalidasi sendiri menjadi kejadian terlihat
-# lagi. Pesan terkirim (sent) tetap ditangani prosedur STATIC
-# bawaan (hit-test, kursor, bingkai). Ukuran dan fokus dipantau
+# lapisan ini. Karena itu dipakai kelas jendela bawaan BUTTON
+# (BS_OWNERDRAW agar tidak menggambar teksnya sendiri; teks
+# jendela tetap jadi judul caption) dengan gaya
+# WS_OVERLAPPEDWINDOW, dan semua pesan masukan dicegat dari
+# antrean utas sebelum DispatchMessage: klik/ketik/roda dibaca
+# lapisan ini, WM_SYSCOMMAND SC_CLOSE (tombol X, Alt+F4)
+# menjadi kejadian tutup tanpa menghancurkan jendela, WM_PAINT
+# divalidasi sendiri menjadi kejadian terlihat lagi. Pesan
+# terkirim (sent) tetap ditangani prosedur BUTTON bawaan, yang
+# meneruskan WM_NCHITTEST dan pesan non-klien lain ke
+# DefWindowProc, jadi tombol minimize/maximize/close, seret
+# caption, dan seret bingkai untuk mengubah ukuran bekerja
+# seperti jendela biasa; SC_MAXIMIZE/SC_MINIMIZE/SC_RESTORE
+# yang tidak dicegat diteruskan lewat DispatchMessage dan
+# ukuran baru terdeteksi pompa kejadian. JANGAN ganti kelas
+# ini ke STATIC: STATIC dengan SS_NOTIFY menjawab WM_NCHITTEST
+# HTCLIENT untuk seluruh jendela termasuk caption, tombol
+# maximize, dan bingkai (tanpa SS_NOTIFY jawabannya
+# HTTRANSPARENT), sehingga jendela tidak bisa di-maximize,
+# dipindah, atau diubah ukurannya dengan mouse walau gaya
+# WS_THICKFRAME/WS_MAXIMIZEBOX sudah terpasang. Ukuran dan fokus dipantau
 # tiap pompa kejadian karena WM_SIZE/WM_SETFOCUS adalah pesan
 # terkirim, bukan antrean. Bila jendela dihancurkan dari luar
 # (misalnya WM_CLOSE terkirim), kejadian tutup dilaporkan
@@ -547,7 +559,9 @@ fungsi _trp_i16(nilai: utuh) -> utuh:
     mbalekake v
 
 # Olah satu MSG di _trp_pesen. Pesan masukan dicegat (tidak
-# di-dispatch ke prosedur STATIC), lainnya diteruskan.
+# di-dispatch ke prosedur BUTTON), lainnya diteruskan agar
+# DefWindowProc menangani maximize/minimize/restore dan
+# gerak/ubah ukuran jendela.
 fungsi _trp_olah_pesen() -> kosong:
     iki pesen = _trp_u32(_trp_pesen[1])
     iki wparam = _trp_pesen[2]
@@ -694,16 +708,16 @@ fungsi tr_platform_buka(judhul: tulisan, jembar: utuh, dhuwur: utuh) -> bolean:
     _trp_fokus = salah
     _trp_mouse_njero = salah
     _trp_surrogate = 0
-    # Gaya: WS_OVERLAPPEDWINDOW + WS_VISIBLE + SS_OWNERDRAW +
-    # SS_NOTIFY. Rect luar dihitung agar area klien persis
-    # ukuran yang diminta.
-    iki gaya = 282001677
+    # Gaya: WS_OVERLAPPEDWINDOW (termasuk WS_THICKFRAME dan
+    # WS_MAXIMIZEBOX) + WS_VISIBLE + BS_OWNERDRAW. Rect luar
+    # dihitung agar area klien persis ukuran yang diminta.
+    iki gaya = 282001419
     iki rect: dhaptar<utuh> = [0, jembar + dhuwur * 4294967296]
     bebaya:
         iki _sah_rect = _trp_c_AdjustWindowRectEx(&owah rect[0], gaya, 0, 0)
     iki jembar_njaba = _trp_i32_ngisor(rect[1]) - _trp_i32_ngisor(rect[0])
     iki dhuwur_njaba = _trp_i32_ndhuwur(rect[1]) - _trp_i32_ndhuwur(rect[0])
-    iki kelas_teks = "STATIC"
+    iki kelas_teks = "BUTTON"
     iki kelas_wide = _trp_wide(&kelas_teks)
     iki judhul_wide = _trp_wide(&judhul)
     iki hwnd: utuh = 0
