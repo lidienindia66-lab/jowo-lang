@@ -764,6 +764,50 @@ fungsi ms_trap_jero_arm(e: &owah Ms):
     ms_i(e, 3556769793)
     ms_i(e, 3558866944)
 
+# Probe halaman tumpukan x86_64 sebelum rangka besar
+# dialokasikan. Windows hanya memberi satu halaman jaga di
+# bawah tumpukan yang sudah ter-commit: satu `sub rsp, rangka`
+# besar lalu sentuhan pertama di dasar rangka melompati halaman
+# jaga itu dan menjadi access violation 0xC0000005, bukan
+# pertumbuhan tumpukan (crash kompile contoh GPU di Windows
+# sungguhan v0.49.0; Linux/Wine menumbuhkan tumpukan lebih
+# longgar sehingga tidak terlihat di sana). Rangka kompiler
+# sendiri mencapai 32 KiB. Karena itu setiap halaman rangka
+# disentuh berurutan menurun dari rbp (alamat push rbp yang
+# pasti ter-commit): or byte ptr [rbp-offset], 0 untuk offset
+# 4096, 8192, ... sampai rangka, lalu sentuhan akhir di
+# rbp-rangka-8 (dasar rangka atau satu kata di bawahnya, sebab
+# rsp hasil perataan bisa 8 di bawah rbp). Or dengan 0 tidak
+# mengubah isi. Rangka di bawah 4096 tidak perlu probe:
+# sentuhan terjauhnya masih di halaman jaga itu sendiri.
+# Yang memanggil wajib sudah memasang rbp (prolog dan
+# panggilan C sama-sama push rbp; mov rbp,rsp dulu).
+fungsi ms_probe_rangka_x86(e: &owah Ms, rangka: utuh):
+    yen rangka >= 4096:
+        iki offset = 4096
+        nalika offset <= rangka:
+            ms_b2(e, 128, 141)
+            ms_w32(&owah e.kode, 0 - offset)
+            ms_b1(e, 0)
+            offset = offset + 4096
+        ms_b2(e, 128, 141)
+        ms_w32(&owah e.kode, 0 - rangka - 8)
+        ms_b1(e, 0)
+
+# Ukuran prolog x86_64 fungsi (priksa jero 9 + push/mov/and 8
+# + probe + sub rangka), untuk .xdata unwind PE. Harus persis
+# mengikuti ms_prolog di bawah.
+fungsi ms_prolog_ukuran_x86(rangka: utuh) -> utuh:
+    iki ukuran = 17
+    yen rangka >= 4096:
+        ukuran = ukuran + (rangka / 4096 + 1) * 7
+    yen rangka > 127:
+        ukuran = ukuran + 7
+    liyane:
+        yen rangka > 0:
+            ukuran = ukuran + 4
+    mbalekake ukuran
+
 # Prolog: rangka rbp/x29, rsp/sp rata 16, lokal di bawah
 # rangka, isian disalin ke lokal 0..params-1.
 fungsi ms_prolog(e: &owah Ms, params: utuh, lokal: utuh):
@@ -788,6 +832,7 @@ fungsi ms_prolog(e: &owah Ms, params: utuh, lokal: utuh):
         ms_b5(e, 85, 72, 137, 229, 72)
         ms_b3(e, 131, 228, 240)
         iki rangka = ms_bunder(lokal * 8, 16)
+        ms_probe_rangka_x86(e, rangka)
         yen rangka > 0:
             yen rangka <= 127:
                 ms_b4(e, 72, 131, 236, rangka)
@@ -1121,7 +1166,11 @@ fungsi ms_rsp_tambah(e: &owah Ms, n: utuh):
             ms_b3(e, 72, 129, 196)
             ms_w32(&owah e.kode, n)
 
+# Hanya dipakai area panggilan C (rbp sudah dipasang yang
+# memanggil), jadi area besar wajib diprobe halaman demi
+# halaman sama seperti rangka prolog.
 fungsi ms_rsp_kurang(e: &owah Ms, n: utuh):
+    ms_probe_rangka_x86(e, n)
     yen n > 0:
         yen n <= 127:
             ms_b4(e, 72, 131, 236, n)
@@ -5498,9 +5547,10 @@ fungsi gawe_elf(p: &ir.ProgramIr, mesin: utuh) -> dhaptar<utuh>:
 
 # ---------- penulis PE32+ Windows ----------
 
-# Xdata unwind satu bagian. jenis 0 fungsi/entry (rangka
-# rbp), 1 trampolin, 2 wndproc/trampolin varian. Kode ditulis
-# urutan walik eksekusi prolog.
+# Xdata unwind satu bagian. jenis 0 fungsi (rangka rbp),
+# 1 trampolin, 2 wndproc/trampolin varian, 3 entry. Kode
+# ditulis urutan walik eksekusi prolog dan offsetnya adalah
+# akhir instruksi prolog yang nyata dari awal fungsi.
 fungsi ms_unwind_alloc(kode: &owah dhaptar<utuh>, offset: utuh, ukuran: utuh):
     yen ukuran == 0:
         mbalekake
@@ -5513,6 +5563,15 @@ fungsi ms_unwind_alloc(kode: &owah dhaptar<utuh>, offset: utuh, ukuran: utuh):
 fungsi ms_unwind_xdata(prolog: utuh, rangka: utuh, jinis: utuh) -> dhaptar<utuh>:
     iki kode: dhaptar<utuh> = []
     yen jinis == 0:
+        # Prolog fungsi: priksa jero 9 bita, push rbp selesai
+        # di 10, mov rbp,rsp selesai di 13, lalu and/probe/sub
+        # rangka selesai di akhir prolog (ms_prolog_ukuran_x86).
+        ms_unwind_alloc(&owah kode, prolog, rangka)
+        tambah(kode, 13 + 3 * 256 + 5 * 4096)
+        tambah(kode, 10 + 5 * 4096)
+    yen jinis == 3:
+        # Entry Windows: push rbp selesai di 1, mov rbp,rsp
+        # selesai di 4, sub rsp,32 selesai di akhir prolog 24.
         ms_unwind_alloc(&owah kode, prolog, rangka)
         tambah(kode, 4 + 3 * 256 + 5 * 4096)
         tambah(kode, 1 + 5 * 4096)
@@ -5535,7 +5594,7 @@ fungsi ms_unwind_xdata(prolog: utuh, rangka: utuh, jinis: utuh) -> dhaptar<utuh>
         tambah(kode, 5 + 3 * 4096)
         tambah(kode, 1 + 5 * 4096)
     iki x: dhaptar<utuh> = [1, prolog, dawa(kode), 0]
-    yen jinis == 0:
+    yen jinis == 0 utawa jinis == 3:
         x[3] = 5
     kanggo i ing 0 nganti dawa(kode) - 1:
         ms_w16(&owah x, kode[i])
@@ -5696,14 +5755,11 @@ fungsi gawe_pe(p: &ir.ProgramIr) -> dhaptar<utuh>:
         tambah(xdata_offset, offset_xdata + dawa(xdata))
         iki x: dhaptar<utuh> = []
         yen i == 0:
-            x = ms_unwind_xdata(12, 32, 0)
+            x = ms_unwind_xdata(24, 32, 3)
         liyane:
             yen i <= dawa(p.isi_fungsi):
                 iki rangka = ms_bunder(p.isi_fungsi[i - 1].lokal * 8, 16)
-                yen rangka > 0:
-                    x = ms_unwind_xdata(15, rangka, 0)
-                liyane:
-                    x = ms_unwind_xdata(8, rangka, 0)
+                x = ms_unwind_xdata(ms_prolog_ukuran_x86(rangka), rangka, 0)
             liyane:
                 yen p.trampolin >= 0 lan i == dawa(p.isi_fungsi) + 1:
                     x = ms_unwind_xdata(17, 8, 1)
