@@ -14,8 +14,14 @@ pembukaan harus gagal jelas.
 
 Windows: kompile silang program yang sama dengan
 platform_windows.jowo menjadi PE32+, periksa impor
-user32/gdi32, lalu smoke di Wine bila wine/wine64 tersedia
-(buka jendela STATIC, SetDIBitsToDevice, clipboard tulis/baca,
+user32/gdi32, periksa statis kelas jendela BUTTON +
+BS_OWNERDRAW dan gaya WS_OVERLAPPEDWINDOW (regresi
+maximize: kelas STATIC+SS_NOTIFY menjawab WM_NCHITTEST
+HTCLIENT untuk caption/tombol maximize/bingkai sehingga
+jendela tidak bisa di-maximize/dipindah/diubah ukurannya),
+lalu smoke di Wine bila wine/wine64 tersedia (buka jendela,
+SetDIBitsToDevice, clipboard tulis/baca, hit-test
+caption/tombol maximize/bingkai/klien lewat WM_NCHITTEST,
 tutup). Tanpa Wine bagian itu dilewati dengan sebab jelas.
 Ini bukti VM/Xvfb/Wine, BUKAN bukti HP/proot/Winlator/PC.
 
@@ -61,6 +67,7 @@ def cathet(jeneng, ok, katrangan=""):
 
 SUMBER_UJI = r'''
 nganggo "{dalan_platform}" dadi platform
+{hittest_def}
 
 fungsi gawe_piksel(jembar: utuh, dhuwur: utuh) -> dhaptar<utuh>:
     iki piksel: dhaptar<utuh> = []
@@ -100,6 +107,7 @@ yen mode == "clip-waca":
 yen mode == "smoke":
     nulis "CLIP-TULIS", platform.tr_platform_clipboard_tulis("halo clipboard windows")
     nulis "CLIP=" + platform.tr_platform_clipboard_waca()
+    {hittest_call}
 iki wates = 10000
 yen mode == "smoke":
     wates = 500
@@ -116,10 +124,69 @@ nulis "RAMPUNG"
 '''
 
 
+# Regresi maximize Windows: WM_NCHITTEST (132) di caption,
+# tombol maximize, dan bingkai kiri tidak boleh menjawab
+# HTCLIENT (1) seperti kelas STATIC+SS_NOTIFY dulu; klien
+# harus tetap HTCLIENT. Hanya disisipkan ke sumber Windows
+# karena memakai FFI user32.dll langsung.
+HITTEST_DEF = r'''
+njero dinamis "user32.dll":
+    fungsi uji_c_GetForegroundWindow() -> penunjuk simbol "GetForegroundWindow"
+    fungsi uji_c_GetWindowRect(hwnd: penunjuk, rect: &owah utuh) -> utuh32 simbol "GetWindowRect"
+    fungsi uji_c_SendMessageW(hwnd: penunjuk, pesen: utuh32, wparam: utuh, lparam: utuh) -> utuh simbol "SendMessageW"
+
+fungsi uji_i32_ngisor(kata: utuh) -> utuh:
+    iki v = kata % 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    yen v >= 2147483648:
+        mbalekake v - 4294967296
+    mbalekake v
+
+fungsi uji_i32_ndhuwur(kata: utuh) -> utuh:
+    iki ngisor = kata % 4294967296
+    yen ngisor < 0:
+        ngisor = ngisor + 4294967296
+    iki v = (kata - ngisor) / 4294967296
+    yen v < 0:
+        v = v + 4294967296
+    yen v >= 2147483648:
+        mbalekake v - 4294967296
+    mbalekake v
+
+fungsi uji_hittest() -> kosong:
+    bebaya:
+        iki hwnd = uji_c_GetForegroundWindow()
+        yen ora penunjuk_ana(hwnd):
+            nulis "HITTEST ora-ketemu"
+            mbalekake
+        iki rect: dhaptar<utuh> = [0, 0]
+        iki _sah = uji_c_GetWindowRect(hwnd, &owah rect[0])
+        iki kiwa = uji_i32_ngisor(rect[0])
+        iki ndhuwur = uji_i32_ndhuwur(rect[0])
+        iki tengen = uji_i32_ngisor(rect[1])
+        iki ngisor = uji_i32_ndhuwur(rect[1])
+        iki tengah_x = (kiwa + tengen) / 2
+        iki tengah_y = (ndhuwur + ngisor) / 2
+        iki caption = uji_c_SendMessageW(hwnd, 132, 0, tengah_x + (ndhuwur + 10) * 65536)
+        iki maxbtn = uji_c_SendMessageW(hwnd, 132, 0, tengen - 67 + (ndhuwur + 10) * 65536)
+        iki border = uji_c_SendMessageW(hwnd, 132, 0, kiwa + 2 + tengah_y * 65536)
+        iki klien = uji_c_SendMessageW(hwnd, 132, 0, tengah_x + tengah_y * 65536)
+        nulis "HITTEST", caption, maxbtn, border, klien
+'''
+
+
 def gawe_sumber(wadhah, berkas_platform):
     dalan = os.path.relpath(OYOD / "pustaka" / "trapan" / berkas_platform, wadhah)
     sumber = wadhah / "uji_platform.jowo"
-    sumber.write_text(SUMBER_UJI.replace("{dalan_platform}", dalan))
+    isi = SUMBER_UJI.replace("{dalan_platform}", dalan)
+    if berkas_platform == "platform_windows.jowo":
+        isi = isi.replace("{hittest_def}", HITTEST_DEF)
+        isi = isi.replace("{hittest_call}", "uji_hittest()")
+    else:
+        isi = isi.replace("{hittest_def}", "")
+        isi = isi.replace("{hittest_call}", "")
+    sumber.write_text(isi)
     return sumber
 
 
@@ -568,6 +635,25 @@ def uji_windows(wadhah):
            isi[:2] == b"MZ" and b"user32.dll" in isi
            and b"gdi32.dll" in isi and b"SetDIBitsToDevice" in isi
            and b"CreateWindowExW" in isi)
+    # Regresi maximize/fullscreen: kelas jendela utama harus
+    # BUTTON+BS_OWNERDRAW dengan WS_OVERLAPPEDWINDOW
+    # (WS_THICKFRAME|WS_MAXIMIZEBOX), bukan STATIC+SS_NOTIFY
+    # yang menjawab HTCLIENT untuk caption/tombol
+    # maximize/bingkai. Gaya 282001419 = 0x10CF000B:
+    # WS_VISIBLE|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|
+    # WS_MINIMIZEBOX|WS_MAXIMIZEBOX|BS_OWNERDRAW.
+    sumber_platform = (OYOD / "pustaka" / "trapan"
+                       / "platform_windows.jowo").read_text()
+    gaya = 282001419
+    cathet("windows-kelas-button-gaya-maximize",
+           'iki kelas_teks = "BUTTON"' in sumber_platform
+           and f"iki gaya = {gaya}" in sumber_platform
+           and gaya & 0x00040000 and gaya & 0x00010000
+           and gaya & 0x00C00000 and gaya & 0x00080000
+           and gaya & 0x0F == 0x0B and not gaya & 0x100
+           and b"BUTTON" in isi,
+           "kelas/gaya jendela utama berubah; periksa hit-test "
+           "caption/maximize/bingkai sebelum mengubahnya")
     wine = shutil.which("wine") or shutil.which("wine64") \
         or ("/usr/lib/wine/wine64"
             if Path("/usr/lib/wine/wine64").exists() else None)
@@ -603,6 +689,21 @@ def uji_windows(wadhah):
                and "CLIP=halo clipboard windows" in metu
                and "RAMPUNG" in metu,
                (asil.returncode, metu, asil.stderr[:500]))
+        # HTCLIENT=1 hanya untuk area klien; caption harus
+        # HTCAPTION=2 dan titik tombol maximize/bingkai tidak
+        # boleh HTCLIENT, kalau tidak maximize/seret mati.
+        baris_hit = [b for b in metu.splitlines()
+                     if b.startswith("HITTEST ")]
+        hit = []
+        if baris_hit:
+            try:
+                hit = [int(v) for v in baris_hit[0].split()[1:5]]
+            except ValueError:
+                hit = []
+        cathet("windows-wine-hittest-maximize",
+               len(hit) == 4 and hit[0] == 2 and hit[1] != 1
+               and hit[2] != 1 and hit[3] == 1,
+               baris_hit)
     finally:
         xvfb.terminate()
         try:
