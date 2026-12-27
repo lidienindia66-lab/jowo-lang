@@ -839,111 +839,41 @@ fungsi lay_cithakan_saka_heksa(teks: tulisan) -> tulisan:
 fungsi lay_atur_berkas_sesi(jalur: tulisan, desk: utuh) -> utuh:
     yen dawa(lay_teks_trim(jalur)) == 0:
         mbalekake lay_galat("jalur berkas sesi kosong", desk)
+    iki galat_jalur = lay_pd_jalur_sah(jalur)
+    yen dawa(galat_jalur) > 0:
+        mbalekake lay_galat("berkas sesi lawas wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa atur_berkas_sesi(\"sesi.pdn\") utawa bersama_pedaringan(\"sesi.pdn\")", desk)
     yen lay_bersama_ana():
-        mbalekake lay_galat("penyimpanan bersama wis diatur; berkas sesi ora dienggo maneh, sesi wis bersama", desk)
-    yen web_cfg(5000) > 1:
-        mbalekake lay_galat("berkas sesi mung kanggo siji worker/proses; worker luwih saka siji kudu nganggo bersama_sqlite utawa bersama_postgres", desk)
+        yen lay_teks_st(264) == jalur:
+            iki isian_ana: dhaptar<tulisan> = [wektu_angka_teks(lay_saiki_unix())]
+            iki (_galat_ana, baris_ana, _kena_ana) = lay_bersama_sql("cacah|jowo_sesi|entek,>,?", isian_ana)
+            yen dawa(baris_ana) > 0:
+                mbalekake lay_kasil_utuh(lay_bersama_angka(baris_ana[0][0]), desk)
+            mbalekake lay_kasil_utuh(0, desk)
+        mbalekake lay_galat("penyimpanan bersama wis diatur menyang berkas liya; sesi wis bersama ing Pedaringan iku", desk)
     yen ora gawe_wadhah_induk(jalur):
         mbalekake lay_galat("ora bisa gawe folder berkas sesi: " + pros_os_galat_teks(13), desk)
-    iki saiki_unix = lay_saiki_unix()
-    iki hash_kawaca: dhaptar<tulisan> = []
-    iki sapa_kawaca: dhaptar<tulisan> = []
-    iki entek_kawaca: dhaptar<utuh> = []
-    iki csrf_kawaca: dhaptar<tulisan> = []
     iki (asil_stat, mode_stat, ukuran_stat) = stat_dalan(jalur, bener)
     yen asil_stat == 0:
-        yen __asli_lan(mode_stat, 61440) != 32768 utawa ukuran_stat > 33554432:
+        yen __asli_lan(mode_stat, 61440) != 32768 utawa ukuran_stat > 268435456:
             mbalekake lay_galat("berkas sesi " + jalur + " dudu berkas biasa utawa kegedhen", desk)
         yen ora lay_windows() lan __asli_lan(mode_stat, 63) != 0:
             mbalekake lay_galat("berkas sesi " + jalur + " bisa diwaca wong liya; owahana izine dadi 600 dhisik", desk)
-        iki (isi, isi_sah) = lay_waca_berkas_bita(jalur, 33554432)
-        yen ora isi_sah utawa ora lay_utf8_sah(isi):
+        iki (isi, isi_sah) = lay_waca_berkas_bita(jalur, 268435456)
+        yen ora isi_sah:
             mbalekake lay_galat("ora bisa maca berkas sesi " + jalur + ": " + pros_os_galat_teks(13), desk)
-        iki baris_kabeh = web_pecah(isi, "\n")
-        iki sirah = ""
-        yen dawa(baris_kabeh) > 0:
-            sirah = baris_kabeh[0]
-            yen dawa(sirah) > 0 lan aksara(sirah, dawa(sirah) - 1) == 13:
-                sirah = web_potong(sirah, 0, dawa(sirah) - 1)
-        yen sirah != "jowo-sesi-1" lan sirah != "wojo-sesi-1":
-            mbalekake lay_galat("berkas sesi " + jalur + " wujude ora dikenal", desk)
-        iki rusak = salah
-        kanggo bi ing 1 nganti dawa(baris_kabeh) - 1:
-            yen ora rusak:
-                iki baris = baris_kabeh[bi]
-                yen dawa(baris) > 0 lan aksara(baris, dawa(baris) - 1) == 13:
-                    baris = web_potong(baris, 0, dawa(baris) - 1)
-                yen dawa(baris) > 0:
-                    yen dawa(hash_kawaca) >= 10000:
-                        rusak = bener
-                    liyane:
-                        iki perangan = web_pecah(baris, " ")
-                        yen dawa(perangan) != 4:
-                            rusak = bener
-                        liyane:
-                            iki cithakan = lay_cithakan_saka_heksa(perangan[0])
-                            iki entek_unix = lay_angka_utuh(perangan[1])
-                            yen dawa(cithakan) == 0 utawa entek_unix < 0:
-                                rusak = bener
-                            liyane:
-                                yen entek_unix > saiki_unix:
-                                    yen entek_unix > saiki_unix + 43200 + 300:
-                                        rusak = bener
-                                    liyane:
-                                        iki csrf_teks = ""
-                                        yen perangan[2] != "-":
-                                            iki dhaptar_csrf = web_pecah(perangan[2], ",")
-                                            yen dawa(dhaptar_csrf) > 8:
-                                                rusak = bener
-                                            kanggo ci ing 0 nganti dawa(dhaptar_csrf) - 1:
-                                                iki siji_csrf = lay_cithakan_saka_heksa(dhaptar_csrf[ci])
-                                                yen dawa(siji_csrf) == 0:
-                                                    rusak = bener
-                                                liyane:
-                                                    yen dawa(csrf_teks) > 0:
-                                                        csrf_teks = csrf_teks + ","
-                                                    csrf_teks = csrf_teks + siji_csrf
-                                        iki (sapa_sah, sapa_mentah) = lay_saka_heksa(perangan[3])
-                                        yen ora sapa_sah utawa dawa(sapa_mentah) == 0 utawa dawa(sapa_mentah) > 512 utawa ora lay_utf8_sah(sapa_mentah):
-                                            rusak = bener
-                                        liyane:
-                                            kanggo hi ing 0 nganti dawa(hash_kawaca) - 1:
-                                                yen hash_kawaca[hi] == cithakan:
-                                                    rusak = bener
-                                            yen ora rusak:
-                                                tambah(hash_kawaca, cithakan)
-                                                tambah(sapa_kawaca, sapa_mentah)
-                                                tambah(entek_kawaca, entek_unix)
-                                                tambah(csrf_kawaca, csrf_teks)
-        yen rusak:
-            mbalekake lay_galat("berkas sesi " + jalur + " rusak", desk)
-    iki cacah = dawa(hash_kawaca)
-    lay_sesi_sapu()
-    kanggo i ing 0 nganti cacah - 1:
-        yen lay_golek_sesi(hash_kawaca[i]) < 0:
-            nalika lay_sesi_cacah() >= 10000:
-                lay_sesi_busak(0)
-            iki indeks = lay_sesi_cacah()
-            iki mlebu = lay_sesi_mlebu(indeks)
-            web_simpen_teks_mlebu(mlebu, 0, hash_kawaca[i])
-            web_simpen_teks_mlebu(mlebu, 8, sapa_kawaca[i])
-            simpen(mlebu, 16, entek_kawaca[i])
-            web_simpen_teks_mlebu(mlebu, 24, csrf_kawaca[i])
-            simpen(mlebu, 32, saiki_unix)
-            lay_sesi_atur_cacah(indeks + 1)
-    nalika lay_sesi_cacah() > 10000:
-        lay_sesi_busak(0)
-    lay_simpen_teks_st(40, jalur)
-    iki galat_simpen = lay_simpen_sesi()
-    yen dawa(galat_simpen) > 0:
-        lay_simpen_teks_st(40, "")
-        mbalekake lay_galat(galat_simpen, desk)
-    mbalekake lay_kasil_utuh(cacah, desk)
+        yen dawa(isi) > 0 lan ora web_wiwitan(isi, "PDN1"):
+            mbalekake lay_galat("berkas sesi " + jalur + " wujude lawas utawa ora dikenal; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa berkas .pdn anyar", desk)
+    iki _asil_bersama = lay_bersama_pedaringan(jalur, desk)
+    yen ora lay_bersama_ana():
+        mbalekake _asil_bersama
+    iki isian: dhaptar<tulisan> = [wektu_angka_teks(lay_saiki_unix())]
+    iki (galat, baris, _kena) = lay_bersama_sql("cacah|jowo_sesi|entek,>,?", isian)
+    yen dawa(galat) > 0:
+        mbalekake lay_galat(galat, desk)
+    yen dawa(baris) == 0:
+        mbalekake lay_kasil_utuh(0, desk)
+    mbalekake lay_kasil_utuh(lay_bersama_angka(baris[0][0]), desk)
 
-# Tanda CSRF baru untuk sesi di permintaan ini, atau "". Selehna
-# di formulir sebagai isian bersembunyi nama `tandha_csrf`, atau
-# kirim sebagai header `X-Tandha-CSRF`. Hanya cithakan SHA-256-e
-# yang disimpan, paling banyak 64 tanda hidup setiap sesi.
 fungsi lay_tandha_csrf(p: __Panjaluk) -> tulisan:
     iki cithakan = lay_cithakan_sesi_saka_panjaluk(p)
     yen dawa(cithakan) == 0:

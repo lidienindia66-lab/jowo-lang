@@ -1,7 +1,7 @@
 # bersama_asli.jowo — penyimpanan bersama + keamanan backend
 # asli layanan (v0.22.0 slice C): sesi/CSRF/cache/antrean kerja/
-# wates/lockout/tanda sekali/MFA di SQLite WAL (satu mesin,
-# banyak worker/proses) atau PostgreSQL (banyak mesin), TOTP
+# wates/lockout/tanda sekali/MFA di Pedaringan .pdn (satu mesin,
+# banyak worker/proses) atau Pedaringan (banyak mesin), TOTP
 # RFC 6238, dan tanda setel sandi sekali.
 #
 # Berkas ini BUKAN modul untuk kode pengguna dan tidak di-`nganggo`:
@@ -29,11 +29,11 @@
 #
 # Koneksi malas setiap worker dengan penjaga pid: konfigurasi
 # oleh sebelum cabang; di anak sambungan induk tidak pernah
-# dipakai/ditutup (dibocorke), SQLite dibuka lagi ke
-# berkas yang sama, PostgreSQL mengambil sambungan baru dari
+# dipakai/ditutup (dibocorke), Pedaringan dibuka lagi ke
+# berkas yang sama, Pedaringan mengambil sambungan baru dari
 # pool (pool maks harus cukup untuk setiap worker + kabutuhan
-# aplikasi sendiri). SQLite WAL: satu panulis setiap waktu,
-# busy_timeout 5 detik; cocok satu mesin, bukan NFS. PostgreSQL
+# aplikasi sendiri). Pedaringan .pdn: satu panulis setiap waktu,
+# busy_timeout 5 detik; cocok satu mesin, bukan NFS. Pedaringan
 # untuk banyak mesin; klaim kerja memakai FOR UPDATE SKIP LOCKED.
 #
 # Jika bersama belum diatur, cache/antrean/wates/lockout/
@@ -71,54 +71,27 @@ fungsi lay_bersama_ana() -> bolean:
 fungsi lay_bersama_saiki() -> utuh:
     mbalekake wektu_epoch_ms_saiki() / 1000
 
-# SQL ditulis memakai ?; untuk PostgreSQL diubah jadi $1..$n.
+# SQL ditulis memakai ?; untuk Pedaringan diubah jadi $1..$n.
 # SQL di berkas ini tidak pernah memuat ? di dalam literal.
+# Operasi dokumen Pedaringan ora butuh owahan placeholder;
+# fungsi iki tetep kanggo kompatibilitas njero.
 fungsi lay_bersama_sql_pg(prentah: tulisan) -> tulisan:
-    iki metu = ""
-    iki urutan = 0
-    kanggo i ing 0 nganti dawa(prentah) - 1:
-        yen aksara(prentah, i) == 63:
-            urutan = urutan + 1
-            metu = metu + "$" + wektu_angka_teks(urutan)
-        liyane:
-            metu = metu + tulisan_saka_bita([aksara(prentah, i)])
-    mbalekake metu
+    mbalekake prentah
 
 fungsi lay_bersama_ddl() -> dhaptar<tulisan>:
-    iki angka = "INTEGER"
-    iki id_dhasar = "id INTEGER PRIMARY KEY AUTOINCREMENT"
-    yen lay_bersama_jinis() == 2:
-        angka = "BIGINT"
-        id_dhasar = "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"
     iki ddl: dhaptar<tulisan> = []
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_sesi (cithakan TEXT PRIMARY KEY, sapa TEXT NOT NULL, digawe " + angka + " NOT NULL, pungkasan " + angka + " NOT NULL, entek " + angka + " NOT NULL)")
-    tambah(ddl, "CREATE INDEX IF NOT EXISTS jowo_sesi_sapa ON jowo_sesi (sapa, digawe)")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_csrf (cithakan_sesi TEXT NOT NULL, cithakan_csrf TEXT NOT NULL, digawe " + angka + " NOT NULL, PRIMARY KEY (cithakan_sesi, cithakan_csrf))")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_cache (kunci TEXT PRIMARY KEY, nilai TEXT NOT NULL, entek " + angka + " NOT NULL)")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_kerja (" + id_dhasar + ", jinis TEXT NOT NULL, isi TEXT NOT NULL, kahanan TEXT NOT NULL, nyoba " + angka + " NOT NULL, siyap_ing " + angka + " NOT NULL, sewa_nganti " + angka + " NOT NULL, galat TEXT NOT NULL, digawe " + angka + " NOT NULL)")
-    tambah(ddl, "CREATE INDEX IF NOT EXISTS jowo_kerja_antre ON jowo_kerja (jinis, kahanan, siyap_ing, id)")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_wates (kunci TEXT PRIMARY KEY, cacah " + angka + " NOT NULL, jendela_miwit " + angka + " NOT NULL, dikunci_nganti " + angka + " NOT NULL)")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_tandha_sapisan (cithakan TEXT PRIMARY KEY, jinis TEXT NOT NULL, sapa TEXT NOT NULL, entek " + angka + " NOT NULL, dienggo " + angka + " NOT NULL)")
-    tambah(ddl, "CREATE TABLE IF NOT EXISTS jowo_mfa (sapa TEXT PRIMARY KEY, langkah_pungkasan " + angka + " NOT NULL, diowahi " + angka + " NOT NULL)")
+    tambah(ddl, "gawe_tabel|jowo_sesi|cithakan:teks:1:1,sapa:teks:0:0,digawe:utuh:0:0,pungkasan:utuh:0:0,entek:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_csrf|cithakan_sesi:teks:0:0,cithakan_csrf:teks:1:0,digawe:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_cache|kunci:teks:1:1,nilai:teks:0:0,entek:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_kerja|id:utuh:0:1,jinis:teks:0:0,isi:teks:0:0,kahanan:teks:0:0,nyoba:utuh:0:0,siyap_ing:utuh:0:0,sewa_nganti:utuh:0:0,galat:teks:0:0,digawe:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_wates|kunci:teks:1:1,cacah:utuh:0:0,jendela_miwit:utuh:0:0,dikunci_nganti:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_tandha_sapisan|cithakan:teks:1:1,jinis:teks:0:0,sapa:teks:0:0,entek:utuh:0:0,dienggo:utuh:0:0")
+    tambah(ddl, "gawe_tabel|jowo_mfa|sapa:teks:1:1,langkah_pungkasan:utuh:0:0,diowahi:utuh:0:0")
     mbalekake ddl
 
-# Sambungan PostgreSQL bersama untuk proses ini, diambil malas.
-# Kembali (tanda, galat). Tanda warisan cabang dilupakan tanpa
-# dikembalikan/dimatikan (sokete miliknya induk).
 fungsi lay_bersama_conn_pg() -> (utuh, tulisan):
-    iki tandha = lay_cfg(248)
-    yen tandha != 0 lan lay_pg_conn_saka(tandha) != 0:
-        mbalekake (tandha, "")
-    lay_atur_cfg(248, 0)
-    iki (tandha_anyar, galat) = lay_pg_jupuk_njero(lay_cfg(240), 0)
-    yen dawa(galat) > 0:
-        mbalekake (0, galat)
-    lay_atur_cfg(248, tandha_anyar)
-    mbalekake (tandha_anyar, "")
+    mbalekake (0, lay_pd_galat_migrasi())
 
-# Periksa sambungan proses ini siap dan skema ada. Kembali galat
-# atau "". Skema diperiksa sekali setiap pid (CREATE IF NOT
-# EXISTS), bukan setiap perintah.
 fungsi lay_bersama_siyapake() -> tulisan:
     mbalekake lay_bersama_siyapake_pid(pros_os_pid())
 
@@ -129,17 +102,11 @@ fungsi lay_bersama_siyapake() -> tulisan:
 # di-cache antar operasi, maka cabang worker tetap ketara.
 fungsi lay_bersama_siyapake_pid(pid: utuh) -> tulisan:
     yen ora lay_bersama_ana():
-        mbalekake "penyimpanan bersama durung diatur (timbali bersama_sqlite utawa bersama_postgres dhisik)"
+        mbalekake "penyimpanan bersama durung diatur (timbali bersama_pedaringan dhisik nganggo berkas .pdn)"
     yen lay_cfg(256) == pid:
         mbalekake ""
-    yen lay_bersama_jinis() == 1:
-        # Pegangan SQLite menjaga pid sendiri di lay_db_mlebu_pid.
-        yen lay_db_mlebu_pid(lay_cfg(232), pid) == 0:
-            mbalekake "ora bisa mbukak maneh panyimpen bersama " + lay_teks_st(264) + " ing worker iki"
-    liyane:
-        iki (tandha, galat_conn) = lay_bersama_conn_pg()
-        yen dawa(galat_conn) > 0:
-            mbalekake galat_conn
+    yen lay_db_mlebu_pid(lay_cfg(232), pid) == 0:
+        mbalekake "ora bisa mbukak maneh panyimpen bersama " + lay_teks_st(264) + " ing worker iki"
     iki ddl = lay_bersama_ddl()
     iki kosong: dhaptar<tulisan> = []
     kanggo i ing 0 nganti dawa(ddl) - 1:
@@ -149,9 +116,6 @@ fungsi lay_bersama_siyapake_pid(pid: utuh) -> tulisan:
     lay_atur_cfg(256, pid)
     mbalekake ""
 
-# Jalankan satu perintah bersama tanpa periksa skema (untuk
-# siapkan sendiri). Kembali (galat, baris, kena); baris teks,
-# NULL jadi "".
 fungsi lay_bersama_sql_mentah(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
     mbalekake lay_bersama_sql_mentah_pid(prentah, isian, pros_os_pid())
 
@@ -161,47 +125,8 @@ fungsi lay_bersama_sql_mentah_pid(prentah: tulisan, isian: dhaptar<tulisan>, pid
         iki mlebu = lay_db_mlebu_pid(lay_cfg(232), pid)
         yen mlebu == 0:
             mbalekake ("sambungan panyimpen bersama ora ana ing worker iki", kosong, 0)
-        iki db = muat(mlebu, 0)
-        yen lay_bersama_select(prentah) utawa web_ngandhut(prentah, "RETURNING"):
-            iki (galat, baris) = lay_sqlite_takon_njero(db, prentah, isian)
-            mbalekake (galat, baris, dawa(baris))
-        iki (kena, galat2) = lay_sqlite_lakokake_njero(db, prentah, isian)
-        mbalekake (galat2, kosong, kena)
-    yen lay_bersama_jinis() == 2:
-        iki (tandha, galat_conn) = lay_bersama_conn_pg()
-        yen dawa(galat_conn) > 0:
-            mbalekake (galat_conn, kosong, 0)
-        # v0.25.0: melalui lay_pg_lakokake_tandha agar SQL
-        # bersama (sesi/CSRF/cache/wates) dapat prepared
-        # statement transparan db_asli; SQLSTATE dicatat
-        # di sana.
-        iki (galat, baris_cacah, kolom, jeneng, isi, nul, kena) = lay_pg_lakokake_tandha(tandha, lay_bersama_sql_pg(prentah), lay_pg_dadi_nul(isian), 0)
-        yen dawa(galat) > 0:
-            # Sambungan rusak dibuang agar panggilan selanjutnya
-            # mengambil yang baru; perintah ini tidak diulang sendiri
-            # karena bisa saja sudah berjalan di server.
-            iki kode = lay_pg_kode_galat_pungkasan(tandha)
-            yen dawa(kode) == 0:
-                lay_atur_cfg(248, 0)
-                iki samb = lay_pg_samb_mlebu(tandha)
-                yen samb != 0:
-                    simpen(samb, 0, 0)
-                    simpen(samb, 24, 0)
-                    lay_pg_pateni(muat(samb, 16))
-                    simpen(samb, 8, 0)
-                    simpen(samb, 16, 0)
-                    iki pool = lay_pg_pool_mlebu(lay_cfg(240))
-                    yen pool != 0:
-                        simpen(pool, 24, muat(pool, 24) - 1)
-            mbalekake (galat, kosong, 0)
-        iki baris_kabeh: dhaptar<dhaptar<tulisan>> = []
-        kanggo b ing 0 nganti baris_cacah - 1:
-            iki baris: dhaptar<tulisan> = []
-            kanggo k ing 0 nganti kolom - 1:
-                tambah(baris, lay_pg_sel(isi, nul, kolom, b, k))
-            tambah(baris_kabeh, baris)
-        mbalekake ("", baris_kabeh, kena)
-    mbalekake ("penyimpanan bersama durung diatur (timbali bersama_sqlite utawa bersama_postgres dhisik)", kosong, 0)
+        mbalekake lay_pd_takon_njero(lay_cfg(232), prentah, isian)
+    mbalekake ("penyimpanan bersama durung diatur (timbali bersama_pedaringan dhisik nganggo berkas .pdn)", kosong, 0)
 
 fungsi lay_bersama_sql(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, dhaptar<dhaptar<tulisan>>, utuh):
     # Pid dibaca sekali di operasi ini (v0.32.0).
@@ -215,19 +140,8 @@ fungsi lay_bersama_sql(prentah: tulisan, isian: dhaptar<tulisan>) -> (tulisan, d
 # Apa perintah dimulai SELECT (spasi depan dilewati di
 # tempat, tanpa salinan trim setiap perintah bersama)?
 fungsi lay_bersama_select(prentah: tulisan) -> bolean:
-    iki i = 0
-    nalika i < dawa(prentah) lan (aksara(prentah, i) == 32 utawa aksara(prentah, i) == 9 utawa aksara(prentah, i) == 10 utawa aksara(prentah, i) == 13):
-        i = i + 1
-    yen dawa(prentah) - i < 6:
-        mbalekake salah
-    # Banding bita langsung (v0.32.0), bukan web_potong yang
-    # mengalokasi tulisan 6 bita setiap perintah bersama.
-    mbalekake aksara(prentah, i) == 83 lan aksara(prentah, i + 1) == 69 lan aksara(prentah, i + 2) == 76 lan aksara(prentah, i + 3) == 69 lan aksara(prentah, i + 4) == 67 lan aksara(prentah, i + 5) == 84
+    mbalekake web_wiwitan(prentah, "jupuk|") utawa web_wiwitan(prentah, "cacah|") utawa web_wiwitan(prentah, "paling|")
 
-# Angka dari kotak teks; -1 jika rusak. Semantik sama
-# lama (trim, desimal kanonik tanpa nol depan, "-0"
-# rusak, lebih dari i64 rusak) tetapi dipindai langsung
-# tanpa trim + format ulang setiap sel angka sesi/cache.
 fungsi lay_bersama_angka(teks: tulisan) -> utuh:
     iki a = 0
     iki b = dawa(teks)
@@ -261,22 +175,29 @@ fungsi lay_bersama_angka(teks: tulisan) -> utuh:
         mbalekake 0 - 1
     mbalekake 0 - nilai
 
-# Atur penyimpanan bersama SQLite WAL di berkas ini (satu
+# Atur penyimpanan bersama Pedaringan .pdn di berkas ini (satu
 # mesin). ":memory:" ditolak karena tidak bersama. Berkas dan
 # -wal/-shm dibuat 0600 di Unix (isinya cithakan sesi).
-fungsi lay_bersama_sqlite(jalur: tulisan, desk: utuh) -> utuh:
+fungsi lay_bersama_sqlite(_jalur: tulisan, desk: utuh) -> utuh:
+    mbalekake lay_galat(lay_pd_galat_migrasi(), desk)
+
+# Atur penyimpanan bersama Pedaringan ing berkas .pdn iki
+# (siji mesin, akeh worker/proses; kunci berkas siji panulis
+# saben operasi). ":memory:" ditolak amarga ora bersama.
+fungsi lay_bersama_pedaringan(jalur: tulisan, desk: utuh) -> utuh:
     yen dawa(lay_trim_spasi(jalur)) == 0 utawa lay_ana_nul(jalur):
         mbalekake lay_galat("jalur panyimpen bersama kosong utawa ora bener", desk)
     yen jalur == ":memory:":
-        mbalekake lay_galat("panyimpen bersama ora oleh :memory: amarga ora bisa dienggo bebarengan worker; nganggo berkas SQLite utawa bersama_postgres", desk)
+        mbalekake lay_galat("panyimpen bersama ora oleh :memory: amarga ora bisa dienggo bebarengan worker; nganggo berkas Pedaringan .pdn liwat bersama_pedaringan", desk)
+    iki galat_jalur = lay_pd_jalur_sah(jalur)
+    yen dawa(galat_jalur) > 0:
+        mbalekake lay_galat(galat_jalur, desk)
     yen dawa(lay_teks_st(40)) > 0:
         mbalekake lay_galat("berkas sesi wis diatur; pilih siji: berkas sesi siji proses utawa penyimpanan bersama", desk)
-    yen lay_bersama_jinis() == 2:
-        mbalekake lay_galat("penyimpanan bersama PostgreSQL wis diatur; ora bisa diganti SQLite ing proses iki", desk)
     yen lay_bersama_jinis() == 1:
         yen lay_teks_st(264) == jalur:
             mbalekake lay_kasil_utuh(1, desk)
-        mbalekake lay_galat("penyimpanan bersama SQLite wis diatur menyang berkas liya; ora bisa diganti ing proses iki", desk)
+        mbalekake lay_galat("penyimpanan bersama Pedaringan wis diatur menyang berkas liya; ora bisa diganti ing proses iki", desk)
     yen ora gawe_wadhah_induk(jalur):
         mbalekake lay_galat("ora bisa gawe folder panyimpen bersama: " + pros_os_galat_teks(13), desk)
     iki (pegangan, galat) = lay_bukak_panyimpen_njero(jalur)
@@ -294,40 +215,10 @@ fungsi lay_bersama_sqlite(jalur: tulisan, desk: utuh) -> utuh:
         mbalekake lay_galat(galat_siyap, desk)
     yen ora lay_windows():
         pros_os_setel_mode(jalur, 384)
-        pros_os_setel_mode(jalur + "-wal", 384)
-        pros_os_setel_mode(jalur + "-shm", 384)
     mbalekake lay_kasil_utuh(1, desk)
 
-# Atur penyimpanan bersama PostgreSQL dari pool yang sudah
-# dibuka (alamat tetap hanya dari sekitar melalui pg_bukak_pool).
-# Setiap worker mengambil satu sambungan sendiri dari pool dengan
-# malas; pool maks harus >= jumlah worker + kabutuhan aplikasi.
-fungsi lay_bersama_postgres(pool: utuh, desk: utuh) -> utuh:
-    yen lay_pg_pool_mlebu(pool) == 0:
-        mbalekake lay_galat("tandha pool PostgreSQL ora ana (wis ditutup?)", desk)
-    yen dawa(lay_teks_st(40)) > 0:
-        mbalekake lay_galat("berkas sesi wis diatur; pilih siji: berkas sesi siji proses utawa penyimpanan bersama", desk)
-    yen lay_bersama_jinis() == 1:
-        mbalekake lay_galat("penyimpanan bersama SQLite wis diatur; ora bisa diganti PostgreSQL ing proses iki", desk)
-    yen lay_bersama_jinis() == 2:
-        yen lay_cfg(240) == pool:
-            mbalekake lay_kasil_utuh(1, desk)
-        mbalekake lay_galat("penyimpanan bersama PostgreSQL wis diatur menyang pool liya; ora bisa diganti ing proses iki", desk)
-    lay_atur_cfg(224, 2)
-    lay_atur_cfg(240, pool)
-    lay_atur_cfg(248, 0)
-    lay_atur_cfg(256, 0)
-    iki galat_siyap = lay_bersama_siyapake()
-    yen dawa(galat_siyap) > 0:
-        lay_atur_cfg(224, 0)
-        lay_atur_cfg(240, 0)
-        lay_atur_cfg(248, 0)
-        mbalekake lay_galat(galat_siyap, desk)
-    mbalekake lay_kasil_utuh(1, desk)
-
-# ===== Sesi / CSRF bersama (dipakai sesi_asli.jowo) =====
-# Idle baku 30 menit, absolut 12 jam (sama sesi lama), paling
-# banyak 10 sesi hidup setiap siapa (yang paling lama dicabut).
+fungsi lay_bersama_postgres(_pool: utuh, desk: utuh) -> utuh:
+    mbalekake lay_galat(lay_pd_galat_migrasi(), desk)
 
 fungsi lay_sesi_idle_detik() -> utuh:
     iki nilai = lay_cfg(336)
@@ -343,26 +234,26 @@ fungsi lay_sesi_maks_sapa() -> utuh:
 
 fungsi lay_bersama_sesi_gawe(cithakan: tulisan, sapa: tulisan, saiki: utuh, entek: utuh) -> tulisan:
     iki isian: dhaptar<tulisan> = [wektu_angka_teks(saiki)]
-    iki (_galat_sapu, _baris_sapu, _kena_sapu) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE entek <= ?", isian)
+    iki (_galat_sapu, _baris_sapu, _kena_sapu) = lay_bersama_sql("busak|jowo_sesi|entek,<=,?", isian)
     iki isian2: dhaptar<tulisan> = [cithakan, sapa, wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(entek)]
-    iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_sesi (cithakan, sapa, digawe, pungkasan, entek) VALUES (?, ?, ?, ?, ?)", isian2)
+    iki (galat, _baris, _kena) = lay_bersama_sql("lebokake|jowo_sesi|cithakan,sapa,digawe,pungkasan,entek|?,?,?,?,?", isian2)
     yen dawa(galat) > 0:
         mbalekake galat
     # Batas setiap siapa: cabut yang paling lama melebihi maks.
     iki isian3: dhaptar<tulisan> = [sapa]
-    iki (galat3, baris3, _kena3) = lay_bersama_sql("SELECT cithakan FROM jowo_sesi WHERE sapa = ? ORDER BY digawe DESC, cithakan DESC", isian3)
+    iki (galat3, baris3, _kena3) = lay_bersama_sql("jupuk|jowo_sesi|cithakan|sapa,=,?|digawe:mudhun,cithakan:mudhun|", isian3)
     yen dawa(galat3) == 0 lan dawa(baris3) > lay_sesi_maks_sapa():
         kanggo i ing lay_sesi_maks_sapa() nganti dawa(baris3) - 1:
             iki isian4: dhaptar<tulisan> = [baris3[i][0]]
-            iki (_g4, _b4, _k4) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi = ?", isian4)
-            iki (_g5, _b5, _k5) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE cithakan = ?", isian4)
+            iki (_g4, _b4, _k4) = lay_bersama_sql("busak|jowo_csrf|cithakan_sesi,=,?", isian4)
+            iki (_g5, _b5, _k5) = lay_bersama_sql("busak|jowo_sesi|cithakan,=,?", isian4)
     mbalekake ""
 
 # Kembali (galat, siapa, ada). Akhir aktif diperbarui paling
 # sering sekali setiap 60 detik agar tidak menulis setiap permintaan.
 fungsi lay_bersama_sesi_sapa(cithakan: tulisan, saiki: utuh) -> (tulisan, tulisan, bolean):
     iki isian: dhaptar<tulisan> = [cithakan, wektu_angka_teks(saiki), wektu_angka_teks(saiki - lay_sesi_idle_detik())]
-    iki (galat, baris, _kena) = lay_bersama_sql("SELECT sapa, pungkasan FROM jowo_sesi WHERE cithakan = ? AND entek > ? AND pungkasan > ?", isian)
+    iki (galat, baris, _kena) = lay_bersama_sql("jupuk|jowo_sesi|sapa,pungkasan|cithakan,=,?&entek,>,?&pungkasan,>,?||", isian)
     yen dawa(galat) > 0:
         mbalekake (galat, "", salah)
     yen dawa(baris) == 0:
@@ -370,43 +261,49 @@ fungsi lay_bersama_sesi_sapa(cithakan: tulisan, saiki: utuh) -> (tulisan, tulisa
     iki pungkasan = lay_bersama_angka(baris[0][1])
     yen pungkasan >= 0 lan pungkasan < saiki - 60:
         iki isian2: dhaptar<tulisan> = [wektu_angka_teks(saiki), cithakan]
-        iki (_g2, _b2, _k2) = lay_bersama_sql("UPDATE jowo_sesi SET pungkasan = ? WHERE cithakan = ?", isian2)
+        iki (_g2, _b2, _k2) = lay_bersama_sql("owahi|jowo_sesi|pungkasan,?|cithakan,=,?", isian2)
     mbalekake ("", baris[0][0], bener)
 
 fungsi lay_bersama_sesi_busak(cithakan: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [cithakan]
-    iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi = ?", isian)
-    iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE cithakan = ?", isian)
+    iki (_g0, _b0, _k0) = lay_bersama_sql("busak|jowo_csrf|cithakan_sesi,=,?", isian)
+    iki (galat, _baris, kena) = lay_bersama_sql("busak|jowo_sesi|cithakan,=,?", isian)
     mbalekake (galat, kena)
 
 fungsi lay_bersama_sesi_cabut_sapa(sapa: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [sapa]
-    iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi IN (SELECT cithakan FROM jowo_sesi WHERE sapa = ?)", isian)
-    iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE sapa = ?", isian)
+    iki (_g0, _baris_sesi, _k0) = lay_bersama_sql("jupuk|jowo_sesi|cithakan|sapa,=,?||", isian)
+    kanggo baris_sesi ing _baris_sesi:
+        iki isian_csrf: dhaptar<tulisan> = [baris_sesi[0]]
+        iki (_gcs, _bcs, _kcs) = lay_bersama_sql("busak|jowo_csrf|cithakan_sesi,=,?", isian_csrf)
+    iki (galat, _baris, kena) = lay_bersama_sql("busak|jowo_sesi|sapa,=,?", isian)
     mbalekake (galat, kena)
 
 fungsi lay_bersama_sesi_cabut_liyane(cithakan: tulisan, sapa: tulisan) -> (tulisan, utuh):
     iki isian: dhaptar<tulisan> = [sapa, cithakan]
-    iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi IN (SELECT cithakan FROM jowo_sesi WHERE sapa = ? AND cithakan <> ?)", isian)
-    iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_sesi WHERE sapa = ? AND cithakan <> ?", isian)
+    iki (_g0, _baris_sesi, _k0) = lay_bersama_sql("jupuk|jowo_sesi|cithakan|sapa,=,?&cithakan,<>,?||", isian)
+    kanggo baris_sesi ing _baris_sesi:
+        iki isian_csrf: dhaptar<tulisan> = [baris_sesi[0]]
+        iki (_gcs, _bcs, _kcs) = lay_bersama_sql("busak|jowo_csrf|cithakan_sesi,=,?", isian_csrf)
+    iki (galat, _baris, kena) = lay_bersama_sql("busak|jowo_sesi|sapa,=,?&cithakan,<>,?", isian)
     mbalekake (galat, kena)
 
 fungsi lay_bersama_csrf_tambah(cithakan_sesi: tulisan, cithakan_csrf: tulisan, saiki: utuh) -> tulisan:
     iki isian: dhaptar<tulisan> = [cithakan_sesi, cithakan_csrf, wektu_angka_teks(saiki)]
-    iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_csrf (cithakan_sesi, cithakan_csrf, digawe) VALUES (?, ?, ?) ON CONFLICT (cithakan_sesi, cithakan_csrf) DO NOTHING", isian)
+    iki (galat, _baris, _kena) = lay_bersama_sql("simpen|jowo_csrf|cithakan_sesi,cithakan_csrf,digawe|?,?,?", isian)
     yen dawa(galat) > 0:
         mbalekake galat
     iki isian2: dhaptar<tulisan> = [cithakan_sesi]
-    iki (galat2, baris2, _kena2) = lay_bersama_sql("SELECT cithakan_csrf FROM jowo_csrf WHERE cithakan_sesi = ? ORDER BY digawe DESC, cithakan_csrf DESC", isian2)
+    iki (galat2, baris2, _kena2) = lay_bersama_sql("jupuk|jowo_csrf|cithakan_csrf|cithakan_sesi,=,?|digawe:mudhun,cithakan_csrf:mudhun|", isian2)
     yen dawa(galat2) == 0 lan dawa(baris2) > 64:
         kanggo i ing 64 nganti dawa(baris2) - 1:
             iki isian3: dhaptar<tulisan> = [cithakan_sesi, baris2[i][0]]
-            iki (_g3, _b3, _k3) = lay_bersama_sql("DELETE FROM jowo_csrf WHERE cithakan_sesi = ? AND cithakan_csrf = ?", isian3)
+            iki (_g3, _b3, _k3) = lay_bersama_sql("busak|jowo_csrf|cithakan_sesi,=,?&cithakan_csrf,=,?", isian3)
     mbalekake ""
 
 fungsi lay_bersama_csrf_ana(cithakan_sesi: tulisan, cithakan_csrf: tulisan) -> (tulisan, bolean):
     iki isian: dhaptar<tulisan> = [cithakan_sesi, cithakan_csrf]
-    iki (galat, baris, _kena) = lay_bersama_sql("SELECT cithakan_csrf FROM jowo_csrf WHERE cithakan_sesi = ? AND cithakan_csrf = ?", isian)
+    iki (galat, baris, _kena) = lay_bersama_sql("jupuk|jowo_csrf|cithakan_csrf|cithakan_sesi,=,?&cithakan_csrf,=,?||", isian)
     yen dawa(galat) > 0:
         mbalekake (galat, salah)
     mbalekake ("", dawa(baris) > 0)
@@ -602,7 +499,7 @@ fungsi lay_simpen_cache(kunci: tulisan, nilai: tulisan, umur_detik: utuh, desk: 
         lay_meta_simpen(kunci, nilai, entek)
         mbalekake lay_kasil_utuh(1, desk)
     iki isian: dhaptar<tulisan> = [kunci, nilai, wektu_angka_teks(entek)]
-    iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_cache (kunci, nilai, entek) VALUES (?, ?, ?) ON CONFLICT (kunci) DO UPDATE SET nilai = excluded.nilai, entek = excluded.entek", isian)
+    iki (galat, _baris, _kena) = lay_bersama_sql("simpen|jowo_cache|kunci,nilai,entek|?,?,?", isian)
     yen dawa(galat) > 0:
         mbalekake lay_galat(galat, desk)
     mbalekake lay_kasil_utuh(1, desk)
@@ -614,13 +511,13 @@ fungsi lay_jupuk_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
         mbalekake lay_meta_jupuk(kunci)
     iki saiki = lay_bersama_saiki()
     iki isian: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki)]
-    iki (galat, baris, _kena) = lay_bersama_sql("SELECT nilai FROM jowo_cache WHERE kunci = ? AND entek > ?", isian)
+    iki (galat, baris, _kena) = lay_bersama_sql("jupuk|jowo_cache|nilai|kunci,=,?&entek,>,?||", isian)
     yen dawa(galat) > 0:
         nulis_galat("galat: cache bersama gagal diwaca: " + galat)
         mbalekake OraAna
     yen dawa(baris) == 0:
         iki isian2: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki)]
-        iki (_g2, _b2, _k2) = lay_bersama_sql("DELETE FROM jowo_cache WHERE kunci = ? AND entek <= ?", isian2)
+        iki (_g2, _b2, _k2) = lay_bersama_sql("busak|jowo_cache|kunci,=,?&entek,<=,?", isian2)
         mbalekake OraAna
     mbalekake Ana(baris[0][0])
 
@@ -630,7 +527,7 @@ fungsi lay_busak_cache(kunci: tulisan, desk: utuh) -> utuh:
     yen ora lay_bersama_ana():
         mbalekake lay_kasil_utuh(lay_meta_busak(kunci), desk)
     iki isian: dhaptar<tulisan> = [kunci]
-    iki (galat, _baris, kena) = lay_bersama_sql("DELETE FROM jowo_cache WHERE kunci = ?", isian)
+    iki (galat, _baris, kena) = lay_bersama_sql("busak|jowo_cache|kunci,=,?", isian)
     yen dawa(galat) > 0:
         mbalekake lay_galat(galat, desk)
     mbalekake lay_kasil_utuh(kena, desk)
@@ -639,7 +536,7 @@ fungsi lay_busak_cache(kunci: tulisan, desk: utuh) -> utuh:
 # untuk nilai sekali (contohnya pesan flash framework)
 # yang tidak boleh dibaca dua kali oleh permintaan
 # bersamaan yang membawa kunci yang sama. Bersama:
-# DELETE ... RETURNING satu perintah (SQLite dan PostgreSQL
+# DELETE ... bali: satu perintah (Pedaringan dan Pedaringan
 # sama ndhukung), jadi hanya satu yang menang meskipun dari
 # worker/proses lain. Tanpa bersama: tabel hash proses ini,
 # ambil+hapus tanpa titik menunggu di antara (satu ulir
@@ -655,7 +552,7 @@ fungsi lay_jupuk_busak_cache(kunci: tulisan) -> mbokmenawa<tulisan>:
         mbalekake nilai
     iki saiki = lay_bersama_saiki()
     iki isian: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki)]
-    iki (galat, baris, _kena) = lay_bersama_sql("DELETE FROM jowo_cache WHERE kunci = ? AND entek > ? RETURNING nilai", isian)
+    iki (galat, baris, _kena) = lay_bersama_sql("busak|jowo_cache|kunci,=,?&entek,>,?|bali:nilai", isian)
     yen dawa(galat) > 0:
         nulis_galat("galat: cache bersama gagal dijupuk-dibusak: " + galat)
         mbalekake OraAna
@@ -683,7 +580,7 @@ fungsi lay_antre_kerja(jinis: tulisan, isi: tulisan, tundha_detik: utuh, desk: u
     iki saiki = lay_bersama_saiki()
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [jinis, isi, wektu_angka_teks(saiki + tundha_detik), wektu_angka_teks(saiki)]
-        iki (galat, baris, _kena) = lay_bersama_sql("INSERT INTO jowo_kerja (jinis, isi, kahanan, nyoba, siyap_ing, sewa_nganti, galat, digawe) VALUES (?, ?, 'antre', 0, ?, 0, '', ?) RETURNING id", isian)
+        iki (galat, baris, _kena) = lay_bersama_sql("lebokake|jowo_kerja|jinis,isi,kahanan,nyoba,siyap_ing,sewa_nganti,galat,digawe|?,?,lit:antre,lit:0,?,lit:0,lit:,?|bali:id", isian)
         yen dawa(galat) > 0:
             mbalekake lay_galat(galat, desk)
         yen dawa(baris) == 0:
@@ -719,9 +616,7 @@ fungsi lay_jupuk_kerja_njero(jinis: tulisan, sewa_detik: utuh) -> (tulisan, dhap
         mbalekake ("jinis kerja 1..128 bita lan sewa 1..86400 detik", kosong_kerja)
     iki saiki = lay_bersama_saiki()
     yen lay_bersama_ana():
-        iki prentah = "UPDATE jowo_kerja SET kahanan = 'dienggo', sewa_nganti = ?, nyoba = nyoba + 1 WHERE id = (SELECT id FROM jowo_kerja WHERE jinis = ? AND ((kahanan = 'antre' AND siyap_ing <= ?) OR (kahanan = 'dienggo' AND sewa_nganti < ?)) AND nyoba < 5 ORDER BY siyap_ing, id LIMIT 1) RETURNING id, isi, nyoba, jinis"
-        yen lay_bersama_jinis() == 2:
-            prentah = "UPDATE jowo_kerja SET kahanan = 'dienggo', sewa_nganti = ?, nyoba = nyoba + 1 WHERE id = (SELECT id FROM jowo_kerja WHERE jinis = ? AND ((kahanan = 'antre' AND siyap_ing <= ?) OR (kahanan = 'dienggo' AND sewa_nganti < ?)) AND nyoba < 5 ORDER BY siyap_ing, id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, isi, nyoba, jinis"
+        iki prentah = "owahi|jowo_kerja|kahanan,lit:dienggo;sewa_nganti,?;nyoba,tambah:1|jinis,=,?;kahanan,=,lit:antre&siyap_ing,<=,?&nyoba,<,lit:5~kahanan,=,lit:dienggo&sewa_nganti,<,?&nyoba,<,lit:5|siyap_ing:munggah,id:munggah|1,0|bali:id,isi,nyoba,jinis"
         iki isian: dhaptar<tulisan> = [wektu_angka_teks(saiki + sewa_detik), jinis, wektu_angka_teks(saiki), wektu_angka_teks(saiki)]
         iki (galat, baris, _kena) = lay_bersama_sql(prentah, isian)
         yen dawa(galat) > 0:
@@ -854,7 +749,7 @@ fungsi lay_rampung_kerja(id: utuh, desk: utuh) -> utuh:
         mbalekake lay_galat("id kerja ora sah", desk)
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [wektu_angka_teks(id)]
-        iki (galat, _baris, kena) = lay_bersama_sql("UPDATE jowo_kerja SET kahanan = 'rampung', sewa_nganti = 0 WHERE id = ? AND kahanan = 'dienggo'", isian)
+        iki (galat, _baris, kena) = lay_bersama_sql("owahi|jowo_kerja|kahanan,lit:rampung;sewa_nganti,lit:0|id,=,?&kahanan,=,lit:dienggo", isian)
         yen dawa(galat) > 0:
             mbalekake lay_galat(galat, desk)
         yen kena == 0:
@@ -881,7 +776,12 @@ fungsi lay_gagal_kerja(id: utuh, galat_teks: tulisan, tundha_detik: utuh, desk: 
     iki saiki = lay_bersama_saiki()
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [galat_resik, wektu_angka_teks(saiki + tundha_detik), wektu_angka_teks(id)]
-        iki (galat, baris, _kena) = lay_bersama_sql("UPDATE jowo_kerja SET kahanan = CASE WHEN nyoba >= 5 THEN 'mati' ELSE 'antre' END, galat = ?, siyap_ing = ?, sewa_nganti = 0 WHERE id = ? AND kahanan = 'dienggo' RETURNING nyoba", isian)
+        iki (galat, baris, _kena) = lay_bersama_sql("owahi|jowo_kerja|kahanan,lit:mati;galat,?;siyap_ing,?;sewa_nganti,lit:0|id,=,?&kahanan,=,lit:dienggo&nyoba,>=,lit:5|||bali:nyoba", isian)
+        yen dawa(galat) == 0 lan dawa(baris) == 0:
+            iki isian2: dhaptar<tulisan> = [galat_resik, wektu_angka_teks(saiki + tundha_detik), wektu_angka_teks(id)]
+            iki (galat2, baris2, _kena2) = lay_bersama_sql("owahi|jowo_kerja|kahanan,lit:antre;galat,?;siyap_ing,?;sewa_nganti,lit:0|id,=,?&kahanan,=,lit:dienggo&nyoba,<,lit:5|||bali:nyoba", isian2)
+            galat = galat2
+            baris = baris2
         yen dawa(galat) > 0:
             mbalekake lay_galat(galat, desk)
         yen dawa(baris) == 0:
@@ -914,8 +814,23 @@ fungsi lay_mem_wates_mlebu(indeks: utuh) -> utuh:
 # Tambah jumlah kunci di jendela; kembali (galat, jumlah, dikunci).
 fungsi lay_wates_tambah(kunci: tulisan, jendela_detik: utuh, saiki: utuh) -> (tulisan, utuh, utuh):
     yen lay_bersama_ana():
-        iki isian: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki), wektu_angka_teks(jendela_detik), wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(jendela_detik), wektu_angka_teks(saiki), wektu_angka_teks(saiki), wektu_angka_teks(saiki)]
-        iki (galat, baris, _kena) = lay_bersama_sql("INSERT INTO jowo_wates (kunci, cacah, jendela_miwit, dikunci_nganti) VALUES (?, 1, ?, 0) ON CONFLICT (kunci) DO UPDATE SET cacah = CASE WHEN jowo_wates.jendela_miwit + CAST(? AS INTEGER) <= CAST(? AS INTEGER) AND jowo_wates.dikunci_nganti <= CAST(? AS INTEGER) THEN 1 ELSE jowo_wates.cacah + 1 END, jendela_miwit = CASE WHEN jowo_wates.jendela_miwit + CAST(? AS INTEGER) <= CAST(? AS INTEGER) AND jowo_wates.dikunci_nganti <= CAST(? AS INTEGER) THEN ? ELSE jowo_wates.jendela_miwit END RETURNING cacah, dikunci_nganti", isian)
+        iki isian: dhaptar<tulisan> = [wektu_angka_teks(saiki), kunci, wektu_angka_teks(saiki - jendela_detik), wektu_angka_teks(saiki)]
+        iki (galat, baris, _kena) = lay_bersama_sql("owahi|jowo_wates|cacah,lit:1;jendela_miwit,?|kunci,=,?&jendela_miwit,<=,?&dikunci_nganti,<=,?|||bali:cacah,dikunci_nganti", isian)
+        yen dawa(galat) == 0 lan dawa(baris) == 0:
+            iki isian2: dhaptar<tulisan> = [kunci]
+            iki (galat2, baris2, _kena2) = lay_bersama_sql("owahi|jowo_wates|cacah,tambah:1|kunci,=,?|||bali:cacah,dikunci_nganti", isian2)
+            galat = galat2
+            baris = baris2
+        yen dawa(galat) == 0 lan dawa(baris) == 0:
+            iki isian3: dhaptar<tulisan> = [kunci, wektu_angka_teks(saiki)]
+            iki (galat3, baris3, _kena3) = lay_bersama_sql("lebokake|jowo_wates|kunci,cacah,jendela_miwit,dikunci_nganti|?,lit:1,?,lit:0|bali:cacah,dikunci_nganti", isian3)
+            yen dawa(galat3) > 0:
+                iki isian4: dhaptar<tulisan> = [kunci]
+                iki (galat4, baris4, _kena4) = lay_bersama_sql("owahi|jowo_wates|cacah,tambah:1|kunci,=,?|||bali:cacah,dikunci_nganti", isian4)
+                galat = galat4
+                baris = baris4
+            liyane:
+                baris = baris3
         yen dawa(galat) > 0:
             mbalekake (galat, 0, 0)
         yen dawa(baris) == 0:
@@ -967,7 +882,7 @@ fungsi lay_mlebu_dikunci(sapa: tulisan, ip: tulisan) -> utuh:
     iki saiki = lay_bersama_saiki()
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [kunci]
-        iki (galat, baris, _kena) = lay_bersama_sql("SELECT dikunci_nganti FROM jowo_wates WHERE kunci = ?", isian)
+        iki (galat, baris, _kena) = lay_bersama_sql("jupuk|jowo_wates|dikunci_nganti|kunci,=,?||", isian)
         yen dawa(galat) > 0:
             nulis_galat("galat: priksa lockout bersama gagal: " + galat)
             mbalekake 900
@@ -1004,7 +919,7 @@ fungsi lay_catet_gagal_mlebu(sapa: tulisan, ip: tulisan) -> utuh:
         iki entek_ing = saiki + 900
         yen lay_bersama_ana():
             iki isian: dhaptar<tulisan> = [wektu_angka_teks(entek_ing), kunci]
-            iki (galat2, _baris2, _kena2) = lay_bersama_sql("UPDATE jowo_wates SET dikunci_nganti = ? WHERE kunci = ?", isian)
+            iki (galat2, _baris2, _kena2) = lay_bersama_sql("owahi|jowo_wates|dikunci_nganti,?|kunci,=,?", isian)
             yen dawa(galat2) > 0:
                 nulis_galat("galat: kunci mlebu bersama gagal: " + galat2)
                 mbalekake 900
@@ -1026,7 +941,7 @@ fungsi lay_resiki_gagal_mlebu(sapa: tulisan, ip: tulisan) -> bolean:
     iki kunci = lay_mlebu_kunci(sapa, ip)
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [kunci]
-        iki (galat, _baris, _kena) = lay_bersama_sql("DELETE FROM jowo_wates WHERE kunci = ?", isian)
+        iki (galat, _baris, _kena) = lay_bersama_sql("busak|jowo_wates|kunci,=,?", isian)
         yen dawa(galat) > 0:
             nulis_galat("galat: resiki gagal mlebu bersama gagal: " + galat)
             mbalekake salah
@@ -1193,8 +1108,13 @@ fungsi lay_totp_priksa_sapisan(sapa: tulisan, rahasia: tulisan, kode: tulisan) -
         mbalekake salah
     iki saiki = lay_bersama_saiki()
     yen lay_bersama_ana():
-        iki isian: dhaptar<tulisan> = [sapa, wektu_angka_teks(langkah), wektu_angka_teks(saiki)]
-        iki (galat, baris, _kena) = lay_bersama_sql("INSERT INTO jowo_mfa (sapa, langkah_pungkasan, diowahi) VALUES (?, ?, ?) ON CONFLICT (sapa) DO UPDATE SET langkah_pungkasan = excluded.langkah_pungkasan, diowahi = excluded.diowahi WHERE jowo_mfa.langkah_pungkasan < excluded.langkah_pungkasan RETURNING sapa", isian)
+        iki isian: dhaptar<tulisan> = [wektu_angka_teks(langkah), wektu_angka_teks(saiki), sapa, wektu_angka_teks(langkah)]
+        iki (galat, baris, _kena) = lay_bersama_sql("owahi|jowo_mfa|langkah_pungkasan,?;diowahi,?|sapa,=,?&langkah_pungkasan,<,?|||bali:sapa", isian)
+        yen dawa(galat) == 0 lan dawa(baris) == 0:
+            iki isian2: dhaptar<tulisan> = [sapa, wektu_angka_teks(langkah), wektu_angka_teks(saiki)]
+            iki (galat2, baris2, _kena2) = lay_bersama_sql("lebokake|jowo_mfa|sapa,langkah_pungkasan,diowahi|?,?,?|bali:sapa", isian2)
+            yen dawa(galat2) == 0:
+                baris = baris2
         yen dawa(galat) > 0:
             nulis_galat("galat: cathet TOTP bersama gagal: " + galat)
             mbalekake salah
@@ -1275,9 +1195,9 @@ fungsi lay_gawe_tandha_setel_sandi(sapa: tulisan, umur_detik: utuh, desk: utuh) 
     iki entek = lay_bersama_saiki() + umur_detik
     yen lay_bersama_ana():
         iki isian0: dhaptar<tulisan> = [sapa]
-        iki (_g0, _b0, _k0) = lay_bersama_sql("DELETE FROM jowo_tandha_sapisan WHERE jinis = 'setel_sandi' AND sapa = ? AND dienggo = 0", isian0)
+        iki (_g0, _b0, _k0) = lay_bersama_sql("busak|jowo_tandha_sapisan|jinis,=,lit:setel_sandi&sapa,=,?&dienggo,=,lit:0", isian0)
         iki isian: dhaptar<tulisan> = [cithakan, sapa, wektu_angka_teks(entek)]
-        iki (galat, _baris, _kena) = lay_bersama_sql("INSERT INTO jowo_tandha_sapisan (cithakan, jinis, sapa, entek, dienggo) VALUES (?, 'setel_sandi', ?, ?, 0)", isian)
+        iki (galat, _baris, _kena) = lay_bersama_sql("lebokake|jowo_tandha_sapisan|cithakan,jinis,sapa,entek,dienggo|?,lit:setel_sandi,?,?,lit:0", isian)
         yen dawa(galat) > 0:
             mbalekake lay_galat(galat, desk)
         mbalekake lay_kasil_teks(tandha, desk)
@@ -1312,7 +1232,7 @@ fungsi lay_tebus_tandha_setel_sandi(tandha: tulisan) -> mbokmenawa<tulisan>:
     iki sapa = ""
     yen lay_bersama_ana():
         iki isian: dhaptar<tulisan> = [cithakan, wektu_angka_teks(saiki)]
-        iki (galat, baris, _kena) = lay_bersama_sql("UPDATE jowo_tandha_sapisan SET dienggo = 1 WHERE cithakan = ? AND jinis = 'setel_sandi' AND dienggo = 0 AND entek > ? RETURNING sapa", isian)
+        iki (galat, baris, _kena) = lay_bersama_sql("owahi|jowo_tandha_sapisan|dienggo,lit:1|cithakan,=,?&jinis,=,lit:setel_sandi&dienggo,=,lit:0&entek,>,?|||bali:sapa", isian)
         yen dawa(galat) > 0:
             nulis_galat("galat: tebus tandha setel sandi bersama gagal: " + galat)
             mbalekake OraAna

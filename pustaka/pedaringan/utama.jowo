@@ -1,0 +1,713 @@
+# pedaringan — basis data khusus Jowo, berkas .pdn.
+#
+# Murni .jowo, tanpa pustaka pihak luar: B+tree halaman 4096 bita,
+# CRC32 tiap halaman, WAL untuk transaksi atomik, kunci berkas
+# satu penulis, pemulihan otomatis saat dibuka. Kunci dan isi
+# tulisan UTF-8; kunci maks 512 bita, isi maks 3000 bita.
+#
+# Contoh:
+#   nganggo pedaringan
+#   cocogake pedaringan.bukak("data.pdn"):
+#       Kasil(_): ...
+#       Kliru(sebab): nulis_galat(sebab)
+#   pedaringan.simpen("jeneng", "Sari")
+#   cocogake pedaringan.jupuk("jeneng"):
+#       Ana(isi): nulis isi
+#       OraAna: nulis "ora ana"
+#   pedaringan.tutup()
+nganggo layanan dadi layanan_
+nganggo sistem dadi sistem_
+
+wadah _pdn_dalan: tulisan = ""
+wadah _pdn_bukak: bolean = salah
+wadah _pdn_kaca: dhaptar<utuh> = []
+wadah _pdn_wit: utuh = 1
+wadah _pdn_cacah: utuh = 0
+wadah _pdn_kotor: dhaptar<utuh> = []
+wadah _pdn_transaksi: bolean = salah
+wadah _pdn_cadangan: dhaptar<utuh> = []
+wadah _pdn_wit_cadangan: utuh = 1
+wadah _pdn_cacah_cadangan: utuh = 0
+wadah _pdn_galat: tulisan = ""
+wadah _pdn_pecah_kunci: tulisan = ""
+wadah _pdn_pecah_kaca: utuh = 0
+
+fungsi galat() -> tulisan:
+    mbalekake _pdn_galat
+
+fungsi _pdn_gagal(pesen: tulisan) -> bolean:
+    _pdn_galat = salinan(pesen)
+    mbalekake salah
+
+# ---------- bita dan CRC32 ----------
+
+fungsi _pdn_xor(a: utuh, b: utuh) -> utuh:
+    iki asil = 0
+    iki bit = 1
+    iki x = a
+    iki y = b
+    kanggo _i ing 0 nganti 31:
+        yen (x % 2) != (y % 2):
+            asil = asil + bit
+        x = x / 2
+        y = y / 2
+        bit = bit * 2
+    mbalekake asil
+
+fungsi _pdn_crc32(data: &dhaptar<utuh>, wiwit: utuh, cacah: utuh) -> utuh:
+    iki crc = 4294967295
+    kanggo i ing 0 nganti cacah - 1:
+        crc = _pdn_xor(crc, (*data)[wiwit + i])
+        kanggo _j ing 0 nganti 7:
+            yen crc % 2 == 1:
+                crc = _pdn_xor(crc / 2, 3988292384)
+            liyane:
+                crc = crc / 2
+    mbalekake _pdn_xor(crc, 4294967295)
+
+fungsi _pdn_tulis32(kaca: &owah dhaptar<utuh>, geser: utuh, nilai: utuh):
+    (*kaca)[geser] = nilai % 256
+    (*kaca)[geser + 1] = (nilai / 256) % 256
+    (*kaca)[geser + 2] = (nilai / 65536) % 256
+    (*kaca)[geser + 3] = (nilai / 16777216) % 256
+
+fungsi _pdn_waca32(kaca: &dhaptar<utuh>, geser: utuh) -> utuh:
+    mbalekake (*kaca)[geser] + (*kaca)[geser + 1] * 256 + (*kaca)[geser + 2] * 65536 + (*kaca)[geser + 3] * 16777216
+
+fungsi _pdn_tulis16(kaca: &owah dhaptar<utuh>, geser: utuh, nilai: utuh):
+    (*kaca)[geser] = nilai % 256
+    (*kaca)[geser + 1] = (nilai / 256) % 256
+
+fungsi _pdn_waca16(kaca: &dhaptar<utuh>, geser: utuh) -> utuh:
+    mbalekake (*kaca)[geser] + (*kaca)[geser + 1] * 256
+
+# ---------- halaman ----------
+# Tata letak: 0..3 tanda PDN1, 4 jinis (0 sirah, 1 godhong,
+# 2 njero), 5..6 cacah entri, 8..11 CRC32 isi 12..4095.
+# Godhong: entri [dawa kunci u16][dawa isi u16][kunci][isi].
+# Njero: [anak kiwa u32] banjur entri [dawa kunci u16][kunci]
+# [anak tengen u32]. Sirah: 12 wit u32, 16 cacah u32,
+# 20 cacah kaca u32, 24 versi u32.
+
+fungsi _pdn_kaca_anyar(jinis: utuh) -> dhaptar<utuh>:
+    iki kaca: dhaptar<utuh> = []
+    kanggo _i ing 0 nganti 4095:
+        tambah(kaca, 0)
+    kaca[0] = 80
+    kaca[1] = 68
+    kaca[2] = 78
+    kaca[3] = 49
+    kaca[4] = jinis
+    mbalekake kaca
+
+fungsi _pdn_kaca_sah(kaca: &dhaptar<utuh>) -> bolean:
+    yen dawa(*kaca) != 4096:
+        mbalekake salah
+    yen (*kaca)[0] != 80 utawa (*kaca)[1] != 68 utawa (*kaca)[2] != 78 utawa (*kaca)[3] != 49:
+        mbalekake salah
+    mbalekake _pdn_waca32(kaca, 8) == _pdn_crc32(kaca, 12, 4084)
+
+fungsi _pdn_kaca_rampung(kaca: &owah dhaptar<utuh>):
+    iki crc = _pdn_crc32(kaca, 12, 4084)
+    _pdn_tulis32(kaca, 8, crc)
+
+fungsi _pdn_jupuk_kaca(id: utuh) -> dhaptar<utuh>:
+    iki kaca: dhaptar<utuh> = []
+    kanggo i ing 0 nganti 4095:
+        tambah(kaca, _pdn_kaca[id * 4096 + i])
+    mbalekake kaca
+
+fungsi _pdn_pasang_kaca(id: utuh, kaca: &owah dhaptar<utuh>):
+    kanggo i ing 0 nganti 4095:
+        _pdn_kaca[id * 4096 + i] = (*kaca)[i]
+    iki ana = salah
+    kanggo k ing _pdn_kotor:
+        yen k == id:
+            ana = bener
+    yen ora ana:
+        tambah(_pdn_kotor, id)
+
+fungsi _pdn_tambah_kaca(jinis: utuh) -> utuh:
+    iki id = dawa(_pdn_kaca) / 4096
+    iki kaca = _pdn_kaca_anyar(jinis)
+    kanggo b ing kaca:
+        tambah(_pdn_kaca, b)
+    tambah(_pdn_kotor, id)
+    mbalekake id
+
+wangun _PdnSimpul:
+    jinis: utuh
+    kunci: dhaptar<tulisan>
+    isi: dhaptar<tulisan>
+    anak: dhaptar<utuh>
+
+fungsi _pdn_urai(id: utuh) -> _PdnSimpul:
+    iki kaca = _pdn_jupuk_kaca(id)
+    iki jinis = kaca[4]
+    iki cacah = _pdn_waca16(&kaca, 5)
+    iki kunci: dhaptar<tulisan> = []
+    iki isi: dhaptar<tulisan> = []
+    iki anak: dhaptar<utuh> = []
+    iki pos = 12
+    yen jinis == 2:
+        tambah(anak, _pdn_waca32(&kaca, pos))
+        pos = pos + 4
+    kanggo _i ing 0 nganti cacah - 1:
+        iki dk = _pdn_waca16(&kaca, pos)
+        pos = pos + 2
+        iki kb: dhaptar<utuh> = []
+        kanggo j ing 0 nganti dk - 1:
+            tambah(kb, kaca[pos + j])
+        pos = pos + dk
+        tambah(kunci, _pdn_tulisan_saka_bita(kb))
+        yen jinis == 1:
+            iki di = _pdn_waca16(&kaca, pos)
+            pos = pos + 2
+            iki ib: dhaptar<utuh> = []
+            kanggo j ing 0 nganti di - 1:
+                tambah(ib, kaca[pos + j])
+            pos = pos + di
+            tambah(isi, _pdn_tulisan_saka_bita(ib))
+        liyane:
+            tambah(anak, _pdn_waca32(&kaca, pos))
+            pos = pos + 4
+    mbalekake _PdnSimpul { jinis: jinis, kunci: kunci, isi: isi, anak: anak }
+
+fungsi _pdn_ukuran(simpul: &_PdnSimpul) -> utuh:
+    iki total = 12
+    yen simpul.jinis == 2:
+        total = total + 4
+    kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+        total = total + 2 + dawa(simpul.kunci[i])
+        yen simpul.jinis == 1:
+            total = total + 2 + dawa(simpul.isi[i])
+        liyane:
+            total = total + 4
+    mbalekake total
+
+fungsi _pdn_tulis_simpul(id: utuh, simpul: &_PdnSimpul):
+    iki jinis = simpul.jinis
+    iki kaca = _pdn_kaca_anyar(jinis)
+    _pdn_tulis16(&owah kaca, 5, dawa(simpul.kunci))
+    iki pos = 12
+    yen simpul.jinis == 2:
+        _pdn_tulis32(&owah kaca, pos, simpul.anak[0])
+        pos = pos + 4
+    kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+        _pdn_tulis16(&owah kaca, pos, dawa(simpul.kunci[i]))
+        pos = pos + 2
+        kanggo j ing 0 nganti dawa(simpul.kunci[i]) - 1:
+            kaca[pos + j] = aksara(simpul.kunci[i], j)
+        pos = pos + dawa(simpul.kunci[i])
+        yen simpul.jinis == 1:
+            _pdn_tulis16(&owah kaca, pos, dawa(simpul.isi[i]))
+            pos = pos + 2
+            kanggo j ing 0 nganti dawa(simpul.isi[i]) - 1:
+                kaca[pos + j] = aksara(simpul.isi[i], j)
+            pos = pos + dawa(simpul.isi[i])
+        liyane:
+            _pdn_tulis32(&owah kaca, pos, simpul.anak[i + 1])
+            pos = pos + 4
+    _pdn_kaca_rampung(&owah kaca)
+    _pdn_pasang_kaca(id, &owah kaca)
+
+
+fungsi _pdn_tulisan_saka_bita(bita: dhaptar<utuh>) -> tulisan:
+    iki abjad = "0123456789abcdef"
+    iki heksa = ""
+    kanggo b ing bita:
+        heksa = heksa + potong_tulisan(abjad, b / 16, b / 16 + 1) + potong_tulisan(abjad, b % 16, b % 16 + 1)
+    cocogake layanan_.teks_saka_heksa(heksa):
+        Kasil(teks): mbalekake teks
+        Kliru(_sebab): mbalekake ""
+
+fungsi _pdn_banding(a: &tulisan, b: &tulisan) -> utuh:
+    yen *a < *b:
+        mbalekake 0
+    yen *a > *b:
+        mbalekake 2
+    mbalekake 1
+
+# ---------- WAL lan commit ----------
+# WAL: tanda PDNW, cacah kaca u32, saben kaca [id u32][4096
+# bita], pungkasan CRC32 kabeh sadurunge + tanda rampung PDNE.
+# Commit nulis WAL dhisik (atomik + fsync saka simpen_bita),
+# banjur nerapake kaca menyang berkas utama, banjur WAL
+# dikosongake. Mati ing tengah: bukak sabanjure muter maneh
+# WAL sing rampung, utawa mbuwang WAL sing ora rampung.
+
+fungsi _pdn_tulis_sirah():
+    iki kaca = _pdn_kaca_anyar(0)
+    _pdn_tulis32(&owah kaca, 12, _pdn_wit)
+    _pdn_tulis32(&owah kaca, 16, _pdn_cacah)
+    _pdn_tulis32(&owah kaca, 20, dawa(_pdn_kaca) / 4096)
+    _pdn_tulis32(&owah kaca, 24, 1)
+    _pdn_kaca_rampung(&owah kaca)
+    _pdn_pasang_kaca(0, &owah kaca)
+
+fungsi _pdn_commit() -> bolean:
+    _pdn_tulis_sirah()
+    iki wal: dhaptar<utuh> = [80, 68, 78, 87, 0, 0, 0, 0]
+    _pdn_tulis32(&owah wal, 4, dawa(_pdn_kotor))
+    kanggo id ing _pdn_kotor:
+        iki idb: dhaptar<utuh> = [0, 0, 0, 0]
+        _pdn_tulis32(&owah idb, 0, id)
+        kanggo b ing idb:
+            tambah(wal, b)
+        kanggo i ing 0 nganti 4095:
+            tambah(wal, _pdn_kaca[id * 4096 + i])
+    iki crc = _pdn_crc32(&wal, 0, dawa(wal))
+    iki crcb: dhaptar<utuh> = [0, 0, 0, 0]
+    _pdn_tulis32(&owah crcb, 0, crc)
+    kanggo b ing crcb:
+        tambah(wal, b)
+    kanggo b ing [80, 68, 78, 69]:
+        tambah(wal, b)
+    cocogake simpen_bita(_pdn_dalan + "-wal", wal):
+        Kasil(_n):
+            iki ok = bener
+            cocogake ukuran_berkas(_pdn_dalan):
+                Kasil(ukuran):
+                    yen ukuran < dawa(_pdn_kaca):
+                        cocogake simpen_bita(_pdn_dalan, _pdn_kaca):
+                            Kasil(_m): _pdn_kotor = []
+                            Kliru(sebab): ok = _pdn_gagal("pedaringan: gagal nulis berkas: " + sebab)
+                Kliru(sebab):
+                    ok = _pdn_gagal("pedaringan: gagal maca ukuran berkas: " + sebab)
+            kanggo id ing _pdn_kotor:
+                iki kaca = _pdn_jupuk_kaca(id)
+                cocogake ganti_bita_bageyan(_pdn_dalan, id * 4096, 4096, kaca):
+                    Kasil(_m): ok = ok
+                    Kliru(sebab):
+                        ok = _pdn_gagal("pedaringan: gagal nulis kaca " + dadi_tulisan(id) + ": " + sebab)
+            yen ora ok:
+                mbalekake salah
+            iki kosong: dhaptar<utuh> = []
+            cocogake simpen_bita(_pdn_dalan + "-wal", kosong):
+                Kasil(_m): _pdn_kotor = []
+                Kliru(sebab): mbalekake _pdn_gagal("pedaringan: gagal ngosongake WAL: " + sebab)
+            mbalekake bener
+        Kliru(sebab):
+            mbalekake _pdn_gagal("pedaringan: gagal nulis WAL: " + sebab)
+
+fungsi _pdn_muter_wal() -> bolean:
+    yen ora berkas_ana(_pdn_dalan + "-wal"):
+        mbalekake bener
+    cocogake waca_bita(_pdn_dalan + "-wal"):
+        Kasil(wal):
+            yen dawa(wal) == 0:
+                mbalekake bener
+            yen dawa(wal) < 16 utawa wal[0] != 80 utawa wal[3] != 87:
+                mbalekake _pdn_gagal("pedaringan: WAL rusak, berkas ora dibukak supaya data ora ilang")
+            iki cacah = _pdn_waca32(&wal, 4)
+            yen dawa(wal) != 8 + cacah * 4100 + 8:
+                mbalekake _pdn_gagal("pedaringan: WAL ora rampung, transaksi pungkasan dibuwang")
+            yen wal[dawa(wal) - 4] != 80 utawa wal[dawa(wal) - 1] != 69:
+                mbalekake _pdn_gagal("pedaringan: WAL ora ana tandha rampung, transaksi dibuwang")
+            yen _pdn_waca32(&wal, dawa(wal) - 8) != _pdn_crc32(&wal, 0, dawa(wal) - 8):
+                mbalekake _pdn_gagal("pedaringan: WAL CRC ora cocog, berkas ora dibukak")
+            kanggo n ing 0 nganti cacah - 1:
+                iki pos = 8 + n * 4100
+                iki id = _pdn_waca32(&wal, pos)
+                iki kaca: dhaptar<utuh> = []
+                kanggo i ing 0 nganti 4095:
+                    tambah(kaca, wal[pos + 4 + i])
+                yen ora _pdn_kaca_sah(&kaca):
+                    mbalekake _pdn_gagal("pedaringan: kaca WAL rusak")
+                cocogake ganti_bita_bageyan(_pdn_dalan, id * 4096, 4096, kaca):
+                    Kasil(_m): iki _ok = bener
+                    Kliru(sebab): mbalekake _pdn_gagal("pedaringan: gagal muter WAL: " + sebab)
+            iki kosong: dhaptar<utuh> = []
+            cocogake simpen_bita(_pdn_dalan + "-wal", kosong):
+                Kasil(_m): mbalekake bener
+                Kliru(sebab): mbalekake _pdn_gagal("pedaringan: gagal ngosongake WAL: " + sebab)
+        Kliru(sebab):
+            mbalekake _pdn_gagal("pedaringan: gagal maca WAL: " + sebab)
+
+# ---------- API ----------
+
+fungsi bukak(dalan: tulisan) -> asil<bolean, tulisan>:
+    yen _pdn_bukak:
+        mbalekake Kliru("pedaringan: wis ana basis data kabukak, tutupen dhisik")
+    yen dawa(dalan) < 4 utawa potong_tulisan(dalan, dawa(dalan) - 4, dawa(dalan)) != ".pdn":
+        mbalekake Kliru("pedaringan: berkas kudu nganggo ekstensi .pdn")
+    yen berkas_ana(dalan + "-kunci"):
+        mbalekake Kliru("pedaringan: berkas lagi dibukak program liya (ana " + dalan + "-kunci); yen program iku wis mati, busaken berkas kunci iku")
+    _pdn_dalan = salinan(dalan)
+    yen ora berkas_ana(dalan):
+        _pdn_kaca = []
+        _pdn_wit = 1
+        _pdn_cacah = 0
+        _pdn_kotor = []
+        iki _sirah = _pdn_tambah_kaca(0)
+        iki godhong = _pdn_tambah_kaca(1)
+        iki simpul = _pdn_urai(godhong)
+        _pdn_tulis_simpul(godhong, &simpul)
+        _pdn_tulis_sirah()
+        cocogake simpen_bita(dalan, _pdn_kaca):
+            Kasil(_n): _pdn_kotor = []
+            Kliru(sebab): mbalekake Kliru("pedaringan: gagal gawe berkas: " + sebab)
+    liyane:
+        yen ora _pdn_muter_wal():
+            mbalekake Kliru(_pdn_galat)
+        cocogake waca_bita(dalan):
+            Kasil(data):
+                yen dawa(data) < 8192 utawa dawa(data) % 4096 != 0:
+                    mbalekake Kliru("pedaringan: berkas rusak, ukurane ora kelipatan kaca 4096")
+                iki cacah_kaca = dawa(data) / 4096
+                _pdn_kaca = data
+                kanggo id ing 0 nganti cacah_kaca - 1:
+                    iki kaca = _pdn_jupuk_kaca(id)
+                    yen ora _pdn_kaca_sah(&kaca):
+                        mbalekake Kliru("pedaringan: kaca " + dadi_tulisan(id) + " rusak utawa CRC ora cocog")
+                iki sirah = _pdn_jupuk_kaca(0)
+                _pdn_wit = _pdn_waca32(&sirah, 12)
+                _pdn_cacah = _pdn_waca32(&sirah, 16)
+                yen _pdn_wit >= cacah_kaca:
+                    mbalekake Kliru("pedaringan: sirah rusak, wit ing njaba berkas")
+            Kliru(sebab):
+                mbalekake Kliru("pedaringan: gagal maca berkas: " + sebab)
+    cocogake simpen_bita(dalan + "-kunci", [49]):
+        Kasil(_n): _pdn_bukak = bener
+        Kliru(sebab): mbalekake Kliru("pedaringan: gagal gawe kunci: " + sebab)
+    mbalekake Kasil(bener)
+
+fungsi tutup() -> bolean:
+    yen ora _pdn_bukak:
+        mbalekake salah
+    yen _pdn_transaksi:
+        iki _ok = batal()
+    iki _ok2 = sistem_.busak_berkas(_pdn_dalan + "-kunci")
+    _pdn_bukak = salah
+    _pdn_kaca = []
+    mbalekake bener
+
+fungsi cacah() -> utuh:
+    mbalekake _pdn_cacah
+
+fungsi _pdn_golek(id: utuh, kunci: &tulisan) -> mbokmenawa<tulisan>:
+    iki simpul = _pdn_urai(id)
+    yen simpul.jinis == 1:
+        kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+            yen simpul.kunci[i] == *kunci:
+                mbalekake Ana(simpul.isi[i])
+        mbalekake OraAna
+    iki pos = 0
+    nalika pos < dawa(simpul.kunci) lan *kunci >= simpul.kunci[pos]:
+        pos = pos + 1
+    mbalekake _pdn_golek(simpul.anak[pos], kunci)
+
+fungsi jupuk(kunci: tulisan) -> mbokmenawa<tulisan>:
+    yen ora _pdn_bukak:
+        mbalekake OraAna
+    mbalekake _pdn_golek(_pdn_wit, &kunci)
+
+fungsi ana(kunci: tulisan) -> bolean:
+    cocogake jupuk(kunci):
+        Ana(_isi): mbalekake bener
+        OraAna: mbalekake salah
+
+fungsi _pdn_lebokake(id: utuh, kunci: &tulisan, isi: &tulisan) -> bolean:
+    iki simpul = _pdn_urai(id)
+    yen simpul.jinis == 1:
+        iki pos = 0
+        nalika pos < dawa(simpul.kunci) lan simpul.kunci[pos] < *kunci:
+            pos = pos + 1
+        yen pos < dawa(simpul.kunci) lan simpul.kunci[pos] == *kunci:
+            simpul.isi[pos] = salinan(*isi)
+        liyane:
+            iki kunci_anyar: dhaptar<tulisan> = []
+            iki isi_anyar: dhaptar<tulisan> = []
+            kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+                yen i == pos:
+                    tambah(kunci_anyar, salinan(*kunci))
+                    tambah(isi_anyar, salinan(*isi))
+                tambah(kunci_anyar, simpul.kunci[i])
+                tambah(isi_anyar, simpul.isi[i])
+            yen pos == dawa(simpul.kunci):
+                tambah(kunci_anyar, salinan(*kunci))
+                tambah(isi_anyar, salinan(*isi))
+            simpul.kunci = kunci_anyar
+            simpul.isi = isi_anyar
+            _pdn_cacah = _pdn_cacah + 1
+        yen _pdn_ukuran(&simpul) <= 4096:
+            _pdn_tulis_simpul(id, &simpul)
+            mbalekake salah
+        # Pecah miturut ukuran, dudu cacah: isi gedhe (potongan
+        # dokumen 2400 bita) bisa nggawe separo tengen ngluwihi
+        # kaca yen mung dibagi cacah kunci.
+        iki tengah = 1
+        iki ukuran_kiwa = 12
+        kanggo i ing 0 nganti dawa(simpul.kunci) - 2:
+            ukuran_kiwa = ukuran_kiwa + 4 + dawa(simpul.kunci[i]) + dawa(simpul.isi[i])
+            yen ukuran_kiwa <= 4096:
+                tengah = i + 1
+            yen ukuran_kiwa >= 2048:
+                i = dawa(simpul.kunci)
+        iki tengen = _PdnSimpul { jinis: 1, kunci: [], isi: [], anak: [] }
+        iki kiwa_k: dhaptar<tulisan> = []
+        iki kiwa_i: dhaptar<tulisan> = []
+        kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+            yen i < tengah:
+                tambah(kiwa_k, simpul.kunci[i])
+                tambah(kiwa_i, simpul.isi[i])
+            liyane:
+                tambah(tengen.kunci, simpul.kunci[i])
+                tambah(tengen.isi, simpul.isi[i])
+        simpul.kunci = kiwa_k
+        simpul.isi = kiwa_i
+        _pdn_tulis_simpul(id, &simpul)
+        iki id_tengen = _pdn_tambah_kaca(1)
+        _pdn_tulis_simpul(id_tengen, &tengen)
+        _pdn_pecah_kunci = salinan(tengen.kunci[0])
+        _pdn_pecah_kaca = id_tengen
+        mbalekake bener
+    iki pos = 0
+    nalika pos < dawa(simpul.kunci) lan *kunci >= simpul.kunci[pos]:
+        pos = pos + 1
+    yen ora _pdn_lebokake(simpul.anak[pos], kunci, isi):
+        mbalekake salah
+    iki kunci_anyar: dhaptar<tulisan> = []
+    iki anak_anyar: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+        yen i == pos:
+            tambah(kunci_anyar, salinan(_pdn_pecah_kunci))
+        tambah(kunci_anyar, simpul.kunci[i])
+    yen pos == dawa(simpul.kunci):
+        tambah(kunci_anyar, salinan(_pdn_pecah_kunci))
+    kanggo i ing 0 nganti dawa(simpul.anak) - 1:
+        tambah(anak_anyar, simpul.anak[i])
+        yen i == pos:
+            tambah(anak_anyar, _pdn_pecah_kaca)
+    simpul.kunci = kunci_anyar
+    simpul.anak = anak_anyar
+    yen _pdn_ukuran(&simpul) <= 4096:
+        _pdn_tulis_simpul(id, &simpul)
+        mbalekake salah
+    iki tengah = dawa(simpul.kunci) / 2
+    iki munggah = salinan(simpul.kunci[tengah])
+    iki tengen = _PdnSimpul { jinis: 2, kunci: [], isi: [], anak: [] }
+    iki kiwa_k: dhaptar<tulisan> = []
+    iki kiwa_a: dhaptar<utuh> = []
+    kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+        yen i < tengah:
+            tambah(kiwa_k, simpul.kunci[i])
+        yen i > tengah:
+            tambah(tengen.kunci, simpul.kunci[i])
+    kanggo i ing 0 nganti dawa(simpul.anak) - 1:
+        yen i <= tengah:
+            tambah(kiwa_a, simpul.anak[i])
+        liyane:
+            tambah(tengen.anak, simpul.anak[i])
+    simpul.kunci = kiwa_k
+    simpul.anak = kiwa_a
+    _pdn_tulis_simpul(id, &simpul)
+    iki id_tengen = _pdn_tambah_kaca(2)
+    _pdn_tulis_simpul(id_tengen, &tengen)
+    _pdn_pecah_kunci = munggah
+    _pdn_pecah_kaca = id_tengen
+    mbalekake bener
+
+fungsi simpen(kunci: tulisan, isi: tulisan) -> bolean:
+    yen ora _pdn_bukak:
+        mbalekake _pdn_gagal("pedaringan: durung dibukak")
+    yen dawa(kunci) == 0 utawa dawa(kunci) > 512:
+        mbalekake _pdn_gagal("pedaringan: kunci kudu 1..512 bita")
+    yen dawa(isi) > 3000:
+        mbalekake _pdn_gagal("pedaringan: isi kudu paling akeh 3000 bita")
+    yen _pdn_lebokake(_pdn_wit, &kunci, &isi):
+        iki wit_anyar = _pdn_tambah_kaca(2)
+        iki simpul = _PdnSimpul { jinis: 2, kunci: [salinan(_pdn_pecah_kunci)], isi: [], anak: [_pdn_wit, _pdn_pecah_kaca] }
+        _pdn_tulis_simpul(wit_anyar, &simpul)
+        _pdn_wit = wit_anyar
+    yen _pdn_transaksi:
+        mbalekake bener
+    mbalekake _pdn_commit()
+
+fungsi _pdn_busak(id: utuh, kunci: &tulisan) -> bolean:
+    iki simpul = _pdn_urai(id)
+    yen simpul.jinis == 1:
+        iki kunci_anyar: dhaptar<tulisan> = []
+        iki isi_anyar: dhaptar<tulisan> = []
+        iki ketemu = salah
+        kanggo i ing 0 nganti dawa(simpul.kunci) - 1:
+            yen simpul.kunci[i] == *kunci:
+                ketemu = bener
+            liyane:
+                tambah(kunci_anyar, simpul.kunci[i])
+                tambah(isi_anyar, simpul.isi[i])
+        yen ketemu:
+            simpul.kunci = kunci_anyar
+            simpul.isi = isi_anyar
+            _pdn_tulis_simpul(id, &simpul)
+            _pdn_cacah = _pdn_cacah - 1
+        mbalekake ketemu
+    iki pos = 0
+    nalika pos < dawa(simpul.kunci) lan *kunci >= simpul.kunci[pos]:
+        pos = pos + 1
+    mbalekake _pdn_busak(simpul.anak[pos], kunci)
+
+fungsi busak(kunci: tulisan) -> bolean:
+    yen ora _pdn_bukak:
+        mbalekake _pdn_gagal("pedaringan: durung dibukak")
+    yen ora _pdn_busak(_pdn_wit, &kunci):
+        mbalekake salah
+    iki simpul = _pdn_urai(_pdn_wit)
+    yen simpul.jinis == 2 lan dawa(simpul.kunci) == 0:
+        _pdn_wit = simpul.anak[0]
+    yen _pdn_transaksi:
+        mbalekake bener
+    mbalekake _pdn_commit()
+
+fungsi _pdn_kumpul(id: utuh, awalan: &tulisan, weton: &owah dhaptar<tulisan>):
+    iki simpul = _pdn_urai(id)
+    yen simpul.jinis == 1:
+        kanggo k ing simpul.kunci:
+            yen *awalan == "" utawa (dawa(k) >= dawa(*awalan) lan potong_tulisan(k, 0, dawa(*awalan)) == *awalan):
+                tambah(*weton, k)
+    liyane:
+        kanggo anak ing simpul.anak:
+            _pdn_kumpul(anak, awalan, weton)
+
+fungsi kunci_kabeh() -> dhaptar<tulisan>:
+    iki weton: dhaptar<tulisan> = []
+    yen _pdn_bukak:
+        _pdn_kumpul(_pdn_wit, &"", &owah weton)
+    mbalekake weton
+
+fungsi kunci_awalan(awalan: tulisan) -> dhaptar<tulisan>:
+    iki weton: dhaptar<tulisan> = []
+    yen _pdn_bukak:
+        _pdn_kumpul(_pdn_wit, &awalan, &owah weton)
+    mbalekake weton
+
+fungsi transaksi_miwiti() -> bolean:
+    yen ora _pdn_bukak utawa _pdn_transaksi:
+        mbalekake _pdn_gagal("pedaringan: transaksi ora bisa diwiwiti")
+    _pdn_cadangan = []
+    kanggo b ing _pdn_kaca:
+        tambah(_pdn_cadangan, b)
+    _pdn_wit_cadangan = _pdn_wit
+    _pdn_cacah_cadangan = _pdn_cacah
+    _pdn_transaksi = bener
+    mbalekake bener
+
+fungsi transaksi_rampung() -> bolean:
+    yen ora _pdn_transaksi:
+        mbalekake _pdn_gagal("pedaringan: ora ana transaksi")
+    _pdn_transaksi = salah
+    _pdn_cadangan = []
+    mbalekake _pdn_commit()
+
+fungsi batal() -> bolean:
+    yen ora _pdn_transaksi:
+        mbalekake _pdn_gagal("pedaringan: ora ana transaksi")
+    _pdn_kaca = _pdn_cadangan
+    _pdn_cadangan = []
+    _pdn_wit = _pdn_wit_cadangan
+    _pdn_cacah = _pdn_cacah_cadangan
+    _pdn_kotor = []
+    _pdn_transaksi = salah
+    mbalekake bener
+
+fungsi priksa() -> bolean:
+    yen ora _pdn_bukak:
+        mbalekake _pdn_gagal("pedaringan: durung dibukak")
+    kanggo id ing 0 nganti dawa(_pdn_kaca) / 4096 - 1:
+        iki kaca = _pdn_jupuk_kaca(id)
+        yen ora _pdn_kaca_sah(&kaca):
+            mbalekake _pdn_gagal("pedaringan: kaca " + dadi_tulisan(id) + " CRC ora cocog")
+    iki kunci = kunci_kabeh()
+    yen dawa(kunci) != _pdn_cacah:
+        mbalekake _pdn_gagal("pedaringan: cacah ora cocog karo isi wit")
+    kanggo i ing 1 nganti dawa(kunci) - 1:
+        yen kunci[i] <= kunci[i - 1]:
+            mbalekake _pdn_gagal("pedaringan: urutan kunci rusak")
+    mbalekake bener
+
+fungsi vakum() -> bolean:
+    yen ora _pdn_bukak utawa _pdn_transaksi:
+        mbalekake _pdn_gagal("pedaringan: vakum ora bisa saiki")
+    iki kunci = kunci_kabeh()
+    iki pasangan: dhaptar<tulisan> = []
+    kanggo k ing kunci:
+        cocogake jupuk(k):
+            Ana(isi): tambah(pasangan, isi)
+            OraAna: tambah(pasangan, "")
+    _pdn_kaca = []
+    _pdn_wit = 1
+    _pdn_cacah = 0
+    _pdn_kotor = []
+    iki _sirah = _pdn_tambah_kaca(0)
+    iki godhong = _pdn_tambah_kaca(1)
+    iki simpul = _pdn_urai(godhong)
+    _pdn_tulis_simpul(godhong, &simpul)
+    kanggo i ing 0 nganti dawa(kunci) - 1:
+        yen _pdn_lebokake(_pdn_wit, &kunci[i], &pasangan[i]):
+            iki wit_anyar = _pdn_tambah_kaca(2)
+            iki anyar = _PdnSimpul { jinis: 2, kunci: [salinan(_pdn_pecah_kunci)], isi: [], anak: [_pdn_wit, _pdn_pecah_kaca] }
+            _pdn_tulis_simpul(wit_anyar, &anyar)
+            _pdn_wit = wit_anyar
+    _pdn_tulis_sirah()
+    cocogake simpen_bita(_pdn_dalan, _pdn_kaca):
+        Kasil(_n):
+            _pdn_kotor = []
+            mbalekake bener
+        Kliru(sebab):
+            mbalekake _pdn_gagal("pedaringan: vakum gagal: " + sebab)
+
+# Dokumen panjang: isi ngluwihi wates 3000 bita sakunci
+# dipecah dadi potongan 2400 bita. Kunci utama nyimpen
+# manifest "PDCHUNK:<cacah potongan>", potongan ana ing
+# kunci "<kunci>#<i>". Wujude padha karo potongan kv ing
+# lapisan layanan, dadi dokumen sing disimpen ing kene
+# bisa diwaca maneh nganggo jupuk_dokumen.
+fungsi simpen_dokumen(kunci: tulisan, isi: tulisan) -> bolean:
+    yen dawa(isi) <= 2400:
+        iki _busak_lawas = busak_dokumen(salinan(kunci))
+        mbalekake simpen(kunci, isi)
+    iki cacah_potongan = (dawa(isi) + 2399) / 2400
+    yen ora transaksi_miwiti():
+        mbalekake salah
+    kanggo i ing 0 nganti cacah_potongan - 1:
+        iki wiwit = i * 2400
+        iki pungkasan = wiwit + 2400
+        yen pungkasan > dawa(isi):
+            pungkasan = dawa(isi)
+        yen ora simpen(salinan(kunci) + "#" + dadi_tulisan(i), potong_tulisan(isi, wiwit, pungkasan)):
+            iki _batal = batal()
+            mbalekake salah
+    yen ora simpen(salinan(kunci), "PDCHUNK:" + dadi_tulisan(cacah_potongan)):
+        iki _batal2 = batal()
+        mbalekake salah
+    mbalekake transaksi_rampung()
+
+fungsi jupuk_dokumen(kunci: tulisan) -> mbokmenawa<tulisan>:
+    cocogake jupuk(salinan(kunci)):
+        OraAna:
+            mbalekake OraAna
+        Ana(isi):
+            yen dawa(isi) < 9 utawa potong_tulisan(isi, 0, 8) != "PDCHUNK:":
+                mbalekake Ana(isi)
+            iki cacah_potongan = tulisan_dadi_utuh(potong_tulisan(isi, 8, dawa(isi)))
+            yen cacah_potongan <= 0 utawa cacah_potongan > 100000:
+                mbalekake OraAna
+            iki asil = ""
+            kanggo i ing 0 nganti cacah_potongan - 1:
+                cocogake jupuk(salinan(kunci) + "#" + dadi_tulisan(i)):
+                    Ana(potongan):
+                        asil = asil + potongan
+                    OraAna:
+                        mbalekake OraAna
+            mbalekake Ana(asil)
+
+fungsi busak_dokumen(kunci: tulisan) -> bolean:
+    cocogake jupuk(salinan(kunci)):
+        OraAna:
+            mbalekake bener
+        Ana(isi):
+            yen dawa(isi) >= 9 lan potong_tulisan(isi, 0, 8) == "PDCHUNK:":
+                iki cacah_potongan = tulisan_dadi_utuh(potong_tulisan(isi, 8, dawa(isi)))
+                kanggo i ing 0 nganti cacah_potongan - 1:
+                    iki _busak = busak(salinan(kunci) + "#" + dadi_tulisan(i))
+            mbalekake busak(salinan(kunci))

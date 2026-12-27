@@ -370,7 +370,7 @@ fungsi binari_dalan(binari: &tulisan) -> tulisan:
 # --- Sesi -------------------------------------------------------
 # sesi=mati: siapa selalu kosong dan sesi-gawe halaman ditolak
 # 500 (sesi memori per worker tidak dipakai diam-diam).
-# sesi=sqlite/postgres: sesi bersama antarworker; data sesi
+# sesi=pedaringan: sesi bersama antarworker ing berkas .pdn; data sesi
 # halaman disimpan di cache bersama dengan kunci namespace dari
 # cithakan SHA-256 token kuki, token mentah tidak diteruskan ke
 # halaman dan sesi siapa yang sama tidak bertabrakan.
@@ -2186,8 +2186,10 @@ fungsi utama():
     yen tls != "mati" lan tls != "berkas" lan tls != "otomatis":
         gagal_konfig("tls kudu mati, berkas, utawa otomatis")
     sesi_jinis = cilik(trim(konfig("sesi", "mati")))
-    yen sesi_jinis != "mati" lan sesi_jinis != "sqlite" lan sesi_jinis != "postgres":
-        gagal_konfig("sesi kudu mati, sqlite, utawa postgres")
+    yen sesi_jinis == "sqlite" utawa sesi_jinis == "postgres":
+        gagal_konfig("sesi=" + sesi_jinis + " wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa sesi=pedaringan lan db=sesi.pdn")
+    yen sesi_jinis != "mati" lan sesi_jinis != "pedaringan":
+        gagal_konfig("sesi kudu mati utawa pedaringan")
     iki _csrf_wajib = konfig_bool("csrf_wajib", bener)
     iki _metrik_publik = konfig_bool("metrik_publik", salah)
     iki cathetan = konfig_bool("cathetan", bener)
@@ -2274,27 +2276,14 @@ fungsi utama():
 
     # Sesi bersama: gagal di sini berhenti, tidak turun jadi sesi
     # memori per worker.
-    yen sesi_jinis == "sqlite":
-        iki db = dalan_saka_oyod(trim(konfig("db", "sesi.db")))
+    yen sesi_jinis == "pedaringan":
+        iki db = dalan_saka_oyod(trim(konfig("db", "sesi.pdn")))
         gawe_induk(db)
-        cocogake layanan.bersama_sqlite(db):
+        cocogake layanan.bersama_pedaringan(db):
             Kasil(n):
                 iki _siyap = layanan.simpen_cache("skrip-siyap", "siyap", 2592000)
             Kliru(galat4):
-                nulis_galat("galat: sesi bersama SQLite gagal ing " + db + ": " + galat4)
-                metu(1)
-    yen sesi_jinis == "postgres":
-        iki pg_pool = konfig_utuh("pg_pool", 8, 1, 64)
-        cocogake layanan.pg_bukak_pool(pg_pool, 5000):
-            Kasil(pool):
-                cocogake layanan.bersama_postgres(pool):
-                    Kasil(n2):
-                        iki _siyap2 = layanan.simpen_cache("skrip-siyap", "siyap", 2592000)
-                    Kliru(galat5):
-                        nulis_galat("galat: sesi bersama PostgreSQL gagal: " + galat5)
-                        metu(1)
-            Kliru(galat6):
-                nulis_galat("galat: pool PostgreSQL gagal dibukak (DATABASE_URL saka sakubeng): " + galat6)
+                nulis_galat("galat: sesi bersama Pedaringan gagal ing " + db + ": " + galat4)
                 metu(1)
 
     # Jalur cadangan dulu, tetap, lalu halaman urut manifest

@@ -6,10 +6,10 @@
 # handler web bersamaan.
 #
 # Kejujuran parkir: yang menunggu soket (klien HTTP, query
-# PostgreSQL, WebSocket klien, antrean kerja) parkir fiber
+# Pedaringan, WebSocket klien, antrean kerja) parkir fiber
 # di fd/timer, jadi handler lain di worker yang sama
-# tetap berjalan. Yang FFI/CPU sinkron (query SQLite, Argon2,
-# cache/sesi memori atau SQLite, DNS getaddrinfo) tetap
+# tetap berjalan. Yang FFI/CPU sinkron (query Pedaringan, Argon2,
+# cache/sesi memori atau Pedaringan, DNS getaddrinfo) tetap
 # memblokir executor selama berjalan; API bersamaan di situ
 # hanya mengatur giliran (kolam) dan wangun panggilan yang
 # sama. Rincian setiap API di dokumentasi/28-async-inti.md.
@@ -17,7 +17,7 @@ nganggo _layanan
 
 # ===== Kolam watesan bersamaan (semaphore) =====
 # Kolam membatasi berapa tugas yang oleh masuk bagian tertentu
-# bersamaan (umpamane query SQLite atau panggilan
+# bersamaan (umpamane query Pedaringan atau panggilan
 # upstream). Wangune bisa disalin memakai salinan(kolam);
 # semua salinan menunjukkan keadaan yang sama. Batas 1..1024.
 
@@ -102,24 +102,24 @@ bebarengan fungsi http_kirim_bebarengan(cara: tulisan, url: tulisan, sirah: dhap
         tambah(sirah_wangsulan, mentah[i])
     mbalekake Kasil(WangsulanHttp { kode: tulisan_dadi_utuh(mentah[0]), isi: mentah[1], sirah: sirah_wangsulan })
 
-# ===== SQLite bersamaan =====
-# KolamSqlite membatasi berapa kueri yang berjalan bersamaan di
+# ===== Pedaringan bersamaan =====
+# KolamPedaringan membatasi berapa kueri yang berjalan bersamaan di
 # satu berkas. Menunggu giliran parkir fiber; query sendiri
-# FFI SQLite sinkron di ulir executor (memblokir selama
+# FFI Pedaringan sinkron di ulir executor (memblokir selama
 # query berjalan), jadi batas kecil menjaga handler lain tidak
 # ngantri tanpa batas di belakang query berat. Setiap kueri
 # membuka/menutup penyimpanan sendiri (pool dalam setiap jalur
 # menjadikan itu murah dan aman dari banyak handler).
 
-wangun KolamSqlite:
+wangun KolamPedaringan:
     kolam: Kolam
     jalur: tulisan
 
-fungsi gawe_kolam_sqlite(jalur: tulisan, wates: utuh) -> asil<KolamSqlite, tulisan>:
+fungsi gawe_kolam_pedaringan(jalur: tulisan, wates: utuh) -> asil<KolamPedaringan, tulisan>:
     iki kolam = gawe_kolam(wates)?
-    mbalekake Kasil(KolamSqlite { kolam: kolam, jalur: jalur })
+    mbalekake Kasil(KolamPedaringan { kolam: kolam, jalur: jalur })
 
-bebarengan fungsi takon_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
+bebarengan fungsi takon_pedaringan_bebarengan(kolam: KolamPedaringan, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
     iki _giliran = (ngenteni jupuk_kolam_bebarengan(salinan(kolam.kolam), wates_ms))?
     iki db = _layanan.bukak_panyimpen(&kolam.jalur)
     cocogake db:
@@ -132,7 +132,7 @@ bebarengan fungsi takon_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, 
             iki _balek2 = balekake_kolam(salinan(kolam.kolam))
             mbalekake asil
 
-bebarengan fungsi lakokake_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
+bebarengan fungsi lakokake_pedaringan_bebarengan(kolam: KolamPedaringan, prentah: tulisan, isian: dhaptar<tulisan>, wates_ms: utuh) -> asil<utuh, tulisan>:
     iki _giliran = (ngenteni jupuk_kolam_bebarengan(salinan(kolam.kolam), wates_ms))?
     iki db = _layanan.bukak_panyimpen(&kolam.jalur)
     cocogake db:
@@ -145,11 +145,25 @@ bebarengan fungsi lakokake_sqlite_bebarengan(kolam: KolamSqlite, prentah: tulisa
             iki _balek2 = balekake_kolam(salinan(kolam.kolam))
             mbalekake asil
 
-# ===== PostgreSQL bersamaan =====
+# API lawas Pedaringan: ditolak galat migrasi Pedaringan.
+wangun KolamSqlite:
+    kolam: Kolam
+    jalur: tulisan
+
+fungsi gawe_kolam_sqlite(_jalur: tulisan, _wates: utuh) -> asil<KolamSqlite, tulisan>:
+    mbalekake Kliru("penyimpanan SQL lawas (SQLite/PostgreSQL) wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa gawe_kolam_pedaringan lan takon_pedaringan_bebarengan")
+
+bebarengan fungsi takon_sqlite_bebarengan(_kolam: KolamSqlite, _prentah: tulisan, _isian: dhaptar<tulisan>, _wates_ms: utuh) -> asil<dhaptar<dhaptar<tulisan>>, tulisan>:
+    mbalekake Kliru("penyimpanan SQL lawas (SQLite/PostgreSQL) wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa takon_pedaringan_bebarengan")
+
+bebarengan fungsi lakokake_sqlite_bebarengan(_kolam: KolamSqlite, _prentah: tulisan, _isian: dhaptar<tulisan>, _wates_ms: utuh) -> asil<utuh, tulisan>:
+    mbalekake Kliru("penyimpanan SQL lawas (SQLite/PostgreSQL) wis ora didhukung; penyimpanan data Jowo saiki mung Pedaringan berkas .pdn. Ndandani: nganggoa lakokake_pedaringan_bebarengan")
+
+# ===== Pedaringan bersamaan (lawas, ditolak migrasi) =====
 # Mengambil sambungan dari pool parkir fiber timer ketika pool
 # penuh (wates_ms 0 = batas pool dari pg_bukak_pool/
 # pg_atur_pool). Tanya/lakokake mengirim perintah nonblocking
-# dan parkir fiber di soket libpq; prepared transparan
+# dan parkir fiber di soket Pedaringan; prepared transparan
 # dan prepared eksplisit (pg_siapake + *_siyap_bebarengan)
 # tetap berjalan. wates_ms 100..600000 itu tenggat klien:
 # jika habis perintah dibatalkan (PQcancel) dan dikuras,
@@ -173,8 +187,8 @@ bebarengan fungsi pg_lakokake_siyap_bebarengan(sambungan: utuh, jeneng: tulisan,
     mbalekake _layanan.pg_lakokake_siyap_bebarengan_njero(sambungan, &jeneng, &isian, wates_ms)
 
 # ===== Cache bersamaan =====
-# Cache bersama di PostgreSQL parkir fd ketika menunggu
-# basis data; cache bersama SQLite dan cache memori proses
+# Cache bersama di Pedaringan parkir fd ketika menunggu
+# basis data; cache bersama Pedaringan dan cache memori proses
 # selesai sinkron (FFI/memori, memblokir executor sebentar).
 # Wangun panggilan sama agar handler tidak perlu membedakan.
 
