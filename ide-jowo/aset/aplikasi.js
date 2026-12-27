@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const turu = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TEMA_KABEH = ["hitam-perak", "teal-baja", "biru-profesional", "terang-bersih", "gelap"];
-const MODE_KABEH = ["otomatis", "raster", "html", "native"];
+const MODE_KABEH = ["otomatis", "html", "native"];
 const TARGET_KABEH = ["linux-aarch64", "linux-x86_64", "windows-x86_64"];
 const JENENG_TARGET = {
   "linux-aarch64": "Linux aarch64",
@@ -43,7 +43,7 @@ const JINISING = new Set([
 ]);
 
 const kahanan = {
-  versi: "0.48.2",
+  versi: "0.49.0",
   modeAktif: "",
   alasanMode: "",
   tema: "hitam-perak",
@@ -206,7 +206,7 @@ function gantiTema(tema, simpen) {
     timbali("atur_tema", { tema: tema }).catch((g) => cathetGalat("Tema ora bisa kasimpen: " + pesenGalat(g)));
   }
 }
-const JENENG_MODE = { otomatis: "Otomatis", raster: "Raster", html: "HTML/CSS", native: "Native" };
+const JENENG_MODE = { otomatis: "Otomatis", html: "HTML/CSS", native: "Native" };
 function gantiMode(mode, simpen, umumke) {
   if (MODE_KABEH.indexOf(mode) < 0) mode = "otomatis";
   kahanan.mode = mode;
@@ -1581,7 +1581,6 @@ async function lakokakePerintah(kode) {
     case "tema-terang-bersih": gantiTema("terang-bersih", true); break;
     case "tema-gelap": gantiTema("gelap", true); break;
     case "mode-otomatis": gantiMode("otomatis", true, true); break;
-    case "mode-raster": gantiMode("raster", true, true); break;
     case "mode-html": gantiMode("html", true, true); break;
     case "mode-native": gantiMode("native", true, true); break;
     case "target-linux-aarch64": gantiTarget("linux-aarch64", true, true); break;
@@ -2011,8 +2010,8 @@ function miwitiWatchdog() {
     cathetJalan("IDE HTML/CSS lambat dimuat di mesin ini. Pekerjaanmu " +
       "tidak hilang dan tab kosong di atas tetap bisa diketik. Tunggu " +
       "sebentar, atau pilih mode Native lewat button Tema lalu tutup " +
-      "dan buka lagi IDE — Raster jauh lebih ringan di HP/proot. " +
-      "Mode Otomatis di HP memang memilih Raster sendiri.");
+      "dan buka lagi IDE — Native jauh lebih ringan di HP/proot. " +
+      "Mode Otomatis memilih Native sendiri.");
   }, 15000));
 }
 async function miwiti() {
@@ -2064,7 +2063,7 @@ async function miwiti() {
   const labelMode = kahanan.mode === "otomatis"
     ? "Otomatis -> HTML/CSS"
     : (kahanan.mode === "html" ? "HTML/CSS (manual)"
-      : (kahanan.mode === "raster" ? "Raster (manual)" : "Native"));
+      : "Native");
   $("status-mode").textContent = labelMode;
   $("status-mode").title = kahanan.alasanMode;
   if (kahanan.alasanMode) cathetJalan(kahanan.alasanMode);

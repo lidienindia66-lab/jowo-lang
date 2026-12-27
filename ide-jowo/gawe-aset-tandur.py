@@ -3,15 +3,14 @@
 
 Aset teks IDE ditanam ke binari editor sebagai literal tulisan
 supaya editor yang dipindah sendiri tetap bisa membuka mode
-Raster dan HTML/CSS: saat aset di samping binari hilang atau
+HTML/CSS: saat aset di samping binari hilang atau
 tidak lengkap, IDE menulis salinan tertanam ini ke folder
-konfigurasi pengguna lalu memakai folder itu. Font raster,
-lisensinya, dan ikon PNG ditanam sebagai base64url lalu
+konfigurasi pengguna lalu memakai folder itu. Ikon PNG ditanam sebagai base64url lalu
 diuraikan src/data.jowo menjadi byte persis; folder pustaka/
 tetap di samping binari jowo karena kompiler membacanya saat
 mengompile program pengguna.
 
-Jalankan sesudah mengubah berkas di aset/ atau aset-raster/:
+Jalankan sesudah mengubah berkas di aset/:
     python3 gawe-aset-tandur.py
 Regresi uji/ide_stabil_043_e2e.py memeriksa hasil generate
 sama persis dengan berkas aset di cakram.
@@ -25,14 +24,9 @@ BERKAS = [
     ("aset/index.html", "aset_index"),
     ("aset/gaya.css", "aset_gaya"),
     ("aset/aplikasi.js", "aset_aplikasi"),
-    ("aset-raster/index.html", "aset_raster_index"),
-    ("aset-raster/gaya.css", "aset_raster_gaya"),
 ]
 UKURAN_POTONGAN = 3000
 BERKAS_BINER = [
-    ("../pustaka/trapan/font/DejaVuSans-Jowo.ttf", "font_sans_b64"),
-    ("../pustaka/trapan/font/DejaVuSansMono-Jowo.ttf", "font_mono_b64"),
-    ("../pustaka/trapan/font/LISENSI-DejaVu.txt", "lisensi_font_b64"),
     ("jowo-icon-256.png", "ikon_b64"),
 ]
 
@@ -47,13 +41,13 @@ def utama():
         "# aset_tandur — salinan tertanam aset teks IDE Jowo.",
         "#",
         "# Berkas ini DIHASILKAN oleh gawe-aset-tandur.py dari",
-        "# aset/ dan aset-raster/; jangan diubah tangan. Ubah",
+        "# aset/; jangan diubah tangan. Ubah",
         "# berkas asetnya lalu jalankan generator itu lagi.",
         "# Isinya ditanam ke binari editor supaya editor yang",
-        "# dipindah sendiri tetap bisa membuka mode Raster dan",
+        "# dipindah sendiri tetap bisa membuka mode",
         "# HTML/CSS: src/data.jowo menulis salinan ini ke folder",
         "# konfigurasi pengguna bila aset di samping binari",
-        "# hilang atau tidak lengkap. Font raster, lisensinya,",
+        "# hilang atau tidak lengkap. Ikon PNG",
         "# dan ikon PNG ditanam sebagai base64url di bawah;",
         "# src/data.jowo menguraikannya menjadi byte persis.",
         "",
@@ -130,24 +124,12 @@ def utama():
         "",
         "# Byte berkas biner tertanam menurut nama berkasnya.",
         "fungsi bita_aset(jeneng: tulisan) -> dhaptar<utuh>:",
-        '    yen jeneng == "DejaVuSans-Jowo.ttf":',
-        "        mbalekake bita_b64(font_sans_b64())",
-        '    yen jeneng == "DejaVuSansMono-Jowo.ttf":',
-        "        mbalekake bita_b64(font_mono_b64())",
-        '    yen jeneng == "LISENSI-DejaVu.txt":',
-        "        mbalekake bita_b64(lisensi_font_b64())",
         '    yen jeneng == "jowo-icon-256.png":',
         "        mbalekake bita_b64(ikon_b64())",
         "    mbalekake []",
         "",
         "# Ukuran byte berkas biner tertanam; 0 bila tidak ada.",
         "fungsi ukuran_bita_aset(jeneng: tulisan) -> utuh:",
-        '    yen jeneng == "DejaVuSans-Jowo.ttf":',
-        f"        mbalekake {(OYOD / '../pustaka/trapan/font/DejaVuSans-Jowo.ttf').stat().st_size}",
-        '    yen jeneng == "DejaVuSansMono-Jowo.ttf":',
-        f"        mbalekake {(OYOD / '../pustaka/trapan/font/DejaVuSansMono-Jowo.ttf').stat().st_size}",
-        '    yen jeneng == "LISENSI-DejaVu.txt":',
-        f"        mbalekake {(OYOD / '../pustaka/trapan/font/LISENSI-DejaVu.txt').stat().st_size}",
         '    yen jeneng == "jowo-icon-256.png":',
         f"        mbalekake {(OYOD / 'jowo-icon-256.png').stat().st_size}",
         "    mbalekake 0",
@@ -165,16 +147,11 @@ def utama():
         "# Daftar berkas wajib satu mode tampilan, relatif",
         "# terhadap folder asetnya.",
         "fungsi berkas_wajib(jinising: tulisan) -> dhaptar<tulisan>:",
-        '    yen jinising == "raster":',
-        '        iki raster: dhaptar<tulisan> = ["index.html", "gaya.css"]',
-        "        mbalekake raster",
         '    iki html: dhaptar<tulisan> = ["index.html", "gaya.css", "aplikasi.js"]',
         "    mbalekake html",
         "",
         "# Nama folder aset satu mode tampilan.",
         "fungsi wadhah_aset(jinising: tulisan) -> tulisan:",
-        '    yen jinising == "raster":',
-        '        mbalekake "aset-raster"',
         '    mbalekake "aset"',
         "",
     ]

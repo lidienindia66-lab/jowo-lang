@@ -59,7 +59,6 @@ nganggo "src/data.jowo" dadi data_editor
 nganggo "src/kahanan.jowo" dadi kahanan
 nganggo "src/logika.jowo" dadi logika
 nganggo "src/aksi.jowo" dadi aksi
-nganggo "src/raster.jowo" dadi raster_ide
 
 # --- Kahanan bersama + native (jembar, siji bidang siji jembar) ---
 wadah tab_id: dhaptar<tulisan> = []
@@ -512,8 +511,6 @@ fungsi pilihan_mode_aksi():
         mbalekake
     iki id = gui.tombol_kapencet()
     iki nama = "otomatis"
-    yen id == "mode_raster":
-        nama = "raster"
     yen id == "mode_html":
         nama = "html"
     yen id == "mode_native":
@@ -1133,11 +1130,11 @@ fungsi pangolah_ide(data: tulisan) -> tulisan:
         yen jinising == "bangun-berkas":
             iki weton = logika.dalan_binari_target(salinan(dalan), salinan(target_bangun))
             iki cathetan = logika.cathetan_target(waca_berkas(salinan(dalan)), salinan(target_bangun))
-            mbalekake html_miwiti_piranti("bangun", ketemu.0, ["--backend=asli", "--target", logika.triple_target(salinan(target_bangun)), salinan(dalan), "-o", salinan(weton)], "", salinan(wadhah), 900, 1048576, cathetan + "Bangun " + salinan(dalan) + " dadi " + salinan(weton) + " [" + logika.jeneng_target(salinan(target_bangun)) + "]", salinan(dalan))
+            mbalekake html_miwiti_piranti("bangun", ketemu.0, ["--backend=asli", "--target", logika.triple_target(salinan(target_bangun)), salinan(dalan), "-o", salinan(weton)], "", salinan(wadhah), 900, 1048576, logika.cathetan_jowo_dienggo(salinan(ketemu.0)) + cathetan + "Bangun " + salinan(dalan) + " dadi " + salinan(weton) + " [" + logika.jeneng_target(salinan(target_bangun)) + "]", salinan(dalan))
         iki wates = trapan.isi_utuh(data, "wates")
         yen wates < 5 utawa wates > 3600:
             wates = 60
-        mbalekake html_miwiti_piranti("jalan", ketemu.0, ["--backend=asli", salinan(dalan)], "", salinan(wadhah), wates, 1048576, logika.cathetan_jalan(salinan(target_bangun)) + "Jalan " + salinan(dalan) + " [mesin saiki: " + logika.jeneng_target(logika.target_mesin_saiki()) + "]", salinan(dalan))
+        mbalekake html_miwiti_piranti("jalan", ketemu.0, ["--backend=asli", salinan(dalan)], "", salinan(wadhah), wates, 1048576, logika.cathetan_jowo_dienggo(salinan(ketemu.0)) + logika.cathetan_jalan(salinan(target_bangun)) + "Jalan " + salinan(dalan) + " [mesin saiki: " + logika.jeneng_target(logika.target_mesin_saiki()) + "]", salinan(dalan))
     yen aksi_jeneng == "piranti_priksa":
         mbalekake html_piranti_priksa(trapan.isi_utuh(data, "offset"))
     yen aksi_jeneng == "piranti_batalake":
@@ -1341,8 +1338,6 @@ fungsi mlaku_native() -> bolean:
     gui.atur_kelas("tema_gelap", "ed-pilihan")
     gui.tombol("kolom_mode", "mode_otomatis", "Otomatis", pilihan_mode_aksi)
     gui.atur_kelas("mode_otomatis", "ed-pilihan")
-    gui.tombol("kolom_mode", "mode_raster", "Raster", pilihan_mode_aksi)
-    gui.atur_kelas("mode_raster", "ed-pilihan")
     gui.tombol("kolom_mode", "mode_html", "HTML/CSS", pilihan_mode_aksi)
     gui.atur_kelas("mode_html", "ed-pilihan")
     gui.tombol("kolom_mode", "mode_native", "Native", pilihan_mode_aksi)
@@ -1460,11 +1455,9 @@ fungsi mlaku_native() -> bolean:
     # button tambahan; ganti mode tetep liwat Tema/Ctrl+P.
     iki label_mode = "Native"
     yen mode_tampilan == "otomatis":
-        label_mode = "Otomatis -> Raster (gagal -> Native)"
+        label_mode = "Otomatis -> Native"
     yen mode_tampilan == "html":
         label_mode = "HTML/CSS (manual, gagal -> Native)"
-    yen mode_tampilan == "raster":
-        label_mode = "Raster (manual, gagal -> Native)"
     gui.atur_isi("mode_status", label_mode)
     gui.atur_tooltip("mode_status", salinan(alasan_mode))
 
@@ -1638,46 +1631,6 @@ yen ora data_editor.tulis_penanda_startup(salinan(mode_aktif), salinan(rante_sad
 yen uji_mulai():
     nulis "JOWO_IDE_UJI_SIYAP mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=" + salinan(mode_aktif) + " alasan=" + salinan(alasan_mode)
 iki html_rampung = salah
-yen mode_aktif == "raster":
-    # Mode Raster manual: renderer raster murni Jowo, tanpa
-    # WebKit/WebView2/GTK. Gagal dibukak -> pesen cetha banjur
-    # native cadangan ing proses sing padha, ora ilang meneng.
-    iki _catat_raster = catat_startup("tahap=raster-mulai mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=raster")
-    raster_ide.atur_pesen_startup(salinan(alasan_mode))
-    iki asil_raster = raster_ide.mlaku_ide_raster(salinan(gaya_saiki), salinan(mode_tampilan), salinan(target_bangun), sisih_pilihan, panel_pilihan, salinan(oyod_wit), salinan(proyek_terakhir), salinan(berkas_terakhir))
-    gaya_saiki = asil_raster.2
-    mode_tampilan = asil_raster.3
-    target_bangun = asil_raster.4
-    sisih_pilihan = asil_raster.5
-    panel_pilihan = asil_raster.6
-    proyek_terakhir = asil_raster.7
-    berkas_terakhir = asil_raster.8
-    sisih_katon = sisih_pilihan
-    panel_katon = panel_pilihan
-    yen asil_raster.7 != "":
-        oyod_wit = salinan(asil_raster.7)
-    html_rampung = asil_raster.0
-    yen html_rampung:
-        iki _catat_raster_rampung = catat_startup("raster rampung normal")
-    yen ora html_rampung:
-        sebab_html = asil_raster.1
-        yen logika.proot_terdeteksi():
-            # Di HP/proot native cadangan adalah GTK, jalur
-            # yang trap batas tumpukan pada sesi v0.41.0.
-            # Berhenti dengan log dan pesan Indonesia yang
-            # jelas, bukan masuk GTK lalu hilang diam-diam.
-            iki _catat_raster_proot = catat_startup("raster gagal ing proot, ora tiba menyang native GTK: " + salinan(sebab_html))
-            gagal_akhir("IDE Jowo tidak bisa dibuka", "Tampilan Raster IDE Jowo tidak bisa dibuka di HP/proot ini, dan native GTK tidak dicoba karena jalur itu pernah berhenti tidak normal pada sesi sebelumnya.\nDetail: " + salinan(sebab_html))
-        dialog_fallback()
-        mode_aktif = "native"
-        # Penanda mengikuti mode yang benar-benar berjalan:
-        # bila native cadangan ini juga keluar tidak normal,
-        # rantai mencatat Raster lalu Native, bukan Raster
-        # dua kali.
-        yen ora data_editor.tulis_penanda_startup("native", "raster"):
-            iki _catat_penanda_raster = catat_startup("penanda startup fallback raster gagal ditulis: " + data_editor.dalan_penanda_startup())
-        iki _catat_fallback_raster = catat_startup("fallback raster menyang native ing sesi sing padha: " + salinan(sebab_html))
-        alasan_mode = alasan_mode + " Tampilan Raster gagal dibuka, jadi native cadangan yang dipakai (detail di panel bawah)."
 yen mode_aktif == "html":
     iki _catat_html_mulai = catat_startup("tahap=html-mulai mode_tersimpan=" + salinan(mode_tampilan) + " mode_aktif=html")
     yen ora data_editor.tulis_penanda_mode_aman():

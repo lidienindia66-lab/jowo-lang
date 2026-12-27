@@ -320,38 +320,22 @@ fungsi target_mesin_saiki() -> tulisan:
 # Bila Raster gagal dibuka, inti memberi dialog Indonesia
 # lalu memakai Native cadangan dalam proses yang sama.
 fungsi putusan_mode(mode: tulisan, windows: bolean, aarch64: bolean, proot: bolean, ram_kb: utuh) -> (tulisan, tulisan):
-    yen mode == "raster":
-        mbalekake ("raster", "Mode Raster dipilih manual: tampilan digambar renderer raster Jowo sendiri tanpa WebKit/WebView2/GTK. Bila gagal dibuka, IDE memakai native cadangan.")
+    # Sejak v0.49.0 tampilan bawaan IDE adalah toolkit native
+    # sistem (GTK3 di Linux, Win32 di Windows), meniru konsep
+    # GUI deklaratif Ndrugal: widget digambar pustaka sistem,
+    # bukan framebuffer CPU. Rasterizer sudah dihapus dari IDE;
+    # pilihan raster lama diperlakukan sebagai Otomatis.
     yen mode == "html":
         yen proot:
-            # HTML manual tersimpan dari versi lama tidak
-            # lagi memaksa WebKit di proot/HP: sesi v0.35.0
-            # keluar 101 sesudah jendela muncul. Raster
-            # dipakai kali ini, pengaturan tetap html, dan
-            # pengguna bisa mengganti ke Otomatis/Raster/
-            # Native di tombol Tema.
-            mbalekake ("raster", "Mode HTML/CSS tersimpan, tetapi di HP/proot IDE memakai Raster supaya tidak memuat WebKit dan tidak keluar diam-diam. Pengaturan tetap HTML/CSS; ganti ke Otomatis atau Raster di tombol Tema supaya pilihan ini menetap.")
+            mbalekake ("native", "Mode HTML/CSS tersimpan, tetapi di HP/proot IDE memakai Native GTK supaya tidak memuat WebKit. Pengaturan tetap HTML/CSS; ganti ke Otomatis atau Native di tombol Tema supaya pilihan ini menetap.")
         yen ram_kb > 0 lan ram_kb < 4194304:
             mbalekake ("html", "Mode HTML/CSS dipilih manual. Di RAM kecil tampilan ini bisa terasa berat; bila lambat, ganti ke Otomatis atau Native di tombol Tema.")
         mbalekake ("html", "Mode HTML/CSS dipilih manual.")
     yen mode == "native":
-        yen proot:
-            # Native manual tersimpan dari versi lama tidak
-            # lagi memaksa GTK di proot/HP: sesi v0.41.0 di
-            # Ubuntu HP masuk GTK (dbind/GLib) lalu trap
-            # batas tumpukan dan kembali ke prompt. Raster
-            # dipakai kali ini, pengaturan tetap native.
-            mbalekake ("raster", "Mode Native tersimpan, tetapi di HP/proot IDE memakai Raster supaya tidak memuat GTK dan tidak keluar diam-diam. Pengaturan tetap Native; ganti ke Otomatis atau Raster di tombol Tema supaya pilihan ini menetap.")
-        mbalekake ("native", "Mode Native dipilih manual.")
-    yen windows:
-        mbalekake ("raster", "Mode Otomatis: Raster dipakai, digambar renderer Jowo sendiri tanpa WebView2 (jadi tetap jalan di Winlator). Bila gagal dibuka, IDE memberi tahu lalu memakai native cadangan.")
-    yen proot:
-        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena terdeteksi proot/Andronix di HP, supaya IDE ringan tanpa memuat WebKit/GTK. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
-    yen ram_kb > 0 lan ram_kb < 4194304:
-        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena RAM mesin ini kecil (di bawah 4 GiB), supaya IDE ringan tanpa memuat WebKit. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
-    yen ram_kb == 0 lan aarch64:
-        mbalekake ("raster", "Mode Otomatis: Raster dipakai langsung karena RAM mesin aarch64 ini tidak bisa dibaca, supaya IDE tetap ringan. Pilihan Otomatis tetap tersimpan; mode lain tetap bisa dipilih manual di tombol Tema.")
-    mbalekake ("raster", "Mode Otomatis: Raster dipakai, digambar renderer Jowo sendiri tanpa WebKit/WebView2/GTK. Bila gagal dibuka, IDE memberi tahu lalu memakai native cadangan.")
+        mbalekake ("native", "Mode Native dipilih manual: widget digambar toolkit sistem (GTK3 di Linux, Win32 di Windows).")
+    yen mode == "raster":
+        mbalekake ("native", "Mode Raster sudah dihapus sejak v0.49.0, jadi IDE memakai Native toolkit sistem. Pengaturan lama tidak diubah; pilih Otomatis atau Native di tombol Tema supaya pilihan ini menetap.")
+    mbalekake ("native", "Mode Otomatis: Native dipakai, widget digambar toolkit sistem (GTK3 di Linux, Win32 di Windows) supaya ringan di berbagai perangkat. HTML/CSS tetap bisa dipilih manual di tombol Tema.")
 
 # Sinyal proot/Andronix persis webkit (wk_render_cpu):
 # variabel lingkungan berawalan PROOT_ apa pun (dibaca
@@ -412,13 +396,13 @@ fungsi ram_total_kb() -> utuh:
 fungsi putusan_penanda(mode_aktif: tulisan, penanda_mode: tulisan, proot: bolean) -> (tulisan, tulisan):
     yen penanda_mode == "":
         mbalekake (mode_aktif, "")
+    yen penanda_mode == "raster":
+        mbalekake ("native", "Sesi IDE sebelumnya memakai Raster yang sudah dihapus sejak v0.49.0, jadi kali ini Native toolkit sistem dipakai. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
     yen penanda_mode != mode_aktif:
         mbalekake (mode_aktif, "Sesi cadangan " + penanda_mode + " sebelumnya juga keluar tidak normal, jadi kali ini kembali ke mode tersimpan " + mode_aktif + " supaya tidak berputar pada cadangan yang gagal. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
-    yen mode_aktif == "raster":
-        yen proot:
-            mbalekake ("raster", "Sesi Raster IDE sebelumnya keluar tidak normal, tetapi di HP/proot Raster tetap dipakai karena native GTK trap pada sesi sebelumnya. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
-        mbalekake ("native", "Sesi Raster IDE sebelumnya keluar tidak normal, jadi kali ini Native cadangan dipakai. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
-    mbalekake ("raster", "Sesi IDE sebelumnya keluar tidak normal, jadi kali ini Raster dipakai supaya IDE tetap terbuka tanpa WebKit/GTK. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+    yen mode_aktif == "html":
+        mbalekake ("native", "Sesi HTML/CSS IDE sebelumnya keluar tidak normal, jadi kali ini Native cadangan dipakai. Pengaturan tidak diubah; detail ada di log startup di samping berkas pengaturan.")
+    mbalekake (mode_aktif, "Sesi IDE sebelumnya keluar tidak normal, jadi kali ini mode tersimpan " + mode_aktif + " tetap dipakai dengan pemberitahuan ini, bukan berganti-ganti cadangan. Pengaturan tidak diubah; periksa log startup di samping berkas pengaturan untuk penyebabnya.")
 
 # Putusan penanda berantai (v0.43.0): penanda mencatat mode
 # sesi yang keluar tidak normal dan mode gagal sebelumnya.
@@ -858,16 +842,45 @@ fungsi lf(teks: tulisan) -> tulisan:
 
 # --- Cari binari jowo: dipakai bersama native dan HTML ---
 
+# Benar bila jowo ini punya pustaka/ di sampingnya, atau
+# JOWO_PUSTAKA/WOJO_PUSTAKA menunjuk pustaka dari tempat
+# lain. Kompiler mencari pustaka baku di samping binari-ne
+# sendiri, jadi jowo tanpa pustaka di sampingnya gagal
+# mengompile program yang memakai modul baku (nganggo
+# sistem/gui/...), walaupun editor-nya sendiri tetap jalan
+# karena modul IDE tertanam di binari editor. Keadaan itu
+# mudah terjadi di Windows bila jowo-editor.exe dan jowo.exe
+# disalin keluar paket tanpa folder pustaka.
+fungsi pustaka_jejer_jowo(jowo: tulisan) -> bolean:
+    yen sakubeng("JOWO_PUSTAKA") != "" utawa sakubeng("WOJO_PUSTAKA") != "":
+        mbalekake bener
+    iki wadhah = wadhah_saka_dalan(salinan(jowo))
+    yen wadhah == "":
+        mbalekake salah
+    iki dalan_pustaka = gabung_dalan(salinan(wadhah), "pustaka")
+    yen sistem.jinising_dalan(salinan(dalan_pustaka)) == "wadhah":
+        mbalekake bener
+    # Tautan simbolik ke folder pustaka diterima kompiler
+    # (jalurnya dikanonikkan), jadi di sini juga diterima.
+    mbalekake sistem.jinising_dalan(sistem.dalan_kanonik(salinan(dalan_pustaka))) == "wadhah"
+
+# Baris panel yang menyebut jowo persis yang dijalankan IDE,
+# agar jowo salah/versi lama dari PATH atau JOWO_BIN terlihat
+# langsung di panel Bangun/Jalan, bukan ditebak dari galat.
+fungsi cathetan_jowo_dienggo(jowo: tulisan) -> tulisan:
+    mbalekake "jowo sing dienggo IDE: " + jowo + "\n"
+
 fungsi golek_jowo_dalan() -> (tulisan, tulisan):
     # Kembali (jalur jowo, galat): persis satu yang isi. Urutan:
     # JOWO_BIN/WOJO_BIN (jika disetel tetapi tidak bisa
     # dijalankan itu galat jelas, tidak tiba ke jowo lain
     # dengan diam), jowo di samping binari editor atau wadah
     # induk-e, /usr/lib/jowo/jowo dan /usr/bin/jowo di Linux,
-    # lalu PATH. pustaka/ tidak dicari di sini: kompiler
-    # mencari di samping binari-ne sendiri, maka yang penting
-    # jowo sing dilakokake iku sing pustaka-ne jangkep ing
-    # sampingnya (paket Windows: jowo-editor.exe + jowo.exe +
+    # lalu PATH. Di antara calon itu, yang pustaka-ne jangkep
+    # ing sampingnya didahulukan: calon tanpa pustaka hanya
+    # dipakai bila tidak ada calon lain yang lengkap, karena
+    # program sederhana tanpa modul tetap bisa dikompile
+    # olehnya (paket Windows: jowo-editor.exe + jowo.exe +
     # pustaka di akar yang sama).
     iki saka_sakubeng = sakubeng("JOWO_BIN")
     yen saka_sakubeng == "":
@@ -877,34 +890,40 @@ fungsi golek_jowo_dalan() -> (tulisan, tulisan):
         yen ketemu == "":
             mbalekake ("", "JOWO_BIN disetel menyang " + saka_sakubeng + ", nanging kuwi ora bisa dilakokake.\nBenerake utawa busaken JOWO_BIN; editor ora tiba menyang jowo liya kanthi meneng.\n")
         mbalekake (mutlak(ketemu), "")
+    iki calon: dhaptar<tulisan> = []
     iki jejere = sistem.wadhah_binari()
     yen jejere != "":
         iki ing_jejere = gabung_dalan(salinan(jejere), jeneng_jowo())
         yen sistem.bisa_dilakokake(ing_jejere):
-            mbalekake (ing_jejere, "")
+            tambah(calon, ing_jejere)
         iki induk = wadhah_saka_dalan(salinan(jejere))
         yen induk != "" lan induk != jejere:
             iki ing_induk = gabung_dalan(induk, jeneng_jowo())
             yen sistem.bisa_dilakokake(ing_induk):
-                mbalekake (ing_induk, "")
+                tambah(calon, ing_induk)
     yen ora sistem.ing_windows():
         yen sistem.bisa_dilakokake("/usr/lib/jowo/jowo"):
-            mbalekake ("/usr/lib/jowo/jowo", "")
+            tambah(calon, "/usr/lib/jowo/jowo")
         yen sistem.bisa_dilakokake("/usr/bin/jowo"):
-            mbalekake ("/usr/bin/jowo", "")
+            tambah(calon, "/usr/bin/jowo")
         # Pemasangan tanpa root: sesi desktop sering tidak
         # memuat ~/.local/bin di PATH, jadi cari langsung.
         iki omah = sakubeng("HOME")
         yen omah != "":
             iki ing_lokal = gabung_dalan(salinan(omah), ".local/jowo/usr/lib/jowo/jowo")
             yen sistem.bisa_dilakokake(ing_lokal):
-                mbalekake (ing_lokal, "")
+                tambah(calon, ing_lokal)
             iki ing_lokal_bin = gabung_dalan(omah, ".local/bin/jowo")
             yen sistem.bisa_dilakokake(ing_lokal_bin):
-                mbalekake (ing_lokal_bin, "")
+                tambah(calon, ing_lokal_bin)
     iki ing_path = sistem.golek_program("jowo")
     yen ing_path != "":
-        mbalekake (mutlak(ing_path), "")
+        tambah(calon, mutlak(ing_path))
+    kanggo siji ing calon:
+        yen pustaka_jejer_jowo(salinan(siji)):
+            mbalekake (siji, "")
+    yen dawa(calon) > 0:
+        mbalekake (calon[0], "")
     yen sistem.ing_windows():
         mbalekake ("", "Binari jowo.exe ora ketemu.\nDigoleki urut: JOWO_BIN, jowo.exe ing jejere editor iki, jowo.exe ing wadhah induk-e, jowo ing PATH.\nSelehake jowo-editor.exe, jowo.exe, lan wadhah pustaka ing wadhah sing padha (paket Windows), utawa aturen JOWO_BIN.\n")
     mbalekake ("", "Binari jowo ora ketemu.\nDigoleki urut: JOWO_BIN, jowo ing jejere editor iki utawa wadhah induk-e (zip), /usr/lib/jowo/jowo lan /usr/bin/jowo (.deb), ~/.local/jowo/usr/lib/jowo/jowo lan ~/.local/bin/jowo (pasang tanpa root), jowo ing PATH.\nPasangen paket Jowo, utawa selehake editor iki ing jejere binari jowo.\n")
@@ -912,7 +931,7 @@ fungsi golek_jowo_dalan() -> (tulisan, tulisan):
 # --- Dhaptar perintah Ctrl+P: kode dan label sejajar ---
 
 fungsi perintah_kode() -> dhaptar<tulisan>:
-    iki kode: dhaptar<tulisan> = ["anyar", "buka", "simpan", "simpan-minangka", "tutup-tab", "salin-dalan", "cithakan-dhasar", "cithakan-gui", "cithakan-web", "cithakan-situs", "jalan-situs", "priksa-situs", "cithakan-laras", "jalan-laras", "bangun-laras", "priksa-laras", "jalan-berkas", "bangun-berkas", "golek-ganti", "rapikake", "peling", "hansip", "jalan", "bangun", "batalake", "sidebar", "panel", "aksara-gedhe", "aksara-cilik", "tema-hitam-perak", "tema-teal-baja", "tema-biru-profesional", "tema-terang-bersih", "tema-gelap", "mode-otomatis", "mode-raster", "mode-html", "mode-native", "target-linux-aarch64", "target-linux-x86_64", "target-windows-x86_64", "bantuan"]
+    iki kode: dhaptar<tulisan> = ["anyar", "buka", "simpan", "simpan-minangka", "tutup-tab", "salin-dalan", "cithakan-dhasar", "cithakan-gui", "cithakan-web", "cithakan-situs", "jalan-situs", "priksa-situs", "cithakan-laras", "jalan-laras", "bangun-laras", "priksa-laras", "jalan-berkas", "bangun-berkas", "golek-ganti", "rapikake", "peling", "hansip", "jalan", "bangun", "batalake", "sidebar", "panel", "aksara-gedhe", "aksara-cilik", "tema-hitam-perak", "tema-teal-baja", "tema-biru-profesional", "tema-terang-bersih", "tema-gelap", "mode-otomatis", "mode-html", "mode-native", "target-linux-aarch64", "target-linux-x86_64", "target-windows-x86_64", "bantuan"]
     mbalekake kode
 
 fungsi perintah_label() -> dhaptar<tulisan>:
