@@ -942,6 +942,24 @@ fungsi _ck_tambah_segmen(asil: &owah dhaptar<_CkSegmen>, tambahan: &dhaptar<_CkS
         yen dawa(siji.teks) > 0:
             tambah(*asil, siji)
 
+# Jalur kanonik Windows memakai pemisah \ dan tidak peka
+# besar-kecil huruf, jadi pemeriksaan di dalam wadah menerima
+# pemisah / dan \ khusus di Windows. Di Linux pemisahnya
+# tetap / saja: tidak ada penggantian pemisah global, jalur
+# Linux tetap dibangun dan diperiksa dengan /.
+fungsi _ck_ing_wadhah(dalan: &tulisan, wadhah: &tulisan) -> bolean:
+    iki d = salinan(*dalan)
+    iki w = salinan(*wadhah)
+    yen sistem.ing_windows():
+        d = _ck_cilik(&d)
+        w = _ck_cilik(&w)
+    yen ora wiwitan(d, w) utawa dawa(d) <= dawa(w):
+        mbalekake salah
+    iki b = aksara(d, dawa(w))
+    yen b == 47:
+        mbalekake bener
+    mbalekake sistem.ing_windows() lan b == 92
+
 # Baca satu berkas cithakan dependensi dari wadah. Aturan nama
 # sama _cithakan_waca_wadhah Laras, ditambah kanonisasi: hasil
 # kanonik harus tetap di dalam akar cithakan (symlink yang
@@ -956,7 +974,7 @@ fungsi _ck_waca_cithakan(g: &owah _CkGabung, jeneng: &tulisan) -> dhaptar<_CkSeg
         mbalekake kosong
     iki dalan = g.wadhah_kanonik + "/" + *jeneng
     iki kanonik = sistem.dalan_kanonik(&dalan)
-    yen kanonik == "" utawa ora wiwitan(kanonik, g.wadhah_kanonik + "/"):
+    yen kanonik == "" utawa ora _ck_ing_wadhah(&kanonik, &g.wadhah_kanonik):
         g.galat = "cithakan ora ketemu utawa metu saka wadhah cithakan: " + *jeneng + ". Ndandani: priksa ejaan jenenge lan pesthekake berkase ana ing njero wadhah cithakan (dudu tautan menyang njaba)"
         mbalekake kosong
     yen sistem.jinising_dalan(&kanonik) != "berkas":
