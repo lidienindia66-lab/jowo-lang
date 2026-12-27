@@ -2997,7 +2997,9 @@ fungsi gw_teks_dc(dc: utuh, teks: tulisan, x: utuh, y: utuh, j: utuh, d: utuh, w
 fungsi gw_jejari_gaya(gaya: utuh, j: utuh, d: utuh) -> utuh:
     iki jejari = muat(gaya, 176)
     yen jejari == 0 - 10000:
-        mbalekake 0
+        # Sudut membulat bawaan supaya panel/tombol tidak
+        # kotak walau CSS tidak menyebut border-radius.
+        mbalekake gw_min(12, gw_min(j, d) / 2)
     yen jejari < 0:
         mbalekake gw_maks(gw_min(j, d) * (0 - jejari) / 200, 0)
     mbalekake gw_maks(jejari, 0)
@@ -4797,11 +4799,22 @@ fungsi gui_mlaku() -> bolean:
             __asli_win_UpdateWindow(gw_f(i2, 16))
     iki buf = gw_buf(48)
     iki terus = bener
+    iki galat_pesan = 0
+    iki gagal_pesan = salah
     nalika terus:
         iki asil = __asli_win_GetMessageW(gw_ptr(buf), 0, 0, 0)
-        yen asil <= 0:
+        yen asil < 0:
+            # GetMessageW mengembalikan -1 pada galat, bukan
+            # WM_QUIT. Kode galat harus diambil segera, sebelum
+            # panggilan Win32 lain menimpanya, dan kegagalan
+            # ini tidak boleh dilaporkan sebagai selesai normal.
+            galat_pesan = __asli_lan(__asli_win_GetLastError(), 4294967295)
+            gagal_pesan = bener
             terus = salah
-        liyane:
+        yen asil == 0:
+            # WM_QUIT: penutupan normal.
+            terus = salah
+        yen asil > 0:
             iki pesen = gw_m32(buf, 8)
             iki dicegat = salah
             gw_pangowah_lacak(pesen, muat(buf, 32 + 16))
@@ -4813,9 +4826,24 @@ fungsi gui_mlaku() -> bolean:
     gw_bebas_buf(buf, 48)
     gw_atur_cfg(56, 0)
     __asli_simpen_wadah(19, 0)
+    yen gagal_pesan:
+        nulis_galat("jowo gui: GetMessageW gagal (GetLastError " + dadi_tulisan(galat_pesan) + "); putaran pesan Windows berhenti karena galat, bukan penutupan normal")
+        mbalekake salah
     mbalekake bener
 
 fungsi gui_tutup() -> bolean:
+    # Tutup sungguhan: hancurkan jendela utama supaya
+    # WM_DESTROY mengirim WM_QUIT dan jendela hilang dari
+    # layar. PostQuitMessage saja meninggalkan jendela
+    # terlihat tetapi tidak menanggapi (tombol keluar terasa
+    # tidak bekerja, pengguna terpaksa kill proses).
+    iki ana = salah
+    kanggo i ing 0 nganti 1023:
+        yen gw_f(i, 8) == 1 lan gw_f(i, 16) != 0:
+            __asli_win_DestroyWindow(gw_f(i, 16))
+            ana = bener
+    yen ana:
+        mbalekake bener
     yen gw_cfg(56) == 0:
         mbalekake salah
     __asli_win_PostQuitMessage(0)
@@ -5345,8 +5373,13 @@ fungsi gui_dialog_pesen(jendela: tulisan, judhul: tulisan, pesen: tulisan) -> bo
     iki wide_pesen = gw_wide(pesen)
     iki wide_judhul = gw_wide(judhul)
     iki asil = __asli_win_MessageBoxW(gw_f(indeks, 16), gw_wide_ptr(wide_pesen), gw_wide_ptr(wide_judhul), 64)
+    iki galat_dialog = 0
+    yen asil == 0:
+        galat_dialog = __asli_lan(__asli_win_GetLastError(), 4294967295)
     win_bebas_buf(wide_pesen)
     win_bebas_buf(wide_judhul)
+    yen asil == 0:
+        nulis_galat("jowo gui: MessageBoxW gagal (GetLastError " + dadi_tulisan(galat_dialog) + ")")
     mbalekake asil != 0
 
 fungsi gui_dialog_takon(jendela: tulisan, judhul: tulisan, pesen: tulisan) -> bolean:
