@@ -121,27 +121,9 @@ kunci turunan sandi. Penjelasan ramah pemulanya di
 [dokumentasi/33-zstd-arsip.md](dokumentasi/33-zstd-arsip.md).
 Jumlah kata kunci tetap 57.
 
-Yang baru di v0.47.0 (tetap ada di v0.49.3) adalah kata kunci
-`fungsi` untuk membuat fungsi, menggantikan `upomo`. Kode
-lama yang memakai `upomo` ditolak dengan pesan migrasi, dan
-`jowo migrasi` memperbaruinya. Tipe cekelan ikut berganti
-menjadi `fungsi(...)`, `fungsi_owah`, dan `fungsi_siji`.
 
-Yang baru di v0.46.2 (tetap ada di v0.49.3) adalah pengerasan
-binari: program Linux statis sekarang PIE (bisa dimuat di
-alamat acak) dan program Windows memakai Control Flow Guard.
-
-Yang baru di v0.46.0 (tetap ada di v0.49.3): modul `gpu` untuk menggambar 3D
-dengan kartu grafis lewat Vulkan. API-nya bahasa Jawa
-sederhana (`gpu.bukak`, `gpu.gambar_kubus`, `gpu.tutup`),
-contoh kubus berputarnya ada di folder `contoh-gpu/`, dan
-penjelasan ramah pemulanya di
 [dokumentasi/32-gpu-vulkan.md](dokumentasi/32-gpu-vulkan.md).
-Modul ini butuh driver Vulkan di mesin yang menjalankannya;
-kalau drivernya tidak ada, program berhenti dengan pesan
-galat bahasa Jawa yang jelas, bukan hilang diam-diam.
-Di lingkungan Linux di HP, driver Vulkan bisa saja tidak
-tersedia, jadi bagian ini belum terbukti di HP.
+
 
 Yang diperbaiki di v0.45.2: membuka IDE dari menu
 aplikasi. Di HP editor terbuka normal dari terminal,
