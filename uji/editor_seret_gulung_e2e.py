@@ -179,7 +179,7 @@ def utama():
     seed = Path(os.environ.get(
         "JOWO_SEED",
         str(Path.home()
-            / "workspace/jowo-release-work-0.48.1/binari/jowo")))
+            / "workspace/jowo-release-work-0.48.3/binari/jowo")))
     if not seed.exists():
         seed = dhasar.SEED
     if not seed.exists():
