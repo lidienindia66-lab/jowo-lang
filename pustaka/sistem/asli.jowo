@@ -1498,7 +1498,14 @@ fungsi sis_latar_golek(id: utuh) -> utuh:
             mbalekake mlebu
     mbalekake 0
 
-fungsi sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
+# Satu potongan weton/galat dari pipa anak; bener bila ada
+# data anyar. pros_os_priksa hanya membaca paling banyak
+# 8192 bita per aliran sekali panggil, jadi pemanggil di
+# bawah mengulang sampai pipa kosong (berbatas) agar anak
+# yang menulis banyak (galat/peling kompile, weton Jalan)
+# tidak tertahan pipa penuh hanya karena panel memeriksa
+# proses latar berkala (timer IDE 500 ms).
+fungsi sis_latar_kuras_siji(mlebu: utuh, ngenteni_ms: utuh) -> bolean:
     iki (wis_rampung, kode, _sinyal, potongan_weton, potongan_galat, _weton_eof, _galat_eof) = pros_os_priksa(muat(mlebu, 8), ngenteni_ms)
     # Tidak ada data anyar: penyangga weton/galat tidak diganti
     # (sis_tambah_wates potongan kosong kembali sekarang tanpa
@@ -1523,6 +1530,19 @@ fungsi sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
             simpen(mlebu, 72, 0 - 4)
         liyane:
             simpen(mlebu, 72, kode)
+    mbalekake dawa(potongan_weton) > 0 utawa dawa(potongan_galat) > 0
+
+fungsi sis_latar_kuras(mlebu: utuh, ngenteni_ms: utuh) -> kosong:
+    # Kuras sampai pipa kosong, paling banyak 64 potongan
+    # (512 KiB per aliran) sekali periksa agar jendela IDE
+    # tidak membeku oleh anak yang menulis tanpa henti;
+    # sisanya diambil periksa berikutnya. Batas tunggu hanya
+    # untuk potongan pertama.
+    iki ana_data = sis_latar_kuras_siji(mlebu, ngenteni_ms)
+    iki puteran = 1
+    nalika ana_data lan puteran < 64:
+        ana_data = sis_latar_kuras_siji(mlebu, 0)
+        puteran = puteran + 1
 
 fungsi sis_latar_priksa_gaweyan(mlebu: utuh) -> kosong:
     iki wis_rampung = muat(mlebu, 64) != 0
