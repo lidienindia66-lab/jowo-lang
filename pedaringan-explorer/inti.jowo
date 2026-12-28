@@ -1,0 +1,479 @@
+# Pedaringan Explorer — penjelajah berkas Pedaringan (.pdn) murni Jowo.
+#
+# Antarmuka memakai modul gui: GTK3 asli di Linux, Win32 asli di
+# Windows. Penyimpanan memakai modul pedaringan, basis data khusus
+# Jowo. Satu berkas .pdn dibuka dalam satu waktu.
+#
+# Cara menjalankan:
+#   pedaringan-explorer <berkas.pdn>   langsung membuka berkas itu
+#                                      (jalur ini juga yang dipakai
+#                                      asosiasi berkas .pdn)
+#   pedaringan-explorer                jendela dibuka kosong; berkas
+#                                      dipilih lewat tombol Bukak,
+#                                      atau dibuat lewat Gawe Anyar
+#   pedaringan-explorer --uji-diri     uji tanpa jendela: tambah,
+#                                      ubah, hapus, priksa, vakum
+#                                      pada .pdn sementara, lalu
+#                                      mencetak PEDARINGAN EXPLORER OK
+#
+# Wates Pedaringan yang perlu diketahui: kunci 1..512 bita, isi
+# paling banyak 3000 bita per kunci. Isi ditampilkan sebagai teks,
+# jadi isi biner tidak aman diubah dari jendela ini.
+nganggo gui
+nganggo pedaringan
+nganggo sistem
+
+# ---------- keadaan global ----------
+wadah dalan_saiki: tulisan = ""
+wadah kabukak: bolean = salah
+wadah daftar_kunci: dhaptar<tulisan> = []
+wadah lagi_anyarake: bolean = salah
+wadah pesen_awal: tulisan = ""
+
+# ---------- status dan galat ----------
+
+fungsi status(pesen: tulisan):
+    gui.atur_isi("status", pesen)
+
+# Galat dari modul pedaringan dibaca lewat pedaringan.galat();
+# bila sebabnya tidak tercatat, tetap ditampilkan keterangan jelas.
+fungsi status_galat(awalan: tulisan):
+    iki sebab = pedaringan.galat()
+    yen sebab == "":
+        sebab = "sebab ora kacathet"
+    status(awalan + sebab)
+
+fungsi dialog_awal_aksi():
+    yen pesen_awal != "":
+        iki pesen = salinan(pesen_awal)
+        pesen_awal = ""
+        gui.dialog_pesen("utama", "Pedaringan Explorer", pesen)
+
+# ---------- daftar kunci dan isi ----------
+
+# Menampilkan isi satu kunci ke kolom kunci dan papan isi.
+fungsi tampilake_kunci(kunci: tulisan):
+    gui.atur_isi("isian_kunci", salinan(kunci))
+    cocogake pedaringan.jupuk(salinan(kunci)):
+        Ana(isi):
+            gui.atur_isi("papan_isi", salinan(isi))
+            status("Kunci \"" + kunci + "\" — isi " + dadi_tulisan(dawa(isi)) + " bita. Owahen isine banjur pencet Simpen Kunci.")
+        OraAna:
+            gui.atur_isi("papan_isi", "")
+            status("Galat: kunci \"" + kunci + "\" ora ketemu ing berkas iki.")
+
+# Mengisi ulang tabel kunci dari pedaringan.kunci_kabeh().
+# pilih_kunci yang tidak kosong dipilih lagi sesudah daftar segar.
+fungsi anyarake_daftar(pilih_kunci: tulisan):
+    lagi_anyarake = bener
+    gui.kosongake_tabel("tabel_kunci")
+    yen kabukak:
+        daftar_kunci = pedaringan.kunci_kabeh()
+    liyane:
+        daftar_kunci = []
+    kanggo k ing daftar_kunci:
+        iki ukuran = 0
+        cocogake pedaringan.jupuk(salinan(k)):
+            Ana(isi): ukuran = dawa(isi)
+            OraAna: ukuran = 0
+        gui.nambah_baris_tabel("tabel_kunci", [salinan(k), dadi_tulisan(ukuran)])
+    gui.atur_isi("tandha_cacah", dadi_tulisan(dawa(daftar_kunci)) + " kunci")
+    yen pilih_kunci != "":
+        iki nomer = 0
+        nalika nomer < dawa(daftar_kunci):
+            yen daftar_kunci[nomer] == pilih_kunci:
+                gui.pilih_baris("tabel_kunci", nomer)
+                tampilake_kunci(salinan(pilih_kunci))
+                nomer = dawa(daftar_kunci)
+            liyane:
+                nomer = nomer + 1
+    lagi_anyarake = salah
+
+fungsi pilih_aksi():
+    yen lagi_anyarake utawa ora kabukak:
+        mbalekake
+    iki baris = gui.baris_kapilih("tabel_kunci")
+    yen baris >= 0 lan baris < dawa(daftar_kunci):
+        tampilake_kunci(salinan(daftar_kunci[baris]))
+
+# ---------- membuka dan membuat berkas ----------
+
+# Membuka satu berkas .pdn. Berkas yang belum ada dibuat baru oleh
+# pedaringan.bukak. Kegagalan ditampilkan di status; dialog hanya
+# ditampilkan bila nganggo_dialog benar (tombol), sedangkan galat
+# dari argumen awal ditunda sampai jendela tampil.
+fungsi bukak_dalan(dalan: tulisan, nganggo_dialog: bolean) -> bolean:
+    yen kabukak:
+        iki _tutup = pedaringan.tutup()
+        kabukak = salah
+        dalan_saiki = ""
+    cocogake pedaringan.bukak(salinan(dalan)):
+        Kasil(_ok):
+            kabukak = bener
+            dalan_saiki = salinan(dalan)
+            gui.atur_isi("tandha_dalan", salinan(dalan))
+            gui.atur_judhul_jendela("utama", "Pedaringan Explorer — " + dalan)
+            gui.atur_isi("isian_kunci", "")
+            gui.atur_isi("papan_isi", "")
+            anyarake_daftar("")
+            status("Kabukak: " + dalan + " (" + dadi_tulisan(dawa(daftar_kunci)) + " kunci). Pilih kunci ing kiwa kanggo ndeleng isine, utawa tambah kunci anyar ing tengen.")
+            mbalekake bener
+        Kliru(sebab):
+            kabukak = salah
+            dalan_saiki = ""
+            gui.atur_isi("tandha_dalan", "Durung ana berkas kabukak")
+            gui.atur_judhul_jendela("utama", "Pedaringan Explorer")
+            anyarake_daftar("")
+            iki pesen = "Galat mbukak " + dalan + ": " + sebab
+            status(salinan(pesen))
+            yen nganggo_dialog:
+                gui.dialog_pesen("utama", "Ora bisa mbukak berkas", pesen)
+            liyane:
+                pesen_awal = pesen
+            mbalekake salah
+
+fungsi bukak_aksi():
+    iki dalan = gui.dialog_bukak_berkas_saringan("utama", "Bukak berkas Pedaringan", ["pdn"])
+    yen dalan == "":
+        status("Bukak berkas dibatalake.")
+        mbalekake
+    yen ora berkas_ana(dalan):
+        # Berkas yang sedang terbuka tidak ditutup untuk jalur yang
+        # jelas tidak ada, supaya pekerjaan tidak hilang percuma.
+        status("Galat: berkas ora ketemu: " + dalan)
+        gui.dialog_pesen("utama", "Ora bisa mbukak berkas", "Berkas ora ketemu:\n" + dalan)
+        mbalekake
+    iki _ok = bukak_dalan(dalan, bener)
+
+fungsi gawe_aksi():
+    iki dalan = gui.dialog_simpen_berkas_saringan("utama", "Gawe berkas Pedaringan anyar", "data-anyar.pdn", ["pdn"])
+    yen dalan == "":
+        status("Gawe berkas anyar dibatalake.")
+        mbalekake
+    yen dawa(dalan) < 4 utawa potong_tulisan(dalan, dawa(dalan) - 4, dawa(dalan)) != ".pdn":
+        dalan = dalan + ".pdn"
+    yen berkas_ana(dalan):
+        yen ora gui.dialog_takon("utama", "Berkas wis ana", "Berkas iki wis ana:\n" + dalan + "\n\nBukak berkas iku wae? Isine ora dibusak."):
+            status("Gawe berkas anyar dibatalake; berkas lawas ora diowahi.")
+            mbalekake
+    iki _ok = bukak_dalan(dalan, bener)
+
+# ---------- tambah, ubah, hapus ----------
+
+fungsi kunci_anyar_aksi():
+    gui.atur_isi("isian_kunci", "")
+    gui.atur_isi("papan_isi", "")
+    gui.fokus("isian_kunci")
+    yen kabukak:
+        status("Tulis kunci lan isine, banjur pencet Simpen Kunci.")
+    liyane:
+        status("Durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+
+# Simpen Kunci menambah kunci baru atau mengubah isi kunci yang
+# sudah ada, mengikuti pedaringan.simpen.
+fungsi simpen_aksi():
+    yen ora kabukak:
+        status("Galat: durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+        mbalekake
+    iki kunci = gui.isine("isian_kunci")
+    iki isi = gui.isine("papan_isi")
+    yen kunci == "":
+        status("Galat: kunci ora oleh kosong. Tulis jeneng kuncine dhisik.")
+        gui.fokus("isian_kunci")
+        mbalekake
+    yen dawa(kunci) > 512:
+        status("Galat: kunci kegedhen, " + dadi_tulisan(dawa(kunci)) + " bita; paling akeh 512 bita.")
+        mbalekake
+    yen dawa(isi) > 3000:
+        status("Galat: isi kegedhen, " + dadi_tulisan(dawa(isi)) + " bita; paling akeh 3000 bita sakunci.")
+        mbalekake
+    iki wis_ana = salah
+    cocogake pedaringan.jupuk(salinan(kunci)):
+        Ana(_lawas): wis_ana = bener
+        OraAna: wis_ana = salah
+    yen pedaringan.simpen(salinan(kunci), salinan(isi)):
+        anyarake_daftar(salinan(kunci))
+        yen wis_ana:
+            status("Isi kunci \"" + kunci + "\" wis diowahi (" + dadi_tulisan(dawa(isi)) + " bita).")
+        liyane:
+            status("Kunci anyar \"" + kunci + "\" wis ditambah (" + dadi_tulisan(dawa(isi)) + " bita).")
+    liyane:
+        status_galat("Galat nyimpen kunci \"" + kunci + "\": ")
+
+fungsi busak_aksi():
+    yen ora kabukak:
+        status("Galat: durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+        mbalekake
+    iki kunci = gui.isine("isian_kunci")
+    yen kunci == "":
+        status("Galat: pilih kunci ing daftar kiwa, utawa tulis jeneng kuncine dhisik.")
+        mbalekake
+    iki wis_ana = salah
+    cocogake pedaringan.jupuk(salinan(kunci)):
+        Ana(_isi): wis_ana = bener
+        OraAna: wis_ana = salah
+    yen ora wis_ana:
+        status("Galat: kunci \"" + kunci + "\" ora ketemu, ora ana sing dibusak.")
+        mbalekake
+    yen ora gui.dialog_takon("utama", "Busak kunci", "Busak kunci \"" + kunci + "\" saka " + dalan_saiki + "?\n\nIsine ilang lan ora bisa dibalekake saka aplikasi iki."):
+        status("Busak kunci \"" + kunci + "\" dibatalake.")
+        mbalekake
+    yen pedaringan.busak(salinan(kunci)):
+        gui.atur_isi("isian_kunci", "")
+        gui.atur_isi("papan_isi", "")
+        anyarake_daftar("")
+        status("Kunci \"" + kunci + "\" wis dibusak. Saiki ana " + dadi_tulisan(dawa(daftar_kunci)) + " kunci.")
+    liyane:
+        status_galat("Galat mbusak kunci \"" + kunci + "\": ")
+
+# ---------- priksa, vakum, segarkan, keluar ----------
+
+fungsi priksa_aksi():
+    yen ora kabukak:
+        status("Galat: durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+        mbalekake
+    yen pedaringan.priksa():
+        status("Priksa integritas rampung: " + dalan_saiki + " sehat, " + dadi_tulisan(dawa(pedaringan.kunci_kabeh())) + " kunci, CRC lan urutan kunci cocog.")
+    liyane:
+        iki sebab = pedaringan.galat()
+        yen sebab == "":
+            sebab = "sebab ora kacathet"
+        status("Priksa integritas gagal: " + sebab)
+        gui.dialog_pesen("utama", "Priksa integritas gagal", sebab)
+
+fungsi vakum_aksi():
+    yen ora kabukak:
+        status("Galat: durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+        mbalekake
+    yen ora gui.dialog_takon("utama", "Vakum berkas", "Vakum " + dalan_saiki + "?\n\nBerkas ditulis ulang kanthi ringkes; kunci lan isi sing ana tetep padha."):
+        status("Vakum dibatalake.")
+        mbalekake
+    iki kunci_saiki = gui.isine("isian_kunci")
+    yen pedaringan.vakum():
+        anyarake_daftar(kunci_saiki)
+        status("Vakum rampung: " + dalan_saiki + " wis ditulis ulang kanthi ringkes, " + dadi_tulisan(dawa(daftar_kunci)) + " kunci tetep ana.")
+    liyane:
+        status_galat("Galat vakum: ")
+
+fungsi anyarake_aksi():
+    yen ora kabukak:
+        status("Galat: durung ana berkas kabukak. Bukak utawa gawe berkas .pdn dhisik.")
+        mbalekake
+    anyarake_daftar(gui.isine("isian_kunci"))
+    status("Daftar kunci dianyarake: " + dadi_tulisan(dawa(daftar_kunci)) + " kunci ing " + dalan_saiki + ".")
+
+fungsi arep_tutup_aksi():
+    yen kabukak:
+        iki _ok = pedaringan.tutup()
+        kabukak = salah
+
+fungsi metu_aksi():
+    arep_tutup_aksi()
+    gui.tutup()
+
+# ---------- uji diri tanpa jendela ----------
+
+# Menutup basis data dan membuang berkas sementara beserta berkas
+# pendampingnya, lalu mengembalikan kode keluar yang diberikan.
+fungsi rampung_uji(dalan: tulisan, kode: utuh) -> utuh:
+    iki _tutup = pedaringan.tutup()
+    iki _busak = sistem.busak_berkas(salinan(dalan))
+    iki _busak_wal = sistem.busak_berkas(dalan + "-wal")
+    iki _busak_kunci = sistem.busak_berkas(dalan + "-kunci")
+    mbalekake kode
+
+fungsi uji_gagal(dalan: tulisan, pesen: tulisan) -> utuh:
+    nulis_galat("PEDARINGAN EXPLORER GAGAL: " + pesen)
+    mbalekake rampung_uji(dalan, 1)
+
+# Membuktikan tambah, ubah, hapus, priksa, dan vakum pada berkas
+# .pdn sementara di folder kerja, termasuk membuka ulang berkas
+# sesudah ditutup. Berkas sementara dibuang sesudahnya.
+fungsi uji_diri() -> utuh:
+    iki dalan = "pedaringan-explorer-uji-diri-sementara.pdn"
+    yen berkas_ana(dalan):
+        nulis_galat("PEDARINGAN EXPLORER GAGAL: berkas sementara wis ana, ora diterusake supaya ora nimpa berkas liya: " + dalan)
+        mbalekake 1
+    cocogake pedaringan.bukak(salinan(dalan)):
+        Kasil(_ok): nulis "uji: berkas sementara kabukak"
+        Kliru(sebab): mbalekake uji_gagal(dalan, "bukak gagal: " + sebab)
+    yen ora pedaringan.simpen("jeneng", "Sari"):
+        mbalekake uji_gagal(dalan, "tambah kunci jeneng gagal: " + pedaringan.galat())
+    yen ora pedaringan.simpen("kutha", "Semarang"):
+        mbalekake uji_gagal(dalan, "tambah kunci kutha gagal: " + pedaringan.galat())
+    yen ora pedaringan.simpen("cathetan", "isi wiwitan"):
+        mbalekake uji_gagal(dalan, "tambah kunci cathetan gagal: " + pedaringan.galat())
+    iki kunci = pedaringan.kunci_kabeh()
+    yen dawa(kunci) != 3 utawa kunci[0] != "cathetan" utawa kunci[1] != "jeneng" utawa kunci[2] != "kutha":
+        mbalekake uji_gagal(dalan, "daftar kunci ora cocog sesudah tambah")
+    cocogake pedaringan.jupuk("jeneng"):
+        Ana(isi):
+            yen isi != "Sari":
+                mbalekake uji_gagal(dalan, "isi jeneng ora cocog: " + isi)
+        OraAna: mbalekake uji_gagal(dalan, "kunci jeneng ora ketemu")
+    nulis "uji: tambah 3 kunci kasil"
+    yen ora pedaringan.simpen("jeneng", "Sari Wulandari"):
+        mbalekake uji_gagal(dalan, "ubah isi jeneng gagal: " + pedaringan.galat())
+    cocogake pedaringan.jupuk("jeneng"):
+        Ana(isi):
+            yen isi != "Sari Wulandari":
+                mbalekake uji_gagal(dalan, "isi jeneng sesudah ubah ora cocog: " + isi)
+        OraAna: mbalekake uji_gagal(dalan, "kunci jeneng ilang sesudah ubah")
+    yen dawa(pedaringan.kunci_kabeh()) != 3:
+        mbalekake uji_gagal(dalan, "cacah kunci owah sesudah ubah isi")
+    nulis "uji: ubah isi kasil"
+    iki isi_gedhe = ""
+    kanggo _i ing 0 nganti 3000:
+        isi_gedhe = isi_gedhe + "x"
+    yen pedaringan.simpen("kegedhen", isi_gedhe):
+        mbalekake uji_gagal(dalan, "isi 3001 bita kudune ditolak")
+    yen pedaringan.galat() == "":
+        mbalekake uji_gagal(dalan, "galat isi kegedhen ora kacathet")
+    nulis "uji: isi kegedhen ditolak, galat kacathet"
+    yen ora pedaringan.busak("kutha"):
+        mbalekake uji_gagal(dalan, "hapus kunci kutha gagal: " + pedaringan.galat())
+    cocogake pedaringan.jupuk("kutha"):
+        Ana(_isi): mbalekake uji_gagal(dalan, "kunci kutha isih ana sesudah dibusak")
+        OraAna: nulis "uji: hapus kunci kasil"
+    yen pedaringan.busak("kutha"):
+        mbalekake uji_gagal(dalan, "hapus kunci sing wis ora ana kudune gagal")
+    yen dawa(pedaringan.kunci_kabeh()) != 2:
+        mbalekake uji_gagal(dalan, "cacah kunci ora cocog sesudah hapus")
+    yen ora pedaringan.priksa():
+        mbalekake uji_gagal(dalan, "priksa integritas gagal: " + pedaringan.galat())
+    nulis "uji: priksa integritas kasil"
+    yen ora pedaringan.vakum():
+        mbalekake uji_gagal(dalan, "vakum gagal: " + pedaringan.galat())
+    yen ora pedaringan.priksa():
+        mbalekake uji_gagal(dalan, "priksa sesudah vakum gagal: " + pedaringan.galat())
+    cocogake pedaringan.jupuk("jeneng"):
+        Ana(isi):
+            yen isi != "Sari Wulandari":
+                mbalekake uji_gagal(dalan, "isi jeneng owah sesudah vakum: " + isi)
+        OraAna: mbalekake uji_gagal(dalan, "kunci jeneng ilang sesudah vakum")
+    nulis "uji: vakum kasil, isi tetep"
+    yen ora pedaringan.tutup():
+        mbalekake uji_gagal(dalan, "tutup gagal")
+    cocogake pedaringan.bukak(salinan(dalan)):
+        Kasil(_ok): nulis "uji: berkas kabukak maneh"
+        Kliru(sebab): mbalekake uji_gagal(dalan, "bukak maneh gagal: " + sebab)
+    cocogake pedaringan.jupuk("cathetan"):
+        Ana(isi):
+            yen isi != "isi wiwitan":
+                mbalekake uji_gagal(dalan, "isi cathetan ora cocog sesudah bukak maneh: " + isi)
+        OraAna: mbalekake uji_gagal(dalan, "kunci cathetan ilang sesudah bukak maneh")
+    yen ora pedaringan.priksa():
+        mbalekake uji_gagal(dalan, "priksa sesudah bukak maneh gagal: " + pedaringan.galat())
+    yen ora pedaringan.tutup():
+        mbalekake uji_gagal(dalan, "tutup pungkasan gagal")
+    iki kode = rampung_uji(salinan(dalan), 0)
+    yen berkas_ana(dalan):
+        nulis_galat("PEDARINGAN EXPLORER GAGAL: berkas sementara ora bisa dibusak: " + dalan)
+        mbalekake 1
+    nulis "PEDARINGAN EXPLORER OK"
+    mbalekake kode
+
+# ---------- alur utama ----------
+
+yen cacah_argumen() >= 1 lan (argumen(0) == "--version" utawa argumen(0) == "--versi"):
+    nulis "pedaringan-explorer 0.50.1"
+    metu(0)
+yen cacah_argumen() >= 1 lan (argumen(0) == "--bantuan" utawa argumen(0) == "-h" utawa argumen(0) == "--help"):
+    nulis "Pedaringan Explorer 0.50.1 — penjelajah berkas Pedaringan (.pdn)"
+    nulis "  pedaringan-explorer <berkas.pdn>   bukak berkas .pdn"
+    nulis "  pedaringan-explorer                bukak jendela, pilih berkas saka njero"
+    nulis "  pedaringan-explorer --uji-diri     uji tambah/ubah/hapus/priksa/vakum tanpa jendela"
+    nulis "  pedaringan-explorer --version      tampilake versi"
+    metu(0)
+yen cacah_argumen() >= 1 lan argumen(0) == "--uji-diri":
+    metu(uji_diri())
+
+# ---------- jendela ----------
+gui.gaya("padhang")
+gui.gaya_css("window { background-color: #f3f5f1; color: #18221f; } label { color: #18221f; font-size: 13px; } button { background-image: none; background-color: #ffffff; color: #18221f; font-size: 13px; border: 1px solid #cbd6cf; border-radius: 10px; } entry { background-color: #ffffff; color: #18221f; font-size: 14px; border: 1px solid #cbd6cf; border-radius: 10px; } textview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview { background-color: #ffffff; color: #18221f; font-size: 13px; } treeview:selected { background-color: #e0f0ec; color: #13433c; } label.judul-panel { font-size: 15px; font-weight: bold; color: #13433c; } label.keterangan { color: #68756f; font-size: 12px; } button.utama { background-color: #0f766e; color: #ffffff; font-weight: bold; border: 1px solid #0f766e; } button.bahaya { background-color: #ffffff; color: #b42318; border: 1px solid #f0c7c2; } button.utama label { color: #ffffff; } button.bahaya label { color: #b42318; }")
+gui.jendela("utama", "Pedaringan Explorer 0.50.1", 980, 640)
+gui.nalika_arep_tutup("utama", arep_tutup_aksi)
+
+gui.kolom("utama", "oyod")
+gui.atur_ngembang_arah("oyod", bener, bener)
+gui.atur_jarak("oyod", 10)
+gui.atur_pinggir("oyod", 14)
+
+# Bilah berkas: bukak, gawe anyar, jalur berkas, cacah kunci.
+gui.baris("oyod", "bilah_berkas")
+gui.atur_jarak("bilah_berkas", 8)
+gui.tombol("bilah_berkas", "tombol_bukak", "Bukak...", bukak_aksi)
+gui.tombol("bilah_berkas", "tombol_gawe", "Gawe Anyar...", gawe_aksi)
+gui.tandha("bilah_berkas", "tandha_dalan", "Durung ana berkas kabukak")
+gui.atur_ngembang_arah("tandha_dalan", bener, salah)
+gui.cendhakake_tandha("tandha_dalan")
+gui.tandha("bilah_berkas", "tandha_cacah", "0 kunci")
+
+# Area isi: daftar kunci di kiri, kunci dan isi di kanan.
+gui.baris("oyod", "area")
+gui.atur_ngembang_arah("area", bener, bener)
+gui.atur_jarak("area", 12)
+
+gui.kolom("area", "panel_kiwa")
+gui.atur_ukuran("panel_kiwa", 330, -1)
+gui.atur_ngembang_arah("panel_kiwa", salah, bener)
+gui.atur_jarak("panel_kiwa", 6)
+gui.tandha("panel_kiwa", "judul_daftar", "Daftar Kunci")
+gui.atur_kelas("judul_daftar", "judul-panel")
+gui.gulung("panel_kiwa", "gulung_kunci")
+gui.atur_ngembang_arah("gulung_kunci", bener, bener)
+gui.tabel("gulung_kunci", "tabel_kunci", ["Kunci", "Ukuran isi (bita)"])
+gui.atur_ngembang_arah("tabel_kunci", bener, bener)
+gui.nalika_owah("tabel_kunci", pilih_aksi)
+gui.tandha("panel_kiwa", "pituduh_kiwa", "Pilih kunci kanggo ndeleng isine.")
+gui.atur_kelas("pituduh_kiwa", "keterangan")
+
+gui.kolom("area", "panel_tengen")
+gui.atur_ngembang_arah("panel_tengen", bener, bener)
+gui.atur_jarak("panel_tengen", 6)
+gui.tandha("panel_tengen", "judul_kunci", "Kunci")
+gui.atur_kelas("judul_kunci", "judul-panel")
+gui.isian("panel_tengen", "isian_kunci", "")
+gui.pituduh("isian_kunci", "Tulis kunci, contone: jeneng")
+gui.atur_ukuran("isian_kunci", -1, 34)
+gui.tandha("panel_tengen", "judul_isi", "Isi")
+gui.atur_kelas("judul_isi", "judul-panel")
+gui.gulung("panel_tengen", "gulung_isi")
+gui.atur_ngembang_arah("gulung_isi", bener, bener)
+gui.papan_tulisan("gulung_isi", "papan_isi", "")
+gui.atur_ngembang_arah("papan_isi", bener, bener)
+gui.tandha("panel_tengen", "wates_isi", "Kunci paling akeh 512 bita, isi paling akeh 3000 bita. Isi ditampilake minangka teks; isi biner ora aman diowahi saka kene.")
+gui.atur_kelas("wates_isi", "keterangan")
+gui.cendhakake_tandha("wates_isi")
+
+gui.baris("panel_tengen", "tombol_baris1")
+gui.atur_jarak("tombol_baris1", 8)
+gui.tombol("tombol_baris1", "tombol_kunci_anyar", "Kunci Anyar", kunci_anyar_aksi)
+gui.tombol("tombol_baris1", "tombol_simpen", "Simpen Kunci", simpen_aksi)
+gui.atur_kelas("tombol_simpen", "utama")
+gui.tombol("tombol_baris1", "tombol_busk", "Busak Kunci", busak_aksi)
+gui.atur_kelas("tombol_busk", "bahaya")
+
+gui.baris("panel_tengen", "tombol_baris2")
+gui.atur_jarak("tombol_baris2", 8)
+gui.tombol("tombol_baris2", "tombol_priksa", "Priksa Integritas", priksa_aksi)
+gui.tombol("tombol_baris2", "tombol_vakum", "Vakum", vakum_aksi)
+gui.tombol("tombol_baris2", "tombol_anyarake", "Anyarake Daftar", anyarake_aksi)
+gui.tombol("tombol_baris2", "tombol_metu", "Metu", metu_aksi)
+
+gui.tandha("oyod", "status", "Siap.")
+gui.cendhakake_tandha("status")
+
+# Berkas dari argumen pertama langsung dibuka; tanpa argumen,
+# jendela dibuka kosong dan berkas dipilih dari dalam aplikasi.
+yen cacah_argumen() >= 1:
+    iki _kabukak = bukak_dalan(argumen(0), salah)
+liyane:
+    status("Durung ana berkas kabukak. Pencet Bukak kanggo mbukak berkas .pdn, utawa Gawe Anyar kanggo gawe berkas anyar.")
+gui.sawise(350, dialog_awal_aksi)
+
+yen ora gui.mlaku():
+    arep_tutup_aksi()
+    nulis_galat("Galat: jendela Pedaringan Explorer ora bisa dibukak (layar/desktop ora ana?)")
+    metu(1)
+arep_tutup_aksi()

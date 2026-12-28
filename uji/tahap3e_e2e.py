@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E2E Tahap 3E Jowo v0.10.0: gui/webkit/webview2 backend asli.
 
-Sing dibuktekake: baseline fungsi gui 158, webkit 62,
+Sing dibuktekake: baseline fungsi gui 160, webkit 62,
 webview2 20, trapan 13 (v0.18.0) lan fungsi runtime
 gui_*/wk_*/wv2_*/tp_* ana ing berkas
 asli.jowo saben platform; conto tahap3e_gui dikompile backend
@@ -96,7 +96,7 @@ def main():
         return kompile_asli_berkas(berkas, weton, extra)
 
     # ---- Baseline + fungsi runtime -------------------------------------
-    baseline = {"gui": 158, "webkit": 62, "webview2": 20, "trapan": 13}
+    baseline = {"gui": 160, "webkit": 62, "webview2": 20, "trapan": 13}
     for modul, cacah in baseline.items():
         priksa(f"baseline {modul} {cacah} fungsi",
                len(fungsi(modul)) == cacah, len(fungsi(modul)))
