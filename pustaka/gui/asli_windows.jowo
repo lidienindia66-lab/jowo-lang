@@ -1,5 +1,5 @@
 # asli_windows.jowo — logika GUI Win32 backend asli (Tahap 3E
-# v0.10.0): 158 API `gui` ditulis dalam bahasa Jowo sendiri,
+# v0.10.0): 160 API `gui` ditulis dalam bahasa Jowo sendiri,
 # memanggil user32/gdi32/comctl32/comdlg32/shell32 langsung lewat
 # intrinsik __asli_win_* dan FFI dinamis untuk gdiplus.dll.
 #
@@ -4444,6 +4444,38 @@ fungsi gw_wndproc_inti(hwnd: utuh, pesen: utuh, wparam: utuh, lparam: utuh) -> u
     mbalekake gw_gawan(hwnd, indeks, pesen, wparam, lparam)
 
 # ===== API gui_* (kontrak kompiler) =====
+
+# Sudut jendela sedikit bulat lewat DWM Windows 11:
+# DwmSetWindowAttribute dengan DWMWA_WINDOW_CORNER_PREFERENCE
+# (33) dan DWMWCP_ROUNDSMALL (3). dwmapi.dll dimuat dinamis
+# sekali dan alamat fungsinya disimpan di cfg 344 (0 belum
+# dicoba, -1 tidak ada); Windows lama/Wine yang tidak mendukung
+# atribut ini mengembalikan galat yang diabaikan, jendela tetap
+# kotak seperti biasa dan maximize/fullscreen tidak berubah.
+# DWM sendiri membuat sudut kotak lagi saat jendela maximize
+# atau fullscreen.
+fungsi gw_sudut_bunder(hwnd: utuh) -> kosong:
+    yen hwnd == 0 utawa gw_cfg(344) == 0 - 1:
+        mbalekake
+    yen gw_cfg(344) == 0:
+        iki jeneng = ffi_cstring_saka("dwmapi.dll")
+        iki lib = __asli_ffi_bukak(jeneng)
+        ffi_bebas_cstring(jeneng, 10)
+        yen lib == 0:
+            gw_atur_cfg(344, 0 - 1)
+            mbalekake
+        iki simbol = ffi_cstring_saka("DwmSetWindowAttribute")
+        iki alamat = __asli_ffi_simbol(lib, simbol)
+        ffi_bebas_cstring(simbol, 21)
+        yen alamat == 0:
+            gw_atur_cfg(344, 0 - 1)
+            mbalekake
+        gw_atur_cfg(344, alamat)
+    iki pilihan = gw_buf(4)
+    gw_s32(pilihan, 0, 3)
+    iki _asil = __asli_timbali_c(gw_cfg(344), hwnd, 33, gw_ptr(pilihan), 4)
+    gw_bebas_buf(pilihan, 4)
+
 fungsi gui_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecahan) -> bolean:
     yen ora gw_id_sah(id) utawa gw_ana_nul(judhul) utawa ora gw_init() utawa gw_golek(id) >= 0:
         mbalekake salah
@@ -4457,7 +4489,15 @@ fungsi gui_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecaha
     gw_atur_f(indeks, 104, 22)
     iki wide_kelas = gw_wide("JowoJendela")
     iki wide_judhul = gw_wide(judhul)
-    iki gaya = 47120384
+    # Gaya jendela utama ditulis per bit supaya jelas tombol
+    # maximize, klik ganda bilah judul, dan seret bingkai untuk
+    # mengubah ukuran memang diizinkan Windows:
+    # WS_CAPTION 12582912 + WS_SYSMENU 524288 +
+    # WS_THICKFRAME 262144 (bingkai bisa diseret) +
+    # WS_MINIMIZEBOX 131072 + WS_MAXIMIZEBOX 65536 (tombol
+    # maximize aktif) + WS_CLIPCHILDREN 33554432.
+    # Jumlahnya 47120384, sama dengan sebelumnya.
+    iki gaya = 12582912 + 524288 + 262144 + 131072 + 65536 + 33554432
     iki hwnd = __asli_win_CreateWindowExW(0, gw_wide_ptr(wide_kelas), gw_wide_ptr(wide_judhul), gaya, 0 - 2147483648, 0 - 2147483648, j, d, 0, 0, __asli_win_GetModuleHandleW(0), 0)
     win_bebas_buf(wide_kelas)
     win_bebas_buf(wide_judhul)
@@ -4466,7 +4506,75 @@ fungsi gui_jendela(id: tulisan, judhul: tulisan, jembar: pecahan, dhuwur: pecaha
         mbalekake salah
     gw_atur_f(indeks, 16, hwnd)
     gw_atur_f(indeks, 40, hwnd)
+    gw_sudut_bunder(hwnd)
     gw_anyarake_gaya_widget(indeks)
+    mbalekake bener
+
+# Maximize jendela memenuhi area kerja, atau kembalikan ukuran
+# sebelumnya (SW_MAXIMIZE 3 / SW_RESTORE 9), sama seperti tombol
+# maximize dan klik ganda bilah judul. Bila jendela sedang
+# fullscreen, permintaan mengembalikan ukuran keluar dari
+# fullscreen dulu. Salah jika id bukan jendela.
+# Lapangan entri khusus jendela untuk fullscreen: 680 fullscreen
+# hidup, 696 gaya sebelum fullscreen, 720/744/752/664 rect
+# sebelum fullscreen (x, y, lebar, tinggi). Lapangan 616 tidak
+# dipakai di sini karena isinya 255 (kabeningan) untuk semua
+# entri baru, jadi tidak bisa jadi penanda fullscreen.
+fungsi gui_gedhekake_jendela(id: tulisan, gedhe: bolean) -> bolean:
+    iki indeks = gw_golek(id)
+    yen indeks < 0 utawa gw_f(indeks, 8) != 1 utawa gw_f(indeks, 16) == 0:
+        mbalekake salah
+    yen gedhe:
+        __asli_win_ShowWindow(gw_f(indeks, 16), 3)
+    liyane:
+        yen gw_f(indeks, 680) != 0:
+            mbalekake gui_layar_kebak_jendela(id, salah)
+        __asli_win_ShowWindow(gw_f(indeks, 16), 9)
+    gw_tata_jendela(gw_f(indeks, 16))
+    mbalekake bener
+
+# Fullscreen jendela memenuhi layar utama tanpa bilah judul dan
+# bingkai, atau kembalikan gaya dan rect sebelum fullscreen.
+# Gaya yang dicopot hanya dekorasi (WS_CAPTION, WS_SYSMENU,
+# WS_THICKFRAME, WS_MINIMIZEBOX, WS_MAXIMIZEBOX); gaya lain
+# seperti WS_CLIPCHILDREN tetap. Layar yang dipakai layar utama
+# karena intrinsik monitor per jendela belum ada. Salah jika id
+# bukan jendela.
+fungsi gui_layar_kebak_jendela(id: tulisan, kebak: bolean) -> bolean:
+    iki indeks = gw_golek(id)
+    yen indeks < 0 utawa gw_f(indeks, 8) != 1 utawa gw_f(indeks, 16) == 0:
+        mbalekake salah
+    iki hwnd = gw_f(indeks, 16)
+    yen kebak:
+        yen gw_f(indeks, 680) != 0:
+            mbalekake bener
+        iki rect = gw_buf(16)
+        __asli_win_GetWindowRect(hwnd, gw_ptr(rect))
+        gw_atur_f(indeks, 720, gw_m32_tandha(rect, 0))
+        gw_atur_f(indeks, 744, gw_m32_tandha(rect, 4))
+        gw_atur_f(indeks, 752, gw_m32_tandha(rect, 8) - gw_m32_tandha(rect, 0))
+        gw_atur_f(indeks, 664, gw_m32_tandha(rect, 12) - gw_m32_tandha(rect, 4))
+        gw_bebas_buf(rect, 16)
+        iki gaya = __asli_win_GetWindowLongPtrW(hwnd, 0 - 16)
+        gw_atur_f(indeks, 696, gaya)
+        # Buang bit dekorasi dan WS_MAXIMIZE (16777216) dari gaya
+        # tersimpan supaya jendela fullscreen tidak dianggap
+        # maximize oleh Windows.
+        iki dekorasi = 12582912 + 524288 + 262144 + 131072 + 65536 + 16777216
+        iki gaya_kebak = gaya - __asli_lan(gaya, dekorasi)
+        __asli_win_SetWindowLongPtrW(hwnd, 0 - 16, gaya_kebak)
+        gw_atur_f(indeks, 680, 1)
+        # SWP_FRAMECHANGED 32 + SWP_SHOWWINDOW 64.
+        __asli_win_SetWindowPos(hwnd, 0, 0, 0, __asli_win_GetSystemMetrics(0), __asli_win_GetSystemMetrics(1), 96)
+    liyane:
+        yen gw_f(indeks, 680) == 0:
+            mbalekake bener
+        __asli_win_SetWindowLongPtrW(hwnd, 0 - 16, gw_f(indeks, 696))
+        gw_atur_f(indeks, 680, 0)
+        __asli_win_SetWindowPos(hwnd, 0, gw_f(indeks, 720), gw_f(indeks, 744), gw_f(indeks, 752), gw_f(indeks, 664), 96)
+        gw_sudut_bunder(hwnd)
+    gw_tata_jendela(hwnd)
+    __asli_win_InvalidateRect(hwnd, 0, 1)
     mbalekake bener
 
 fungsi gw_label_gawe(induk: tulisan, id: tulisan, teks: tulisan, judhul: bolean) -> bolean:
