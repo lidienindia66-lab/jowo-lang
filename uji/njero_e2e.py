@@ -262,8 +262,8 @@ def main():
         "situs": fungsi_njero(OYOD / "pustaka" / "web" / "situs.jowo"),
         "css": fungsi_njero(OYOD / "pustaka" / "web" / "css.jowo"),
     }
-    priksa("blok njero gui 158 fungsi, webkit 62, alias 8+15",
-           len(gui) == 158 and len(wk) == 62
+    priksa("blok njero gui 160 fungsi, webkit 62, alias 8+15",
+           len(gui) == 160 and len(wk) == 62
            and sum(1 for d in gui if d["lawas"]) == 8
            and sum(1 for d in wk if d["lawas"]) == 15,
            f"gui {len(gui)} webkit {len(wk)}")
@@ -284,6 +284,10 @@ def main():
          "params": ["RefTeks", "RefTeks"], "balik": "Bool"},
         {"jeneng": "tombol_kapencet", "baku": None, "params": [],
          "balik": "Teks"},
+        {"jeneng": "gedhekake_jendela", "baku": None,
+         "params": ["RefTeks", "Bool"], "balik": "Bool"},
+        {"jeneng": "layar_kebak_jendela", "baku": None,
+         "params": ["RefTeks", "Bool"], "balik": "Bool"},
     ]
     for ext, fungsi in (("gui", gui), ("webkit", wk)):
         saiki = [wangun_baseline(d) for d in fungsi]
@@ -295,7 +299,7 @@ def main():
         if ext == "gui":
             karep = karep + tambahan_gui
         priksa(f"fungsi {ext} .jowo persis baseline v0.1.3 + rename warnani_jowo"
-               + (" + 2 API perluasan GUI" if ext == "gui" else ""),
+               + (" + 4 API perluasan GUI" if ext == "gui" else ""),
                saiki == karep,
                next((f"{a} != {b}" for a, b in zip(saiki, karep) if a != b),
                     f"cacahe {len(saiki)} lawan {len(karep)}"))
@@ -386,7 +390,7 @@ def main():
     else:
         sumber = gawe(w / "probe", "gui.jowo", program_probe("gui", gui))
         r = lakokake([JOWO, sumber, "-o", w / "probe" / "gui-app"])
-        priksa("probe 158 fungsi gui kompile Linux (ora dilakokake)",
+        priksa("probe 160 fungsi gui kompile Linux (ora dilakokake)",
                r.returncode == 0 and (w / "probe" / "gui-app").is_file(),
                r.stdout + r.stderr)
     if not gtk or not webkit_ana:
@@ -413,7 +417,7 @@ def main():
     sumber = gawe(w / "probe", "gui.jowo", program_probe("gui", gui))
     r = lakokake([JOWO, sumber, "-o", w / "probe" / "gui-win",
                   "--target", TARGET_WINDOWS])
-    priksa("probe 158 fungsi gui cross Windows (kompile saja)",
+    priksa("probe 160 fungsi gui cross Windows (kompile saja)",
            r.returncode == 0
            and (w / "probe" / "gui-win.exe").is_file(),
            r.stdout + r.stderr)
